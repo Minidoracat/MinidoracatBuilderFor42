@@ -525,6 +525,14 @@ local function queueFill(b, ponds, slope)
     end
 end
 
+-- 入口樓梯（z=-1 的 Entry.digStair）人在地面時站在洞口旁的地面拆（上下差一層，Check.near 構得到）：照一般找站位只看同一層
+-- （AdjacentFreeTileFinder），會走下樓梯、站進地下室，拆最後一座時伺服器把自己算成塊裡有人回 LAST_STAIR。
+-- 洞口沒地板、原版找站位本來就不挑。回 true＝已排走路或已在旁邊；nil＝不是這種、或地面找不到站位（照一般走）
+local function entryNear(p, it)
+    if not (it.kind == "stairs" and it.z == -1 and p:getZ() >= 0 and Entry.digStair(it.name)) then return nil end
+    return walkNear(p, nil, it.x, it.y, 0) or nil
+end
+
 -- 伺服器收下才走過去、照 items 的順序排動作（同 Client.build）。旁邊沒空位、原版拆解現在不能拆的那一件跳過，照排下一件。
 -- 建造作弊時本工具拆的不走過去（同 queue；原版 ISDestroyCursor.lua:24），原版拆解的照原版走（它看搬運作弊，不看建造作弊）。
 -- 水面超過一格、斜面格上的地板（舊版照地板蓋的坡道片，一片也算）留到最後一起排（queueFill）。本工具拆的地板這時不排走路、
@@ -555,7 +563,7 @@ local function queueUnbuild(b)
             end
         elseif walk and it.kind == "floor" then
             ISTimedActionQueue.add(MinidoracatBuilderStandAction:new(b.player, b.n, b.index[it]))
-        elseif walk and walkNear(b.player, it.north, it.x, it.y, it.z, it.own or {}) == false then
+        elseif walk and (entryNear(b.player, it) or walkNear(b.player, it.north, it.x, it.y, it.z, it.own or {})) == false then
             code = "NO_ROOM"
             resolve(b, b.index[it], code, { code = code })
         else

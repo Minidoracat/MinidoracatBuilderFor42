@@ -12690,6 +12690,35 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                 and again[4] == true and stairsLeft(x) == 3,
                 "E5 客戶端拆最後一座入口：先跳確認框不送，取消回 CANCELLED，確認才帶 confirmed 再送")
 
+            -- 確認後排走路：人在地面時站在洞口旁的地面（walkAdj 拿到 z=0 那格），不走下樓梯進地下室（拆最後一座時伺服器會把
+            -- 自己算成塊裡有人）；人在地下照舊找同一層。zs＝walkAdj 看到的樓層
+            local keepQ, keepW, keepL, keepF = ISTimedActionQueue, ISWalkToTimedAction, luautils, AdjacentFreeTileFinder
+            local zs = {}
+            ISTimedActionQueue = { clear = function() end, add = function() end, isPlayerDoingAction = function() return false end,
+                getTimedActionQueue = function() return { queue = {} } end }
+            ISWalkToTimedAction = { new = function() return {} end }
+            luautils = { getCorrectSquareForWall = harnessWallSquare, walkAdjWall = function() return true end,
+                walkAdj = function(_, sq) zs[#zs + 1] = sq:getZ() return true end }
+            AdjacentFreeTileFinder = { Find = function() return nil end }
+            getNumActivePlayers, isServer = function() return 0 end, function() return false end
+            buildUtil.getStairObjects = function() return parts end
+            local function standZ(px, py, pz)
+                zs = {}
+                r.p.pos.x, r.p.pos.y, r.p.pos.z = px, py, pz
+                nowMs = nowMs + 6000
+                C.dismantleMany(r.p, { item }, function() end, true)
+                return zs[1]
+            end
+            local okS, zTop = pcall(standZ, x + 1.5, Y0 + 0.5, 0)
+            local okU, zUnder = pcall(standZ, x + 0.5, Y0 + 3.5, -1)
+            ISTimedActionQueue, ISWalkToTimedAction, luautils, AdjacentFreeTileFinder = keepQ, keepW, keepL, keepF
+            getNumActivePlayers, isServer = keepN, keepSrv
+            buildUtil.getStairObjects = keepStairs
+            C.pendingUnbuild = nil
+            check(okS and zTop == 0 and okU and zUnder == -1,
+                "E5 客戶端拆入口樓梯：人在地面站在洞口旁的地面拆、不走下去；人在地下照舊找地下那層（地面 "
+                .. tostring(zTop) .. "、地下 " .. tostring(zUnder) .. "）")
+
             -- 塊裡還有別座入口（室裡那格有樓梯頂片）：有人在下面也放行，洞照補
             local other = at(x, Y0 + 4)
             local has0 = other.has
