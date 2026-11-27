@@ -567,15 +567,49 @@ local function queueUnbuild(b)
     if b.got >= #b.list and #b.scrapping == 0 then finish(b) end
 end
 
+-- 這一批裡有沒有地下室最後一座入口樓梯（Dismantle.entryLeft：塊裡沒有別座）、塊裡又沒人（有人時伺服器回 LAST_STAIR，
+-- 預覽同一份，不必再問）
+local function lastEntry(items)
+    local D = MinidoracatBuilder.Dismantle
+    for _, it in ipairs(items) do
+        if it.route ~= "scrap" and it.kind == "stairs" and it.obj and Entry.digStair(it.name) then
+            local others, under = D.entryLeft(D.plan(it.obj, "stairs"))
+            if others == 0 and not under then return true end
+        end
+    end
+    return false
+end
+
+-- 拆最後一座入口前的確認框（拆了就下不去；同「全部拔掉」的 danger 樣式、不擋操作、開在游標旁）。按確認才送；取消照整批
+-- 被拒回 onDone（refused＝CANCELLED：一區拆除不跳總結、復原結束這一輪）。沒有框架回 nil，照送（有人在下面伺服器照擋）
+local function confirmLast(player, items, onDone)
+    local UI = MinidoracatUI and MinidoracatUI.v1
+    if not (UI and UI.Dialog and UI.CAPABILITIES and UI.CAPABILITIES.dialog) then return nil end
+    local pn = player:getPlayerNum()
+    return UI.Dialog.show({ title = getText("IGUI_MBLD_LastStair_Title"), text = getText("IGUI_MBLD_LastStair_Text"),
+        confirmText = getText("IGUI_MBLD_LastStair_Ok"), cancelText = getText("UI_Cancel"), danger = true, opaque = true,
+        theme = UI.Theme.create({ variant = "dark" }), modal = false,
+        anchor = not JoypadState.players[pn + 1] and "mouse" or nil,
+        onResult = function(ok)
+            if ok then
+                Client.dismantleMany(player, items, onDone, true)
+            elseif onDone then
+                onDone({ done = 0, total = #items, skipped = {}, refund = {}, stopped = false, refused = "CANCELLED", res = {} })
+            end
+        end })
+end
+
 -- 拆一串（一區拆除，或右鍵拆一件）：items[i] = { x, y, z, name（sprite 名稱）, kind, north（Entry.edgeNorth：在格邊上
 -- 動手的那條邊是不是北邊，其他 nil）, own（同一件各片所在的格子，走路時不站上去）, route = "builder"（本工具拆）
 -- | "scrap"（原版拆解，obj＝物件）, obj }，照拆的順序。
 -- builder 的照順序送一筆拆除請求，伺服器收下後兩種動作照 items 的順序一起排（沒有 builder 的不送請求，直接排）。
 -- 全部輪完、被拒或停下時呼叫 onDone({ done, total, skipped = { [碼] = 件數 }, refund = { [fullType] = 件數 }, stopped,
 -- refused＝整筆被拒的碼或 nil, res = { [items 的那一項] = true（拆好）或跳過的碼；沒輪到的沒有 } })；沒給 onDone 時自己跳通知。
--- 會清掉玩家目前排著的動作、取代還沒輪完的建造或拆除。回 nonce。
+-- 會清掉玩家目前排著的動作、取代還沒輪完的建造或拆除。回 nonce；有最後一座入口樓梯時先跳確認框（confirmLast）、回 nil。
+-- confirmed＝確認框按了確認（不再問）
 function Client.dismantleMany(player, items, ...)
-    local onDone = ...
+    local onDone, confirmed = ...
+    if not confirmed and lastEntry(items) and confirmLast(player, items, onDone) then return nil end
     lastNonce = lastNonce % 2000000000 + 1
     local n = lastNonce
     local list, index, t = {}, {}, {}

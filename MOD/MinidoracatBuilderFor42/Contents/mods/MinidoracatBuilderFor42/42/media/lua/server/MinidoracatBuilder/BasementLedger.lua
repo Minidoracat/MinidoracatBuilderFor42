@@ -159,6 +159,22 @@ local function openHole(sq)
     return had
 end
 
+-- 補洞（openHole 的反向；拆入口樓梯、回填入口格時用）：sq＝z=0 那格。已經有地板回 true；沒有就鋪泥土地（Place.DIRT），
+-- 確認真的放上去了才算（引擎丟的例外 Kahlua 只記 log、回 nil，同 Place 的 layFloor；半套的拿掉），重算、補推區域資料。
+-- 回 true, 新鋪的地板（本來就有地板時 nil；呼叫端要復原時拆它）或 false, 原因
+function BasementLedger.closeHole(sq)
+    if sq:getFloor() then return true, nil end
+    local obj = sq:addFloor(Place.DIRT)
+    if not (obj and sq:getObjects():contains(obj)) then
+        local left = sq:getFloor()
+        if left then sq:transmitRemoveItemFromSquare(left, false) end
+        return false, "hole not closed at " .. sq:getX() .. "," .. sq:getY() .. "," .. sq:getZ()
+    end
+    sq:RecalcAllWithNeighbours(true)
+    Place.repush(sq, nil)
+    return true, obj
+end
+
 -- 帳本寫好之後的一步：出錯只記 log、不丟錯。回 pcall 的結果
 local function step(what, fn, ...)
     local ok, res = pcall(fn, ...)

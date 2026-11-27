@@ -917,5 +917,10 @@
   "IGUI_MBLD_Refuse_DIG_DONE": "This tile is already dug. Pick one next to it that isn't.",
   "IGUI_MBLD_Refuse_DIG_ENTRY": "For an extra entrance, the 3 stair tiles and the tile in front of the stairs' foot must already be dug: dig them with \"Dig Basement Tile\" first. For a new basement, keep the whole staircase at least one tile away from this one.",
   "IGUI_MBLD_Basement_Partial": "Part of this dig wasn't finished (for example the entrance opening or the outer dirt walls). The materials were still used. Tell an admin when it happened: the log has a \"basement ... failed\" line (in multiplayer, the server's log).",
-  "IGUI_MBLD_Refuse_DIG_HUNG": "Something is mounted on this dirt wall (a picture, a switch, a wall decoration or paint). Take it down or remove it before digging through here."
+  "IGUI_MBLD_Refuse_DIG_HUNG": "Something is mounted on this dirt wall (a picture, a switch, a wall decoration or paint). Take it down or remove it before digging through here.",
+  "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "This is the last entrance stair of this basement and someone is still down there. They would be trapped. Wait until everyone is out.",
+  "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Last entrance, someone below",
+  "IGUI_MBLD_LastStair_Title": "Dismantle the last entrance stair?",
+  "IGUI_MBLD_LastStair_Text": "This is the last entrance stair of this basement. Once it is gone there is no way down, and the opening will be filled with dirt.",
+  "IGUI_MBLD_LastStair_Ok": "Dismantle"
 }

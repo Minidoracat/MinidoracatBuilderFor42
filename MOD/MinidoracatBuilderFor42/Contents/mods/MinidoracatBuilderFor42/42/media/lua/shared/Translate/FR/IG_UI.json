@@ -917,5 +917,10 @@
   "IGUI_MBLD_Refuse_DIG_DONE": "Cette case est déjà creusée. Choisissez-en une à côté qui ne l'est pas.",
   "IGUI_MBLD_Refuse_DIG_ENTRY": "Pour une entrée supplémentaire, les 3 cases de l'escalier et la case devant le pied de l'escalier doivent déjà être creusées : creusez-les d'abord avec \"Creuser une case de sous-sol\". Pour un nouveau sous-sol, gardez tout l'escalier à au moins une case de celui-ci.",
   "IGUI_MBLD_Basement_Partial": "Une partie de ce creusement n'a pas été terminée (par exemple l'ouverture de l'entrée ou les murs de terre extérieurs). Les matériaux ont quand même été utilisés. Indiquez à un admin quand c'est arrivé : le log contient une ligne \"basement ... failed\" (en multijoueur, dans le log du serveur).",
-  "IGUI_MBLD_Refuse_DIG_HUNG": "Quelque chose est fixé sur ce mur de terre (un tableau, un interrupteur, une décoration murale ou de la peinture). Décrochez-le ou retirez-le avant de creuser par ici."
+  "IGUI_MBLD_Refuse_DIG_HUNG": "Quelque chose est fixé sur ce mur de terre (un tableau, un interrupteur, une décoration murale ou de la peinture). Décrochez-le ou retirez-le avant de creuser par ici.",
+  "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "C'est le dernier escalier d'entrée de ce sous-sol et quelqu'un est encore en bas : il serait bloqué. Attendez que tout le monde soit remonté.",
+  "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Dernière entrée, quelqu'un en bas",
+  "IGUI_MBLD_LastStair_Title": "Démonter le dernier escalier d'entrée ?",
+  "IGUI_MBLD_LastStair_Text": "C'est le dernier escalier d'entrée de ce sous-sol. Une fois démonté, il n'y a plus moyen de descendre, et l'ouverture sera comblée avec de la terre.",
+  "IGUI_MBLD_LastStair_Ok": "Démonter"
 }

@@ -917,5 +917,10 @@
   "IGUI_MBLD_Refuse_DIG_DONE": "Esta casilla ya está cavada. Elige una al lado que no lo esté.",
   "IGUI_MBLD_Refuse_DIG_ENTRY": "Para una entrada adicional, las 3 casillas de la escalera y la casilla frente al pie de la escalera ya tienen que estar cavadas: cávalas primero con \"Cavar casilla de sótano\". Para un sótano nuevo, deja toda la escalera al menos a una casilla de este.",
   "IGUI_MBLD_Basement_Partial": "Una parte de esta excavación no se terminó (por ejemplo, la abertura de la entrada o los muros de tierra exteriores). Los materiales se gastaron igual. Avisa a un admin de cuándo pasó: en el log hay una línea \"basement ... failed\" (en multijugador, en el log del servidor).",
-  "IGUI_MBLD_Refuse_DIG_HUNG": "Hay algo colgado en esta pared de tierra (un cuadro, un interruptor, una decoración de pared o pintura). Descuélgalo o quítalo antes de cavar por aquí."
+  "IGUI_MBLD_Refuse_DIG_HUNG": "Hay algo colgado en esta pared de tierra (un cuadro, un interruptor, una decoración de pared o pintura). Descuélgalo o quítalo antes de cavar por aquí.",
+  "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "Es la última escalera de entrada de este sótano y todavía hay alguien abajo: se quedaría encerrado. Espera a que todos suban.",
+  "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Última entrada, alguien abajo",
+  "IGUI_MBLD_LastStair_Title": "¿Desarmar la última escalera de entrada?",
+  "IGUI_MBLD_LastStair_Text": "Es la última escalera de entrada de este sótano. Sin ella no hay forma de bajar, y la abertura se rellenará con tierra.",
+  "IGUI_MBLD_LastStair_Ok": "Desarmar"
 }

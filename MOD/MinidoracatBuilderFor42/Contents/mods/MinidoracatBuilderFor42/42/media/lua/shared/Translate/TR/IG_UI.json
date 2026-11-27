@@ -917,5 +917,10 @@
   "IGUI_MBLD_Refuse_DIG_DONE": "Bu kare zaten kazılmış. Yanında henüz kazılmamış birini seç.",
   "IGUI_MBLD_Refuse_DIG_ENTRY": "Ek bir giriş için merdivenin 3 karesi ve merdiven dibinin önündeki kare zaten kazılmış olmalı: önce \"Bodrum Karesi Kaz\" ile kaz. Yeni bir bodrum için merdivenin tamamı bu bodrumdan en az bir kare uzakta olmalı.",
   "IGUI_MBLD_Basement_Partial": "Bu kazının bir kısmı tamamlanmadı (örneğin giriş açıklığı veya dış toprak duvarlar). Malzemeler yine de harcandı. Ne zaman olduğunu bir yöneticiye söyleyin: logda bir \"basement ... failed\" satırı var (çok oyunculu oyunda sunucunun logunda).",
-  "IGUI_MBLD_Refuse_DIG_HUNG": "Bu toprak duvarda asılı bir şey var (tablo, anahtar, duvar süsü ya da boya). Buradan kazmadan önce indir ya da kaldır."
+  "IGUI_MBLD_Refuse_DIG_HUNG": "Bu toprak duvarda asılı bir şey var (tablo, anahtar, duvar süsü ya da boya). Buradan kazmadan önce indir ya da kaldır.",
+  "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "Bu, bu bodrumun son giriş merdiveni ve aşağıda hâlâ biri var; içeride mahsur kalır. Herkes çıkana kadar bekle.",
+  "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Son giriş, aşağıda biri var",
+  "IGUI_MBLD_LastStair_Title": "Son giriş merdiveni sökülsün mü?",
+  "IGUI_MBLD_LastStair_Text": "Bu, bu bodrumun son giriş merdiveni. Söküldükten sonra aşağı inmenin yolu kalmaz ve açıklık toprakla doldurulur.",
+  "IGUI_MBLD_LastStair_Ok": "Sök"
 }

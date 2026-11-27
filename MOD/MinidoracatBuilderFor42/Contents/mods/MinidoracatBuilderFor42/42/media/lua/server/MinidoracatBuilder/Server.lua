@@ -257,7 +257,8 @@ local function drop(player, sq, refund)
 end
 
 -- 移除並補地：樓梯清掉平台格的 ConnectedToStairs（Place.build 記的，同向的樓梯才能再蓋），平台照 plan.landing（清單）拆；
--- z ≤ 0 的地板拆了換泥土（原版 ISDismantleAction.lua:82-88）；本工具挖的水面填平、換回挖之前的地面（Place.fill）；
+-- 地下室入口樓梯（Entry.digStair、z=-1）先把每片正上方 z=0 的洞補成泥土地（BasementLedger.closeHole），一格補不了就拆回
+-- 已補的、不拆樓梯；z ≤ 0 的地板拆了換泥土（原版 ISDismantleAction.lua:82-88）；本工具挖的水面填平、換回挖之前的地面（Place.fill）；
 -- 掛上去的地面覆蓋、牆面疊圖拿掉那張、清覆蓋帳本。移除時引擎丟的
 -- 例外 Kahlua 只記 log、不往上丟（MethodCaller.java:34-43），pcall 看不到：每片拆完確認已經不在格子上，還在就當失敗（不退料）。
 local function removeAll(kind, plan)
@@ -274,6 +275,22 @@ local function removeAll(kind, plan)
         if not Place.detach(t.host, t.name) then
             if items then Overlays.put(t.sq, t.name, items, t.edge) end
             error("overlay not removed at " .. at)
+        end
+    end
+    if kind == "stairs" then
+        local added = {}
+        for _, o in ipairs(plan.remove) do
+            local s = o:getSquare()
+            local above = s:getZ() == -1 and Entry.digStair(o:getSprite():getName())
+                and getCell():getGridSquare(s:getX(), s:getY(), 0)
+            if above then
+                local ok, res = MinidoracatBuilder.BasementLedger.closeHole(above)
+                if not ok then
+                    for _, f in ipairs(added) do f:getSquare():transmitRemoveItemFromSquare(f, false) end
+                    error(res)
+                end
+                added[#added + 1] = res
+            end
         end
     end
     local top, west, squares = nil, false, {}
