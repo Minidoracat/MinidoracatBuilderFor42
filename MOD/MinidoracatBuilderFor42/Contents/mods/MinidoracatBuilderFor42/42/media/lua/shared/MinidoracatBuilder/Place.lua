@@ -2600,10 +2600,10 @@ local getSpecialObjects = squareMethods and squareMethods.__index.getSpecialObje
     or function(sq) return sq:getSpecialObjects() end
 local listSize = listMethods and listMethods.__index.size or function(list) return list:size() end
 Events.LoadGridsquare.Add(function(sq)
-    if waiting then kick() end -- 空圖門在等鄰格載入：有格子載入就重看一次
     local list = getSpecialObjects(sq)
     local n = listSize(list)
     if n == 0 then return end
+    if waiting then kick() end -- 空圖門在等鄰格載入：鄰格的空圖片本身是特殊物件，空格不用看
     local migrate = MinidoracatBuilder.Place.migrate
     for i = 0, n - 1 do migrate(list:get(i)) end
 end)

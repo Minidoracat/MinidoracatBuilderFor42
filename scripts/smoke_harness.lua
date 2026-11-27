@@ -31586,8 +31586,10 @@ print("情境（OrphanDoors）：圖塊包拿掉後的空圖門換成原版門�
     load({ a })
     tick()
     check(doorIn(x + 7, 804, true) == a and #built == 0 and pending() == 0, "OrphanDoors 9：帳本有那一組 → 這一片不動、進等待表、回呼摘掉")
-    fire("LoadGridsquare", sqAt(x, 800, 0))
-    check(pending() == 1, "OrphanDoors 9：等待中有格子載入 → 重掛一次")
+    fire("LoadGridsquare", sqAt(x, 801, 0))
+    check(pending() == 0, "OrphanDoors 9：等待中載入的是沒有特殊物件的格子 → 不重掛（鄰格的空圖片本身就是特殊物件）")
+    fire("LoadGridsquare", put(x, 800, true, { name = SD .. 1 }):getSquare())
+    check(pending() == 1, "OrphanDoors 9：等待中有帶特殊物件的格子載入 → 重掛一次")
     tick()
     check(doorIn(x + 7, 804, true) == a and pending() == 0, "OrphanDoors 9：鄰格還沒載入 → 繼續等、回呼摘掉")
     local rest = {}
