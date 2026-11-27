@@ -958,5 +958,5 @@
   "IGUI_MBLD_Indoor_InPart": "Już liczy się jako wnętrze; nad %1 polami wciąż nic nie ma",
   "IGUI_MBLD_Indoor_Here": "%1 (to, co widzisz)",
   "IGUI_MBLD_Indoor_Srv": "%1 (wynik serwera, według niego liczą się deszcz i temperatura ciała)",
-  "IGUI_MBLD_Indoor_Differ": "Wyniki się różnią: u ciebie to wnętrze, ale serwer uznaje tylko pomieszczenia z każdym polem zakrytym, więc deszcz nadal moczy, a temperatura ciała liczy się jak na zewnątrz. Zakryj jeszcze %1 pól, a po obu stronach będzie to wnętrze"
+  "IGUI_MBLD_Indoor_Differ": "Wyniki się różnią: u ciebie to wnętrze, ale serwer uznaje tylko pomieszczenia z każdym polem zakrytym, więc na niezakrytych polach pada deszcz, a temperatura ciała liczy się jak na zewnątrz. Zakryj jeszcze %1 pól, a po obu stronach będzie to wnętrze"
 }

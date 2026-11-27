@@ -958,5 +958,5 @@
   "IGUI_MBLD_Indoor_InPart": "Already counts as indoors; %1 tiles still have nothing above them",
   "IGUI_MBLD_Indoor_Here": "%1 (what you see)",
   "IGUI_MBLD_Indoor_Srv": "%1 (the server's result, which rain and body temperature follow)",
-  "IGUI_MBLD_Indoor_Differ": "The two differ: you see indoors, but the server only accepts rooms with every tile covered, so rain still gets you and body temperature counts as outdoors. Cover %1 more tiles and both count as indoors"
+  "IGUI_MBLD_Indoor_Differ": "The two differ: you see indoors, but the server only accepts rooms with every tile covered, so uncovered tiles still get rain and body temperature counts as outdoors. Cover %1 more tiles and both count as indoors"
 }

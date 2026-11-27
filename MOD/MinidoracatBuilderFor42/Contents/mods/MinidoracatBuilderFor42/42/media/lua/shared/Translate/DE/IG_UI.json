@@ -958,5 +958,5 @@
   "IGUI_MBLD_Indoor_InPart": "Zählt schon als drinnen; über %1 Feldern ist noch nichts",
   "IGUI_MBLD_Indoor_Here": "%1 (was du siehst)",
   "IGUI_MBLD_Indoor_Srv": "%1 (Ergebnis des Servers, danach richten sich Regen und Körpertemperatur)",
-  "IGUI_MBLD_Indoor_Differ": "Die beiden weichen ab: Bei dir zählt es als drinnen, der Server akzeptiert aber nur Räume, in denen jedes Feld abgedeckt ist – du wirst also nass und die Körpertemperatur zählt wie draußen. Deck noch %1 Felder ab, dann zählt es überall als drinnen"
+  "IGUI_MBLD_Indoor_Differ": "Die beiden weichen ab: Bei dir zählt es als drinnen, der Server akzeptiert aber nur Räume, in denen jedes Feld abgedeckt ist – auf nicht abgedeckten Feldern wirst du nass, und die Körpertemperatur zählt wie draußen. Deck noch %1 Felder ab, dann zählt es überall als drinnen"
 }

@@ -958,5 +958,5 @@
   "IGUI_MBLD_Indoor_InPart": "Já conta como interior; ainda há %1 quadrados sem nada por cima",
   "IGUI_MBLD_Indoor_Here": "%1 (o que você vê)",
   "IGUI_MBLD_Indoor_Srv": "%1 (resultado do servidor, que vale para chuva e temperatura corporal)",
-  "IGUI_MBLD_Indoor_Differ": "Os dois não batem: você vê interior, mas o servidor só aceita cômodos com todos os quadrados cobertos, então a chuva ainda molha e a temperatura corporal conta como exterior. Cubra mais %1 quadrados e os dois contarão como interior"
+  "IGUI_MBLD_Indoor_Differ": "Os dois não batem: você vê interior, mas o servidor só aceita cômodos com todos os quadrados cobertos, então nos quadrados descobertos a chuva molha e a temperatura corporal conta como exterior. Cubra mais %1 quadrados e os dois contarão como interior"
 }

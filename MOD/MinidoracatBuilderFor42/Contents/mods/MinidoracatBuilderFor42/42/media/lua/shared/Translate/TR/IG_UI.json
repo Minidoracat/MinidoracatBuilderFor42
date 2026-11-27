@@ -958,5 +958,5 @@
   "IGUI_MBLD_Indoor_InPart": "Zaten iç mekân sayılıyor; üstü hâlâ açık %1 kare var",
   "IGUI_MBLD_Indoor_Here": "%1 (senin gördüğün)",
   "IGUI_MBLD_Indoor_Srv": "%1 (sunucunun sonucu; yağmur ve vücut ısısı buna göre)",
-  "IGUI_MBLD_Indoor_Differ": "İkisi farklı: sende iç mekân görünüyor ama sunucu yalnızca her karesi kapalı odaları kabul ediyor; yani yağmur ıslatmaya devam eder ve vücut ısısı dışarıdaki gibi hesaplanır. %1 kare daha kapatırsan iki tarafta da iç mekân olur"
+  "IGUI_MBLD_Indoor_Differ": "İkisi farklı: sende iç mekân görünüyor ama sunucu yalnızca her karesi kapalı odaları kabul ediyor; yani kapatılmamış karelerde yağmur ıslatır ve vücut ısısı dışarıdaki gibi hesaplanır. %1 kare daha kapatırsan iki tarafta da iç mekân olur"
 }

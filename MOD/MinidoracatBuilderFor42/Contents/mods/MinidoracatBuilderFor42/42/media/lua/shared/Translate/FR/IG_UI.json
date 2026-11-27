@@ -958,5 +958,5 @@
   "IGUI_MBLD_Indoor_InPart": "Compte déjà comme intérieur ; %1 cases n'ont encore rien au-dessus",
   "IGUI_MBLD_Indoor_Here": "%1 (ce que vous voyez)",
   "IGUI_MBLD_Indoor_Srv": "%1 (calcul du serveur, c'est lui qui compte pour la pluie et la température corporelle)",
-  "IGUI_MBLD_Indoor_Differ": "Les deux diffèrent : vous voyez un intérieur, mais le serveur n'accepte que les pièces dont chaque case est couverte ; la pluie vous mouille donc toujours et la température corporelle compte comme dehors. Couvrez encore %1 cases et ce sera un intérieur des deux côtés"
+  "IGUI_MBLD_Indoor_Differ": "Les deux diffèrent : vous voyez un intérieur, mais le serveur n'accepte que les pièces dont chaque case est couverte ; sur les cases non couvertes la pluie vous mouille et la température corporelle compte comme dehors. Couvrez encore %1 cases et ce sera un intérieur des deux côtés"
 }

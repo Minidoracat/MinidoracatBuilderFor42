@@ -958,5 +958,5 @@
   "IGUI_MBLD_Indoor_InPart": "Ya cuenta como interior; aún hay %1 casillas sin nada encima",
   "IGUI_MBLD_Indoor_Here": "%1 (lo que ves tú)",
   "IGUI_MBLD_Indoor_Srv": "%1 (lo que calcula el servidor; la lluvia y la temperatura corporal siguen esto)",
-  "IGUI_MBLD_Indoor_Differ": "No coinciden: tú lo ves como interior, pero el servidor solo acepta habitaciones con todas las casillas cubiertas, así que la lluvia te sigue mojando y la temperatura corporal cuenta como exterior. Cubre %1 casillas más y contará como interior en ambos"
+  "IGUI_MBLD_Indoor_Differ": "No coinciden: tú lo ves como interior, pero el servidor solo acepta habitaciones con todas las casillas cubiertas, así que en las casillas sin cubrir te moja la lluvia y la temperatura corporal cuenta como exterior. Cubre %1 casillas más y contará como interior en ambos"
 }
