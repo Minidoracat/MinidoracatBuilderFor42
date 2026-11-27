@@ -22689,6 +22689,32 @@ end)()
         check(finds == 1 and #pushes == 0 and R.state() == "done" and (R.reason()) == "LEFT" and sum and sum.blocked.OCCUPIED == 1,
             "一片只讓一次：走開後還是有人就列進沒蓋的")
 
+        -- 多格配方（#5）：站在配方第二格、站在只擋不畫的格 → 一樣讓位，避開的格子是整件；腳下不在那件上不讓
+        local realCell = getCell
+        getCell = function() return { getGridSquare = function(_, x, y, z) return { x = x, y = y, z = z } end } end
+        local partsFor = { ["recipe:rn_bench"] = { { 0, 0, 0, "b_0" }, { 1, 0, 0, "b_1" }, { 1, 1, 0, nil } } }
+        B.Recipes = { parts = function(id) return partsFor[id] end }
+        local ownN
+        AdjacentFreeTileFinder = { Find = function(_, _, own) finds = finds + 1; ownN = own and #own; return { side = true } end }
+        local function yields(x, y)
+            newPlan()
+            local p = put("recipe:rn_bench", x, y, 0)
+            S[p], DET[p] = "blocked", "OCCUPIED"
+            actions, finds, ownN = {}, 0, nil
+            local s = R.start(K)
+            run(1)
+            local ok = s == true and #actions == 1 and actions[1].walkTo ~= nil and finds == 1 and ownN == 3
+            R.stop()
+            return ok, s
+        end
+        local second = yields(-1, 0)   -- 第二格 (1,0) 落在 K 腳下 (100,100)
+        local blockOnly = yields(-1, -1) -- 只擋不畫的格 (1,1) 落在 K 腳下
+        local _, away = yields(1, 0)   -- 整件在 (101..102)：腳下不在上面
+        check(second and blockOnly and away == nil,
+            "多格配方：站在第二格、站在只擋不畫的格都先讓位（避開整件 3 格）；腳下不在那件上不讓（"
+            .. tostring(second) .. "," .. tostring(blockOnly) .. "," .. tostring(away) .. "）")
+        B.Recipes, getCell = nil, realCell
+
         B.PlanCheck.state, AdjacentFreeTileFinder, ISWalkToTimedAction, K.getCurrentSquare = realState, realAF, realWalk, realHere
     end
 
