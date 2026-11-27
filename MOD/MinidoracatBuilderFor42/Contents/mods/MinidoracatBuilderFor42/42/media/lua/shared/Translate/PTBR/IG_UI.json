@@ -925,5 +925,10 @@
   "IGUI_MBLD_Start_2": "Aqui aparecem os materiais e as ferramentas. Clique em Construir.",
   "IGUI_MBLD_Start_3": "Clique no chão para colocar; segure e arraste para pôr uma fileira.",
   "IGUI_MBLD_Start_4": "Para um prédio inteiro: clique em Plano para desenhar o projeto e depois em Construir pelo projeto.",
-  "IGUI_MBLD_Start_3_Pad": "Mova o cursor com o direcional e aperte A para colocar; LB/RB giram, B cancela."
+  "IGUI_MBLD_Start_3_Pad": "Mova o cursor com o direcional e aperte A para colocar; LB/RB giram, B cancela.",
+  "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "Esta é a última escada de entrada deste porão e ainda tem alguém lá embaixo, que ficaria preso. Espere todo mundo subir.",
+  "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Última entrada, alguém embaixo",
+  "IGUI_MBLD_LastStair_Title": "Desmontar a última escada de entrada?",
+  "IGUI_MBLD_LastStair_Text": "Esta é a última escada de entrada deste porão. Sem ela não tem como descer, e a abertura vai ser preenchida com terra.",
+  "IGUI_MBLD_LastStair_Ok": "Desmontar"
 }

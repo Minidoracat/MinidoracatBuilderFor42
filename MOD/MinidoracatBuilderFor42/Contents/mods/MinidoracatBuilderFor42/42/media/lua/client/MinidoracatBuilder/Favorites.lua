@@ -17,10 +17,14 @@ local END = "#end"
 local MAX_NAME = 128 -- 同 Entry.sprite 的上限
 
 -- 檔案內容 → list（{ n, 名稱… }，照檔案順序）、set（名稱 → true）。空行、前後空白、重複、過長、# 開頭的略過。
+-- 最近用的（Recent.lua）也走這裡：1.5.x 存的挖一格舊代號（Entry.OLD_DIG_CELL）換成現在的 Entry.DIG_CELL。
+-- 這兩個檔只收得到目錄與吸管選得到的項目，封頂（同一張圖）從來進不來，所以檔裡的舊代號一定是挖一格
 function Favorites.parse(text)
     local list, set = { n = 0 }, {}
+    local E = MinidoracatBuilder.Entry
     for line in (text or ""):gmatch("[^\r\n]+") do
         local name = line:match("^%s*(.-)%s*$")
+        if name == E.OLD_DIG_CELL then name = E.DIG_CELL end
         if name ~= "" and #name <= MAX_NAME and name:sub(1, 1) ~= "#" and not set[name] then
             set[name] = true
             list.n = list.n + 1

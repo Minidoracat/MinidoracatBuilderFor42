@@ -925,5 +925,10 @@
   "IGUI_MBLD_Start_2": "Tutaj pojawią się materiały i narzędzia. Naciśnij „Wybuduj”.",
   "IGUI_MBLD_Start_3": "Kliknij na ziemi, żeby postawić; przytrzymaj i przeciągnij, żeby postawić rząd.",
   "IGUI_MBLD_Start_4": "Cały budynek: naciśnij „Planuj”, narysuj projekt, potem „Buduj według projektu”.",
-  "IGUI_MBLD_Start_3_Pad": "Przesuń kursor krzyżakiem i naciśnij A, żeby postawić; LB/RB obraca, B anuluje."
+  "IGUI_MBLD_Start_3_Pad": "Przesuń kursor krzyżakiem i naciśnij A, żeby postawić; LB/RB obraca, B anuluje.",
+  "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "To ostatnie schody wejściowe tej piwnicy, a na dole ktoś jeszcze jest i zostałby uwięziony. Poczekaj, aż wszyscy wyjdą.",
+  "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Ostatnie wejście, ktoś na dole",
+  "IGUI_MBLD_LastStair_Title": "Rozmontować ostatnie schody wejściowe?",
+  "IGUI_MBLD_LastStair_Text": "To ostatnie schody wejściowe tej piwnicy. Bez nich nie da się zejść na dół, a otwór zostanie zasypany ziemią.",
+  "IGUI_MBLD_LastStair_Ok": "Rozmontuj"
 }

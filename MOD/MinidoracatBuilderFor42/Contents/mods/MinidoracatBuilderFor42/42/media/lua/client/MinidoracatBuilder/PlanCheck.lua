@@ -7,7 +7,7 @@
 -- 會自己消失、又不改物件數的原因（PlanCheck.RECHECK：有人或車擋著、配方太暗）看不出來：身邊的片隔一段時間重查一次。
 -- 放不下（BLOCKED）的片也隔 STALE_MS 重查：撐它的東西可能蓋在別格、藍圖外，那一格的物件數比不到。解除時物件數不變、
 -- 也沒有別的通知的原因（STALE：被加進安全屋、權限、舊容器清空、上一層蓋好了）同樣。
--- 蓋好的多格組（車庫門、雙開門、坡道）也隔 STALE_MS 重查整組：物件數只比錨點那格，其他格被拆看不出來。
+-- 蓋好的多格組（車庫門、雙開門、坡道）與多格的配方片（蓋好沒都算）也隔 STALE_MS 重查整片：物件數只比一格，其他格被拆、被擋看不出來。
 -- 放不下、但旁邊還有會蓋的片的，細節碼報 WAIT（等旁邊先蓋好，見 waiting），狀態照舊是 blocked。
 -- 沒有地上的藍圖時 OnTick 第一行就離開。
 require "MinidoracatBuilder/Entry"
@@ -193,24 +193,27 @@ end
 local function built(id, x, y, z, d, w, sq)
     local cell = getCell()
     if isRecipe(id) then
-        -- 照這一面第一格有圖的（Recipes.tile，可能不在錨點那格）：換了面的配方片不算蓋好；物件數也看這格（回 dx, dy）
+        -- 照這一面第一格有圖的（Recipes.tile，可能不在錨點那格）：換了面的配方片不算蓋好；物件數也看這格（回 dx, dy）。
+        -- 多格的每一格有圖的都要在（Recipes.parts）：缺一格不算蓋好。多格的不論蓋好沒都回 multi＝true：sweep 隔 STALE_MS
+        -- 重查整片（物件數只比一格，別格被拆、被擋看不出來）
         local R = recipesOf()
         if not (R and R.tile) then return false end
         local want, dx, dy = R.tile(id, d)
         if want == nil then return false end
         dx, dy = dx or 0, dy or 0
+        local parts = R.parts and R.parts(id, d)
+        local multi = parts ~= nil and #parts > 1
         local s = (dx == 0 and dy == 0) and sq or cell:getGridSquare(x + dx, y + dy, z)
-        if not (s and eachTile(s, function(name) return name == want end)) then return false, dx, dy end
-        -- 多格的每一格有圖的都要在（Recipes.parts）：缺一格不算蓋好；多格的蓋好後照多格組隔 STALE_MS 重查
-        local n = 0
-        for _, c in ipairs(R.parts and R.parts(id, d) or {}) do
-            if c[4] then
-                n = n + 1
-                local t = cell:getGridSquare(x + c[1], y + c[2], z + c[3])
-                if not (t and eachTile(t, function(name) return name == c[4] end)) then return false, dx, dy end
+        if not (s and eachTile(s, function(name) return name == want end)) then return false, dx, dy, multi end
+        if multi then
+            for _, c in ipairs(parts) do
+                if c[4] and not (c[1] == dx and c[2] == dy and c[3] == 0) then
+                    local t = cell:getGridSquare(x + c[1], y + c[2], z + c[3])
+                    if not (t and eachTile(t, function(name) return name == c[4] end)) then return false, dx, dy, multi end
+                end
             end
         end
-        return true, dx, dy, n > 1
+        return true, dx, dy, multi
     end
     local entry = Entry.resolve(id)
     local spr, offs, set
@@ -493,8 +496,13 @@ local function judge(player, r, sq)
         local rec = R.get(id)
         if rec.cover then return "blocked", "COVER" end -- 牆面油漆、壁紙、灰泥：照圖蓋不了，要自己用原版游標
         if not Check.inReach(player, x, y, z) then return "far", "TOO_FAR" end
-        -- 那一面每一格的地形（原版 isValidPerSquare）：第二格被擋住也不能蓋
-        if R.fits and not R.fits(player, id, x, y, z, d) then return "blocked", "BLOCKED" end
+        -- 那一面每一格的地形（原版 isValidPerSquare）：第二格被擋住也不能蓋；只擋不畫的格上有人是 OCCUPIED
+        if R.fits then
+            local fine, why = R.fits(player, id, x, y, z, d)
+            if not fine then return "blocked", why or "BLOCKED" end
+        end
+        -- 別人的安全屋：同原版 isValid 只看錨點那格、只在連線時看（ISBuildIsoEntity.lua:453-456）
+        if isClient() and sq and SafeHouse.isSafeHouse(sq, player:getUsername(), true) then return "blocked", "SAFEHOUSE" end
         local pn = player:getPlayerNum()
         local valid, can = R.state(pn, rec)
         if not valid then return "blocked", "SKILL" end
@@ -531,7 +539,8 @@ local function evaluate(player, p, r)
     -- 物件數看 built 查圖的那一格（配方片第一格有圖的可能不在錨點）：那一件被拆掉時 sweep 才看得出來
     r.wx, r.wy = ok and dx or 0, ok and dy or 0
     r.sig = sigOf((r.wx == 0 and r.wy == 0) and sq or cell:getGridSquare(x + r.wx, y + r.wy, z))
-    r.group = (ok and done and group) or nil -- 蓋好的多格組：sweep 隔 STALE_MS 重查整組
+    -- 多格組：sweep 隔 STALE_MS 重查整片（圖塊的只在蓋好後回，配方的蓋好沒都回）
+    r.group = (ok and group) or nil
     if ok and done then
         r.s, r.c = "done", nil
         return
@@ -634,9 +643,9 @@ local function sweep(player, now)
                     PlanCheck.touch(sx, sy, z)
                 elseif c or r.group then
                     -- 有細節碼的只有 RECHECK 與 STALE 定時重查（缺料、缺工具、技能不夠等要等材料或技能變了才重排）；
-                    -- 沒有細節碼的是蓋好的多格組（r.group）。不能寫成 c and (…) or stale：c 不在表裡時會變成 stale
-                    local every = stale
-                    if c then every = recheck[c] or (STALE[c] and stale) end
+                    -- 多格組（r.group）另外隔 STALE_MS 查。不能寫成 c and (…) or stale：c 不在表裡時會變成 stale
+                    local every = r.group and stale or nil
+                    if c then every = recheck[c] or (STALE[c] and stale) or every end
                     local at = r.at or now -- 上次算這一片的時間（tick 記的）
                     if every and (now < at or now - at >= every) then push(p) end
                 end

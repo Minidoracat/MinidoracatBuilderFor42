@@ -858,7 +858,8 @@ local function evaluate(player, b)
 end
 
 -- 玩家腳下那一格上還沒蓋、只被玩家自己擋住的片：PlanCheck 判成 OCCUPIED 的，或這一輪挑批時才發現而跳過的。
--- 那一格還有別人、殭屍或動物就不算。回 那片, 它佔的格子（IsoGridSquare）；沒有回 nil
+-- 那一格還有別人、殭屍或動物就不算。配方片看 Recipes.parts 的每一格（含只擋不畫的格），其他看圖的 Entry.cells。
+-- 回 那片, 它佔的格子（IsoGridSquare）；沒有回 nil
 local function standingOn(player, plan)
     local here, PC = player:getCurrentSquare(), planCheck()
     if not here or here:getMovingObjects():size() ~= 1 then return nil end
@@ -874,11 +875,18 @@ local function standingOn(player, plan)
             if state ~= "blocked" or detail ~= "OCCUPIED" then return end
         end
         local id, x, y, z, d = resolve(p)
-        local entry = id and id:sub(1, #RECIPE) ~= RECIPE and Entry.resolve(id)
-        local spr = entry and Entry.face(entry, d)
-        if not spr then return end
+        local offs
+        if id and id:sub(1, #RECIPE) == RECIPE then
+            local R = B.Recipes
+            offs = R and R.parts and R.parts(id, d)
+        else
+            local entry = id and Entry.resolve(id)
+            local spr = entry and Entry.face(entry, d)
+            offs = spr and Entry.cells(spr)
+        end
+        if not offs then return end
         local list, hit = {}, false
-        for _, o in ipairs(Entry.cells(spr)) do
+        for _, o in ipairs(offs) do
             local cx, cy, cz = x + o[1], y + o[2], z + o[3]
             if cx == hx and cy == hy and cz == hz then hit = true end
             local sq = getCell():getGridSquare(cx, cy, cz)

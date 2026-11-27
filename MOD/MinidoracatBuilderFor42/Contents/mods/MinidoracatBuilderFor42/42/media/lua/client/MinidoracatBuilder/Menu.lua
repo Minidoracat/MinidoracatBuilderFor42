@@ -202,10 +202,11 @@ function Menu.pickTile(playerNum, name)
     if W and W.open(playerNum) then W.setQuery(name) end
 end
 
--- 挖地下室的三個項目 ID 借用原版的圖名（Rules.DIG）：世界上本來就有同名的物件（引擎補的隱形地板、地圖的地下土塊），
--- 點到的是它們，不是本 MOD 能蓋的東西：照有挖掘之前一樣當不能蓋的原版圖（同 Rules.kindOf 的 UNLISTED：LUA）
+-- 挖地下室的三個項目 ID 借用原版的圖名（Rules.DIG）：世界上本來就有同名的物件（地圖的地下土塊），點到的是它們，
+-- 不是本 MOD 能蓋的東西：照有挖掘之前一樣當不能蓋的原版圖（同 Rules.kindOf 的 UNLISTED：LUA）。
+-- 封頂（Entry.SEAL，引擎補的或本工具補的隱形地板）也不收：只由室內檢查的補封頂放
 local function why(name)
-    if MinidoracatBuilder.Rules.DIG[name] then return "LUA" end
+    if MinidoracatBuilder.Rules.DIG[name] or name == Entry.SEAL then return "LUA" end
     return Entry.why(name)
 end
 
