@@ -231,7 +231,9 @@ function Panel.new(UI, playerNum, res, lines)
     local sx, sy = getPlayerScreenLeft(playerNum), getPlayerScreenTop(playerNum)
     local sw, sh = getPlayerScreenWidth(playerNum), getPlayerScreenHeight(playerNum)
     local w = math.min(sw - 40, math.floor(400 * s))
-    local innerW = w - 2 * PAD
+    -- 結果放捲動區（右邊留捲軸槽，同 Capture 的摘要區）：小解析度、大字放不下時捲動，按鈕一直在視窗裡（de1 960×540 實機溢出）
+    local box = UI.ScrollPanel.new({ x = 0, y = 0, width = w, height = fh, theme = theme })
+    local innerW = box:contentWidth() - PAD
     local rows, y = {}, 0
     for _, l in ipairs(lines) do
         for _, line in ipairs(UI.Text.wrap(l.s, innerW, font)) do -- 框架快取，只讀；德文長句照寬度換行
@@ -250,11 +252,16 @@ function Panel.new(UI, playerNum, res, lines)
     self.win = win
     Indoor.panel = self -- 建到一半出錯時 Indoor.open 收得到
     local top = win:contentTop() + GAP
-    local h = math.min(sh - 40, top + y + GAP + btnH + PAD)
+    local below = GAP + btnH + PAD
+    local view = math.max(fh, math.min(y, sh - 40 - top - below))
+    local h = top + view + below
     win:setHeight(h)
     win:setX(sx + math.floor((sw - w) / 2))
     win:setY(sy + math.floor((sh - h) / 2))
-    local body = ISPanel:new(0, top, w, y)
+    box:setY(top)
+    box:setHeight(view)
+    win:addChild(box)
+    local body = ISPanel:new(0, 0, box:contentWidth(), y)
     body:initialise()
     body.background = false
     body.render = function(el)
@@ -263,7 +270,7 @@ function Panel.new(UI, playerNum, res, lines)
             el:drawText(r.s, PAD, r.y, r.c.r, r.c.g, r.c.b, r.c.a or 1, font)
         end
     end
-    win:addChild(body)
+    box:addChild(body)
     local by = h - PAD - btnH
     local close = UI.Button.new({ x = 0, y = by, height = btnH, title = getText("UI_Close"), theme = theme, font = font,
         onClick = function() win:close() end })
@@ -289,7 +296,7 @@ function Indoor.open(playerNum, sq)
     local res = Indoor.check(sq)
     local lines = Indoor.lines(res)
     local W = B.Window
-    local UI = W and W.ui({ "window", "controls", "textWrap" })
+    local UI = W and W.ui({ "window", "controls", "textWrap", "scrollPanel" })
     local function toast()
         local t = {}
         for i, l in ipairs(lines) do t[i] = l.s end
