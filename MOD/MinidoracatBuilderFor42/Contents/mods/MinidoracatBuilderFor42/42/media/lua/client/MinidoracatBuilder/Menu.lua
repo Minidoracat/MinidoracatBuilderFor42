@@ -20,7 +20,7 @@ local Entry, Area, Recipes = MinidoracatBuilder.Entry, MinidoracatBuilder.Area, 
 local Menu = MinidoracatBuilder.Menu or {}
 MinidoracatBuilder.Menu = Menu
 
--- 點到的格子上、以及正上方那格的屋頂（在上一層的屋頂從底下點不到：從屋裡點地板就拆得到頭上那片），本 MOD 蓋的東西，
+-- 點到的格子上、以及正上方那格的屋頂與封頂（在上一層的從底下點不到：從屋裡點地板就拆得到頭上那片），本 MOD 蓋的東西，
 -- 含點到的格子上本 MOD 掛的地面覆蓋與牆上疊圖（Dismantle.overlays）。同一件（多格、樓梯三片）只列一次（Area.scan）。
 -- 回 targets, others：targets＝本工具拆的 { obj 或 overlay, kind, plan, name＝sprite 名稱, route = "builder" }；
 -- others＝不歸本工具拆的（點到的格子上，route＝pickup／scrap／none／sheet，見 Area.route）

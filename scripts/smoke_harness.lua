@@ -31455,6 +31455,67 @@ print("挖一格換代號（invisible_01_0 → invisible_01_1）、封頂 Entry.
         .. tostring(c1) .. "/" .. tostring(cf) .. "）")
 end)()
 
+print("從底下拆封頂：右鍵與一區拆除掃上一層時也收本工具蓋的封頂（2026-11-28 室內）")
+;(function()
+    local B = MinidoracatBuilder
+    require "MinidoracatBuilder/Area"
+    require "MinidoracatBuilder/Menu"
+    local Area, Menu = B.Area, B.Menu
+    local keep = { map = spriteMap, order = spriteOrder, inst = instanceof }
+    local sealS = sprite(Entry.SEAL, 6111, { flags = { "solidfloor", "attachedFloor" } })
+    local floorS = sprite("sealfl_01_0", 6112, { flags = { "solidfloor" } })
+    world({ sealS, floorS })
+    instanceof = function(o, cls) return type(o) == "table" and o.class == cls end
+    -- 本 MOD 蓋的地板（modData 有 builderEntry）；mine＝false：引擎補的（玻璃屋頂底下那種），沒有記號
+    local function obj(sq, spr, mine)
+        local o = { class = "IsoThumpable", md = mine and { builderEntry = spr:getName() } or {} }
+        function o:getSprite() return spr end
+        function o:getSquare() return sq end
+        function o:getObjectIndex() return 0 end
+        function o:hasModData() return true end
+        function o:getModData() return self.md end
+        function o:isDismantable() return true end
+        function o:getBuildMaterials() return {} end
+        function o:hasBuildMaterials() return false end
+        function o:isFloor() return true end
+        function o:getProperties() return spr:getProperties() end
+        function o:getTextureName() return spr:getName() end
+        function o:getType() return spr:getType() end
+        function o:getSpriteGridObjectsIncludingSelf() return javaList({ self }) end
+        function o:isConnectedSpriteGridObject(x) return x == self end
+        function o:isStairsObject() return false end
+        function o:getContainer() return nil end
+        function o:getAttachedAnimSprite() return nil end
+        function o:isObjectNoContainerOrEmpty() return true end
+        function o:isBarricaded() return false end
+        function o:hasFluid() return false end
+        function o:getContainerCount() return 0 end
+        sq.objects[#sq.objects + 1] = o
+        return o
+    end
+    local down = {}
+    for x = 160, 162 do down[x] = square(x, 160, 0) end
+    local mine = obj(square(160, 160, 1), sealS, true)
+    obj(square(161, 160, 1), sealS, false)
+    obj(square(162, 160, 1), floorS, true)
+    local function here(x) return { getSquare = function() return down[x] end } end
+    local t1 = Menu.targets({ here(160) })
+    local t2 = Menu.targets({ here(161) })
+    local t3 = Menu.targets({ here(162) })
+    local K = player({ x = 160.5, y = 161.5, z = 0, cheat = true })
+    local list = Area.collect(160, 160, 162, 160, 0, K)
+    local ups = {}
+    for _, t in ipairs(list) do if t.z == 1 then ups[#ups + 1] = t end end
+    for x = 160, 162 do squares[x .. ",160,0"], squares[x .. ",160,1"] = nil, nil end
+    instanceof, spriteMap, spriteOrder = keep.inst, keep.map, keep.order
+    check(#t1 == 1 and t1[1].obj == mine and t1[1].kind == "floor" and #t2 == 0 and #t3 == 0,
+        "右鍵：從底下點地板列出頭上本工具蓋的封頂；引擎補的隱形地板、一般的二樓地板不列（" .. #t1 .. "/" .. #t2 .. "/"
+        .. #t3 .. "）")
+    check(#ups == 1 and ups[1].obj == mine and ups[1].route == "builder" and ups[1].code == nil and Area.sendable(ups[1]),
+        "一區拆除：從底下框收到頭上的封頂、預覽可拆；另兩格不收（" .. #ups .. " "
+        .. tostring(ups[1] and ups[1].code) .. "）")
+end)()
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")
