@@ -287,12 +287,16 @@ function PM.turnPiece(p, item)
     local id = item and item.id
     if type(id) ~= "string" then return nil end
     if id:sub(1, 7) == "recipe:" then
+        -- 配方片佔錨點往 +x、+y 那一塊（Recipes.span）：同下面多格家具，新面對齊轉過的佔地左上角。
+        -- 舊面 w×h 轉過去佔 x−(h−1)..x、y..y+w−1，新面從錨點往右下排，所以錨點往左移 h−1 格
         local R = B.Recipes
         local f = R and R.faces and R.faces(id)
         if not f or f.n == 0 then return nil end
-        if f.n == 1 then return p.d, 0, 0 end
+        local dx = 0
+        if R.span then dx = 1 - (select(2, R.span(id, p.d)) or 1) end
+        if f.n == 1 then return p.d, dx, 0 end
         for i = 1, f.n do
-            if f[i] == p.d then return f[i % f.n + 1], 0, 0 end
+            if f[i] == p.d then return f[i % f.n + 1], dx, 0 end
         end
         return nil
     end
@@ -846,14 +850,31 @@ function PM.redo()
     return true
 end
 
--- 世界座標的長方形裡的片：正在規劃的那一層，all＝全部樓層
+-- 世界座標的長方形裡的片：正在規劃的那一層，all＝全部樓層。配方片框到那一面任何一格（Recipes.parts，含上面幾層）就算整件
 local function inRect(x1, y1, x2, y2, all)
-    local plan, out = S.plan, {}
+    local plan, out, R, memo = S.plan, {}, B.Recipes, {}
     local lx, ly, hx, hy = math.min(x1, x2), math.min(y1, y2), math.max(x1, x2), math.max(y1, y2)
     local z = S.level - plan.oz
+    local function hit(x, y, pz) return x >= lx and x <= hx and y >= ly and y <= hy and (all or pz == z) end
     Plan.each(plan, function(p)
         local x, y = p.x + plan.ox, p.y + plan.oy
-        if x >= lx and x <= hx and y >= ly and y <= hy and (all or p.z == z) then out[#out + 1] = p end
+        local item = plan.items[p.it]
+        local id = item and item.id
+        local cells
+        if R and R.parts and type(id) == "string" and id:sub(1, 7) == "recipe:" then
+            local k = p.it * 8 + (p.d or 0)
+            if memo[k] == nil then
+                local list = R.parts(id, p.d)
+                memo[k] = list and list[1] and list or false -- 查不到那一面：照錨點那格
+            end
+            cells = memo[k]
+        end
+        local got = not cells and hit(x, y, p.z)
+        for _, c in ipairs(cells or {}) do
+            if got then break end
+            got = hit(x + c[1], y + c[2], p.z + c[3])
+        end
+        if got then out[#out + 1] = p end
     end)
     return out
 end

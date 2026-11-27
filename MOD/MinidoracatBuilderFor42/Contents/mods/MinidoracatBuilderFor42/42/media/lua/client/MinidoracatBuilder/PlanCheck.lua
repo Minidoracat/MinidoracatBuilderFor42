@@ -193,14 +193,24 @@ end
 local function built(id, x, y, z, d, w, sq)
     local cell = getCell()
     if isRecipe(id) then
-        -- 照這一面第一格有圖的（Recipes.tile，可能不在錨點那格）：換了面的配方片不算蓋好
+        -- 照這一面第一格有圖的（Recipes.tile，可能不在錨點那格）：換了面的配方片不算蓋好；物件數也看這格（回 dx, dy）
         local R = recipesOf()
         if not (R and R.tile) then return false end
         local want, dx, dy = R.tile(id, d)
         if want == nil then return false end
         dx, dy = dx or 0, dy or 0
         local s = (dx == 0 and dy == 0) and sq or cell:getGridSquare(x + dx, y + dy, z)
-        return s ~= nil and eachTile(s, function(name) return name == want end), dx, dy
+        if not (s and eachTile(s, function(name) return name == want end)) then return false, dx, dy end
+        -- 多格的每一格有圖的都要在（Recipes.parts）：缺一格不算蓋好；多格的蓋好後照多格組隔 STALE_MS 重查
+        local n = 0
+        for _, c in ipairs(R.parts and R.parts(id, d) or {}) do
+            if c[4] then
+                n = n + 1
+                local t = cell:getGridSquare(x + c[1], y + c[2], z + c[3])
+                if not (t and eachTile(t, function(name) return name == c[4] end)) then return false, dx, dy end
+            end
+        end
+        return true, dx, dy, n > 1
     end
     local entry = Entry.resolve(id)
     local spr, offs, set
@@ -483,6 +493,8 @@ local function judge(player, r, sq)
         local rec = R.get(id)
         if rec.cover then return "blocked", "COVER" end -- 牆面油漆、壁紙、灰泥：照圖蓋不了，要自己用原版游標
         if not Check.inReach(player, x, y, z) then return "far", "TOO_FAR" end
+        -- 那一面每一格的地形（原版 isValidPerSquare）：第二格被擋住也不能蓋
+        if R.fits and not R.fits(player, id, x, y, z, d) then return "blocked", "BLOCKED" end
         local pn = player:getPlayerNum()
         local valid, can = R.state(pn, rec)
         if not valid then return "blocked", "SKILL" end

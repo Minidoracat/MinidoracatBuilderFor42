@@ -50,12 +50,18 @@ local function computeParts(item, p)
     if type(id) ~= "string" then return nil end
     local cells
     if id:sub(1, 7) == "recipe:" then
+        -- 那一面每一格（Recipes.parts）；只會擋、沒有圖的格只畫地框。一格圖都查不到才算畫不出來
         local R = B.Recipes
-        local name, dx, dy
-        if R and R.tile then name, dx, dy = R.tile(id, p.d) end
-        local spr = name and Entry.sprite(name)
-        if not spr then return nil end
-        cells = { { dx or 0, dy or 0, 0, spr } }
+        local list = R and R.parts and R.parts(id, p.d)
+        if not list then return nil end
+        local any
+        cells = {}
+        for i, t in ipairs(list) do
+            local spr = t[4] and Entry.sprite(t[4])
+            any = any or spr
+            cells[i] = { t[1], t[2], t[3], spr }
+        end
+        if not any then return nil end
     else
         local entry = Entry.resolve(id)
         local spr = entry and Entry.face(entry, p.d)
@@ -82,7 +88,7 @@ local function partsOf(plan, p)
     return v
 end
 
--- 配方片那一面整塊的寬、深（Recipes.span）：虛影只畫第一格有圖的（computeParts），範圍要算整塊。
+-- 配方片那一面整塊的寬、深（Recipes.span）：有圖的格不一定填滿整塊（computeParts），範圍要算整塊。
 -- spans 是這次 extent 的快取（項目、朝向 → { w, h } 或 false）
 local function recipeSpan(plan, p, spans)
     local k = p.it * 8 + (p.d or 0)
