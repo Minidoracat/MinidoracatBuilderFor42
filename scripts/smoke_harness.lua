@@ -31392,8 +31392,8 @@ print("挖一格換代號（invisible_01_0 → invisible_01_1）、封頂 Entry.
         floorAt = B.Place.floorAt, ix = {} }
     for k, v in pairs(Ix) do if type(v) ~= "function" then keep.ix[k] = v end end
     check(SEAL == "invisible_01_0" and CELL == "invisible_01_1" and Entry.OLD_DIG_CELL == SEAL and B.Rules.DIG[CELL]
-        and not B.Rules.DIG[SEAL] and not B.Rules.DIG["invisible_01_2"],
-        "代號：挖一格是 invisible_01_1、封頂是 invisible_01_0，invisible_01_2 沒被佔用")
+        and not B.Rules.DIG[SEAL] and Entry.DIG_FILL == "invisible_01_2" and B.Rules.DIG[Entry.DIG_FILL],
+        "代號：挖一格是 invisible_01_1、封頂是 invisible_01_0，回填是 invisible_01_2（2026-11-28 回填）")
 
     -- 讀檔點：最愛與最近用過（快選列第一排）都走 Favorites.parse
     local list = Fav.parse("invisible_01_0\nfoo_01_1\n invisible_01_1 \n#end\n")
@@ -31611,6 +31611,255 @@ print("回填：集合拿掉格子（Basement.remove、快照的 drop）、少�
 
     isServer, isClient, getOnlinePlayers, getNumActivePlayers, getSpecificPlayer = keep[1], keep[2], keep[3], keep[4], keep[5]
     handlers.OnTick = ticks
+    undo()
+end)()
+
+print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動帳本、客戶端照回填之後的快照換（2026-11-28 回填）")
+;(function()
+    local B = MinidoracatBuilder
+    local Basement, Ledger, Store = B.Basement, B.BasementLedger, B.Store
+    local Z, FILL, S, D = -1, Entry.DIG_FILL, Entry.DIG_S, B.Basement.DIRT
+    local E, undo, ug, tk = HARNESS_ENGINE()
+    local keep = { isServer, isClient, getOnlinePlayers, instanceof, sb.KindDig, ItemTag.DIG_GRAVE, HARNESS_ROLL, spriteMap,
+        spriteOrder, getNumActivePlayers, getSpecificPlayer, Basement.recalcZ }
+    local ticks = handlers.OnTick
+    handlers.OnTick = {} -- 只跑這一段掛上的 tick
+    local yes, no = function() return true end, function() return false end
+    isServer, isClient = yes, no
+    sb.KindDig, ItemTag.DIG_GRAVE, HARNESS_ROLL = true, "DIG_GRAVE", "max"
+    local realInst = instanceof
+    instanceof = function(o, cls)
+        if cls == "IsoThumpable" then return type(o) == "table" and o.thump == true end
+        if cls == "IsoLightSwitch" then return type(o) == "table" and o.light == true end
+        return realInst(o, cls)
+    end
+    -- 假 IsoThumpable 補引擎有的 getAttachedAnimSprite（沒有附加圖回 null）、isStairsObject
+    local realThump, realStairs = IsoThumpable.new, buildUtil.getStairObjects
+    IsoThumpable.new = function(...)
+        local o = realThump(...)
+        o.thump = true -- 引擎是 IsoThumpable（上面的 instanceof 照它認）
+        function o:getAttachedAnimSprite() return nil end
+        function o:isStairsObject() return self.set.setIsStairs == true end
+        return o
+    end
+    -- 原版 buildUtil.getStairObjects：沿樓梯方向前後兩格內的樓梯片（ISBuildUtil.lua:500-540，skipFloor 不收平台）
+    buildUtil.getStairObjects = function(o)
+        local sq, out = o:getSquare(), {}
+        local t = o:getSprite():getType()
+        local west = t == T.stairsTW or t == T.stairsMW or t == T.stairsBW
+        for d = -2, 2 do
+            local s = getCell():getGridSquare(sq:getX() + (west and d or 0), sq:getY() + (west and 0 or d), sq:getZ())
+            for _, x in ipairs(s and s.objects or {}) do
+                if x.isStairsObject and x:isStairsObject() then out[#out + 1] = x end
+            end
+        end
+        return out
+    end
+    local function sp(name, id, o) return sprite(name, id, o) end
+    world({ sp(D.W, 0, { flags = { "WallW" } }), sp(D.N, 0, { flags = { "WallN" } }), sp(D.NW, 0, { flags = { "WallNW" } }),
+        sp(S, 5101, { flags = { "cutW", "solid" } }), sp(Entry.DIG_E, 5102, { flags = { "cutW", "solid" } }),
+        sp(Entry.DIG_CELL, 5103, { flags = { "solidfloor", "attachedFloor" } }), sp(FILL, 5112, {}),
+        sp("carpentry_02_96", 5104, { type = T.stairsBN, flags = { "EntityScript" } }),
+        sp("carpentry_02_97", 5105, { type = T.stairsMN, flags = { "EntityScript" } }),
+        sp("carpentry_02_98", 5106, { type = T.stairsTN, flags = { "EntityScript" } }),
+        sp("carpentry_02_88", 5107, { type = T.stairsBW, flags = { "EntityScript" } }),
+        sp("carpentry_02_89", 5108, { type = T.stairsMW, flags = { "EntityScript" } }),
+        sp("carpentry_02_90", 5109, { type = T.stairsTW, flags = { "EntityScript" } }),
+        sp(Entry.STAIR_FLOOR, 5110, { flags = { "solidfloor" } }), sp(B.Place.DIRT, 5111, { flags = { "solidfloor" } }) })
+    local function at(x, y, z) return getCell():getGridSquare(x, y, z or Z) end
+    local function dirtAt(x, y)
+        local sq, out = at(x, y), {}
+        for _, o in ipairs(sq and sq.objects or {}) do
+            local s = o.getSprite and o:getSprite()
+            for k, v in pairs(D) do
+                if s and s:getName() == v and not o.thump then out[#out + 1] = k end
+            end
+        end
+        table.sort(out)
+        return table.concat(out, ",")
+    end
+    -- 這一片每格的土牆照集合的外邊（同 c11）
+    local function wallsOk(x0, y0, x1, y1)
+        for x = x0, x1 do
+            for y = y0, y1 do
+                local h = Basement.has(x, y, Z)
+                local n, w = h ~= Basement.has(x, y - 1, Z), h ~= Basement.has(x - 1, y, Z)
+                if dirtAt(x, y) ~= (n and w and "NW" or n and "N" or w and "W" or "") then return false, x .. "," .. y end
+            end
+        end
+        return true
+    end
+    local function hasDirtFloor(x, y)
+        for _, o in ipairs(at(x, y).objects) do
+            if o:getSprite() and o:getSprite():getName() == B.Place.DIRT then return true end
+        end
+        return false
+    end
+    local function inLedger(x, y) return HARNESS_LEDGER("MinidoracatBuilderBasements", Store.pos(x, y, Z)) ~= nil end
+    local function tool(p)
+        local shovel = p.inv:add(item("Base.Shovel", { DIG_GRAVE = true }))
+        shovel.rolls = 0
+        function shovel:damageCheck() self.rolls = self.rolls + 1 return false end
+        return shovel
+    end
+    local nid = 9300
+    local function fill(p, x, y)
+        nid = nid + 1
+        nowMs = nowMs + 6000
+        local ok, _, a = build(p, nid, FILL, { x, y, Z, 0 })
+        if not ok and a and a.code == "NO_MATERIAL" then
+            give(p, a.need or {})
+            nid = nid + 1
+            ok, _, a = build(p, nid, FILL, { x, y, Z, 0 })
+        end
+        return ok and "OK" or tostring(a and a.code)
+    end
+
+    -- 挖一個往南下的入口：樓梯 (X0, Y0..Y0+2)、室 (X0−1..X0+1, Y0+3..Y0+4)、平台 (X0, Y0−1, 0)、洞 (X0, Y0..Y0+2, 0)
+    local X0, Y0 = 41000, 41000
+    -- 假格子的 addFloor 物件補引擎 IsoObject 有的方法（沒有附加圖、沒有 modData、是地板）
+    local function ugp(x, y, z, o)
+        local sq = ug(x, y, z, o)
+        local add = sq.addFloor
+        sq.addFloor = function(self, name)
+            local f = add(self, name)
+            f.getAttachedAnimSprite, f.hasModData, f.isFloor = function() return nil end, no, yes
+            return f
+        end
+        return sq
+    end
+    for gx = X0 - 3, X0 + 3 do for gy = Y0 - 2, Y0 + 7 do ugp(gx, gy) end end
+    local plat = ugp(X0, Y0 - 1, 0, { floor = {}, flags = { solidfloor = true } })
+    plat.dropped = {}
+    function plat:AddWorldInventoryItem(ft) self.dropped[ft] = (self.dropped[ft] or 0) + 1 end
+    local hs = {}
+    for i = 0, 2 do hs[i] = ugp(X0, Y0 + i, 0) end
+    local p = player({ id = 9201, x = X0 + 0.5, y = Y0 - 0.5, here = plat })
+    tool(p)
+    p.inv:add(item("Base.Hammer", { HAMMER = true }))
+    getOnlinePlayers = function() return javaList({ p }) end
+    local ok0, _, a0 = build(p, 9101, S, { X0, Y0, 0, 0 })
+    give(p, not ok0 and a0.code == "NO_MATERIAL" and a0.need or {})
+    local dugOk = build(p, 9102, S, { X0, Y0, 0, 0 })
+    local nCells = 0
+    for x = X0 - 1, X0 + 1 do for y = Y0, Y0 + 4 do if Basement.has(x, y, Z) then nCells = nCells + 1 end end end
+    check(dugOk and nCells == 9, "回填前置：挖好一個入口（9 格）（" .. tostring(dugOk) .. " " .. nCells .. "）")
+
+    -- 填室的東南角：拿掉集合與帳本、拆泥土地、土牆照新的外邊（東、南鄰格本來的土牆拆掉，這格補上北、西）、磨鏟子一次、
+    -- 附近的玩家收到帶 f 的快照；回 placed
+    local q = player({ id = 9202, x = X0 + 0.5, y = Y0 + 3.5, z = Z })
+    local shovel = tool(q)
+    getOnlinePlayers = function() return javaList({ q }) end
+    local n0 = Ledger.stats().n
+    local r1 = fill(q, X0 + 1, Y0 + 4)
+    local snap, placed = nil, false
+    for _, s in ipairs(sent) do
+        if s.cmd == "basements" and s.player == q then snap = s.args end
+        if s.cmd == "placed" then placed = true end
+    end
+    local wOk, wAt = wallsOk(X0 - 2, Y0 - 1, X0 + 2, Y0 + 6)
+    check(r1 == "OK" and not Basement.has(X0 + 1, Y0 + 4, Z) and not inLedger(X0 + 1, Y0 + 4) and Ledger.stats().n == n0 - 1
+        and not hasDirtFloor(X0 + 1, Y0 + 4) and wOk and dirtAt(X0 + 1, Y0 + 4) == "NW" and dirtAt(X0 + 2, Y0 + 4) == ""
+        and dirtAt(X0 + 1, Y0 + 5) == "" and shovel.rolls == 1 and placed and snap ~= nil and snap.f == true,
+        "回填一格：拿掉集合與帳本、拆泥土地、土牆照新的外邊、磨鏟子一次、附近的玩家收到帶 f 的快照（" .. r1 .. " walls="
+        .. tostring(wAt) .. " rolls=" .. shovel.rolls .. " f=" .. tostring(snap and snap.f) .. "）")
+
+    -- 拒絕：不是挖的格子、會切斷、一部分沒載入、格上有人、格上有物品、會拆掉的土牆上掛著東西
+    local function code(x, y)
+        local c = Check.item(q, FILL, 0, { x, y, Z, 0 })
+        return tostring(c)
+    end
+    local none = code(X0 + 1, Y0 + 4)
+    local cut = code(X0, Y0 + 3)
+    local farSq = at(X0 - 1, Y0 + 4)
+    local kSq = squares[(X0 - 1) .. "," .. (Y0 + 3) .. "," .. Z]
+    squares[(X0 - 1) .. "," .. (Y0 + 3) .. "," .. Z] = nil
+    local unloaded = code(X0 - 1, Y0 + 4)
+    squares[(X0 - 1) .. "," .. (Y0 + 3) .. "," .. Z] = kSq
+    farSq.moving = { {} }
+    local occupied = code(X0 - 1, Y0 + 4)
+    farSq.moving = {}
+    farSq.world = { {} }
+    local clear = code(X0 - 1, Y0 + 4)
+    farSq.world = {}
+    local south = at(X0 - 1, Y0 + 5)
+    local wall
+    for _, o in ipairs(south.objects) do if o:getSprite():getName() == D.N then wall = o end end
+    wall:addAttachedAnimSprite(sprite("t_hang", 0, {}))
+    local hung = code(X0 - 1, Y0 + 4)
+    wall.att = nil
+    local okNow = code(X0 - 1, Y0 + 4)
+    check(none == "FILL_NONE" and cut == "FILL_CUT" and unloaded == "PART_UNLOADED" and occupied == "OCCUPIED"
+        and clear == "FILL_CLEAR" and hung == "FILL_CLEAR" and okNow == "nil",
+        "回填拒絕：不是挖的格子 FILL_NONE、填了會切斷 FILL_CUT、那一塊有格子沒載入 PART_UNLOADED、格上有人 OCCUPIED、"
+        .. "格上有物品 FILL_CLEAR、南鄰格會拆掉的土牆上掛著東西 FILL_CLEAR；清掉就過（" .. none .. " " .. cut .. " " .. unloaded
+        .. " " .. occupied .. " " .. clear .. " " .. hung .. " " .. okNow .. "）")
+
+    -- 室填光，最後填入口：拆樓梯出錯 → INTERNAL、帳本與集合不動、不磨鏟子
+    local order = { { X0 - 1, Y0 + 4 }, { X0 + 1, Y0 + 3 }, { X0 - 1, Y0 + 3 }, { X0, Y0 + 4 }, { X0, Y0 + 3 } }
+    local rooms = true
+    for _, t in ipairs(order) do rooms = rooms and fill(q, t[1], t[2]) == "OK" end
+    local qq = player({ id = 9203, x = X0 + 0.5, y = Y0 - 0.5, here = plat })
+    local s2 = tool(qq)
+    getOnlinePlayers = function() return javaList({ qq }) end
+    local realFill = Ledger.fill
+    Ledger.fill = function(pl, cells, unstair) return realFill(pl, cells, function() error("boom") end) end
+    local bad = fill(qq, X0, Y0 + 1)
+    Ledger.fill = realFill
+    local kept = Basement.has(X0, Y0, Z) and Basement.has(X0, Y0 + 2, Z) and inLedger(X0, Y0 + 1) and s2.rolls == 0
+    local dStair, dCell = Entry.duration("dig", qq, FILL, { X0, Y0 + 1, Z }), Entry.duration("dig", qq, FILL, { X0 + 3, Y0, Z })
+    check(rooms and bad == "INTERNAL" and kept and dStair > dCell,
+        "回填入口：拆樓梯出錯 → INTERNAL、帳本與集合不動、不磨鏟子；填樓梯比填一格久（" .. tostring(rooms) .. " " .. bad
+        .. " " .. tostring(dStair) .. "/" .. tostring(dCell) .. "）")
+    -- 填中間那片：整組三片一起填、三個洞補回泥土地、樓梯照拆除退料（掉在腳下）、平台的地板留著、集合清空
+    local r3 = fill(qq, X0, Y0 + 1)
+    local stairsLeft, holes = 0, 0
+    for i = 0, 2 do
+        if Entry.digStairOn(at(X0, Y0 + i)) then stairsLeft = stairsLeft + 1 end
+        for _, o in ipairs(hs[i].objects) do
+            if o:getSprite() and o:getSprite():getName() == B.Place.DIRT then holes = holes + 1 end
+        end
+    end
+    local left = 0
+    for x = X0 - 1, X0 + 1 do for y = Y0, Y0 + 4 do if Basement.has(x, y, Z) or inLedger(x, y) then left = left + 1 end end end
+    local back = 0
+    for _, c in pairs(plat.dropped) do back = back + c end
+    local wOk2, wAt2 = wallsOk(X0 - 2, Y0 - 1, X0 + 2, Y0 + 6)
+    check(r3 == "OK" and stairsLeft == 0 and holes == 3 and left == 0 and back > 0 and s2.rolls == 3 and wOk2,
+        "回填入口：整組三片一起填、三個洞補回泥土地、樓梯照拆除退料、鏟子照三格磨、集合與帳本清空、土牆拆光（" .. r3 .. " stairs="
+        .. stairsLeft .. " holes=" .. holes .. " left=" .. left .. " back=" .. back .. " rolls=" .. s2.rolls .. " walls="
+        .. tostring(wAt2) .. "）")
+
+    -- 客戶端：帶 f 的快照連還在等 block 的格子也拿掉；比快照舊的 block 不加回；新的照加
+    isServer, isClient = no, yes
+    Basement.recalcZ = function() end
+    local px = 95000
+    getNumActivePlayers = function() return 1 end
+    getSpecificPlayer = function() return { getX = function() return px end, getY = function() return px end } end
+    local C = B.Client
+    local A = math.floor(px / Basement.AREA)
+    local VB = 1000000
+    local function seg(v, rect, f)
+        C.onServerCommand("basements", { ax = A, ay = A, i = 1, n = 1, v = v, b = { { rect } }, f = f })
+    end
+    seg(VB, { px, px, 2, 1 })
+    C.onServerCommand("dug", { t = { px + 2, px } })
+    seg(VB + 1, { px, px, 2, 1 })
+    local kept2 = Basement.has(px + 2, px, Z)
+    seg(VB + 2, { px, px, 1, 1 }, true)
+    local gone = not Basement.has(px + 1, px, Z) and not Basement.has(px + 2, px, Z) and Basement.has(px, px, Z)
+    C.onServerCommand("block", { v = VB + 1, r = { { px, px, 3, 1 } } })
+    local stale = not Basement.has(px + 1, px, Z)
+    C.onServerCommand("block", { v = VB + 3, r = { { px, px, 3, 1 } } })
+    local newer = Basement.has(px + 2, px, Z)
+    check(kept2 and gone and stale and newer,
+        "回填客戶端：一般快照留著等 block 的格子；帶 f 的快照連它一起拿掉；比快照舊的 block 不加回、新的照加（" .. tostring(kept2)
+        .. tostring(gone) .. tostring(stale) .. tostring(newer) .. "）")
+
+    isServer, isClient, getOnlinePlayers, instanceof = keep[1], keep[2], keep[3], keep[4]
+    sb.KindDig, ItemTag.DIG_GRAVE, HARNESS_ROLL, spriteMap, spriteOrder = keep[5], keep[6], keep[7], keep[8], keep[9]
+    getNumActivePlayers, getSpecificPlayer, Basement.recalcZ = keep[10], keep[11], keep[12]
+    handlers.OnTick, IsoThumpable.new, buildUtil.getStairObjects = ticks, realThump, realStairs
     undo()
 end)()
 

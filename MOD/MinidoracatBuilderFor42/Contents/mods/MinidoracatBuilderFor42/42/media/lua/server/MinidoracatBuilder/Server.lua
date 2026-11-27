@@ -177,8 +177,9 @@ function Server.intent(player, args)
         local w = int(args.w, 2, math.max(2, maxItems)) -- 沙盒 MaxCellsPerDrag 最小可設 1，車庫門至少 2 格
         if not w or #anchors ~= 1 then return Server.refuse(player, n, 0, "BAD_REQUEST") end
         anchors[1][5] = w
-    elseif args.w ~= nil or ((entry.kind == "ramp" or entry.kind == "dig" and entry.name ~= Entry.DIG_CELL) and #anchors ~= 1) then
-        -- 坡道一組 20 多格、地下室入口一組 13 格：一個請求只放一組
+    elseif args.w ~= nil or ((entry.kind == "ramp" or entry.kind == "dig" and entry.name ~= Entry.DIG_CELL
+        and entry.name ~= Entry.DIG_FILL) and #anchors ~= 1) then
+        -- 坡道一組 20 多格、地下室入口一組 13 格：一個請求只放一組（挖一格、回填一次可以拖一排）
         return Server.refuse(player, n, 0, "BAD_REQUEST")
     end
     for _, a in ipairs(anchors) do
@@ -212,7 +213,7 @@ function Server.duration(player, n, i)
     local ticks = 1
     if not player:isTimedActionInstant() then
         local entry = Entry.resolve(it.e)
-        ticks = Entry.duration(entry and entry.kind, player, it.e)
+        ticks = Entry.duration(entry and entry.kind, player, it.e, it.c[i])
     end
     local waitMs = i == 1 and it.wake + WAKE_MS - now() or 0
     if waitMs > 0 then ticks = math.max(ticks, math.ceil(waitMs / 20)) end -- 伺服器每 tick 20 ms（NetTimedAction.java:77）
@@ -411,6 +412,16 @@ local function paidCost(c, pay)
         uniform = c.uniform }
 end
 
+-- 這一項做完了：記成做過，全部做完就清掉請求
+local function finish(player, it, i)
+    it.done[i] = true
+    it.left = it.left - 1
+    it.exp = now() + INTENT_TTL_MS
+    if it.left <= 0 then Server.intents[keyOf(player)] = nil end
+end
+
+local fillDone -- 回填（Entry.DIG_FILL）的收尾；定義在 keepLanding 之後
+
 -- MinidoracatBuilderPlaceAction:complete()。回 true＝放好；false＝MP 客戶端收到 Reject 並清掉後面的動作，原因另外推
 -- （單機不看回傳值，由 Client 收到 refused 時清佇列）。
 -- 順序：身分 → 目錄重算 → 距離（座標）→ 補格子 → 安全屋 → 可放置 → 技能（硬核）→ 材料規劃 → 放置 → 扣料 → 收尾
@@ -461,6 +472,7 @@ function Server.complete(player, n, i)
         -- 沒付料：退料表、燈的帳本都記空的（原版作弊蓋的也沒有退料表，ISBuildUtil.lua:125-129），拆了不退
         for _, c in ipairs(cells) do c.cost = { items = {}, fee = {} } end
     end
+    if it.e == Entry.DIG_FILL then return fillDone(player, n, i, it, a, cells, plan) end
     local oldSq, oldSpr = rep and cells[1].sq, rep and rep.obj:getSprite()
     if rep and instanceof(rep.obj, "IsoThumpable") and rep.obj:getMaxHealth() > 0 then
         cells[1].wear = math.min(1, rep.obj:getHealth() / rep.obj:getMaxHealth()) -- Place.thumpable 照比例給新的耐久
@@ -565,10 +577,7 @@ function Server.complete(player, n, i)
         back = back ~= "" and " back=" .. back or ""
         print(head .. " cost=" .. (plan and costLine(total.items) or "free") .. used .. back .. " xp=" .. xp)
     end
-    it.done[i] = true
-    it.left = it.left - 1
-    it.exp = now() + INTENT_TTL_MS
-    if it.left <= 0 then Server.intents[keyOf(player)] = nil end
+    finish(player, it, i)
     -- partial：地下室這次有一步沒做完（BasementLedger.commit 已記 log），客戶端提示蓋的人
     Server.send(player, "placed", { n = n, i = i, replaced = rep and true or nil, partial = partial or nil })
     return true
@@ -710,6 +719,44 @@ local function unbuildOne(player, x, y, z, name)
     end
     drop(player, sq, refund)
     return nil, nil, refund, kind, #plan.remove
+end
+
+-- 回填入口：照拆除拆這一組樓梯（Dismantle.plan 收同方向的三片與平台，平台照 keepLanding 留；removeAll 先把每片正上方的洞補成
+-- 泥土地）。能不能填 Basement.fillPre 查過，不查 Dismantle.check。退料表先讀（同 unbuildOne），每項退 1..v；查不到（建造作弊挖的）
+-- 照拆、不退。出錯往上丟（BasementLedger.fill 還沒動帳本）
+local function fillStairs(player, obj)
+    local plan, refund = Dismantle.plan(obj, "stairs"), {}
+    local mats = Place.refundOf(plan.refund[1])
+    if mats then rollInto(refund, mats) end
+    if plan.landing then
+        local list = {}
+        for _, l in ipairs(plan.landing) do
+            if not keepLanding(player, l) then list[#list + 1] = l end
+        end
+        plan.landing = list[1] and list or nil
+    end
+    removeAll("stairs", plan)
+    return refund
+end
+
+-- Server.complete 的回填：不蓋東西，BasementLedger.fill 拆入口樓梯、刪帳本、拿掉格子。帳本動之前出錯回 INTERNAL、不磨鏟子；
+-- 填好照格數磨鏟子（挖的時候沒收材料，填也只花時間與鏟子耐久；建造作弊不磨），入口樓梯退料掉在腳下。不給經驗
+fillDone = function(player, n, i, it, a, cells, plan)
+    local ok, refund = pcall(MinidoracatBuilder.BasementLedger.fill, player, cells,
+        function(obj) return fillStairs(player, obj) end)
+    if not ok then
+        print(LOG .. "fill failed: " .. tostring(refund))
+        return Server.refuse(player, n, i, "INTERNAL")
+    end
+    refund = refund or {}
+    if plan then Materials.wear(player, "DIG_GRAVE", #cells) end
+    drop(player, cells[1].sq, refund)
+    local back = costLine(refund)
+    print(LOG .. "FILL user=" .. who(player) .. " id=" .. tostring(player:getOnlineID()) .. " at=" .. a[1] .. "," .. a[2]
+        .. "," .. a[3] .. " n=" .. #cells .. (back ~= "" and " back=" .. back or ""))
+    finish(player, it, i)
+    Server.send(player, "placed", { n = n, i = i })
+    return true
 end
 
 -- MinidoracatBuilderDismantleAction:complete()：照這位玩家的拆除請求拆第 i 件。拆好送 dismantled（帶退了什麼）；

@@ -241,8 +241,12 @@ function Check.item(player, name, d, anchor, ...)
     end
     -- 地下室（Basement.pre 只讀座標與已有的格子）：加開入口（skip）時兩旁已挖的格子不再挖，從這次的格子拿掉。
     -- 「挖這一格」是從已挖的那一側往外挖：角色要站在地下一層、這格東南西北的鄰格上，那一格已經挖開（Check.near 對 dig
-    -- 不查走得到）。游標預覽（walk：Client.build 會先走過去）與建造作弊（同 Check.near）不查
-    if entry.kind == "dig" then
+    -- 不查走得到）。游標預覽（walk：Client.build 會先走過去）與建造作弊（同 Check.near）不查。
+    -- 回填（Basement.fillPre）另一套：填的是入口樓梯的一片時整組補進 cells、sprites
+    if name == Entry.DIG_FILL then
+        local code, extra = MinidoracatBuilder.Basement.fillPre(player, cells, sprites, preview)
+        if code then return code, extra, info end
+    elseif entry.kind == "dig" then
         local B = MinidoracatBuilder.Basement
         local code, extra, skip = B.pre(player, entry, cells, anchor, planned, preview)
         if code then return code, extra, info end

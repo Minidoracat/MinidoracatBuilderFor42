@@ -835,7 +835,7 @@ local function onSegment(args)
     if synced and synced.ax == args.ax and synced.ay == args.ay and v < synced.v then return false end
     if not (part and part.ax == args.ax and part.ay == args.ay and part.n == n and part.v == v) then
         if part and v < part.v then return false end
-        part = { ax = args.ax, ay = args.ay, n = n, v = v, got = 0, seg = {} }
+        part = { ax = args.ax, ay = args.ay, n = n, v = v, got = 0, seg = {}, f = args.f == true }
     end
     if part.seg[i] then return false end
     local blocks = areaTiles(args, {})
@@ -852,7 +852,7 @@ local function onSegment(args)
             end
         end
     end
-    BM.reset(tiles, done.ax, done.ay)
+    BM.reset(tiles, done.ax, done.ay, done.f) -- f：回填之後推的，還在等 block 的格子不在快照裡也拿掉
     for s = 1, done.n do
         for _, rooms in ipairs(done.seg[s]) do BM.setRooms(rooms, done.v) end
     end
@@ -875,7 +875,8 @@ local function onBlock(args)
         end
         rooms[i] = keep
     end
-    if #tiles == 0 then return false end
+    -- 比已收到的快照舊（回填之後推的快照先到）：裡面可能有已經填掉的格子，丟掉
+    if #tiles == 0 or (synced and args.v <= synced.v) then return false end
     BM.add(tiles)
     registerLater(BM.setRooms(rooms, args.v))
     return true

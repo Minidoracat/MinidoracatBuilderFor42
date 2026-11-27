@@ -65,9 +65,9 @@ addRange("constructedobjects_01", 16, 19)
 -- PSR（正式服有裝）與 Immersive Solar Arrays 共用的太陽能 tileset（兩者都是 40 格）：面板接上電池組就照面板數發電，
 -- 認的只是 sprite 名稱（PSR shared/PSR/WorldUtilities.lua 的 PSRTypes、PowerBankObject_Server.lua 的 checkPanels）
 addRange("solarmod_tileset_01", 0, 39)
--- 引擎內部：地底方塊（IsoGridSquare.java:4821-4831）、挖一格借的 invisible_01_1。屋頂修補的隱形地板 invisible_01_0
--- （IsoRoofFixer.java:23,242）照 solidfloor 當地板：它是封頂（Entry.SEAL），目錄另外濾掉
-unlist({ "invisible_01_1", "underground_01_0", "underground_01_1" })
+-- 引擎內部：地底方塊（IsoGridSquare.java:4821-4831）、挖一格借的 invisible_01_1、回填借的 invisible_01_2。屋頂修補的隱形地板
+-- invisible_01_0（IsoRoofFixer.java:23,242）照 solidfloor 當地板：它是封頂（Entry.SEAL），目錄另外濾掉
+unlist({ "invisible_01_1", "invisible_01_2", "underground_01_0", "underground_01_1" })
 -- 地下室外凸轉角的牆角柱（Basement.POST）：挖出來時自己長的，補丁給了 WallSE，不列成柱子
 unlist({ "underground_01_11" })
 -- 照原版圖塊名稱給功能的 MOD（Workshop 路徑 content/108600/<ID>）：{ tileset, 起, 迄, ... }
