@@ -373,8 +373,11 @@ end
 -- 天花板各一片：藍圖只擋同一項目同一格（Plan.lua same）），warn＝{ HALF＝補了天花板, GAP＝山牆底下補不了牆的格數 }
 -- 或 nil；或 nil, 碼：TOO_SMALL 任一邊不到 2 格、TOO_WIDE 雙斜或四坡跨距超過上限（30 度 11 格；45 度沒有平頂片的款 6 格）、
 -- ODD_SPAN 45 度四坡奇數短邊 3、5 格而這一款沒有半格轉角片、TOO_HIGH 升超過藍圖的層數、
--- DISABLED 要用的圖有一張 Entry.resolve 不成立（圖塊組、來源或種類被沙盒關掉；一片都不產生）
-function Roof.layout(set, shape, dir, x1, y1, x2, y2, z, gable)
+-- DISABLED 要用的圖有一張 Entry.resolve 不成立（圖塊組、來源或種類被沙盒關掉；一片都不產生）。
+-- 第 10 個參數 noWorld（選用，用 ... 收：Kahlua 不補少傳的固定參數）＝真時不看世界（詳情的示範房縮圖，RoofPanel.sample）：
+-- 每格照補天花板、山牆底下都當沒有直牆（記進 warn.GAP）
+function Roof.layout(set, shape, dir, x1, y1, x2, y2, z, gable, ...)
+    local noWorld = ...
     local spec = Roof.FAM[set.fam]
     local key = spec.key
     local eaves = EAVES[shape] and EAVES[shape][dir or ""]
@@ -415,8 +418,8 @@ function Roof.layout(set, shape, dir, x1, y1, x2, y2, z, gable)
         if not o then error("Roof.layout: no piece " .. k .. " in " .. set.fam) end
         add(ts .. "_" .. (base + o), x + (p and p[2] or 0), y + (p and p[3] or 0), lv)
     end
-    -- 照世界判斷（加進藍圖那一刻，客戶端）：格子沒載入就當沒有
-    local cell = getCell()
+    -- 照世界判斷（加進藍圖那一刻，客戶端）：格子沒載入就當沒有；noWorld 時一律當沒有
+    local cell = not noWorld and getCell() or nil
     local function sq(x, y, lz) return cell and cell:getGridSquare(x, y, lz) or nil end
     -- 屋頂層那格已經有實心地板（玩家鋪的、地圖原有的、之前蓋的天花板）：本來就封住了，不補（不換掉玩家的地板）
     local function putFill(x, y)
