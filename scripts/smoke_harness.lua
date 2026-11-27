@@ -12935,7 +12935,8 @@ print("情境四十二：建造配方項目（2026-11-09 設計稿 4dy0caYOlmPY 
     local function info(cr, names, w, h)
         local function face(f)
             local tile = { getSpriteName = function() return names[f + 1] or names[1] end }
-            return { getWidth = function() return w end, getHeight = function() return h end, getTileInfo = function() return tile end }
+            return { getWidth = function() return w end, getHeight = function() return h end, getTileInfo = function() return tile end,
+                getzLayers = function() return 1 end }
         end
         local faces = { [0] = face(0), [1] = face(1) }
         local script = { getAllTileNames = function() return javaList(names) end, getCornerSprite = function() return nil end }
@@ -17011,7 +17012,8 @@ print("情境（排程與轉向）：配方項目照圖蓋（Recipes.runCells）
     local function info(n, w)
         local function face(name)
             local tile = { getSpriteName = function() return name end }
-            return { getWidth = function() return 1 end, getHeight = function() return 1 end, getTileInfo = function() return tile end }
+            return { getWidth = function() return 1 end, getHeight = function() return 1 end, getTileInfo = function() return tile end,
+                getzLayers = function() return 1 end }
         end
         local faces = { [0] = face(n), [1] = face(w) }
         return { getFace = function(_, f) return faces[f] end }
@@ -20753,7 +20755,8 @@ end)()
     local RID = "recipe:Base.HarnessBench"
     local keepList, keepBy = RR.list, RR.byId
     local function face(w, h) -- 格子沒有圖（TileInfo 回 nil）：虛影照樣畫不出，外框只靠 span
-        return { getWidth = function() return w end, getHeight = function() return h end, getTileInfo = function() return nil end }
+        return { getWidth = function() return w end, getHeight = function() return h end, getTileInfo = function() return nil end,
+            getzLayers = function() return 1 end }
     end
     local FACES = { [1] = face(3, 1), [0] = face(1, 3) }
     RR.list, RR.byId = { n = 0 }, { [RID] = { id = RID, info = { getFace = function(_, f) return FACES[f] end } } }
@@ -23160,7 +23163,7 @@ end)()
             joy = JoypadState, menu = ISInventoryPaneContextMenu, wct = WallCoveringType }
         local nTick0 = #handlers.OnTick
         local tried = {}
-        local face = { getWidth = function() return 1 end, getHeight = function() return 1 end,
+        local face = { getWidth = function() return 1 end, getHeight = function() return 1 end, getzLayers = function() return 1 end,
             getTileInfo = function() return { getSpriteName = function() return "rn_stair_0" end } end }
         local REC = { getToolBoth = function() end, getToolRight = function() end, getToolLeft = function() end }
         local STAIR, PAINT = "recipe:Base.RnStair", "recipe:Base.RnPaint"
@@ -30401,6 +30404,287 @@ print("情境（貼牆疊圖從牆的任一側動手）：從室內掛東牆、�
     AdjacentFreeTileFinder, ISWalkToTimedAction = keepFind, keepWalk
     sb.MaxDistance = keepMD
     spriteMap, spriteOrder = keepMap, keepOrder
+end)()
+
+-- ===== 多格配方在藍圖：每格位移、轉向、框選整件、每格都看擋路與蓋好、虛影與排隊每格都畫（issue #5）=====
+;(function()
+    print("多格配方在藍圖（Recipes.parts 每格位移；轉向後佔地；框選認整件；第二格被擋不算可蓋；虛影、排隊每格都畫）")
+    local B = MinidoracatBuilder
+    require "MinidoracatBuilder/Recipes"
+    require "MinidoracatBuilder/Plan"
+    require "MinidoracatBuilder/PlanCheck"
+    require "MinidoracatBuilder/PlanMode"
+    require "MinidoracatBuilder/PlanGhost"
+    local RR, Plan, PC, PM, PG = B.Recipes, B.Plan, B.PlanCheck, B.PlanMode, B.PlanGhost
+    local keep = { recipes = B.Recipes, list = RR.list, byId = RR.byId, spec = getSpecificPlayer, cell = getCell,
+        ibe = ISBuildIsoEntity, ibo = ISBuildingObject, logic = BuildLogic, taq = ISTimedActionQueue, map = spriteMap,
+        order = spriteOrder, step = clockStep, text = getText, writer = getFileWriter, reader = getFileReader,
+        files = listFilesInZomboidLuaDirectory, core = getCore, world = getWorld }
+    -- 假 BuildEntity：cells["x,y,z"]＝圖名、true（只會擋、沒有圖）或沒有（空格：TileInfo 沒圖也不擋）
+    local function mkFace(w, h, zl, cells)
+        return { getWidth = function() return w end, getHeight = function() return h end, getzLayers = function() return zl end,
+            getTileInfo = function(_, x, y, z)
+                local v = cells[x .. "," .. y .. "," .. z]
+                return { getSpriteName = function() return type(v) == "string" and v or nil end,
+                    isBlocking = function() return v == true end }
+            end }
+    end
+    -- faces[d]（1..4＝西、北、東、南）→ getFace(FACE_OF[d])（Recipes 的 FACE_OF＝{ 1, 0, 3, 2 }）
+    local function mkInfo(faces)
+        local byF = { [1] = faces[1], [0] = faces[2], [3] = faces[3], [2] = faces[4] }
+        return { getFace = function(_, f) return byF[f] end }
+    end
+    local cr = { getToolBoth = function() end, getToolRight = function() end, getToolLeft = function() end,
+        canBeDoneInDark = function() return true end }
+    local BENCH, RACK, TALL = "recipe:Base.MtBench", "recipe:Base.MtRack", "recipe:Base.MtTall"
+    local infos = {
+        [BENCH] = mkInfo({ mkFace(2, 1, 1, { ["0,0,0"] = "mt_bench_0", ["1,0,0"] = "mt_bench_1" }),
+            mkFace(1, 2, 1, { ["0,0,0"] = "mt_bench_2", ["0,1,0"] = "mt_bench_3" }),
+            mkFace(2, 1, 1, { ["0,0,0"] = "mt_bench_4", ["1,0,0"] = "mt_bench_5" }),
+            mkFace(1, 2, 1, { ["0,0,0"] = "mt_bench_6", ["0,1,0"] = "mt_bench_7" }) }),
+        -- 東面左上那格空著（原版曬架那種）；南面右下那格只會擋、沒有圖
+        [RACK] = mkInfo({ mkFace(2, 2, 1, { ["0,0,0"] = "mt_rack_0", ["0,1,0"] = "mt_rack_1", ["1,0,0"] = "mt_rack_2", ["1,1,0"] = "mt_rack_3" }),
+            mkFace(2, 2, 1, { ["0,0,0"] = "mt_rack_4", ["0,1,0"] = "mt_rack_5", ["1,0,0"] = "mt_rack_6", ["1,1,0"] = "mt_rack_7" }),
+            mkFace(2, 2, 1, { ["0,1,0"] = "mt_rack_8", ["1,0,0"] = "mt_rack_9", ["1,1,0"] = "mt_rack_10" }),
+            mkFace(2, 2, 1, { ["0,0,0"] = "mt_rack_11", ["0,1,0"] = "mt_rack_12", ["1,0,0"] = "mt_rack_13", ["1,1,0"] = true }) }),
+        -- 兩層高：北、南兩面上層只會擋
+        [TALL] = mkInfo({ mkFace(1, 1, 2, { ["0,0,0"] = "mt_tall_0", ["0,0,1"] = "mt_tall_1" }),
+            mkFace(1, 1, 2, { ["0,0,0"] = "mt_tall_2", ["0,0,1"] = true }),
+            mkFace(1, 1, 2, { ["0,0,0"] = "mt_tall_4", ["0,0,1"] = "mt_tall_5" }),
+            mkFace(1, 1, 2, { ["0,0,0"] = "mt_tall_6", ["0,0,1"] = true }) }),
+    }
+    RR.list, RR.byId = { n = 0 }, {}
+    for id, inf in pairs(infos) do RR.byId[id] = { id = id, info = inf, recipe = cr, kind = "furniture", name = id } end
+    B.Recipes = setmetatable({ state = function() return true, true end, dark = function() return false end,
+        refresh = function() return false, "", 0 end, all = function() end, bySprite = {}, cursor = function() return nil end },
+        { __index = RR })
+
+    -- 每一面每一格的位移（同原版 render 的 z→x→y 迴圈）：圖名 nil＝只會擋
+    local function fmt(list)
+        if not list then return "nil" end
+        local t = {}
+        for i, c in ipairs(list) do t[i] = c[1] .. "," .. c[2] .. "," .. c[3] .. "," .. tostring(c[4]) end
+        return table.concat(t, ";")
+    end
+    local want = {
+        [BENCH] = { "0,0,0,mt_bench_0;1,0,0,mt_bench_1", "0,0,0,mt_bench_2;0,1,0,mt_bench_3",
+            "0,0,0,mt_bench_4;1,0,0,mt_bench_5", "0,0,0,mt_bench_6;0,1,0,mt_bench_7" },
+        [RACK] = { "0,0,0,mt_rack_0;0,1,0,mt_rack_1;1,0,0,mt_rack_2;1,1,0,mt_rack_3",
+            "0,0,0,mt_rack_4;0,1,0,mt_rack_5;1,0,0,mt_rack_6;1,1,0,mt_rack_7",
+            "0,1,0,mt_rack_8;1,0,0,mt_rack_9;1,1,0,mt_rack_10",
+            "0,0,0,mt_rack_11;0,1,0,mt_rack_12;1,0,0,mt_rack_13;1,1,0,nil" },
+        [TALL] = { "0,0,0,mt_tall_0;0,0,1,mt_tall_1", "0,0,0,mt_tall_2;0,0,1,nil",
+            "0,0,0,mt_tall_4;0,0,1,mt_tall_5", "0,0,0,mt_tall_6;0,0,1,nil" },
+    }
+    for _, id in ipairs({ BENCH, RACK, TALL }) do
+        local got, ok = {}, true
+        for d = 1, 4 do
+            got[d] = fmt(B.Recipes.parts(id, d))
+            if got[d] ~= want[id][d] then ok = false end
+        end
+        check(ok, "Recipes.parts " .. id .. " 四面每格位移（空格不列、只會擋的列出但沒有圖）：" .. table.concat(got, " | "))
+    end
+    check(B.Recipes.parts(BENCH, 5) == nil and B.Recipes.parts("recipe:Base.MtNope", 1) == nil, "Recipes.parts：沒有那一面、沒有這個配方回 nil")
+
+    -- 轉向：單片繞自己轉 90 度（Plan.turned），舊面整塊轉過去的佔地＝新面整塊的佔地（Recipes.span），面照 1→2→3→4 循環
+    local function rect(x, y, w, h, rot)
+        local t = {}
+        for dx = 0, w - 1 do
+            for dy = 0, h - 1 do
+                if rot then t[#t + 1] = (x - dy) .. "," .. (y + dx) else t[#t + 1] = (x + dx) .. "," .. (y + dy) end
+            end
+        end
+        table.sort(t)
+        return table.concat(t, " ")
+    end
+    for _, id in ipairs({ BENCH, RACK, TALL }) do
+        local tp = Plan.new("轉")
+        local it = Plan.item(tp, id)
+        local ok, msg = true, {}
+        for d = 1, 4 do
+            local p = Plan.add(tp, 10 + d * 10, 10, 0, d, 0, it)
+            local to = Plan.turned(tp, { p }, PM.turnPiece)[1]
+            local w0, h0 = B.Recipes.span(id, d)
+            local w1, h1 = B.Recipes.span(id, to[4])
+            local was, now = rect(p.x, p.y, w0, h0, true), rect(to[1], to[2], w1, h1)
+            msg[#msg + 1] = d .. "→" .. to[4] .. "@" .. (to[1] - p.x) .. "," .. (to[2] - p.y)
+            if to[4] ~= d % 4 + 1 or was ~= now then ok = false end
+        end
+        check(ok, "轉向 " .. id .. "：面照 西→北→東→南 循環；舊面轉過去的佔地＝新面的佔地（" .. table.concat(msg, " ") .. "）")
+    end
+
+    -- 規劃中：框到任何一格就選到整件（含上一層那格）；框到空著的左上格不算；擦掉照整件
+    local K = player({ x = 305.5, y = 305.5, z = 0 })
+    local drags = {}
+    getSpecificPlayer = function(pn) return pn == 0 and K or nil end
+    getText = function(k) return k end
+    getCell = function()
+        local c = keep.cell()
+        c.getDrag = function(_, pn) return drags[pn] end
+        c.setDrag = function(_, o, pn) drags[pn] = o end
+        return c
+    end
+    -- 假磁碟與存檔身分：收起藍圖（PM.clear）要存得進去，本段結束時規劃確實關掉
+    getCore = function()
+        return { isKey = function() return false end, getScreenWidth = function() return 1920 end,
+            getGameMode = function() return { toString = function() return "Sandbox" end } end }
+    end
+    getWorld = function() return { getWorld = function() return "mt_world" end } end
+    local disk = {}
+    getFileWriter = function(p, _, append)
+        if not append then disk[p] = "" end
+        return { write = function(_, s) disk[p] = (disk[p] or "") .. s end, close = function() end }
+    end
+    getFileReader = function(p)
+        if disk[p] == nil then return nil end
+        local lines, i = {}, 0
+        for l in disk[p]:gmatch("([^\n]*)\n") do lines[#lines + 1] = l end
+        return { readLine = function() i = i + 1 return lines[i] end, close = function() end }
+    end
+    listFilesInZomboidLuaDirectory = function(dir)
+        local names = {}
+        for p in pairs(disk) do
+            local name = p:sub(#dir + 2)
+            if p:sub(1, #dir + 1) == dir .. "/" and not name:find("/", 1, true) then names[#names + 1] = name end
+        end
+        return javaList(names)
+    end
+    for i = 0, 143 do square(300 + i % 12, 300 + math.floor(i / 12), 0) end
+    clockStep = 0
+    if PM.state() ~= "none" then PM.clear() end
+    check(PM.toggle(0) == true and PM.state() == "edit", "多格配方：打開規劃（腳下一張空的）")
+    local plan = PM.plan()
+    PM.addCells(0, BENCH, { { 302, 302, 0, 1 } }) -- 西面 (302..303, 302)
+    PM.addCells(0, RACK, { { 302, 305, 0, 3 } }) -- 東面：(302,305) 空著，(303,305)、(302..303,306) 有圖
+    PM.addCells(0, TALL, { { 308, 302, 0, 1 } }) -- (308,302) 地面一格、上一層一格
+    local function piece(x, y) return Plan.at(plan, x - plan.ox, y - plan.oy, 0)[1] end
+    local pB, pR, pT = piece(302, 302), piece(302, 305), piece(308, 302)
+    check(plan.n == 3 and pB and pR and pT, "多格配方：三件各記成一片（錨點＋面），不展開成每格")
+    local nB = PM.selectRect(303, 302, 303, 302)
+    local selB = PM.isSelected(pB)
+    local nR0 = PM.selectRect(302, 305, 302, 305)
+    local nR = PM.selectRect(303, 306, 303, 306)
+    local selR = PM.isSelected(pR)
+    PM.setLevel(1)
+    local nT = PM.selectRect(308, 302, 308, 302)
+    local selT = PM.isSelected(pT)
+    local nT0 = PM.selectRect(302, 302, 303, 306)
+    PM.setLevel(0)
+    check(nB == 1 and selB and nR0 == 0 and nR == 1 and selR and nT == 1 and selT and nT0 == 0,
+        "框選：框到西面長凳右邊那格就選到整件；曬架框到空著的左上格不算、框到右下格選到整件；上一層框到兩層高那件的上層也算；"
+        .. "上一層沒有格子的不算（" .. table.concat({ nB, nR0, nR, nT, nT0 }, ",") .. "）")
+    check(PM.eraseRect(303, 302, 303, 302) == 1 and plan.n == 2 and piece(302, 302) == nil, "擦：框到非錨點那格，整件拿掉")
+    PM.undo()
+    pB = piece(302, 302)
+
+    -- 檢查：每一格都問原版 isValidPerSquare（參數同原版 isValid 的迴圈）；第二格被擋住 → blocked，全空 → ok
+    local bad, asked = {}, {}
+    ISBuildIsoEntity = {}
+    ISBuildIsoEntity.new = function(_, p, inf, n, _, L)
+        return setmetatable({ character = p, objectInfo = inf, nSprite = n, buildPanelLogic = L, spriteCache = {} },
+            { __index = ISBuildIsoEntity })
+    end
+    function ISBuildIsoEntity:getSprite() end
+    function ISBuildIsoEntity:getFace() return self.objectInfo:getFace(({ 1, 0, 3, 2 })[self.nSprite]) end
+    function ISBuildIsoEntity:isValidPerSquare(sq, ti, floor, eN, eW)
+        local k = sq:getX() .. "," .. sq:getY() .. "," .. sq:getZ()
+        asked[#asked + 1] = k .. ":" .. tostring(ti:getSpriteName()) .. ":" .. tostring(floor) .. tostring(eN) .. tostring(eW)
+        return not bad[k]
+    end
+    PC.reset()
+    PC.tick(K)
+    local okB, okR, okT = PC.state(pB), PC.state(pR), PC.state(pT)
+    local askedR = {}
+    for _, a in ipairs(asked) do if a:find("^30[23],30[56],0") then askedR[#askedR + 1] = a end end
+    table.sort(askedR)
+    check(okB == "ok" and okR == "ok" and okT == "ok" and table.concat(askedR, " ")
+        == "302,306,0:mt_rack_8:truetruefalse 303,305,0:mt_rack_9:truefalsetrue 303,306,0:mt_rack_10:truetruetrue",
+        "檢查：全空時三件都可蓋；每格照原版 isValid 的參數問 isValidPerSquare（空著的左上格不問）；上一層沒有格子不擋（"
+        .. tostring(okB) .. "/" .. tostring(okR) .. "/" .. tostring(okT) .. " " .. table.concat(askedR, " ") .. "）")
+    bad["303,302,0"], bad["303,306,0"] = true, true
+    PC.reset()
+    PC.tick(K)
+    local sB, cB = PC.state(pB)
+    local sR = PC.state(pR)
+    check(sB == "blocked" and (cB == "BLOCKED" or cB == "WAIT") and sR == "blocked" and PC.state(pT) == "ok",
+        "反面：長凳第二格、曬架右下格被擋住時整件不算可蓋（" .. tostring(sB) .. "/" .. tostring(cB) .. "、" .. tostring(sR) .. "）")
+    bad = {}
+    -- 蓋好：每一格有圖的都在才算；只蓋了第一格不算
+    local function obj(name) return { getSprite = function() return Entry.sprite(name) end, getAttachedAnimSprite = function() end,
+        getOverlaySprite = function() end, hasModData = function() return false end, getModData = function() return {} end } end
+    local ghostAt, nFloor = {}, 0
+    local function ghostly(name, id)
+        local s = sprite(name, id, {})
+        s.RenderGhostTileColor = function(_, x, y, z) ghostAt[#ghostAt + 1] = name .. "@" .. x .. "," .. y .. "," .. z end
+        return s
+    end
+    local list = {}
+    for i, n in ipairs({ "mt_bench_0", "mt_bench_1", "mt_bench_2", "mt_rack_8", "mt_rack_9", "mt_rack_10", "mt_tall_0", "mt_tall_1" }) do
+        list[i] = ghostly(n, 9700 + i)
+    end
+    world(list)
+    squares["302,302,0"].objects[1] = obj("mt_bench_0")
+    PC.reset()
+    PC.tick(K)
+    local half = PC.state(pB)
+    squares["303,302,0"].objects[1] = obj("mt_bench_1")
+    PC.reset()
+    PC.tick(K)
+    check(half ~= "done" and PC.state(pB) == "done", "蓋好：長凳只有第一格不算蓋好，兩格都在才算（" .. tostring(half) .. "）")
+    squares["302,302,0"].objects, squares["303,302,0"].objects = {}, {}
+
+    -- 虛影：每一格有圖的都畫（含上一層），只會擋的格只畫地框
+    ISBuildingObject = { getFloorCursorSprite = function() return { RenderGhostTileColor = function() nFloor = nFloor + 1 end } end }
+    PM.setLevel(1)
+    PC.reset()
+    PG.draw()
+    PM.setLevel(0)
+    table.sort(ghostAt)
+    check(table.concat(ghostAt, " ") == "mt_bench_0@302,302,0 mt_bench_1@303,302,0 mt_rack_10@303,306,0 mt_rack_8@302,306,0 "
+        .. "mt_rack_9@303,305,0 mt_tall_0@308,302,0 mt_tall_1@308,302,1" and nFloor == 7 and PG.lastDrawn == 3,
+        "虛影：三件每格有圖的都畫（曬架空著的左上格不畫、兩層高那件畫到上一層），地框每格一個；上限照片數算 3（"
+        .. table.concat(ghostAt, " ") .. " floor=" .. nFloor .. "）")
+    check(PM.clear() == true and PM.state() == "none", "多格配方：收起藍圖（存得進去，規劃關掉，不留給後面的段）")
+
+    -- 排隊中的虛影（照圖蓋送的一排）：整件每一格都排進 row.parts
+    local L0 = { ls = {} }
+    BuildLogic = { new = function() return L0 end }
+    function L0:getAllBuildableRecipes() end
+    function L0:setManualSelectInputs() end
+    function L0:setContainers() end
+    function L0:setRecipe() end
+    function L0:canPerformCurrentRecipe() return true end
+    function L0:isCraftActionInProgress() return false end
+    function L0:addEventListener() end
+    function L0:startCraftAction() end
+    function L0:stopCraftAction() end
+    ISTimedActionQueue = { clear = function() end, isPlayerDoingAction = function() return true end,
+        hasAction = function() return true end, getTimedActionQueue = function() return { queue = {} } end }
+    function ISBuildIsoEntity:getFace()
+        local f = self.objectInfo:getFace(({ 1, 0, 3, 2 })[self.nSprite])
+        for _, c in ipairs(B.Recipes.parts(BENCH, self.nSprite) or {}) do
+            if c[4] then self.spriteCache[c[4]] = Entry.sprite(c[4]) end
+        end
+        return f
+    end
+    function ISBuildIsoEntity:ensureSquaresExist() end
+    function ISBuildIsoEntity:isValid() return true end
+    function ISBuildIsoEntity:tryBuild() end
+    local okRun = B.Recipes.runCells(K, BENCH, { { 302, 302, 0, 1 } }, function() end)
+    local row = RR.row(0)
+    local rp = {}
+    for _, g in ipairs(row and row.parts[1] or {}) do rp[#rp + 1] = g[4]:getName() .. "@" .. g[1] .. "," .. g[2] .. "," .. g[3] end
+    RR.stopCells(K)
+    check(okRun == true and table.concat(rp, " ") == "mt_bench_0@302,302,0 mt_bench_1@303,302,0",
+        "排隊中的虛影：照圖蓋送的多格配方整件每格都畫（" .. table.concat(rp, " ") .. "）")
+
+    for i = 0, 143 do squares[(300 + i % 12) .. "," .. (300 + math.floor(i / 12)) .. ",0"] = nil end
+    B.Recipes, RR.list, RR.byId = keep.recipes, keep.list, keep.byId
+    getSpecificPlayer, getCell, getText = keep.spec, keep.cell, keep.text
+    ISBuildIsoEntity, ISBuildingObject, BuildLogic, ISTimedActionQueue = keep.ibe, keep.ibo, keep.logic, keep.taq
+    spriteMap, spriteOrder, clockStep = keep.map, keep.order, keep.step
+    getFileWriter, getFileReader, listFilesInZomboidLuaDirectory = keep.writer, keep.reader, keep.files
+    getCore, getWorld = keep.core, keep.world
 end)()
 
 print()

@@ -680,6 +680,25 @@ local function tileOf(info, d)
     return nil
 end
 
+-- 那一面每一格（同原版 render、isValid 的三層迴圈，ISBuildIsoEntity.lua:81-117,458-482：有圖或會擋的才算），離錨點幾格：
+-- { { dx, dy, dz, 圖名（只會擋、沒有圖的是 nil）, TileInfo }, … }。d 不是 1..4 或沒有那一面回 nil
+local function faceParts(info, d)
+    local f = FACE_OF[d]
+    local face = f and info:getFace(f)
+    if not face then return nil end
+    local out = {}
+    for z = 0, face:getzLayers() - 1 do
+        for x = 0, face:getWidth() - 1 do
+            for y = 0, face:getHeight() - 1 do
+                local t = face:getTileInfo(x, y, z)
+                local name = t and t:getSpriteName()
+                if name or (t and t:isBlocking()) then out[#out + 1] = { x, y, z, name, t } end
+            end
+        end
+    end
+    return out
+end
+
 -- 這個配方怎麼拖（Cursor.DRAG 的 fill／ring／edge），不能拖回 nil：種類不在 DRAG，或有一面不只一格（多格的那幾格要一起
 -- 驗、一起蓋，一格一格接著送會互相擋）
 function Recipes.dragMode(r)
@@ -833,8 +852,13 @@ local function startRow(o, cells, ...)
     ISTimedActionQueue.clear(player)
     local parts = {}
     for i, c in ipairs(cells) do
-        local spr = c.spr and o.spriteCache[c.spr]
-        if spr then parts[i] = { { c[1] + (c.sx or 0), c[2] + (c.sy or 0), c[3], spr, 0 } } end
+        -- 排隊虛影畫那一面每一格有圖的（多格配方照圖蓋送來的整件）
+        local ps = {}
+        for _, t in ipairs(c.spr and faceParts(o.objectInfo, c[4]) or {}) do
+            local spr = t[4] and o.spriteCache[t[4]]
+            if spr then ps[#ps + 1] = { c[1] + t[1], c[2] + t[2], c[3] + t[3], spr, 0 } end
+        end
+        if ps[1] then parts[i] = ps end
     end
     local row = { cursor = o, r = Recipes.byId[o.mbldR], cells = cells, i = 0, placed = 0, parts = parts }
     if run then row.check, row.silent, row.onDone = true, true, run.onDone end
@@ -1007,6 +1031,14 @@ function Recipes.span(id, d)
     return face:getWidth(), face:getHeight()
 end
 
+-- 這個配方第 d 面每一格：{ { dx, dy, dz, 圖名或 nil（只會擋）, TileInfo }, … }（同 faceParts）。PlanGhost 畫虛影、PlanMode 框選、
+-- PlanCheck 看蓋好沒用；沒有這個配方、牆面油漆這類、沒有那一面回 nil
+function Recipes.parts(id, d)
+    local r = Recipes.get(id)
+    if not (r and r.info) then return nil end
+    return faceParts(r.info, d)
+end
+
 -- 這張圖是這個配方的哪一面（Capture）：回 面, 這張圖離錨點幾格 dx, dy。只認每一面第一格有圖的，多格的其他格回 nil，
 -- 一件只擷取一次
 function Recipes.faceOf(id, name)
@@ -1059,6 +1091,34 @@ local function isoCursor(player, r, L, containers)
     o.firstItem = toolOf(cr:getToolRight(), inv)
     o.secondItem = toolOf(cr:getToolLeft(), inv)
     return o
+end
+
+-- 第 d 面錨在 (x, y, z) 時每一格的地形過不過原版 isValidPerSquare（同原版 isValid 的迴圈，ISBuildIsoEntity.lua:458-482；
+-- 材料、安全屋、技能、太暗另外看）。PlanCheck 判斷規劃片可不可蓋：第二格被擋住也不行。預覽不補格子：沒有格子的最低層算不行，
+-- 上面幾層算可以（原版放之前 ensureSquaresExist 補出空格；推測空格 isFreeOrMidair 都過）。
+-- 游標物件每個玩家、配方、面留一個（換面時原版 getFace 會重載整面的圖）
+local fitters = {}
+function Recipes.fits(player, id, x, y, z, d)
+    local r = Recipes.get(id)
+    local parts = r and r.info and faceParts(r.info, d)
+    if not parts then return false end
+    local key = player:getPlayerNum() .. ":" .. d .. ":" .. id
+    local f = fitters[key]
+    if not (f and f.r == r and f.o.character == player) then
+        f = { r = r, o = isoCursor(player, r, nil, ArrayList.new()) } -- 沒給 BuildLogic：原版 new 自己建一個
+        face(f.o, d)
+        fitters[key] = f
+    end
+    local o, cell = f.o, getCell()
+    for _, c in ipairs(parts) do
+        local sq = cell:getGridSquare(x + c[1], y + c[2], z + c[3])
+        if sq then
+            if not o:isValidPerSquare(sq, c[5], c[3] == 0, c[2] > 0, c[1] > 0) then return false end
+        elseif c[3] == 0 then
+            return false
+        end
+    end
+    return true
 end
 
 -- 追著這個游標換容器、收尾（follow、onStopCraft）；row＝一格一格送（拖一排、照圖蓋）的才記每格的動作（onStartCraft）
