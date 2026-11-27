@@ -1082,10 +1082,16 @@ end
 -- 原版的建造游標物件，同原版建造視窗（ISBuildPanel.lua:310-356）：帶自己的 BuildLogic，動作開始前要拿在手上的工具。
 -- 放下後不清游標：原版 tryBuild 照 dragNilAfterPlace 會 setDrag(nil)（ISBuildingObject.lua:212-214）。
 -- mbldKind＝這個配方在目錄的種類（預覽提醒、拖一排用）
-local function isoCursor(player, r, L, containers)
+-- bareCursor 不拿工具，給 Recipes.fits（只問地形，不必翻背包找工具）；isoCursor 再補上工具
+local function bareCursor(player, r, L, containers)
     local o = ISBuildIsoEntity:new(player, r.info, 1, containers, L)
     o.dragNilAfterPlace, o.blockAfterPlace, o.mbldR, o.mbldKind = false, false, r.id, r.kind
     if r.kind == "door" then o.isValidPerSquare = doorPerSquare end
+    return o
+end
+
+local function isoCursor(player, r, L, containers)
+    local o = bareCursor(player, r, L, containers)
     local inv, cr = player:getInventory(), r.recipe
     o.equipBothHandItem = toolOf(cr:getToolBoth(), inv)
     o.firstItem = toolOf(cr:getToolRight(), inv)
@@ -1094,31 +1100,51 @@ local function isoCursor(player, r, L, containers)
 end
 
 -- 第 d 面錨在 (x, y, z) 時每一格的地形過不過原版 isValidPerSquare（同原版 isValid 的迴圈，ISBuildIsoEntity.lua:466-482；
--- 材料、安全屋、技能、太暗另外看）。PlanCheck 判斷規劃片可不可蓋：第二格被擋住也不行。預覽不補格子，沒有格子時照原版補出的空格算：
--- 原版 render 先 ensureSquaresExist（:71,120-156）補出沒有物件的 IsoGridSquare；上面幾層走 isFreeOrMidair(true)，
--- 空格沒有人、沒有 solid／tree 回 true（IsoGridSquare.java:3405-3421）→ 算可以；最低層走 isFree(true)，空格沒有 solidfloor
--- 回 false（:3379-3403）→ 算不行（除非配方能蓋在水上或可疊放，空格也沒有水、沒有地板，照樣不行）。
--- shortcut: 上層缺格不跑樓梯擋路、配方 OnIsValid 這兩項（要有格子才問得了），實機遇到誤判再補
--- 游標物件每個玩家、配方、面留一個（換面時原版 getFace 會重載整面的圖）
+-- 材料、安全屋、技能、太暗另外看）。PlanCheck 判斷規劃片可不可蓋：第二格被擋住也不行。回 true，或 false, 原因碼。
+-- 原版 :215 寫成 not tileInfoSprite:getType() == IsoObjectType.wall（not 先算），有圖的格整段跳過；只擋不畫的格才看
+-- 樓梯擋路與 isFree(true)（最低層）／isFreeOrMidair(true)（上層），兩個都把人、殭屍、動物算進去（IsoGridSquare.java:3379-3421）：
+-- 只擋不畫的格上有人時回 OCCUPIED（人走開就能蓋），其他 BLOCKED。
+-- 預覽不補格子（Check.lua 檔頭）：超出世界上下限的層算不行（原版 ensureSquareExists1 先問 getWorld():isValidSquare，不補，
+-- isValid 因沒有格子擋，:136-145,458-462）；格子不存在，或它東邊、南邊那格不存在，略過那一格，交給送出時的原版 isValid
+-- 與伺服器（原版 render 先 ensureSquaresExist 補出那格與周圍，:70-71,120-156；壁掛架的 needToBeAgainstWall :353-366、
+-- 木板封窗的 OnIsValid buildRecipeCode.lua:21-53 直接拿東邊、南邊那格，不判 nil）。不靠 pcall 接：接住的錯照樣算進
+-- Kahlua 的錯誤計數。
+-- 游標物件每個玩家、配方、面留一個（換面時原版 getFace 會重載整面的圖），連同那一面的格子；換了玩家物件（重生、
+-- 換分割畫面的人）整份丟掉
 local fitters = {}
 function Recipes.fits(player, id, x, y, z, d)
     local r = Recipes.get(id)
-    local parts = r and r.info and faceParts(r.info, d)
-    if not parts then return false end
-    local key = player:getPlayerNum() .. ":" .. d .. ":" .. id
-    local f = fitters[key]
-    if not (f and f.r == r and f.o.character == player) then
-        f = { r = r, o = isoCursor(player, r, nil, ArrayList.new()) } -- 沒給 BuildLogic：原版 new 自己建一個
+    if not (r and r.info) then return false, "BLOCKED" end
+    local pn = player:getPlayerNum()
+    local mine = fitters[pn]
+    if not (mine and mine.player == player) then
+        mine = { player = player }
+        fitters[pn] = mine
+    end
+    local byFace = mine[id]
+    if not byFace then
+        byFace = {}
+        mine[id] = byFace
+    end
+    local f = byFace[d]
+    if not (f and f.r == r) then
+        local parts = faceParts(r.info, d)
+        if not parts then return false, "BLOCKED" end
+        f = { r = r, parts = parts, o = bareCursor(player, r, nil, ArrayList.new()) } -- 沒給 BuildLogic：原版 new 自己建一個
         face(f.o, d)
-        fitters[key] = f
+        byFace[d] = f
     end
     local o, cell = f.o, getCell()
-    for _, c in ipairs(parts) do
-        local sq = cell:getGridSquare(x + c[1], y + c[2], z + c[3])
+    for _, c in ipairs(f.parts) do
+        local cx, cy, cz = x + c[1], y + c[2], z + c[3]
+        local sq = cell:getGridSquare(cx, cy, cz)
         if sq then
-            if not o:isValidPerSquare(sq, c[5], c[3] == 0, c[2] > 0, c[1] > 0) then return false end
-        elseif c[3] == 0 then
-            return false
+            if cell:getGridSquare(cx + 1, cy, cz) and cell:getGridSquare(cx, cy + 1, cz)
+                and not o:isValidPerSquare(sq, c[5], c[3] == 0, c[2] > 0, c[1] > 0) then
+                return false, (not c[4] and not sq:getMovingObjects():isEmpty()) and "OCCUPIED" or "BLOCKED"
+            end
+        elseif not getWorld():isValidSquare(cx, cy, cz) then
+            return false, "BLOCKED"
         end
     end
     return true
