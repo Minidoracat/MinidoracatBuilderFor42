@@ -922,6 +922,69 @@ end
 Events.OnGameStart.Add(Client.askEveryMinute)
 Events.EveryOneMinute.Add(Client.askEveryMinute)
 
+-- 進場救援：在回填過的格子（z<0、腳下沒有地板也沒有樓梯）讀檔進場時引擎不會把人放回地面（探針 P4：單機、多人都留在
+-- z=-1）。客戶端自己移到正上方或 RESCUE_REACH 格內最近的 z=0 可站格（isFree：有地板、沒有實心的東西），z=0 找不到再找
+-- 同一層的；多人伺服器照客戶端的位置走（P4(b)）。進場當下先看一次；格子還沒載入才掛 OnTick 每 tick 再看，最多
+-- RESCUE_TICKS 個 tick，看完就摘掉
+local RESCUE_REACH, RESCUE_TICKS = 5, 300
+local function rescueSpot(cell, x, y, z)
+    for _, lz in ipairs({ 0, z }) do
+        for r = 0, RESCUE_REACH do
+            for dx = -r, r do
+                for dy = -r, r do
+                    local sq = math.max(math.abs(dx), math.abs(dy)) == r and cell:getGridSquare(x + dx, y + dy, lz)
+                    if sq and sq:isFree(false) then return sq end
+                end
+            end
+        end
+    end
+    return nil
+end
+-- 回 true＝這位玩家看完了（不在地下、站得住、救出來了或附近沒有地方站），false＝格子還沒載入
+local function rescue(p)
+    local z = math.floor(p:getZ())
+    if z >= 0 or p:isDead() then return true end
+    local cell, x, y = getCell(), math.floor(p:getX()), math.floor(p:getY())
+    local sq = cell:getGridSquare(x, y, z)
+    if not sq or not cell:getGridSquare(x, y, 0) then return false end
+    if sq:has(IsoFlagType.solidfloor) or sq:HasStairs() then return true end
+    local to = rescueSpot(cell, x, y, z)
+    local at = x .. "," .. y .. "," .. z
+    if not to then
+        print(LOG .. "RESCUE none at=" .. at)
+        return true
+    end
+    local tx, ty, tz = to:getX() + 0.5, to:getY() + 0.5, to:getZ()
+    p:setX(tx)
+    p:setY(ty)
+    p:setZ(tz)
+    p:setLastX(tx)
+    p:setLastY(ty)
+    p:setLastZ(tz)
+    print(LOG .. "RESCUE at=" .. at .. " to=" .. to:getX() .. "," .. to:getY() .. "," .. tz)
+    return true
+end
+local function rescueAll()
+    local done = true
+    for i = 0, getNumActivePlayers() - 1 do
+        local p = getSpecificPlayer(i)
+        if p and not rescue(p) then done = false end
+    end
+    return done
+end
+local rescueLeft = 0
+local function rescueTick()
+    rescueLeft = rescueLeft - 1
+    if rescueAll() or rescueLeft <= 0 then Events.OnTick.Remove(rescueTick) end
+end
+function Client.rescue()
+    Events.OnTick.Remove(rescueTick)
+    if rescueAll() then return end
+    rescueLeft = RESCUE_TICKS
+    Events.OnTick.Add(rescueTick)
+end
+Events.OnGameStart.Add(Client.rescue)
+
 -- accepted：{ n }；refused：{ n, i（0＝請求本身被拒）, code, x, y, z, need = { fullType = 數量 }, tools = { ItemTag 欄位名 } }；
 -- placed：{ n, i, replaced（原地替換了舊的那件時 true）, partial（挖地下室有一步沒做完時 true）}
 -- 目前這筆請求被拒時清掉後面的動作：MP 的 Reject 已清過（再清無害），單機的 complete() 回傳值沒人看，要在這裡清。

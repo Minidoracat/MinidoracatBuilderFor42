@@ -28973,7 +28973,9 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
     local realSend, realGet = sendClientCommand, getSpecificPlayer
     local sent, px = {}, 90000
     sendClientCommand = function(_, module, cmd) sent[#sent + 1] = module .. ":" .. cmd end
-    getSpecificPlayer = function() return { getX = function() return px end, getY = function() return px end } end
+    getSpecificPlayer = function()
+        return { getX = function() return px end, getY = function() return px end, getZ = function() return 0 end }
+    end
 
     -- 快照前的 dug 不加；進場（OnGameStart）當下要一次，回覆沒到（伺服器限速丟掉）下一分鐘再要；沒有塊時不叫引擎
     C.onServerCommand("dug", { t = { 90000, 90000, 90001, 90000 } })
@@ -31891,6 +31893,78 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
     getNumActivePlayers, getSpecificPlayer, Basement.recalcZ = keep[10], keep[11], keep[12]
     handlers.OnTick, IsoThumpable.new, buildUtil.getStairObjects = ticks, realThump, realStairs
     undo()
+end)()
+
+;(function()
+    local B = MinidoracatBuilder
+    print("進場救援：在回填過的格子進場移到地面、格子沒載入等下一個 tick、站得住的不動（2026-11-28 回填）")
+    local ticks, keepN, keepP = handlers.OnTick, getNumActivePlayers, getSpecificPlayer
+    handlers.OnTick = {}
+    local X, Y, made = 43000, 43000, {}
+    local function put(x, y, z, o)
+        local s = square(x, y, z, o)
+        made[#made + 1] = x .. "," .. y .. "," .. z
+        return s
+    end
+    local function mover(x, y, z)
+        local p = player({ x = x + 0.5, y = y + 0.5, z = z })
+        p.last = {}
+        function p:setX(v) self.pos.x = v end
+        function p:setY(v) self.pos.y = v end
+        function p:setZ(v) self.pos.z = v end
+        function p:setLastX(v) self.last.x = v end
+        function p:setLastY(v) self.last.y = v end
+        function p:setLastZ(v) self.last.z = v end
+        getNumActivePlayers, getSpecificPlayer = function() return 1 end, function() return p end
+        B.Client.rescue()
+        return p
+    end
+    local function at(p) return p.pos.x .. "," .. p.pos.y .. "," .. p.pos.z end
+    -- 正上方站得住：移到正上方那格中央，last 也照設；tick 事件摘掉
+    put(X, Y, -1)
+    put(X, Y, 0, { flags = { solidfloor = true } })
+    local p1 = mover(X, Y, -1)
+    fire("OnTick")
+    local up = at(p1) == (X + 0.5) .. "," .. (Y + 0.5) .. ",0" and p1.last.z == 0 and p1.last.x == X + 0.5
+        and #handlers.OnTick == 0
+    -- 正上方有實心的東西：移到最近的一格（相鄰的那格，不是兩格外的）
+    put(X + 10, Y, -1)
+    put(X + 10, Y, 0, { flags = { solidfloor = true }, solid = true })
+    put(X + 12, Y, 0, { flags = { solidfloor = true } })
+    put(X + 9, Y + 1, 0, { flags = { solidfloor = true } })
+    local p2 = mover(X + 10, Y, -1)
+    fire("OnTick")
+    local near = at(p2) == (X + 9.5) .. "," .. (Y + 1.5) .. ",0"
+    -- 腳下的格子還沒載入：不動、下一個 tick 再看；載入後才移
+    local p3 = mover(X + 20, Y, -1)
+    fire("OnTick")
+    local waited = p3.pos.z == -1 and #handlers.OnTick == 1
+    put(X + 20, Y, -1)
+    put(X + 20, Y, 0, { flags = { solidfloor = true } })
+    fire("OnTick")
+    local later = p3.pos.z == 0 and #handlers.OnTick == 0
+    -- 站在挖好的格子（有地板）或樓梯上：不動
+    put(X + 30, Y, -1, { flags = { solidfloor = true } })
+    put(X + 30, Y, 0, { flags = { solidfloor = true } })
+    put(X + 31, Y, -1, { stairs = true })
+    put(X + 31, Y, 0)
+    local p4 = mover(X + 30, Y, -1)
+    fire("OnTick")
+    local p5 = mover(X + 31, Y, -1)
+    fire("OnTick")
+    local stay = p4.pos.z == -1 and p5.pos.z == -1 and #handlers.OnTick == 0
+    -- 一直沒載入：看滿 300 個 tick 就摘掉
+    mover(X + 40, Y, -1)
+    for _ = 1, 299 do fire("OnTick") end
+    local held = #handlers.OnTick == 1
+    fire("OnTick")
+    local gaveUp = held and #handlers.OnTick == 0
+    check(up and near and waited and later and stay and gaveUp,
+        "進場救援：正上方站得住移上去（last 也設）、正上方有東西移到最近的一格、格子沒載入等到載入才移、站在地板或樓梯上不動、"
+        .. "一直沒載入看滿 300 tick 摘掉（" .. table.concat({ tostring(up), tostring(near), tostring(waited), tostring(later),
+            tostring(stay), tostring(gaveUp) }, " ") .. "）")
+    for _, k in ipairs(made) do squares[k] = nil end
+    handlers.OnTick, getNumActivePlayers, getSpecificPlayer = ticks, keepN, keepP
 end)()
 
 print()
