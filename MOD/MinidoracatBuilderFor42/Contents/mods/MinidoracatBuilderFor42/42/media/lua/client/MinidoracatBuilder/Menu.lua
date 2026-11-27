@@ -13,6 +13,7 @@ require "MinidoracatBuilder/Messages"
 require "MinidoracatBuilder/Client"
 require "MinidoracatBuilder/Area"
 require "MinidoracatBuilder/Recipes"
+require "MinidoracatBuilder/Indoor"
 
 local Dismantle, Names = MinidoracatBuilder.Dismantle, MinidoracatBuilder.Names
 local Messages, Client = MinidoracatBuilder.Messages, MinidoracatBuilder.Client
@@ -285,7 +286,8 @@ function Menu.root(context)
 end
 
 -- 拆除：一件直接列「拆除：名稱」，好幾件時展開成子選單、每件寫名稱（不歸本工具拆的排在後面、變灰）。
--- 有本 MOD 蓋的東西時另加「拆除一區...」（手把不開：長方形游標只用滑鼠）與能原地換的「換成...」。挑圖塊：一律子選單
+-- 有本 MOD 蓋的東西時另加「拆除一區...」（手把不開：長方形游標只用滑鼠）與能原地換的「換成...」。挑圖塊：一律子選單。
+-- 點到格子就加「這裡算室內嗎？」（Indoor.open，空地上也列：自建房子不算室內時從這裡查、補封頂）
 function Menu.fill(playerNum, context, worldobjects, test)
     local player = getSpecificPlayer(playerNum)
     if not player or player:getVehicle() then return end
@@ -293,10 +295,12 @@ function Menu.fill(playerNum, context, worldobjects, test)
     local tiles = MinidoracatBuilder.Window and Menu.tiles(worldobjects) or {}
     local n = #targets + #others
     local boxes = Menu.planBoxes(worldobjects)
-    if n == 0 and #tiles == 0 and #boxes == 0 then return end
+    local isq = worldobjects[1] and worldobjects[1]:getSquare()
+    if n == 0 and #tiles == 0 and #boxes == 0 and not isq then return end
     if test then return ISWorldObjectContextMenu.setTest() end -- 手把：有選項就回報（ISWorldObjectContextMenu.lua:122-125）
     context = Menu.root(context) -- 以下全部加進父項目；原本的子選單變成第二層
     addBoxes(context, playerNum, boxes)
+    if isq then context:addOption(getText("IGUI_MBLD_Menu_Indoor"), playerNum, MinidoracatBuilder.Indoor.open, isq) end
     if n == 0 and #tiles == 0 then return end
     local left, lines = unbuildLeft(player), {}
     if left > 0 then lines[1] = getText("IGUI_MBLD_Menu_CancelsUnbuild", tostring(left)) end
