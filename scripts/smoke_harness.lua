@@ -3637,41 +3637,50 @@ local function dismantleScenario()
             C.dismantleMany(P, items, function(s) sum = s end)
             return shape(), function() local r = run() return r, sum end
         end
-        -- (a) 單件、站在那塊地板上：own 帶那一格（Area.item 照 plan.remove）時原版走路排隊當下就走開；own 沒帶到也在輪到時走開
+        -- (a) 單件、站在那塊地板上：排隊當下不排走路，輪到時走開（own 帶不帶那一格都一樣）
         local qa1, ra1 = go({ 263 }, nil, 263)
         local la1 = ra1()
         local okA1 = gone({ 263 })
         local qa2, ra2 = go({ 263 }, {}, 263)
         local la2 = ra2()
         local okA2 = gone({ 263 })
-        check(qa1 == "W262 S1" and la1 == "W262 S1 D1" and okA1 and qa2 == "S1" and la2 == "S1 W262 D1" and okA2,
-            "拆自己腳下的地板（單件）：先走到旁邊再拆，伺服器不回 OCCUPIED；own 沒帶到那一格也在輪到時走開（"
+        check(qa1 == "S1" and la1 == "S1 W262 D1" and okA1 and qa2 == "S1" and la2 == "S1 W262 D1" and okA2,
+            "拆自己腳下的地板（單件）：排隊當下不排走路，輪到時先走到旁邊再拆，伺服器不回 OCCUPIED；own 沒帶到那一格也走開（"
                 .. qa1 .. " → " .. la1 .. " / " .. qa2 .. " → " .. la2 .. "）")
-        -- (b) 一排 5 格、站在倒數第二格復原（後蓋的先拆）：拆第 2 件時走到第 3 件上，排隊當下它在 1.6 格內沒排走路
+        -- (b) 一排 5 格、站在倒數第二格復原（後蓋的先拆）：每件輪到時才找站位，不站同一批還沒拆的格子（剛拆好的一樓補了泥土照站）
         local qb, rb = go({ 265, 264, 263, 262, 261 }, nil, 264)
         local lb, sb = rb()
-        check(not lb:find("OCCUPIED", 1, true) and lb:find("S3 W262 D3", 1, true) ~= nil and gone({ 261, 262, 263, 264, 265 })
-            and sb and sb.done == 5,
-            "復原一排 5 格、站在倒數第二格：輪到被前面的走路帶上去的那一件時先走開，5 件都拆、伺服器沒有 OCCUPIED（"
+        check(qb == "S1 S2 S3 S4 S5" and lb == "S1 W266 D1 S2 W265 D2 S3 W264 D3 S4 W263 D4 S5 W262 D5"
+            and gone({ 261, 262, 263, 264, 265 }) and sb and sb.done == 5,
+            "復原一排 5 格、站在倒數第二格：輪到每一件才走到剛拆好那格（不站還沒拆的），5 件都拆、伺服器沒有 OCCUPIED（"
                 .. qb .. " → " .. lb .. "）")
         -- (c) 沒站在上面：不多走路（排隊與輪到時都沒有走路，站位動作直接排拆除）
         local qc, rc = go({ 263 }, nil, 262)
         local lc = rc()
         check(qc == "S1" and lc == "S1 D1" and gone({ 263 }), "拆地板、人沒站在上面：不多走一趟（" .. qc .. " → " .. lc .. "）")
         -- (d) 輪到時站在上面、四周站不了：那一件 NO_ROOM 跳過、不送，後面照拆
-        local qd, rd = go({ 265, 264, 262 }, nil, 263)
+        local qd, rd = go({ 264, 262 }, nil, 264)
         blocked = { [at(263, 261, 0)] = true, [at(265, 261, 0)] = true, [at(264, 260, 0)] = true, [at(264, 262, 0)] = true }
         local ld, sd = rd()
-        check(qd == "W264 S1 S2 S3" and ld == "W264 S1 D1 S2 S3 D3" and gone({ 265, 262 }) and has(at(264, 261, 0), floors[264])
-            and sd and sd.done == 2 and sd.skipped.NO_ROOM == 1 and not sd.stopped,
+        check(qd == "S1 S2" and ld == "S1 S2 W261 D2" and gone({ 262 }) and has(at(264, 261, 0), floors[264])
+            and sd and sd.done == 1 and sd.skipped.NO_ROOM == 1 and not sd.stopped,
             "輪到時站在那一件上、四周沒有能站的：NO_ROOM 跳過（不送、地板還在），後面的件照拆（" .. qd .. " → " .. ld .. "）")
-        -- NO_ROOM 是最後一件還沒結果的：站位動作自己結案（finish），總結照樣出來
-        local qf, rf = go({ 265, 264 }, nil, 263)
-        blocked = { [at(263, 261, 0)] = true, [at(265, 261, 0)] = true, [at(264, 260, 0)] = true, [at(264, 262, 0)] = true }
+        -- NO_ROOM 是最後一件還沒結果的：站位動作自己結案（finish），總結照樣出來。第 1 件四周也站不了、人站在還沒拆的第 2 件上：
+        -- 讓出還沒拆的格子後原地就在距離內，原地拆
+        local qf, rf = go({ 262, 264 }, nil, 264)
+        blocked = { [at(263, 261, 0)] = true, [at(265, 261, 0)] = true, [at(264, 260, 0)] = true, [at(264, 262, 0)] = true,
+            [at(261, 261, 0)] = true, [at(262, 260, 0)] = true, [at(262, 262, 0)] = true }
         local lf, sf = rf()
-        check(qf == "W264 S1 S2" and lf == "W264 S1 D1 S2" and sf ~= nil and sf.done == 1 and sf.skipped.NO_ROOM == 1
+        check(qf == "S1 S2" and lf == "S1 D1 S2" and sf ~= nil and sf.done == 1 and sf.skipped.NO_ROOM == 1
             and C.pendingUnbuild == nil,
-            "最後一件輪到時 NO_ROOM：這一批照樣結案、出總結（拆 1、跳過 1）（" .. qf .. " → " .. lf .. "）")
+            "最後一件輪到時 NO_ROOM：這一批照樣結案、出總結（拆 1、跳過 1）；前一件四周站不了照原地拆（" .. qf .. " → " .. lf .. "）")
+        -- (g) 二樓整排拆停在半路（⑧）的起因：站位挑到同一批還沒拆的格子（退料掉在上面，輪到它時 FLOOR_IN_USE）。
+        -- 人站在還沒拆的 262、拆旁邊的 261：舊版 1.6 格內不走（退料掉在 262）；現在走到不在這一批的 260
+        local qg, rg = go({ 261, 262, 263 }, nil, 262)
+        local lg, sg = rg()
+        check(qg == "S1 S2 S3" and lg:sub(1, 9) == "S1 W260 D" and not lg:find("OCCUPIED", 1, true)
+            and gone({ 261, 262, 263 }) and sg and sg.done == 3,
+            "一次拆一排、人站在還沒拆的那件上：站位不挑同一批還沒拆的格子（" .. qg .. " → " .. lg .. "）")
         -- 建造作弊照舊原地拆、不走開：伺服器照算自己 OCCUPIED
         local keepMenu = ISBuildMenu
         ISBuildMenu = { cheat = true }

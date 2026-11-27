@@ -201,8 +201,18 @@ end
 -- 站位動作（MinidoracatBuilderStandAction）開始前：地板、屋頂要等前一格回了 placed（b.last）；前一格建造動作的 perform
 -- 當場就開始下一個動作，complete（真正蓋）在後（IsoGameCharacter 的動作迴圈）。地板還要等前一格的地板出現在客戶端
 -- （站位靠它；多人要等同步）；挖這一格還要等前一格進了客戶端的地下室集合（standBeside 只站已挖的格子；多人靠 dug）。
--- 其他種類不靠前一格、請求換掉了都不等
+-- 其他種類不靠前一格、請求換掉了都不等。拆除那一筆：前一件是地板就等它的結果；拆好的一樓以下再等補的泥土同步到
+-- （它才又是站得住的格子，unbuildStand 才不會誤判 NO_ROOM）
 function Client.standReady(n, i)
+    local u = Client.pendingUnbuild
+    if u and u.n == n then
+        local prev = u.list[i - 1]
+        if not (prev and prev.kind == "floor") then return true end
+        if not u.res[i - 1] then return false end
+        if u.result[prev] ~= true or prev.z > 0 then return true end
+        local psq = getCell():getGridSquare(prev.x, prev.y, prev.z)
+        return psq ~= nil and psq:has(IsoFlagType.solidfloor)
+    end
     local b = Client.pending
     if not (b and b.n == n) or not DEFER[b.kind] then return true end
     if (b.last or 0) < i - 1 then return false end
@@ -407,31 +417,46 @@ local function finish(b, ...)
     if b.onDone then b.onDone(s) else tell(b, s) end
 end
 
--- 拆本工具的地板（不開作弊）：輪到第 i 件才看下指令的人是不是站在那一件上（站位動作，Client.stand）。伺服器把自己也算進
--- 「有人站著」（Dismantle.check 的地板分支；二樓以上拆了會掉下去），排隊當下的位置不準：前面幾件的走路可能把人帶到這一件上，
--- 1.6 格內 luautils.walkAdj 就不排走路（luautils.lua:136-142）。站在上面先走到旁邊（排除這一件的格子），拆除動作插在走路後面；
--- 旁邊沒有能站的照 NO_ROOM 跳過這一件、後面照走。沒站在上面直接排拆除，不多走一趟。回 true（站位動作照常結束）
+-- 拆本工具的地板（不開作弊）：輪到第 i 件才找站位（站位動作，Client.stand）。伺服器把自己也算進「有人站著」（Dismantle.check
+-- 的地板分支；二樓以上拆了會掉下去），排隊當下的位置到時已經不準：排隊時替後面幾件排的走路，目的地可能是前面剛拆掉的二樓地板
+-- （走路當場停、整串佇列清空），1.6 格內 luautils.walkAdj 又不排走路。站位不挑 unbuildSkip 的格子：退料掉在腳下
+-- （Server 的 drop），站在同一批還沒拆的二樓地板上，輪到它時就是 FLOOR_IN_USE。都找不到時，沒站在這些格子上、原地就在
+-- 伺服器的距離內照原地拆；再不行才讓出還沒拆的地板（一格寬的空中走道只能這樣站）。都不行照 NO_ROOM 跳過這一件、後面照走。
+-- 回 true（站位動作照常結束）
+local function unbuildSkip(b, i, it, wide)
+    local cell = getCell()
+    local skip = { cell:getGridSquare(it.x, it.y, it.z) }
+    for _, o in ipairs(it.own or {}) do skip[#skip + 1] = o end
+    for j, o in ipairs(b.list) do
+        -- 拆好的二樓以上地板客戶端可能還沒同步到拿掉，一律不站；一樓以下拆好會補泥土，照常可站
+        if j ~= i and o.kind == "floor" and ((wide and not b.res[j]) or (b.result[o] == true and o.z > 0)) then
+            skip[#skip + 1] = cell:getGridSquare(o.x, o.y, o.z)
+        end
+    end
+    return skip
+end
+
 unbuildStand = function(b, i)
     local it = b.list[i]
     if not it then return false end
-    local sq = getCell():getGridSquare(it.x, it.y, it.z)
-    local here, skip = b.player:getCurrentSquare(), { sq }
-    local on = sq ~= nil and here == sq
-    for _, o in ipairs(it.own or {}) do
-        skip[#skip + 1] = o
-        on = on or o == here
-    end
-    if on then
-        local adj = AdjacentFreeTileFinder.Find(sq, b.player, skip)
-        if not adj then
-            print(LOG .. "dismantle not queued at " .. it.x .. "," .. it.y .. "," .. it.z .. ": NO_ROOM")
-            resolve(b, i, "NO_ROOM", { code = "NO_ROOM" })
-            if b.got >= #b.list and #b.scrapping == 0 then finish(b) end
-            return true
+    local p, r = b.player, false
+    for pass = 1, 2 do
+        local skip = unbuildSkip(b, i, it, pass == 1)
+        r = walkNear(p, it.north, it.x, it.y, it.z, skip)
+        if r == false then
+            local here, on = p:getCurrentSquare(), false
+            for _, s in ipairs(skip) do on = on or s == here end
+            if not on and Check.near(p, { { x = it.x, y = it.y, z = it.z } }, false, true) == nil then r = true end
         end
-        ISTimedActionQueue.add(ISWalkToTimedAction:new(b.player, adj))
+        if r ~= false then break end
     end
-    ISTimedActionQueue.add(MinidoracatBuilderDismantleAction:new(b.player, b.n, i))
+    if r == false then
+        print(LOG .. "dismantle not queued at " .. it.x .. "," .. it.y .. "," .. it.z .. ": NO_ROOM")
+        resolve(b, i, "NO_ROOM", { code = "NO_ROOM" })
+        if b.got >= #b.list and #b.scrapping == 0 then finish(b) end
+        return true
+    end
+    ISTimedActionQueue.add(MinidoracatBuilderDismantleAction:new(p, b.n, i))
     return true
 end
 
@@ -502,8 +527,8 @@ end
 
 -- 伺服器收下才走過去、照 items 的順序排動作（同 Client.build）。旁邊沒空位、原版拆解現在不能拆的那一件跳過，照排下一件。
 -- 建造作弊時本工具拆的不走過去（同 queue；原版 ISDestroyCursor.lua:24），原版拆解的照原版走（它看搬運作弊，不看建造作弊）。
--- 水面超過一格、斜面格上的地板（舊版照地板蓋的坡道片，一片也算）留到最後一起排（queueFill）。本工具拆的地板先排站位動作，
--- 輪到時才看人是不是站在那一件上（unbuildStand），拆除動作由它排
+-- 水面超過一格、斜面格上的地板（舊版照地板蓋的坡道片，一片也算）留到最後一起排（queueFill）。本工具拆的地板這時不排走路、
+-- 只排站位動作，輪到時才找站位（unbuildStand），拆除動作由它排
 local function queueUnbuild(b)
     b.queued = true
     local walk = not Materials.cheat(b.player)
@@ -528,11 +553,11 @@ local function queueUnbuild(b)
             else
                 b.scrapping[#b.scrapping + 1] = it
             end
+        elseif walk and it.kind == "floor" then
+            ISTimedActionQueue.add(MinidoracatBuilderStandAction:new(b.player, b.n, b.index[it]))
         elseif walk and walkNear(b.player, it.north, it.x, it.y, it.z, it.own or {}) == false then
             code = "NO_ROOM"
             resolve(b, b.index[it], code, { code = code })
-        elseif walk and it.kind == "floor" then
-            ISTimedActionQueue.add(MinidoracatBuilderStandAction:new(b.player, b.n, b.index[it]))
         else
             ISTimedActionQueue.add(MinidoracatBuilderDismantleAction:new(b.player, b.n, b.index[it]))
         end
