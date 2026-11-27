@@ -31274,10 +31274,15 @@ end)()
     local okInv, fitInv = pcall(B.Recipes.fits, K2, BENCH, 302, 302, 0, 1)
     check(okInv and fitInv == true, "檢查：問地形不翻背包找工具（換了玩家物件重建游標）（" .. tostring(fitInv) .. "）")
 
-    -- 檢查：可蓋的多格配方第二格後來被擋住，隔 STALE_MS 照樣重查整件變紅
+    -- 檢查：可蓋的多格配方第二格後來被擋住，隔 STALE_MS 照樣重查整件變紅。
+    -- PlanCheck 一次查整張藍圖：框選那段放的雙人床（可搬家具）走 Place.check 的原版搬家具判斷，這裡給假的
+    -- ISMoveableSpriteProps（沒給時那片被 pcall 接住算 INTERNAL、印 check failed，床那片等於沒測到）
+    local props0 = ISMoveableSpriteProps
+    ISMoveableSpriteProps = { new = function() return { canPlaceMoveableInternal = function() return true end } end }
     PC.reset()
     PC.tick(K)
     local was = PC.state(pB)
+    local bedS, bedC = PC.state(pBed)
     -- 先過一輪材料摘要（第一次比會整份重排），之後只剩 sweep 的定時重查會再看這一片
     clockStep = PC.STALE_MS + 1
     getTimestampMs()
@@ -31291,6 +31296,9 @@ end)()
     local now6 = PC.state(pB)
     bad = {}
     check(was == "ok" and now6 == "blocked", "檢查：可蓋的多格配方第二格後來被擋住，隔 STALE_MS 重查整件（" .. tostring(was) .. "→" .. tostring(now6) .. "）")
+    -- 擺放判斷（Check.item 的 Place.check）過了才看料（Check.lua 的 NO_MATERIAL 在之後）：這段沒給料，所以是 short
+    check(bedS == "short" and bedC == "NO_MATERIAL",
+        "檢查：同一張藍圖上的雙人床照原版搬家具判斷放得下、只差料，不是 INTERNAL（" .. tostring(bedS) .. "/" .. tostring(bedC) .. "）")
 
     -- 檢查：安全屋同原版 isValid（ISBuildIsoEntity.lua:453-456，只在客戶端看錨點那格）
     local isClient0 = isClient
@@ -31302,6 +31310,7 @@ end)()
     squares["302,302,0"].owner = nil
     isClient = isClient0
     PC.reset()
+    ISMoveableSpriteProps = props0
     check(sS == "blocked" and cS == "SAFEHOUSE", "檢查：配方片錨點在別人的安全屋裡算 SAFEHOUSE（" .. tostring(sS) .. "/" .. tostring(cS) .. "）")
 
     -- 框選的形狀快取：種類開關或來源變了（Entry.digest）就重算，不只看藍圖改過沒
