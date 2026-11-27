@@ -71,7 +71,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Tall things[/b]: click the image of a wall or a light to pick the square it stands on, with no need to find the ground at its foot.
 [*] [b]Several images on one square[/b]: a list pops up to choose from.
 [*] [b]Cancel the eyedropper[/b]: right-click, and the window comes back.
-[*] [b]Pick tile with a right-click[/b]: right-click the ground and choose Pick tile (Build Anything).
+[*] [b]Pick tile with a right-click[/b]: right-click the ground and choose Build Anything > Pick tile.
 [*] [b]What it lists[/b]: every image on that square, including overlays on the floor and on walls.
 [*] [b]Pick one[/b]: Build Anything opens with that item selected.
 [*] [b]Tiles you can't build[/b]: shown in red with "(can't build)" after the name, and hovering one tells you why.
@@ -99,7 +99,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [h3]Blueprints, Remove area, Plan, Undo last build[/h3]
 [list]
 [*] [b]Blueprints[/b]: opens the blueprint panel when a blueprint is on the ground, or the blueprint library when there is none; see Blueprints: placing and the blueprint panel, and Blueprints: library, sharing and import.
-[*] [b]Remove area[/b]: the same as right-click Dismantle an area... (Build Anything), see Dismantling. Hidden when you use a gamepad.
+[*] [b]Remove area[/b]: the same as right-click Build Anything > Dismantle an area..., see Dismantling. Hidden when you use a gamepad.
 [*] [b]Plan[/b]: while on, what you place is only added to the blueprint and not built; press again to stop planning. See Blueprints: planning. The button stays lit while planning.
 [*] [b]Undo last build[/b]: takes down the last batch you placed, see Quick pick bar and placing keys. Greyed out when there is nothing to take down.
 [*] [b]Narrow window[/b]: all four become icons, and hovering tells you which is which.
@@ -149,7 +149,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Admin switches[/b]: kinds the admin turned off hide their recipes too; source and tileset switches don't apply to recipes.
 [*] [b]Recipes other mods hide[/b]: recipes another mod hides from the build menu (Neat Building's wall variants, for example) aren't listed; searching the full tile name tells you which recipe it is and which mod hides it. If that mod has its own build menu, build it from there.
 [*] [b]Recipe floors[/b]: still listed as tiles and built by this mod's rules, with no separate recipe item.
-[*] [b]Removing what a recipe built[/b]: dismantle it the vanilla way; Dismantle (Build Anything) doesn't remove it.
+[*] [b]Removing what a recipe built[/b]: dismantle it the vanilla way; Build Anything > Dismantle doesn't remove it.
 [*] [b]Eyedropper and search[/b]: clicking with the eyedropper, Pick tile from the right-click menu, or searching a full tile name selects the recipe when the tile belongs to one.
 [/list]
 === 🧰 Placing and dragging
@@ -222,7 +222,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Things that fit together[/b]: when both fit on the square, such as hangings facing different ways, they stay together and nothing is replaced.
 [*] [b]Before replacing[/b]: empty containers, and take doors, windows or boards off frames.
 [*] [b]Not replaced[/b]: lights, stairs, doors, windows, curtains, floor overlays, multi-tile furniture and anything movable.
-[*] [b]Right-click Replace with... (Build Anything)[/b]: opens the build window showing only styles of the same kind that use the same materials and tools; click the filter above the search box to go back to the full catalog.
+[*] [b]Right-click Build Anything > Replace with...[/b]: opens the build window showing only styles of the same kind that use the same materials and tools; click the filter above the search box to go back to the full catalog.
 [/list]
 [h3]Overlap[/h3]
 [list]
@@ -267,7 +267,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [h3]Undo last build[/h3]
 [list]
 [*] [b]How[/b]: press Ctrl+Z while placing, or Undo last build in the build window.
-[*] [b]What it takes down[/b]: the last batch you clicked or dragged yourself that built at least one piece, newest first, with materials back as for Dismantle (Build Anything); furniture and containers that dismantle the vanilla way are taken down too, and so are road markings, rugs, wall overlays and other things laid on something else (what's underneath stays). There's no count limit: above the server's Most items at once it goes request after request. Anything still queued is cancelled too.
+[*] [b]What it takes down[/b]: the last batch you clicked or dragged yourself that built at least one piece, newest first, with materials back as for Build Anything > Dismantle; furniture and containers that dismantle the vanilla way are taken down too, and so are road markings, rugs, wall overlays and other things laid on something else (what's underneath stays). There's no count limit: above the server's Most items at once it goes request after request. Anything still queued is cancelled too.
 [*] [b]What it leaves[/b]: things you can pick up, things you can only smash (including a window you just built; the notice points to the sledgehammer), and curtains; the notice says which vanilla action to use. Anything someone else took down and built again on the same tile is left alone too.
 [*] [b]Stopping halfway[/b]: if you walk away, press Esc (B on a gamepad), start building or dismantling something else, or some pieces can't be taken down right now (no tool, no free spot to stand, not loaded), what wasn't taken down stays; bring the tool or move closer, then press Undo last build again to continue.
 [*] [b]Only one batch[/b]: it's forgotten once all of it is taken down, and pressing again says "Nothing you just built to take down." It's also forgotten when you restart the game; build recipes and building from a blueprint don't count.
@@ -296,14 +296,14 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Floor overlays[/b]: road markings, curbs, cracks, grime and other pictures on the ground are hung on that square's floor, the same way the map does it. The square needs a floor, and the same overlay can't go on the same floor twice (the map's own count too).
 [*] [b]Replacing or dismantling a floor, digging the ground or fire[/b]: overlays on it go with it, without refund. Rugs, ground clutter and rocks are still separate things.
 [*] [b]Half-tile (triangle) floors[/b]: triangle sidewalk tiles and other floors drawn on half a square count as floor overlays. Like the map's own, they sit on that square's floor and the other half shows the floor below, so the square needs a floor first.
-[*] [b]Half tiles with a black half[/b]: half tiles built before replaced the whole floor, leaving the other half black; lay a full floor on that square first, then place the half tile again. Half tiles built before can still be removed with Dismantle (Build Anything), refunding the floor materials you paid.
+[*] [b]Half tiles with a black half[/b]: half tiles built before replaced the whole floor, leaving the other half black; lay a full floor on that square first, then place the half tile again. Half tiles built before can still be removed with Build Anything > Dismantle, refunding the floor materials you paid.
 [*] [b]Wall overlays[/b]: baseboards, grime, graffiti and other pictures that go on a wall stick to the wall (or window, or garage door) on that side of the square, the same way the map does it; with no wall there they are placed on their own. Signs and pictures you can pick up are still normal objects.
 [*] [b]When the wall is dismantled or destroyed[/b]: wall overlays on it go with it, without refund. Replacing the wall in place with Build Anything puts them on the new piece (tall wooden fences and other pieces with a wall edge hold them too); if the new piece can't hold them, such as a low fence, their materials are refunded in full. Vanilla Clean Graffiti and Clean Blood also wash them off, without refund.
 [*] [b]Wall overlays placed on their own before[/b]: ones built with 0.8.0 or earlier move onto the wall when their area loads, if that side has a wall, and dismantling them with Build Anything still refunds what you paid; ones without a wall stay as they are. If you build a wall on that side later, the overlay moves onto it the next time the area loads.
 [*] [b]Tile-pack rugs[/b]: some tile packs (UMCTP and Constown, for example) also mark their rugs as floors. These rugs are laid on top of the floor as in vanilla and don't replace it.
 [*] [b]Where those rugs are listed[/b]: movable ones under Furniture, the others under Floor overlay.
 [*] [b]Swapping the floor under them[/b]: those rugs stay.
-[*] [b]Rugs built as floors in 0.5.0 or earlier[/b]: dismantle them like floors, with Dismantle (Build Anything).
+[*] [b]Rugs built as floors in 0.5.0 or earlier[/b]: dismantle them like floors, with Build Anything > Dismantle.
 [*] [b]Other recipe pieces[/b]: walls, fences and anything else with its own functions are the items marked Recipe, built with the vanilla recipe; see Build recipes.
 [/list]
 [h3]With Basement Building[/h3]
@@ -323,7 +323,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Double doors[/b]: one click places the whole set of 4 pieces.
 [*] [b]Built as a set[/b]: garage doors and double doors need no door frame and go on empty edges; if one tile is blocked, nothing is built or charged. They open and close as a set, as in vanilla.
 [*] [b]Materials[/b]: a garage door costs every piece added together; the details and catalog price the shortest, 2 tiles, and the cursor shows the price for your width. A double door set has four pieces: planks, nails and the like cost two doors, plus 2 Door Hinge and 1 Doorknob for each piece (8 hinges and 4 doorknobs a set, as many as each piece drops when broken), which come back when dismantled. A whole door takes as long to build as one single door.
-[*] [b]Dismantling[/b]: Dismantle (Build Anything) or Dismantle an area on any piece takes down the whole set, and materials come back once. If a tile with a piece on it isn't loaded yet, it can't be dismantled and asks you to move closer; a set missing a piece can't be dismantled with Build Anything.
+[*] [b]Dismantling[/b]: Build Anything > Dismantle or Dismantle an area on any piece takes down the whole set, and materials come back once. If a tile with a piece on it isn't loaded yet, it can't be dismantled and asks you to move closer; a set missing a piece can't be dismantled with Build Anything.
 [*] [b]Broken by zombies[/b]: as in vanilla, a garage door goes all at once; a double door breaks piece by piece, and when an end piece breaks, the piece next to it goes with it. The pieces left behind can't be dismantled with Build Anything.
 [*] [b]Sets not listed[/b]: garage and double doors missing a piece or their open tile can't form a whole set and are not listed; searching the full tile name tells you why.
 [*] [b]Gamepad[/b]: garage doors can't be dragged, so they are 2 tiles wide.
@@ -461,9 +461,9 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Stacking crates[/b]: military crates, cardboard boxes, wooden crates and the other crates vanilla lets you stack go on top of other crates as in vanilla, the same crate included, up to the vanilla height limit; pick them up from the top as in vanilla. The details show the stacking limit in layers (3 for the military crate); if the piece below can't hold anything on top, the cursor says so.
 [*] [b]Sinks, toilets and bathtubs[/b]: as when moved in vanilla, they have no running water. Plumb them inside a closed room with a pipe wrench, and they draw water from a rain collector barrel or other water container one floor up, right above or one square around.
 [*] [b]Containers[/b]: hold items right away.
-[*] [b]Wells and hand pumps[/b]: off by default; they appear in the Furniture tab once an admin turns them on in the sandbox page "what can be built" or in the Manage panel. The water never runs out, is clean, and keeps working after the water shuts off. A well costs 40 Stone + 8 Large Smooth Flat Stone + 1 Rope + 1 Bucket and needs a shovel or spade plus a Mason's Trowel; a hand pump costs 6 Iron Pipe + 4 Steel Sheet - Small + 6 Screws and needs a Welding Torch + Welder Mask. They block the square, zombies can break them, and they are as tough as a wall. Take them down with Dismantle (Build Anything).
+[*] [b]Wells and hand pumps[/b]: off by default; they appear in the Furniture tab once an admin turns them on in the sandbox page "what can be built" or in the Manage panel. The water never runs out, is clean, and keeps working after the water shuts off. A well costs 40 Stone + 8 Large Smooth Flat Stone + 1 Rope + 1 Bucket and needs a shovel or spade plus a Mason's Trowel; a hand pump costs 6 Iron Pipe + 4 Steel Sheet - Small + 6 Screws and needs a Welding Torch + Welder Mask. They block the square, zombies can break them, and they are as tough as a wall. Take them down with Build Anything > Dismantle.
 [*] [b]Fireplaces[/b]: work like the ones on the map once built, so you can add fuel and light them; stoves, ovens and similar appliances from tile packs are built the way the map builds them too.
-[*] [b]Fireplaces built in 0.6.1 or earlier[/b]: can't be lit; dismantle them with Dismantle (Build Anything) and build them again.
+[*] [b]Fireplaces built in 0.6.1 or earlier[/b]: can't be lit; dismantle them with Build Anything > Dismantle and build them again.
 [*] [b]Rain collector barrels and metal drums[/b]: not listed as tiles, because built by this mod's rules they can't collect rain. For rain collectors, pick the item marked Recipe: it uses the vanilla recipe and collects rain. Ones built before this update can be picked up as in vanilla if they're movable; the immovable one can only be smashed with a sledgehammer, for no materials.
 [*] [b]Container capacity[/b]: the same as the vanilla piece; server owners can set Container capacity multiplier in the sandbox, up to 100.
 [/list]
@@ -483,7 +483,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Ornamental plants[/b]: potted plants, hedges, flower beds and other plants vanilla lets you move. They cost what furniture costs, and you pick them up and move them the vanilla way.
 [*] [b]Hedges, flower beds and bushes need natural ground[/b]: as in vanilla, they only go on grass, dirt and other squares without a built floor; on a built floor the cursor tells you why. Potted plants go anywhere.
 [*] [b]Grass and wildflowers[/b]: 3 Grass Cuttings per square, no tools, no XP. They don't block the square and zombies ignore them.
-[*] [b]Clearing grass[/b]: Dismantle (Build Anything) gives materials back; anyone can also use the vanilla right-click Remove Grass, which does not refund what you paid and gives Grass Cuttings the vanilla way.
+[*] [b]Clearing grass[/b]: Build Anything > Dismantle gives materials back; anyone can also use the vanilla right-click Remove Grass, which does not refund what you paid and gives Grass Cuttings the vanilla way.
 [*] [b]Floors clear them[/b]: building a floor on a square with grass, a hedge or a bush removes them, as in vanilla, with no refund.
 [*] [b]Not listed[/b]: crops, trees, and bushes that can be cut down.
 [*] [b]Gravestones, road signs, mailboxes and the like[/b]: 0.9.0 and earlier treated them as plants and refused them; they are now listed as ordinary furniture or containers.
@@ -497,7 +497,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Dragging an area[/b]: digging starts at the square farthest from you and works back toward you, so the squares you need to stand on are not dug first. Drag from outside the area: if you are standing inside it, the whole area turns red and nothing is dug, so you can't end up surrounded by water. If you drag more squares than the per-drag limit, the ones left out are the squares nearest to you.
 [*] [b]No regrowth[/b]: a square you dug no longer grows grass or plants on its own, even after you fill it back.
 [*] [b]Once dug[/b]: like water on the map, it blocks people and zombies; you can take water from it (tainted, so boil or purify it before drinking) and fish there.
-[*] [b]Filling it back[/b]: right-click Dismantle (Build Anything) with a shovel or spade. It fills back to the ground that was there before, with nothing refunded. Water with no record of the old ground fills back to dirt.
+[*] [b]Filling it back[/b]: right-click Build Anything > Dismantle with a shovel or spade. It fills back to the ground that was there before, with nothing refunded. Water with no record of the old ground fills back to dirt.
 [*] [b]Building a floor on water[/b]: replaces it like any other floor and the water is gone; dismantling that floor later turns the square into dirt.
 [*] [b]The map's own rivers and lakes[/b]: can't be filled with Build Anything.
 [/list]
@@ -667,14 +667,14 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [*] [b]Lights placed later[/b]: when the room has only one group of switches, lights placed in it later are wired too when possible.
 [*] [b]When it doesn't wire[/b]: several groups of switches in the room, a full circuit, too far from the switch, or no permission, with a notice saying why.
 [*] [b]Too big or not closed[/b]: placing a switch there gives a This isn't a closed room notice, so wire it by hand.
-[*] [b]Below ground[/b]: basements dug with this tool, basements from the map and basements dug with Basement Building wire lights automatically like regular rooms (up to 400 tiles per room). Other underground tiles with no room don't, and placing a switch there gives the same This isn't a closed room notice; right-click the switch, choose Wiring... (Build Anything) and click the lights one by one in wiring mode.
+[*] [b]Below ground[/b]: basements dug with this tool, basements from the map and basements dug with Basement Building wire lights automatically like regular rooms (up to 400 tiles per room). Other underground tiles with no room don't, and placing a switch there gives the same This isn't a closed room notice; right-click the switch, choose Build Anything > Wiring... and click the lights one by one in wiring mode.
 [*] [b]When there is no notice[/b]: a light placed somewhere not closed, or with no switch within 16 tiles on the same level, is not wired and no notice appears.
 [*] [b]If it doesn't wire[/b]: wire it by hand, see the next section.
 [/list]
 [h3]Wiring by hand[/h3]
 {{img:08-wiring-en.jpg}}
 [list]
-[*] [b]Open wiring mode[/b]: right-click the switch and choose Wiring... (Build Anything).
+[*] [b]Open wiring mode[/b]: right-click the switch and choose Build Anything > Wiring....
 [*] [b]Outline colours and icons[/b]: green is this switch, yellow a wired light, white a light you can wire, grey a light on another switch. Each also gets an icon: a plug for this switch, a tick for wired, a plus for one you can wire, a lock for another circuit. The panel legend shows the same icons.
 [*] [b]Which one is picked[/b]: point at the image of a light or switch (a lamp head or a wall light counts) to pick it, and its square lights up; when you aren't pointing at anything you can wire, the square under the mouse is grey.
 [*] [b]Click a light[/b]: adds or removes it.
@@ -690,7 +690,7 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [h3]From the light's side[/h3]
 {{img:09-light-menu-en.jpg}}
 [list]
-[*] [b]Right-click a light[/b]: choose Circuit (Build Anything), and the submenu says Switches controlling it: N or Not wired to a switch.
+[*] [b]Right-click a light[/b]: choose Build Anything > Circuit, and the submenu says Switches controlling it: N or Not wired to a switch.
 [*] [b]Which switches[/b]: hover Switches controlling it: N to outline them.
 [*] [b]Unwire[/b]: the light switches on its own again. When the light isn't wired, the options show "(unavailable)".
 [*] [b]Open wiring mode[/b]: also available in the submenu.
@@ -708,11 +708,11 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [/list]
 === 🧰 Dismantling
 {{img:10-dismantle-en.jpg}}
-[h3]Dismantle (Build Anything)[/h3]
+[h3]Right-click Build Anything > Dismantle[/h3]
 [list]
 [*] [b]What it removes[/b]: walls, floors, floor overlays, roofs, stairs, ramps, garage doors and double doors built with Build Anything, plus furniture and lights that can't be moved; it also fills back water you dug.
 [*] [b]What it can't remove[/b]: things built in vanilla or other ways, and what the map already had. It does not replace the vanilla sledgehammer: pick those up, disassemble them or smash them as in vanilla.
-[*] [b]How[/b]: right-click and choose Dismantle (Build Anything): name. The piece lights up while you hover the option; your character walks over, and a notice says what came back.
+[*] [b]How[/b]: right-click and choose Build Anything > Dismantle: name. The piece lights up while you hover the option; your character walks over, and a notice says what came back.
 [*] [b]Things for vanilla removal[/b]: things you built with Build Anything that vanilla picks up or disassembles still show in the menu with "(can't dismantle)" after the name, and hovering says how to remove them.
 [*] [b]Tools[/b]: the same as for building.
 [*] [b]Materials back[/b]: between 1 and all of each material, dropped at your feet.
@@ -732,7 +732,7 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [/list]
 [h3]Dismantle an area[/h3]
 [list]
-[*] [b]How[/b]: right-click and choose Dismantle an area... (Build Anything), hold the left button and drag a rectangle, then release to get a confirmation panel; right-click cancels.
+[*] [b]How[/b]: right-click and choose Build Anything > Dismantle an area..., hold the left button and drag a rectangle, then release to get a confirmation panel; right-click cancels.
 [*] [b]Range[/b]: the level you stand on, plus the roof right above it.
 [*] [b]Confirmation panel[/b]: lists how many of each kind, with boxes you can untick, how many will be skipped and why, how many go through vanilla Disassemble and how many need vanilla Pick Up. Nothing happens until you press Dismantle (N).
 [*] [b]Vanilla Disassemble[/b]: things you built whose details say "Vanilla dismantle" are queued too, with vanilla tools and vanilla returns.
@@ -754,7 +754,7 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [tr][th]Details say[/th][th]How it comes off[/th][/tr]
 [tr][td]Pick it up as usual (it can be moved)[/td][td]Pick it up as in vanilla[/td][/tr]
 [tr][td]Vanilla dismantle, returns part of the materials[/td][td]Disassemble it as in vanilla[/td][/tr]
-[tr][td]Right-click "Dismantle (Build Anything)", which returns between 1 and all of each material[/td][td]Dismantle it with Build Anything[/td][/tr]
+[tr][td]Right-click "Build Anything > Dismantle", which returns between 1 and all of each material[/td][td]Dismantle it with Build Anything[/td][/tr]
 [tr][td]Vanilla "Remove curtains", returns 1 sheet[/td][td]Take the curtain down as in vanilla[/td][/tr]
 [tr][td]Only by smashing with a sledgehammer. No materials back.[/td][td]For example doors and windows that can't be moved (not garage or double doors, see above)[/td][/tr]
 [tr][td]Dug ground can't be filled back in. No materials back.[/td][td]Basements: the dug area stays; entrance stairs can be dismantled like regular stairs, see Basements[/td][/tr]
@@ -896,10 +896,10 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [/list]
 [h3]Supply boxes[/h3]
 [list]
-[*] [b]Pick one[/b]: with a blueprint on the ground, right-click a crate, cupboard or other container and choose Use as blueprint supply box (Build Anything). You can pick several.
+[*] [b]Pick one[/b]: with a blueprint on the ground, right-click a crate, cupboard or other container and choose Build Anything > Use as blueprint supply box. You can pick several.
 [*] [b]How it takes things[/b]: when a batch runs short, your character fetches what that batch lacks from your supply boxes. A piece's materials are taken only if the boxes together have all of them and you can carry them, piece by piece up to your carry limit; then it comes back to build. One box per trip, nearest first; boxes of nails are taken too when nails run short.
 [*] [b]Containers you didn't pick[/b]: are never touched.
-[*] [b]Stop using one[/b]: right-click it and choose Stop using as blueprint supply box (Build Anything), or press Remove on the Materials tab. Nothing inside is touched.
+[*] [b]Stop using one[/b]: right-click it and choose Build Anything > Stop using as blueprint supply box, or press Remove on the Materials tab. Nothing inside is touched.
 [*] [b]Boxes it can't use[/b]: too far or not loaded, gone, in someone else's safehouse, locked, or no free spot next to it: skipped this round. If the boxes together don't have everything a piece needs, nothing is taken for that piece. If you're carrying too much for even one piece's worth, those pieces wait; once other pieces are built and you carry less, it goes back for more. The summary says which box and why.
 [*] [b]Build recipes[/b]: recipe pieces don't fetch materials from supply boxes, nor missing tools.
 [*] [b]Where it's kept[/b]: the boxes you picked are kept with the blueprint on the ground, on your computer, separately for every save.
@@ -1152,7 +1152,7 @@ end)
 [*] [b]Some furniture can't rotate[/b]: when the game doesn't link the facings into one object, and the tiles share a name with several versions or are pieces the game doesn't group into one object (the vanilla office desk, for example), each tile is its own item with one facing; pick the item with the facing you want.
 [*] [b]Split screen[/b]: only the first player can open Build Anything.
 [*] [b]Disassembling containers the vanilla way[/b]: vanilla Disassemble on a container that can't be moved loses what is inside, the same for vanilla-built ones.
-[*] [b]Before removing a container[/b]: empty it first, or use Dismantle (Build Anything), which asks you to empty it.
+[*] [b]Before removing a container[/b]: empty it first, or use Build Anything > Dismantle, which asks you to empty it.
 [*] [b]After a server crash[/b]: lights that can't be moved and were built after the last save can't be dismantled with Build Anything, only smashed with a sledgehammer.
 [*] [b]Floor overlays after a server crash[/b]: overlays built after the last save, if still there, can't be dismantled with Build Anything; they go away when that square's floor is replaced. Wall overlays stuck to a wall behave the same: they go away when that wall is replaced or dismantled.
 [*] [b]New keys and the quick pick bar[/b]: only for the first player. The key hints in the box by the mouse don't show combinations with Shift or Ctrl; check the key bindings page.
@@ -1188,7 +1188,7 @@ You can add the mod mid-save. When you remove it, everything you built stays, bu
 [olist]
 [*] [b]Switch lights off[/b]: turn off the lights you want off. After removal in multiplayer, switches and immovable lights built with Build Anything inside houses you built yourself don't respond.
 [*] [b]Street lights in singleplayer[/b]: switch off street lights and signs that are lit at night before you save, or after removal their heads keep looking lit (without giving light).
-[*] [b]Remove ground floors[/b]: dismantle ground floors you don't want with Dismantle (Build Anything), since after removal neither vanilla Disassemble nor a sledgehammer can remove them.
+[*] [b]Remove ground floors[/b]: dismantle ground floors you don't want with Build Anything > Dismantle, since after removal neither vanilla Disassemble nor a sledgehammer can remove them.
 [*] [b]Remove lights you don't want[/b]: immovable lights built with Build Anything can only be smashed with a sledgehammer after removal, for no materials.
 [*] [b]Remove fireplaces and stoves you don't want[/b]: fireplaces and immovable stoves built with Build Anything can only be smashed with a sledgehammer after removal, for no materials.
 [*] [b]Remove floor overlays and wall overlays you don't want[/b]: road markings, cracks, and baseboards or graffiti stuck to walls, built with Build Anything, can't be removed after removal.
@@ -1223,7 +1223,7 @@ You can add the mod mid-save. When you remove it, everything you built stays, bu
 [/list]
 [h3]Adding the mod back[/h3]
 [list]
-[*] [b]Restored[/b]: wiring and Dismantle (Build Anything) work again.
+[*] [b]Restored[/b]: wiring and Build Anything > Dismantle work again.
 [*] [b]Lights picked up while it was removed[/b]: are no longer wired.
 [*] [b]Basements[/b]: they all count as indoors again, the outer dirt walls block again, and you can keep digging.
 [/list]
@@ -1231,7 +1231,7 @@ You can add the mod mid-save. When you remove it, everything you built stays, bu
 [h3]I can't find what I want to build[/h3]
 [list]
 [*] Set the source back to All sources, the tab to All, and untick Only what I can build.
-[*] Search its full tile name, use the eyedropper to click it in the world, or right-click the ground and choose Pick tile (Build Anything). Tiles you can't build tell you why, for example the admin turned off their kind, source or tileset.
+[*] Search its full tile name, use the eyedropper to click it in the world, or right-click the ground and choose Build Anything > Pick tile. Tiles you can't build tell you why, for example the admin turned off their kind, source or tileset.
 [*] Some things are never in the catalog, such as tents, sleeping bags and other things that turn into a special item when picked up, and metal drums; Lifestyle: Hobbies tiles are off by default in new worlds. See For server admins: other mods' facilities. Rain collectors and other things from the vanilla build menu are the items marked Recipe.
 [/list]
 [h3]An item is dimmed. Can I still build it?[/h3]
@@ -1243,20 +1243,20 @@ You can add the mod mid-save. When you remove it, everything you built stays, bu
 [/list]
 [h3]My fireplace can't be lit[/h3]
 [list]
-[*] Fireplaces built with this mod in 0.6.1 or earlier can't be lit. Dismantle them with Dismantle (Build Anything) and build them again, and then you can add fuel and light them.
+[*] Fireplaces built with this mod in 0.6.1 or earlier can't be lit. Dismantle them with Build Anything > Dismantle and build them again, and then you can add fuel and light them.
 [/list]
 [h3]Why doesn't my light turn on?[/h3]
 [list]
 [*] It needs power, and your own houses are off the grid, so hook up a generator.
 [*] Street lights and some signs only light up at night; their details say so.
 [*] If it is wired to a switch, check whether the switch is off.
-[*] Right-click the light and choose Circuit (Build Anything) to see how many switches control it.
+[*] Right-click the light and choose Build Anything > Circuit to see how many switches control it.
 [/list]
 [h3]Why didn't my switch wire the lights?[/h3]
 [list]
 [*] Automatic wiring only works in closed rooms of at most 400 squares, within the circuit limits and permissions.
 [*] With several groups of switches in a room, lights placed later aren't wired automatically.
-[*] If it doesn't wire, right-click the switch and choose Wiring... (Build Anything) to wire it by hand.
+[*] If it doesn't wire, right-click the switch and choose Build Anything > Wiring... to wire it by hand.
 [/list]
 [h3]Does my own house count as indoors?[/h3]
 [list]
@@ -1273,7 +1273,7 @@ You can add the mod mid-save. When you remove it, everything you built stays, bu
 [/list]
 [h3]Can I dismantle things built in vanilla or other ways?[/h3]
 [list]
-[*] No. Dismantle (Build Anything) and Dismantle an area only remove what Build Anything built and do not replace the vanilla sledgehammer: things built in vanilla or other ways, and what the map already had, are picked up, disassembled or smashed with a sledgehammer as in vanilla.
+[*] No. Build Anything > Dismantle and Dismantle an area only remove what Build Anything built and do not replace the vanilla sledgehammer: things built in vanilla or other ways, and what the map already had, are picked up, disassembled or smashed with a sledgehammer as in vanilla.
 [/list]
 [h3]How do I give a house I built to a friend?[/h3]
 [list]

@@ -708,7 +708,7 @@ function Wiring.unplug(playerNum, o)
     end)
 end
 
--- 燈：「線路（建造工坊）」子選單。先列出來（變灰），伺服器回了再填：由幾個開關控制（游標移上去時那些開關亮綠框）、拔線、
+-- 燈：「線路」子選單（在父項目「自由建造」裡，Menu.root）。先列出來（變灰），伺服器回了再填：由幾個開關控制（游標移上去時那些開關亮綠框）、拔線、
 -- 打開接線模式（開第一個開關的）。原版選單關掉後選項表會收回重用（ISContextMenu.lua:849-856 清空、:1088-1092 收回、
 -- :1199-1215 子選單也重用）：送出前在三個選項上都記請求編號，回覆到時三個的編號都對、而且都還在子選單裡才改
 local function lampMenu(context, playerNum, player, o, label)
@@ -785,16 +785,17 @@ function Wiring.fill(playerNum, context, worldobjects, test)
     if #found == 0 then return end
     if test then return ISWorldObjectContextMenu.setTest() end -- 手把：有選項就回報（ISWorldObjectContextMenu.lua:122-125）
     local many = #found > 1
+    -- 接線、線路進父項目「自由建造」（Menu.root，和 Menu.fill 共用一個）；開燈／關燈補項留在最外層
     for _, f in ipairs(found) do
         local name = many and Names.of(f.o:getSprite():getName(), "light") or nil
         if wiring and f.k == "s" then
             local label = getText("IGUI_MBLD_Menu_Wire")
             if name then label = getText("IGUI_MBLD_Menu_Named", label, name) end
-            context:addOption(label, playerNum, Wiring.openFromMenu, f.o)
+            B.Menu.root(context):addOption(label, playerNum, Wiring.openFromMenu, f.o)
         elseif wiring then
             local label = getText("IGUI_MBLD_Menu_Circuit")
             if name then label = getText("IGUI_MBLD_Menu_Named", label, name) end
-            lampMenu(context, playerNum, player, f.o, label)
+            lampMenu(B.Menu.root(context), playerNum, player, f.o, label)
         end
         if ours(f.o) then toggleMenu(context, worldobjects, playerNum, f.o, many) end
     end

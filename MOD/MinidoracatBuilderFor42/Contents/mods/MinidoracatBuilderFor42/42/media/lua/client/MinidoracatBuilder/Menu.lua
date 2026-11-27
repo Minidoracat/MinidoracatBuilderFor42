@@ -1,9 +1,10 @@
--- 右鍵「拆除（建造工坊）」（設計稿「拆」）：本 MOD 蓋的、本工具能拆的東西（Dismantle.kindOf）寫名稱列出，停上去亮出要拆的
+-- 右鍵的項目都收在父項目「自由建造」（IGUI_MBLD_Title，Menu.root）底下，子項不帶字尾。
+-- 「拆除」（設計稿「拆」）：本 MOD 蓋的、本工具能拆的東西（Dismantle.kindOf）寫名稱列出，停上去亮出要拆的
 -- 每一片。選了送一件的拆除清單（Client.dismantleMany），伺服器收下才走過去、排動作。這裡的判斷只給選單看：不能拆的照樣
 -- 列出、變灰並寫原因（距離不查，選了會先走過去；建造作弊不走）；能不能拆、退什麼料由伺服器重查（Server.dismantle）。本 MOD 蓋的、
 -- 不歸本工具拆的（能搬、原版拆解、只能砸、窗簾）也列，變灰並寫該用原版哪個動作。
--- 右鍵「拆除一區...（建造工坊）」（Area.start，只用滑鼠）與「換成...（建造工坊）」（Window.openReplace）。
--- 右鍵「挑圖塊（建造工坊）」（使用者 2026-10-31 定案）：點到的格子上每一張圖，選了就打開建造視窗、用完整圖塊名搜尋，
+-- 「拆除一區...」（Area.start，只用滑鼠）與「換成...」（Window.openReplace）。
+-- 「挑圖塊」（使用者 2026-10-31 定案）：點到的格子上每一張圖，選了就打開建造視窗、用完整圖塊名搜尋，
 -- 選到那一項；不能蓋的照樣列出、變紅並寫原因（Entry.why）。建造視窗的吸管（Window.startPick → Menu.pickAt）用同一份清單。
 -- 建造配方的圖（玩家看得到那個配方時）選到那個配方項目（使用者 2026-11-09 設計稿）。
 require "MinidoracatBuilder/Dismantle"
@@ -267,7 +268,22 @@ function Menu.pickAt(playerNum, sq, ...)
     keepOnTop(menu)
 end
 
--- 拆除：一件直接列「拆除（建造工坊）：名稱」，好幾件時展開成子選單、每件寫名稱（不歸本工具拆的排在後面、變灰）。
+-- 這一次右鍵的「自由建造」子選單（issue #3）：本 MOD 的項目都加在這裡，只有一項也不攤平；開燈／關燈的補項留在最外層
+-- （Wiring.toggleMenu）。同一次右鍵再呼叫回同一個：Menu.fill、Wiring.fill 是各自的事件回呼、先後不定，所以照這次的選項表找。
+-- 原版每次開選單先清空選項表，選項收回重用時整張 wipe（ISContextMenu.lua:849-856、:1088-1092、:1166-1188），
+-- 所以只認還在 context.options 裡、帶 mbldSub 的那一項，拿不到上一次右鍵的。只在真的要加項目時呼叫（不留空的父項目）
+function Menu.root(context)
+    for _, o in ipairs(context.options) do
+        if o.mbldSub then return o.mbldSub end
+    end
+    local sub = ISContextMenu:getNew(context)
+    local opt = context:addOption(getText("IGUI_MBLD_Title"))
+    context:addSubMenu(opt, sub)
+    opt.mbldSub = sub
+    return sub
+end
+
+-- 拆除：一件直接列「拆除：名稱」，好幾件時展開成子選單、每件寫名稱（不歸本工具拆的排在後面、變灰）。
 -- 有本 MOD 蓋的東西時另加「拆除一區...」（手把不開：長方形游標只用滑鼠）與能原地換的「換成...」。挑圖塊：一律子選單
 function Menu.fill(playerNum, context, worldobjects, test)
     local player = getSpecificPlayer(playerNum)
@@ -278,6 +294,7 @@ function Menu.fill(playerNum, context, worldobjects, test)
     local boxes = Menu.planBoxes(worldobjects)
     if n == 0 and #tiles == 0 and #boxes == 0 then return end
     if test then return ISWorldObjectContextMenu.setTest() end -- 手把：有選項就回報（ISWorldObjectContextMenu.lua:122-125）
+    context = Menu.root(context) -- 以下全部加進父項目；原本的子選單變成第二層
     addBoxes(context, playerNum, boxes)
     if n == 0 and #tiles == 0 then return end
     local left, lines = unbuildLeft(player), {}

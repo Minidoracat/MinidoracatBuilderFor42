@@ -4972,7 +4972,12 @@ local function circuitScenario()
     local lampObjs = { { getSquare = function() return at(82, 105) end } }
     local ctx = fakeMenu()
     Wiring.fill(0, ctx, lampObjs, false)
-    local sub = ctx.options[1] and ctx.options[1].subOption
+    -- 本 MOD 的項目在父項目「自由建造」（Menu.root）底下：先找父項目再找子項
+    local function inRoot(c)
+        local r = c.options[1] and c.options[1].name == "IGUI_MBLD_Title" and c.options[1].subOption
+        return r and r.options[1] and r.options[1].subOption
+    end
+    local sub = inRoot(ctx)
     local reply = { q = sentQ, who = 2307, s = { { x = 81, y = 105, z = 0, e = "cs_01_0" } }, l = {} }
     sub:clear()
     local reused = sub:addOption("X")
@@ -4981,17 +4986,26 @@ local function circuitScenario()
         "選單關掉、子選單被重用成較少選項後才到的回覆：新選單完全不變")
     ctx = fakeMenu()
     Wiring.fill(0, ctx, lampObjs, false)
-    sub = ctx.options[1].subOption
+    sub = inRoot(ctx)
     reply.q = sentQ
     Wiring.onServerCommand("circuit", reply)
     check(sub.options[1].name == "IGUI_MBLD_Menu_ControlledBy" and sub.options[2].notAvailable == false,
         "選單還開著時到的回覆：照常填上")
+    local root1 = ctx.options[1].subOption
+    check(#ctx.options == 2 and ctx.options[1].name == "IGUI_MBLD_Title" and #root1.options == 1
+        and ctx.options[2].name:find("^ContextMenu_Turn_") ~= nil,
+        "右鍵燈：線路收進父項目，開燈／關燈留在最外層")
+    ctx:clear()
+    Wiring.fill(0, ctx, lampObjs, false)
+    local root2 = ctx.options[1] and ctx.options[1].subOption
+    check(#ctx.options == 2 and root2 ~= nil and root2 ~= root1 and ctx.options[1].mbldSub == root2 and #root2.options == 1,
+        "下一次右鍵（選項表清空、選項收回重用）：重建父項目，不拿上一次的")
     sb.Enabled = false
     ctx = fakeMenu()
     Wiring.fill(0, ctx, lampObjs, false)
     sb.Enabled = nil
     check(#ctx.options == 1 and ctx.options[1].name:find("^ContextMenu_Turn_") ~= nil,
-        "管理員關掉建造工坊：不列線路，開燈／關燈照列")
+        "管理員關掉自由建造：不列線路也不建父項目，開燈／關燈照列")
     ISContextMenu, ISWorldObjectContextMenu, getSpecificPlayer = realCM, realWOCM, realSpecific
     isClient, sendClientCommand = realClient, realSCC
     Wiring.mode = nil
@@ -17834,21 +17848,35 @@ end)()
     B.Cursor.cancels = function() return 0 end
     local ctx = fakeMenu()
     local okFill, errFill = pcall(Menu.fill, 0, ctx, {}, false)
-    local sub = ctx.options[1] and ctx.options[1].subOption
+    local root = ctx.options[1] and ctx.options[1].name == "IGUI_MBLD_Title" and ctx.options[1].subOption
+    local sub = root and root.options[1] and root.options[1].subOption -- 父項目「自由建造」→「拆除」→ 各件
     local so = sub and sub.options or {}
     check(okFill and #so == 3 and so[1].name == "ok_0" and not so[1].notAvailable
         and so[2].name == "IGUI_MBLD_Menu_NoDismantle(bad_0)" and so[2].notAvailable
         and so[3].name == "IGUI_MBLD_Menu_NoDismantle(chair_0)" and so[3].notAvailable,
         "拆除選單：能拆的照舊，不能拆與不歸本工具拆的標籤後面加「（不能拆）」（" .. tostring(errFill) .. "）")
+    -- 同一次右鍵兩個來源（Menu.fill 的拆除、Wiring.fill 的燈）共用一個父項目，誰先跑都一樣
+    local lampObjs = { { getSquare = function() return sqAt(4, 2, 0) end } }
+    objs["4,2,0"][1].getSquare = lampObjs[1].getSquare
+    local function shared(menuFirst)
+        local c = fakeMenu()
+        if menuFirst then Menu.fill(0, c, {}, false) end
+        Wiring.fill(0, c, lampObjs, false)
+        if not menuFirst then Menu.fill(0, c, {}, false) end
+        local r, have = c.options[1] and c.options[1].subOption, {}
+        for _, o in ipairs(r and r.options or {}) do have[o.name] = true end
+        return #c.options == 1 and c.options[1].name == "IGUI_MBLD_Title" and have.IGUI_MBLD_Menu_Dismantle
+            and have.IGUI_MBLD_Menu_Circuit
+    end
+    check(shared(true) and shared(false), "同一次右鍵：拆除與燈的線路進同一個父項目，最外層只有一項（兩種先後都對）")
     Menu.targets, Menu.tiles, B.Dismantle.check = realTargets, realTiles, realCheck
     B.Names.of, B.Dismantle.replaceableOld, B.Cursor.cancels = realOf, realRepl, realCancels
     -- 燈的「線路」子選單：回覆前拔線、打開接線模式標「（不能選）」，接著開關後拿掉
-    local lampObjs = { { getSquare = function() return sqAt(4, 2, 0) end } }
-    objs["4,2,0"][1].getSquare = lampObjs[1].getSquare
     local function lampSub()
         local c = fakeMenu()
         Wiring.fill(0, c, lampObjs, false)
-        return c.options[1] and c.options[1].subOption
+        local r = c.options[1] and c.options[1].subOption
+        return r and r.options[1] and r.options[1].subOption
     end
     local ls = lampSub()
     local before = ls and ls.options[2].name == "IGUI_MBLD_Menu_NoUse(IGUI_MBLD_Menu_Unplug)"
