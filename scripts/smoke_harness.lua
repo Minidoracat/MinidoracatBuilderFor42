@@ -804,9 +804,10 @@ do -- 主程式區域變數上限 200
         and kind({ keys = { container = "crate", StackReplaceTileOffset = "0" } }) == "container"
         and kind({ flags = { "solidtrans" } }) == "solid",
         "疊放圖（StackReplaceTileOffset 不是 0，讀檔時引擎換圖）：容器、實心物件都不列；0 或沒有照常列")
-    check(kind({ flags = { "solidfloor", "attachedFloor" } }, "invisible_01_0") == "dig"
-        and kind({ flags = { "cutW", "solid" } }, "underground_01_1") == "dig" and Rules.unlistedByName("invisible_01_0"),
-        "引擎內部用的隱形地板、地底方塊：照名稱當挖地下室的項目（2026-11-25），不列清單照舊")
+    check(kind({ flags = { "solidfloor", "attachedFloor" } }, "invisible_01_1") == "dig"
+        and kind({ flags = { "cutW", "solid" } }, "underground_01_1") == "dig" and Rules.unlistedByName("invisible_01_1")
+        and kind({ flags = { "solidfloor" } }, "invisible_01_0") == "floor" and not Rules.unlistedByName("invisible_01_0"),
+        "挖一格借的 invisible_01_1、地底方塊：照名稱當挖地下室的項目，不列清單照舊；invisible_01_0 讓出來當封頂，照 solidfloor 當地板（2026-11-28）")
     check(kind({ keys = { IsMoveAble = "" } }, "solarmod_tileset_01_9") == nil
         and kind({ keys = { container = "SolarBox" } }, "solarmod_tileset_01_36") == nil,
         "太陽能 MOD 靠名稱給功能的圖塊（面板、電池組）：不列")
@@ -27366,7 +27367,7 @@ end)()
         H.current, UI.TileGrid.new, getTexture = real.current, realGrid, realTex
         spriteMap, spriteOrder = keepMap, keepOrder
         check(okD and own and own.name == DIRT and drawn[1] == DIRT and drawn[2] == "carpentry_02_96",
-            "快選列：挖一格的縮圖是泥土地板、入口是樓梯底片（Names.digTex，和建造視窗同一份），不是 invisible_01_0／underground_01_0（"
+            "快選列：挖一格的縮圖是泥土地板、入口是樓梯底片（Names.digTex，和建造視窗同一份），不是 invisible_01_1／underground_01_0（"
             .. tostring(drawn[1]) .. " " .. tostring(drawn[2]) .. " " .. tostring(err) .. "）")
     end
 
@@ -28497,7 +28498,7 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
     local digN, digSkip, digLua = res.n, res.skipped, res.skipZ[0] and res.skipZ[0].LUA
     Cap.tile(res, "pcf_01_0", 300, 301, 0, 0)
     check(Entry.resolve(CELL) and digN == 0 and digSkip == 3 and digLua == 3 and res.n == 1,
-        "c16 擷取：格上的 invisible_01_0、underground_01_0／1 不收、記成不收（特殊），一般地板照收（"
+        "c16 擷取：格上的 invisible_01_1、underground_01_0／1 不收、記成不收（特殊），一般地板照收（"
         .. digN .. " " .. digSkip .. "）")
 
     -- 吸管點到格上同名的原版圖：當不能蓋的原版圖（紅字），不直接開成挖掘項目（審查 round1 F17）
@@ -28537,7 +28538,7 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
         getMouseX, getMouseY = realMX, realMY
         local opt = menu.options[1]
         check(ok and rec ~= nil and picked == nil and #menu.options == 1 and opt.notAvailable == true and opt.param1 == CELL,
-            "吸管點到格上的 invisible_01_0：列成不能蓋（紅字），不直接選成挖掘項目（" .. tostring(err) .. "）")
+            "吸管點到格上的 invisible_01_1：列成不能蓋（紅字），不直接選成挖掘項目（" .. tostring(err) .. "）")
     end)()
 
     -- c16 讀檔：含挖掘項目的藍圖丟掉那幾片，其他片與項目照讀
@@ -28669,12 +28670,12 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
         end)
         B.Menu, W.swapTo = realMenu, realSwap
         check(okP and okWhy and #swapped == 0 and asked == 3,
-            "吸管點到 underground_01_0／1、invisible_01_0：不換成挖掘項目（不叫 swapTo），交給挑圖塊清單（"
+            "吸管點到 underground_01_0／1、invisible_01_1：不換成挖掘項目（不叫 swapTo），交給挑圖塊清單（"
             .. table.concat(swapped, ",") .. " " .. tostring(err) .. "）")
     end
 
     -- 目錄整理完：挖掘三項有搜尋鍵（自己的名稱、種類名、挖一格的名稱、basement dig），「basement／dig／地下室」三項都中、
-    -- 往南入口的名稱只中那一項；地下室分頁照往南、往東、挖一格排（namedMap 先遇到 invisible_01_0 也一樣）
+    -- 往南入口的名稱只中那一項；地下室分頁照往南、往東、挖一格排（namedMap 先遇到 invisible_01_1 也一樣）
     do
         local Ix, Cat, W = B.Index, B.Catalog, B.Window
         local keepIx, keepState, keepStats, keepSrc = {}, Cat.state, Cat.stats, B.Sources.byFile
@@ -28700,7 +28701,7 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
         spriteMap, spriteOrder, getText = wm, wo, gt2
         B.Names.reset()
         check(okCat and order.n == 3 and order[1] == S and order[2] == E and order[3] == CELL,
-            "目錄：地下室分頁照往南、往東、挖一格排（namedMap 先遇到 invisible_01_0）" .. tostring(err) .. " "
+            "目錄：地下室分頁照往南、往東、挖一格排（namedMap 先遇到 invisible_01_1）" .. tostring(err) .. " "
             .. table.concat(order, ","))
         check(okCat and named == 3 and hits[1] == 3 and hits[2] == 3 and hits[3] == 3 and south.n == 1 and south[1] == S,
             "目錄：挖掘三項有搜尋鍵，搜 basement／Dig／地下室都列出三項、搜往南入口的名稱只列那一項（"
@@ -31217,6 +31218,81 @@ end)()
     spriteMap, spriteOrder, clockStep = keep.map, keep.order, keep.step
     getFileWriter, getFileReader, listFilesInZomboidLuaDirectory = keep.writer, keep.reader, keep.files
     getCore, getWorld = keep.core, keep.world
+end)()
+
+print("挖一格換代號（invisible_01_0 → invisible_01_1）、封頂 Entry.SEAL：目錄、舊檔、Check.item（2026-11-28 室內）")
+;(function()
+    local B = MinidoracatBuilder
+    require "MinidoracatBuilder/Favorites"
+    require "MinidoracatBuilder/Catalog"
+    require "MinidoracatBuilder/Menu"
+    local Ix, Cat, Fav = B.Index, B.Catalog, B.Favorites
+    local SEAL, CELL, S, E = Entry.SEAL, Entry.DIG_CELL, Entry.DIG_S, Entry.DIG_E
+    local keep = { map = spriteMap, order = spriteOrder, state = Cat.state, stats = Cat.stats, src = B.Sources.byFile,
+        floorAt = B.Place.floorAt, ix = {} }
+    for k, v in pairs(Ix) do if type(v) ~= "function" then keep.ix[k] = v end end
+    check(SEAL == "invisible_01_0" and CELL == "invisible_01_1" and Entry.OLD_DIG_CELL == SEAL and B.Rules.DIG[CELL]
+        and not B.Rules.DIG[SEAL] and not B.Rules.DIG["invisible_01_2"],
+        "代號：挖一格是 invisible_01_1、封頂是 invisible_01_0，invisible_01_2 沒被佔用")
+
+    -- 讀檔點：最愛與最近用過（快選列第一排）都走 Favorites.parse
+    local list = Fav.parse("invisible_01_0\nfoo_01_1\n invisible_01_1 \n#end\n")
+    check(list.n == 2 and list[1] == CELL and list[2] == "foo_01_1",
+        "舊檔：最愛／最近用過裡的 invisible_01_0 讀成挖一格 invisible_01_1，和新代號重複的只留一個（"
+        .. table.concat(list, ",") .. "）")
+
+    -- 目錄：挖一格的圖沒有貼圖照列；封頂（有貼圖、solidfloor）不列
+    world({ sprite(CELL, 6101, { flags = { "solidfloor", "attachedFloor" }, noTex = true }),
+        sprite(S, 6102, { flags = { "cutW", "solid" } }), sprite(E, 6103, { flags = { "cutW", "solid" } }),
+        sprite(SEAL, 6104, { flags = { "solidfloor", "attachedFloor" } }),
+        sprite("sealtest_01_0", 6105, { flags = { "solidfloor" } }),
+        sprite("sealtest_01_1", 6106, { flags = { "solidfloor" }, noTex = true }) })
+    local okCat, err = pcall(function()
+        Cat.state = "idle"
+        Cat.start()
+        for _ = 1, 50 do if Cat.step(nil) then break end end
+    end)
+    local dig, floor = Ix.names("dig"), Ix.names("floor")
+    local digSet, floorSet = {}, {}
+    for i = 1, dig.n do digSet[dig[i]] = true end
+    for i = 1, floor.n do floorSet[floor[i]] = true end
+    for k, v in pairs(keep.ix) do Ix[k] = v end
+    Cat.state, Cat.stats, B.Sources.byFile = keep.state, keep.stats, keep.src
+    check(okCat and digSet[CELL] and digSet[S] and floorSet["sealtest_01_0"] and not floorSet[SEAL]
+        and not floorSet["sealtest_01_1"],
+        "目錄：挖一格（沒有貼圖）照列進地下室；封頂 invisible_01_0 不列；其他沒有貼圖的照舊濾掉（" .. tostring(err) .. "）")
+
+    -- 吸管與挑圖塊：封頂當不能蓋的原版圖（LUA），不直接選
+    local why
+    for i = 1, 200 do
+        local n, v = debug.getupvalue(B.Menu.pickAt, i)
+        if not n then break end
+        if n == "why" then why = v end
+    end
+    check(why and why(SEAL) == "LUA" and Entry.resolve(SEAL) ~= nil and Entry.resolve(SEAL).kind == "floor",
+        "封頂：照地板解析得到（補封頂、伺服器要用），吸管與挑圖塊照不能蓋的原版圖列（" .. tostring(why and why(SEAL)) .. "）")
+
+    -- Check.item：封頂只准放在二樓以上、正下方有地板；其他結果和一般地板一樣
+    B.Place.floorAt = function() return true end
+    square(152, 150, 0, { floor = {} })
+    local K = player({ x = 151.5, y = 151.5, z = 1, cheat = true })
+    local WK = { preview = true, walk = true }
+    local function both(at)
+        local cs, es = Check.item(K, SEAL, 0, at, WK)
+        local cf = Check.item(K, "sealtest_01_0", 0, at, WK)
+        return cs, es and es.x, cf
+    end
+    local a1, ax, af = both({ 150, 150, 0 })
+    local b1, bx, bf = both({ 151, 150, 1 })
+    local c1, _, cf = both({ 152, 150, 1 })
+    squares["152,150,0"] = nil
+    B.Place.floorAt = keep.floorAt
+    spriteMap, spriteOrder = keep.map, keep.order
+    check(a1 == "BLOCKED" and ax == 150 and af ~= "BLOCKED" and b1 == "BLOCKED" and bx == 151 and bf ~= "BLOCKED"
+        and c1 == cf and c1 ~= "BLOCKED",
+        "Check.item 封頂：一樓擋、二樓正下方沒有地板擋（一般地板不擋）；正下方有地板時和一般地板同一個結果（"
+        .. tostring(a1) .. "/" .. tostring(af) .. " " .. tostring(b1) .. "/" .. tostring(bf) .. " "
+        .. tostring(c1) .. "/" .. tostring(cf) .. "）")
 end)()
 
 print()

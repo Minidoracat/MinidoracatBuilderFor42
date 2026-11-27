@@ -265,6 +265,12 @@ function Check.item(player, name, d, anchor, ...)
         end
     end
     local cell = getCell()
+    -- 封頂（Entry.SEAL）只補在房間上面：二樓以上、正下方那格有地板
+    if name == Entry.SEAL then
+        local c = cells[1]
+        local below = c.z >= 1 and cell:getGridSquare(c.x, c.y, c.z - 1)
+        if not (below and below:getFloor()) then return "BLOCKED", { x = c.x, y = c.y, z = c.z }, info end
+    end
     for _, c in ipairs(cells) do
         -- 兩層樓高的物件在上一層的那幾片：那裡要已經有樓層（格子存在而且上面有東西），不然放不下。先查再補格子，
         -- 兩端回同一個原因，伺服器也不會為了被拒的請求在半空補出空格子。樓梯的平台片（role）不算：伺服器會在上面蓋平台

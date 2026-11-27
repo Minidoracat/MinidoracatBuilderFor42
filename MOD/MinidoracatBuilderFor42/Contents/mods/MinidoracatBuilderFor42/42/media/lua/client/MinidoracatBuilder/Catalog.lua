@@ -37,12 +37,13 @@ end
 
 -- 每次 Java 呼叫在遊戲裡約 0.45–0.58 µs（catalog-sp bench），單價主要看呼叫次數。
 local function scanSprite(spr, named)
-    -- 約四成的 tiledef 格沒有圖：先濾掉，省一次 getID。
+    -- 約四成的 tiledef 格沒有圖：先濾掉，省一次 getID。挖一格借的 invisible_01_1 沒有圖，照收（job.keep，比物件不多呼叫 Java）。
     -- 名稱 "" 的空 sprite id 是 −1（IsoSpriteManager.java:16-24）；原版第一格 id 是 0，所以不能寫 id > 0
-    if spr:hasNoTextures() then return end
+    if spr:hasNoTextures() and not job.keep[spr] then return end
     local id = spr:getID()
     if id < 0 or id == NO_TILE_ID then return end
     local name, p = spr:getName(), spr:getProperties()
+    if name == job.seal then return end -- 封頂只由補封頂放（Entry.SEAL）
     local kind = Rules.kindOf(name, p, spr:getType(), spr)
     if not kind then return end
     local key, raw
@@ -218,8 +219,13 @@ function Catalog.start()
     local list = ArrayList.new(named:values())
     Index.reset()
     Sources.byFile = nil
+    local keep = {}
+    for name in pairs(Rules.DIG) do
+        local s = named:get(name)
+        if s then keep[s] = true end
+    end
     job = { stage = 1, list = list, named = named, i = 0, n = list:size(), j = 0, modNames = {},
-        t0 = now(), ticks = 0, busy = 0, maxMs = 0 }
+        t0 = now(), ticks = 0, busy = 0, maxMs = 0, keep = keep, seal = MinidoracatBuilder.Entry.SEAL }
     Catalog.state = "running"
     -- 經模組表呼叫 step：E2E 量測可以換成包一層自訂事件的版本
     tickFn = function() Catalog.step(BUDGET_MS) end

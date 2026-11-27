@@ -2844,7 +2844,8 @@ function W.pickSwap(playerNum, obj)
     local M = B.Menu
     if not (M and obj) then return end
     local function item(name)
-        if B.Rules.DIG[name] then return nil end -- 挖掘三項借用的原版圖：點到的是地圖上的東西，不是要挖（同 Menu 的 why）
+        -- 挖掘三項借用的原版圖：點到的是地圖上的東西，不是要挖；封頂只由補封頂放（同 Menu 的 why）
+        if B.Rules.DIG[name] or name == Entry.SEAL then return nil end
         local code, _, alt = Entry.why(name)
         if not code then return name end
         if alt then return alt end

@@ -30,9 +30,15 @@ end
 Entry.STAIR_FLOOR = "carpentry_02_57"
 
 -- 挖地下室的三個項目 ID（使用者 2026-11-25 先照建議用原版引擎內部圖名；蓋出來的不是這張圖，佔地見 Entry.cells）。
--- 項目 ID 只在這裡定義，別處一律用這三個常數：入口（樓梯往南下、往東下，互為配對面）、挖這一格
-Entry.DIG_S, Entry.DIG_E, Entry.DIG_CELL = "underground_01_0", "underground_01_1", "invisible_01_0"
+-- 項目 ID 只在這裡定義，別處一律用這三個常數：入口（樓梯往南下、往東下，互為配對面）、挖這一格。
+-- 挖一格原本借 invisible_01_0，2026-11-28 換成沒有屬性、沒有貼圖的 invisible_01_1，讓出 invisible_01_0 當封頂（Entry.SEAL）
+Entry.DIG_S, Entry.DIG_E, Entry.DIG_CELL = "underground_01_0", "underground_01_1", "invisible_01_1"
 Rules.DIG[Entry.DIG_S], Rules.DIG[Entry.DIG_E], Rules.DIG[Entry.DIG_CELL] = true, true, true
+-- 看不見的封頂：引擎修玻璃屋頂時補的隱形地板（solidfloor，IsoRoofFixer.java:23,242），照一般地板蓋、拆，算進屋頂格數。
+-- 不列進目錄、吸管不收，只由室內檢查的「補封頂」放進藍圖；只准放在二樓以上、正下方有地板的格子（Check.item）
+Entry.SEAL = "invisible_01_0"
+-- 1.5.x 的挖一格（快選列、最愛、最近用過存的舊代號）：讀檔時換成 Entry.DIG_CELL（Favorites.parse）
+Entry.OLD_DIG_CELL = "invisible_01_0"
 -- 入口的木樓梯（頂、中、底片；原版木樓梯建造配方的圖，entity_carpentry_stairs.txt:21,28-30）：往南下是 N 型、往東下是 W 型
 local DIG_STAIRS = { [Entry.DIG_S] = { "carpentry_02_98", "carpentry_02_97", "carpentry_02_96" },
     [Entry.DIG_E] = { "carpentry_02_90", "carpentry_02_89", "carpentry_02_88" } }
