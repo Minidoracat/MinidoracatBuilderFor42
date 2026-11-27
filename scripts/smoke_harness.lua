@@ -31455,6 +31455,165 @@ print("挖一格換代號（invisible_01_0 → invisible_01_1）、封頂 Entry.
         .. tostring(c1) .. "/" .. tostring(cf) .. "）")
 end)()
 
+print("回填：集合拿掉格子（Basement.remove、快照的 drop）、少了角的棟另起新棟、拿掉的格子摘房間、N5（2026-11-28 回填）")
+;(function()
+    local B = MinidoracatBuilder
+    local SB, Z = B.Basement, -1
+    local E, undo, ug, tk = HARNESS_ENGINE()
+    local keep = { isServer, isClient, getOnlinePlayers, getNumActivePlayers, getSpecificPlayer }
+    local yes, no = function() return true end, function() return false end
+    local function flush()
+        nowMs = nowMs + SB.GROW_QUIET
+        fire("OnTick")
+    end
+    local function up(fn, name)
+        for i = 1, 200 do
+            local n, v = debug.getupvalue(fn, i)
+            if not n then return nil end
+            if n == name then return v end
+        end
+    end
+    local ticks = handlers.OnTick
+    handlers.OnTick = {} -- 只跑這一段掛上的 tick（Basement 的延後批次）；別的模組的 tick 要它們自己的假環境
+    isServer, isClient = yes, no
+    getOnlinePlayers = function() return javaList({}) end
+    -- 伺服器：3×3 登錄好，拿掉非角格 → 同一個角整棟重建（那格不在新棟、摘了房間）；四鄰排重算
+    local X, Y, sqs, t = 40000, 40000, {}, {}
+    for x = X, X + 2 do
+        for y = Y, Y + 2 do
+            sqs[tk(x, y)] = ug(x, y, Z)
+            t[#t + 1] = { x, y }
+        end
+    end
+    SB.add(t)
+    local reg = SB.registerAll()
+    local def0 = E.tile[tk(X, Y)]
+    local far = sqs[tk(X + 2, Y + 2)]
+    local hung0 = far:getRoom() ~= nil and def0 ~= nil and E.tile[tk(X + 2, Y + 2)] == def0
+    local n1 = SB.remove({ { X + 2, Y + 2 }, { X + 2, Y + 2 }, { X + 5, Y + 5 } })
+    local stripped = far:getRoomID() == -1 and far:getRoom() == nil and not SB.has(X + 2, Y + 2, Z)
+    flush()
+    local def1 = E.tile[tk(X, Y)]
+    local same = def1 ~= def0 and def1 ~= nil and E.tile[tk(X + 2, Y + 2)] == nil
+    for x = X, X + 2 do
+        for y = Y, Y + 2 do
+            if x ~= X + 2 or y ~= Y + 2 then same = same and E.tile[tk(x, y)] == def1 end
+        end
+    end
+    check(reg and hung0 and n1 == 1 and stripped and same,
+        "回填 remove（伺服器）：拿掉非角格當下摘房間、不在集合；延後批次同一個角整棟重建，那格不在新棟（重複、不在集合的略過）（"
+        .. tostring(reg) .. " " .. tostring(hung0) .. " " .. tostring(n1) .. " " .. tostring(stripped) .. " " .. tostring(same) .. "）")
+    -- 拿掉角格：剩下的格子另起新棟（角換成剩下最北最西那格），不留在舊棟、不卡在「維持原狀」
+    local corner = sqs[tk(X, Y)]
+    SB.remove({ { X, Y } })
+    flush()
+    local def2 = E.tile[tk(X + 1, Y)]
+    local reborn = def2 ~= nil and def2 ~= def1 and corner:getRoom() == nil and E.live[tk(X + 1, Y)] == def2
+    for x = X, X + 2 do
+        for y = Y, Y + 2 do
+            if not ((x == X and y == Y) or (x == X + 2 and y == Y + 2)) then reborn = reborn and E.tile[tk(x, y)] == def2 end
+        end
+    end
+    local bof = up(SB.registerAll, "bof")
+    local allReg = bof ~= nil
+    for x = X, X + 2 do
+        for y = Y, Y + 2 do
+            if SB.has(x, y, Z) then allReg = allReg and bof[SB.key and SB.key(x, y) or B.Place.key(x, y, Z)] ~= nil end
+        end
+    end
+    check(reborn and allReg,
+        "回填 remove（伺服器）：拿掉角格 → 剩下 7 格另起新棟（角 (X+1,Y)），每格都登錄過；角格摘了房間（"
+        .. tostring(reborn) .. " " .. tostring(allReg) .. "）")
+    -- 切成兩塊：中間一列拿掉，兩邊各一塊；整塊拿光不留東西、registerAll 不丟錯
+    SB.remove({ { X + 1, Y }, { X + 1, Y + 1 }, { X + 1, Y + 2 } })
+    flush()
+    local a, b = SB.blockOf(X, Y + 1, Z), SB.blockOf(X + 2, Y, Z)
+    local split = a ~= nil and b ~= nil and a ~= b and E.tile[tk(X, Y + 1)] ~= E.tile[tk(X + 2, Y)]
+    SB.remove({ { X, Y + 1 }, { X, Y + 2 }, { X + 2, Y }, { X + 2, Y + 1 } })
+    flush()
+    local empty = SB.blockOf(X, Y + 1, Z) == nil and SB.blockOf(X + 2, Y, Z) == nil and pcall(SB.registerAll)
+    check(split and empty, "回填 remove（伺服器）：中間一列拿掉分成兩塊各自一棟；整塊拿光後沒有殘留、registerAll 照常（"
+        .. tostring(split) .. " " .. tostring(empty) .. "）")
+    -- 客戶端 remove 不做事（只有快照會拿掉格子）
+    isServer, isClient = no, yes
+    SB.add({ { X + 9, Y } })
+    local cl = SB.remove({ { X + 9, Y } }) == 0 and SB.has(X + 9, Y, Z)
+    isServer, isClient = yes, no
+    SB.remove({ { X + 9, Y } })
+    flush()
+    check(cl, "回填 remove：客戶端不拿格子（回 0），要等伺服器的快照")
+
+    -- 客戶端快照拿掉格子（另一份 Basement）：拿掉的格子摘房間；少了角的棟剩下的格子變回沒登錄、整塊排登錄（todo）
+    MinidoracatBuilder.Basement = nil
+    assert(loadfile(MEDIA .. "/shared/MinidoracatBuilder/Basement.lua"))()
+    local CB = MinidoracatBuilder.Basement
+    MinidoracatBuilder.Basement = SB
+    CB.recalcZ = function() end
+    isServer, isClient = no, yes
+    local px, py = X + 100, Y
+    getNumActivePlayers = function() return 1 end
+    getSpecificPlayer = function(i)
+        return i == 0 and { getX = function() return px end, getY = function() return py end } or nil
+    end
+    local A = CB.AREA
+    local ax, ay = math.floor(px / A), math.floor(py / A)
+    local ct = {}
+    for x = px, px + 1 do
+        for y = py, py + 1 do
+            ug(x, y, Z)
+            ct[#ct + 1] = { x, y }
+        end
+    end
+    CB.reset(ct, ax, ay)
+    E.hangLoaded = true
+    MinidoracatBuilder.Basement = CB
+    local cReg = CB.registerNear(nil)
+    local cdef = E.tile[tk(px, py)]
+    local csq = getCell():getGridSquare(px, py, Z)
+    local hungC = csq:getRoom() ~= nil
+    CB.reset({ { px + 1, py }, { px, py + 1 }, { px + 1, py + 1 } }, ax, ay)
+    local cStrip = csq:getRoomID() == -1 and csq:getRoom() == nil and not CB.has(px, py, Z)
+    local cbof = up(CB.registerAll, "bof")
+    local cleared = cbof[B.Place.key(px + 1, py, Z)] == nil and cbof[B.Place.key(px + 1, py + 1, Z)] == nil
+    CB.registerNear(nil)
+    local cdef2 = E.tile[tk(px + 1, py)]
+    local cNew = cdef2 ~= nil and cdef2 ~= cdef and E.tile[tk(px, py + 1)] == cdef2 and E.tile[tk(px + 1, py + 1)] == cdef2
+    E.hangLoaded = nil
+    MinidoracatBuilder.Basement = SB
+    check(cReg and cdef ~= nil and hungC and cStrip and cleared and cNew,
+        "回填（客戶端快照）：拿掉角格當下摘房間；剩下 3 格變回沒登錄，下一次 registerNear 另起新棟（"
+        .. tostring(cReg) .. " " .. tostring(hungC) .. " " .. tostring(cStrip) .. " " .. tostring(cleared) .. " "
+        .. tostring(cNew) .. "）")
+
+    -- N5：棟的角不在它的格子裡（roomsOf 找不到含角的一間）：不丟錯，整棟拆成沒登錄的格子、同一個呼叫裡另起新棟
+    isServer, isClient = no, no
+    MinidoracatBuilder.Basement = CB
+    local nx, ny = px + 50, py
+    for x = nx, nx + 1 do ug(x, ny, Z) end
+    CB.add({ { nx, ny }, { nx + 1, ny } })
+    CB.registerAll()
+    local r = cbof[B.Place.key(nx, ny, Z)]
+    local redo = up(up(CB.registerAll, "register"), "redo")
+    local old = E.tile[tk(nx + 1, ny)]
+    -- 角那格被別棟收走（舊版回填前的 N5：角拿掉又挖回、併進別棟）
+    local ck = B.Place.key(nx, ny, Z)
+    local other = { cx = nx, cy = ny, lx = 0, ly = 0, tiles = { [ck] = r.tiles[ck] } }
+    r.tiles[ck], cbof[ck] = nil, other
+    redo[r] = true
+    local okN5, retN5 = pcall(CB.registerAll)
+    local d5 = E.tile[tk(nx + 1, ny)]
+    -- 剩下的格子照新格子登錄：可能另起新棟，也可能併進鄰棟（這裡併進收走角的那棟）
+    local n5 = okN5 and retN5 == true and d5 ~= nil and d5 ~= old and redo[r] == nil
+        and cbof[B.Place.key(nx + 1, ny, Z)] ~= nil and cbof[B.Place.key(nx + 1, ny, Z)] ~= r
+    check(n5, "N5 棟的角被別棟收走（roomsOf 找不到含角的一間）：不丟錯、剩下的格子照新格子重新登錄（" .. tostring(okN5) .. " "
+        .. tostring(retN5) .. " " .. tostring(d5 ~= old) .. "）")
+    MinidoracatBuilder.Basement = SB
+
+    isServer, isClient, getOnlinePlayers, getNumActivePlayers, getSpecificPlayer = keep[1], keep[2], keep[3], keep[4], keep[5]
+    handlers.OnTick = ticks
+    undo()
+end)()
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")

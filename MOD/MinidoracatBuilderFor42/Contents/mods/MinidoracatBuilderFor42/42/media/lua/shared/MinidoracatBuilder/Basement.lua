@@ -133,12 +133,62 @@ local function range(ax, ay)
     return (ax - 1) * A, (ay - 1) * A, (ax + 2) * A, (ay + 2) * A
 end
 
+-- 拿掉的格子 (x, y) 摘房間：引擎重登錄只替新矩形裡、已載入的格子掛房間，不摘舊的（客戶端與單機 BuildingRoomsEditor.updateSquares；
+-- 專用伺服器連掛都是 hang 自己掛），舊格會一直指著已清掉的舊房間（探針 P3、P5：專用伺服器按那格的開關 NPE，客戶端那格算室內）。
+-- 沒載入的不用摘：讀進時沒有本 MOD 的房間會掛到它（onChunk 只掛 bof 的格子）；房號已經是 -1 的也不用（getRoom 照它回 null，
+-- IsoGridSquare.java:9220-9222）
+local function unhang(x, y)
+    local cell = getCell()
+    local sq = cell and cell:getGridSquare(x, y, Z)
+    if not sq or sq:getRoomID() == -1 then return end
+    sq:setRoomID(-1)
+    sq:setRoom(nil)
+    sq:RecalcProperties()
+end
+
+-- 從集合拿掉 gone（鍵的陣列，都在集合裡）：連通塊整份重算（房號照舊分）；拿掉的格子摘房間、不再算開關格、從它登錄進的那一棟
+-- 移除、不再算登錄過（之後又挖回來要重新登錄），那一棟下一次登錄整棟重建；角那一格被拿掉的棟換不回原本的角（重建會換 metaID），
+-- 剩下的格子全部當成沒登錄過、照新格子另起新棟（探針 P3：單機、多人都換成新棟，原地重挖也不撞殘棟）。回這樣清掉的格子
+local function drop(gone)
+    local was, dead, reborn = {}, {}, {}
+    for k, id in pairs(cells) do was[k] = id .. ":" .. blocks[id].room[k] end
+    for _, k in ipairs(gone) do
+        local t = blocks[cells[k]].tiles[k]
+        dead[k], swTiles[k] = true, nil
+        unhang(t[1], t[2])
+        local r = bof[k]
+        if r then r.tiles[k], bof[k], redo[r] = nil, nil, true end
+    end
+    local rest = {}
+    for k, id in pairs(cells) do
+        if not dead[k] then rest[#rest + 1] = blocks[id].tiles[k] end
+    end
+    cells, blocks = {}, {}
+    Basement.add(rest)
+    for r in pairs(redo) do
+        if not cells[key(r.cx, r.cy)] then
+            redo[r], unhung[r] = nil, nil
+            for k, t in pairs(r.tiles) do
+                if bof[k] == r then bof[k], reborn[#reborn + 1] = nil, t end
+            end
+        end
+    end
+    for _, b in pairs(blocks) do
+        local map, n = {}, 0
+        for k in pairs(b.tiles) do
+            local w = was[k]
+            if not map[w] then n, map[w] = n + 1, n + 1 end
+            b.room[k] = map[w]
+        end
+        b.rooms = n
+    end
+    return reborn
+end
+
 -- 客戶端收到 basements：大區 (ax, ay) 周圍 3×3 範圍內的格子整份換成 tiles（範圍外的不動、tiles 裡範圍外的不收）；還在等
 -- block 的格子（fresh，比這份快照新的 dug）留著，範圍內的塊不再等（這一次登錄含它們）。包圍盒碰不到範圍的塊記成範圍外
 -- （stale）：之後收不到它的 dug、block，走回去時手上的可能是舊的，等涵蓋它的快照到了才登錄（Basement.registerNear）。
--- 有格子被拿掉時連通塊整份重算（房號照舊分）；拿掉的格子從它登錄進的那一棟移除、不再算登錄過（之後又挖回來要重新登錄），
--- 那一棟下一次登錄整棟重建；角那一格被拿掉的棟維持原狀（重建會換角，引擎找不到舊的那一棟，拿掉的格子在引擎裡留到下一次
--- 進場）。回真的新增的那幾格
+-- 有格子被拿掉（回填、帳本沒了）時照 drop 拿掉。回真的新增的那幾格
 function Basement.reset(tiles, ax, ay)
     local x0, y0, x1, y1 = range(ax, ay)
     local keep, inside = {}, {}
@@ -148,41 +198,15 @@ function Basement.reset(tiles, ax, ay)
             inside[#inside + 1] = t
         end
     end
-    local rest, gone = {}, {}
+    local gone = {}
     for k, id in pairs(cells) do
         local b = blocks[id]
         local t = b.tiles[k]
-        if keep[k] or (b.fresh and b.fresh[k]) or t[1] < x0 or t[1] >= x1 or t[2] < y0 or t[2] >= y1 then
-            rest[#rest + 1] = t
-        else
+        if not (keep[k] or (b.fresh and b.fresh[k]) or t[1] < x0 or t[1] >= x1 or t[2] < y0 or t[2] >= y1) then
             gone[#gone + 1] = k
         end
     end
-    if #gone > 0 then
-        -- 舊的塊與房號（重算後照它分間）：只在要重算時才走一次，沒有格子被拿掉的快照（大多數）不配
-        local was = {}
-        for k, id in pairs(cells) do was[k] = id .. ":" .. blocks[id].room[k] end
-        for _, k in ipairs(gone) do
-            local r = bof[k]
-            if r then r.tiles[k], bof[k], redo[r] = nil, nil, true end
-        end
-        cells, blocks = {}, {}
-        Basement.add(rest)
-        local frozen = {}
-        for r in pairs(redo) do
-            if not cells[key(r.cx, r.cy)] then frozen[#frozen + 1] = r end
-        end
-        for _, r in ipairs(frozen) do redo[r] = nil end
-        for _, b in pairs(blocks) do
-            local map, n = {}, 0
-            for k in pairs(b.tiles) do
-                local w = was[k]
-                if not map[w] then n, map[w] = n + 1, n + 1 end
-                b.room[k] = map[w]
-            end
-            b.rooms = n
-        end
-    end
+    if #gone > 0 then drop(gone) end
     for _, b in pairs(blocks) do
         local box = b.box
         if box[1] < x1 and box[3] >= x0 and box[2] < y1 and box[4] >= y0 then
@@ -727,14 +751,14 @@ function Basement.byRoom(tiles)
 end
 
 -- 客戶端與單機的一棟（ts＝它的格子，含角 (cx, cy)）：照房號分組、各自切矩形，含角的那間排第一（引擎依序走每間的矩形取角，
--- BuildingDef.java:319-348）。回 { rects, ... }
+-- BuildingDef.java:319-348）。回 { rects, ... }；沒有一間含角（角不在 ts 裡）回 nil，呼叫端整棟重建（register）
 local function roomsOf(ts, cx, cy)
     local out = { false }
     for _, list in ipairs(Basement.byRoom(ts)) do
         local rects = Basement.rects(list, cx, cy)
         if rects[1][1] == cx and rects[1][2] == cy then out[1] = rects else out[#out + 1] = rects end
     end
-    return out
+    return out[1] and out or nil
 end
 
 -- 格上有牆上開關（IsoLightSwitch、圖過 Rules.switchProps）
@@ -917,18 +941,26 @@ local function register(list, ...)
         end
     end
     if #touched == 0 then return true end
-    local plans, sws, cell = {}, {}, server and getCell()
-    for i, r in ipairs(touched) do
+    -- 客戶端與單機一棟沒有一間含角（roomsOf 回 nil）就整棟拆成沒登錄的格子，同一個呼叫裡另起新棟再登錄一次（retry）
+    local plans, sws, cell, keep, retry = {}, {}, server and getCell(), {}, nil
+    for _, r in ipairs(touched) do
         local ts = {}
         for _, t in pairs(r.tiles) do ts[#ts + 1] = t end
         for _, t in ipairs(grown[r]) do ts[#ts + 1] = t end
-        if server then
-            plans[i], sws[i] = serverRoom(ts, r, cell)
+        local plan, sw
+        if server then plan, sw = serverRoom(ts, r, cell) else plan, sw = roomsOf(ts, r.cx, r.cy), {} end
+        if plan then
+            keep[#keep + 1], plans[#plans + 1], sws[#sws + 1] = r, plan, sw
         else
-            plans[i], sws[i] = roomsOf(ts, r.cx, r.cy), {}
+            redo[r], unhung[r], retry = nil, nil, retry or {}
+            for k in pairs(r.tiles) do
+                if bof[k] == r then bof[k] = nil end
+            end
+            for _, t in ipairs(ts) do retry[#retry + 1] = t end
         end
     end
-    local ok, all = apply(plans, sws), true
+    touched = keep
+    local ok, all = #plans > 0 and apply(plans, sws) or {}, true
     for i, r in ipairs(touched) do
         if ok[i] then
             redo[r], unhung[r] = nil, nil
@@ -940,6 +972,7 @@ local function register(list, ...)
             all = false
         end
     end
+    if retry and not register(retry, only) then all = false end
     return all
 end
 
@@ -1157,6 +1190,29 @@ function Basement.growLater(tiles)
         due[k], stale[k] = t, true
     end
     later()
+end
+
+-- 伺服器與單機（BasementLedger.fill 回填）：tiles（{ { x, y }, ... }）從集合拿掉（drop：摘房間、塊重算、少了格子的棟排重建、
+-- 少了角的棟剩下的格子另起新棟），剩下的鄰格那幾塊照牆重算分房、連同要重建的棟與另起的新棟排進延後批次一起登錄（同挖掘）。
+-- 回真的拿掉了幾格
+function Basement.remove(tiles)
+    if isClient() then return 0 end
+    local gone, seen = {}, {}
+    for _, t in ipairs(tiles) do
+        local k = key(t[1], t[2])
+        if cells[k] and not seen[k] then gone[#gone + 1], seen[k] = k, true end
+    end
+    if #gone == 0 then return 0 end
+    local reborn = drop(gone)
+    for _, t in ipairs(tiles) do
+        for _, d in ipairs(DIRS) do
+            local nk = key(t[1] + d[1], t[2] + d[2])
+            if cells[nk] then stale[nk] = true end
+        end
+    end
+    for _, t in ipairs(reborn) do due[key(t[1], t[2])] = t end
+    later()
+    return #gone
 end
 
 -- 客戶端收到 dug：新格子（Basement.add 回的）記成等 block（伺服器延後批次登錄完推來）；塊開始等的時間已經有就不動
