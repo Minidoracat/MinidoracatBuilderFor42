@@ -166,9 +166,10 @@ function Entry.resolve(name)
     local file = Sources.fileOf(id)
     local mod = Sources.isModFile(file) and Sources.map()[file] or nil
     local s = Entry.settings()
-    -- 挖地下室的三個項目借用原版的圖名，圖塊組、來源對它們沒有意義：只照種類開關（沙盒 KindDig）
+    -- 挖地下室的項目借用原版的圖名，圖塊組、來源對它們沒有意義：只照種類開關（沙盒 KindDig）。回填照拆除不看種類開關
+    -- （關掉挖掘後已經挖好的照樣填得回；誰能填看 WhoCanFill，伺服器 notAllowed）
     if kind ~= "dig" and ((mod and disabledSources(s.DisabledSources)[mod]) or disabledTilesets(s.DisabledTilesets)[tileset])
-        or not Entry.kindSet(kind, s) then
+        or not (name == Entry.DIG_FILL or Entry.kindSet(kind, s)) then
         return nil, "DISABLED"
     end
     if kind == "dig" and not MinidoracatBuilder.Basement.patched() then return nil, "DIG_PATCH" end

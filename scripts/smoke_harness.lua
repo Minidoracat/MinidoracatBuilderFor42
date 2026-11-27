@@ -31822,6 +31822,25 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
     check(rooms and bad == "INTERNAL" and kept and dStair > dCell,
         "回填入口：拆樓梯出錯 → INTERNAL、帳本與集合不動、不磨鏟子；填樓梯比填一格久（" .. tostring(rooms) .. " " .. bad
         .. " " .. tostring(dStair) .. "/" .. tostring(dCell) .. "）")
+    -- 沙盒 WhoCanFill：1 和拆除一樣、2 只有管理員、3 關閉（整個請求回 FILL_DENIED、什麼都不動）；挖掘關掉時回填照樣解析得到
+    local sbv = SandboxVars.MinidoracatBuilder
+    local keepWho, keepKind = sbv.WhoCanFill, sbv.KindDig
+    local function deny(who, admin, e)
+        sbv.WhoCanFill, qq.admin = who, admin
+        return tostring(B.Server.notAllowed(qq, e or FILL))
+    end
+    local w1, w2, w2a, w3a, w3cell = deny(1, false), deny(2, false), deny(2, true), deny(3, true), deny(3, false, Entry.DIG_CELL)
+    sbv.WhoCanFill, qq.admin = 3, nil
+    local off = fill(qq, X0, Y0 + 1)
+    local untouched = Basement.has(X0, Y0 + 1, Z) and inLedger(X0, Y0 + 1) and s2.rolls == 0
+    sbv.WhoCanFill, sbv.KindDig = keepWho, false
+    local fillOn, cellOff = Entry.resolve(FILL) ~= nil, select(2, Entry.resolve(Entry.DIG_CELL))
+    sbv.KindDig = keepKind
+    check(w1 == "nil" and w2 == "FILL_DENIED" and w2a == "nil" and w3a == "FILL_DENIED" and w3cell == "nil"
+        and off == "FILL_DENIED" and untouched and fillOn and cellOff == "DISABLED",
+        "沙盒誰能回填：和拆除一樣放行、只有管理員擋一般玩家、關閉連管理員也擋（挖一格不受影響）；關閉時整個請求 FILL_DENIED、"
+        .. "什麼都不動；挖掘關掉時回填照樣解析、挖一格 DISABLED（" .. table.concat({ w1, w2, w2a, w3a, w3cell, off,
+            tostring(untouched), tostring(fillOn), tostring(cellOff) }, " ") .. "）")
     -- 填中間那片：整組三片一起填、三個洞補回泥土地、樓梯照拆除退料（掉在腳下）、平台的地板留著、集合清空
     local r3 = fill(qq, X0, Y0 + 1)
     local stairsLeft, holes = 0, 0

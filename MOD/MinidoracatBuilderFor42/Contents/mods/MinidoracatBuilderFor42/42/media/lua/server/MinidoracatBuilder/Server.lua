@@ -78,11 +78,17 @@ local function isAdmin(player)
     return Capability ~= nil and checkPermissions(player, Capability.UseBuildCheat) == true
 end
 
--- 誰能用（沙盒 Enabled、WhoCanUse）；回原因碼或 nil
-local function notAllowed(player)
+-- 誰能用（沙盒 Enabled、WhoCanUse）；e＝項目名稱（選填），回填另看 WhoCanFill（1 和拆除一樣、2 只有管理員、3 關閉）。
+-- 回原因碼或 nil
+local function notAllowed(player, ...)
+    local e = ...
     if setting("Enabled", true) == false then return "OFF" end
     if setting("WhoCanUse", 1) == 2 and not isAdmin(player) then return "NOT_ALLOWED" end
     if player:isDead() or player:getVehicle() then return "STATE" end
+    if e == Entry.DIG_FILL then
+        local who = setting("WhoCanFill", 1)
+        if who == 3 or who == 2 and not isAdmin(player) then return "FILL_DENIED" end
+    end
     return nil
 end
 
@@ -149,7 +155,7 @@ function Server.intent(player, args)
     local k = keyOf(player)
     if not rateOk(k) then return end -- 洗包不回、不記 log
     sweep(now(), Server.intents)
-    local why = notAllowed(player)
+    local why = notAllowed(player, args.e)
     if why then return Server.refuse(player, n, 0, why) end
     if args.v ~= Entry.digest() then return Server.refuse(player, n, 0, "STALE") end
     local c = args.c
@@ -438,7 +444,7 @@ function Server.complete(player, n, i)
         quietLog(player, "REFUSE n=" .. tostring(n) .. " code=NO_INTENT")
         return false
     end
-    local why = notAllowed(player)
+    local why = notAllowed(player, it.e)
     if why then return Server.refuse(player, n, i, why) end
     -- 目錄重算、距離、補格子、安全屋、可放置（和客戶端預覽同一份）
     local a = it.c[i]
