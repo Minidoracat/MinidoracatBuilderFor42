@@ -420,6 +420,60 @@ local function missingTools(player, kind, plan, memo)
     return m or nil
 end
 
+-- 線上的玩家：伺服器、多人客戶端用 getOnlinePlayers；客戶端與單機再加本機的（單機的 getOnlinePlayers 是空的，
+-- LuaManager.java:4474-4480）。重複無妨
+local function people()
+    local out, list = {}, getOnlinePlayers()
+    for i = 0, (list and list:size() or 0) - 1 do out[#out + 1] = list:get(i) end
+    if not isServer() then
+        for i = 0, getNumActivePlayers() - 1 do out[#out + 1] = getSpecificPlayer(i) end
+    end
+    return out
+end
+
+local DIRS4 = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+
+-- 拆本工具挖的地下室入口樓梯（Entry.digStair、在 z=-1）時：這一塊（Basement.has 從頂片那格連起來的格子）裡還有幾座
+-- 別的入口（z=-1 的樓梯頂片，原版蓋的也算），與有沒有活著的玩家在這一塊裡（含下指令的人）。不是入口樓梯回 nil。
+-- 沒載入的格子不算入口（寧可多擋）。塊最多 Basement.MAX 格
+function Dismantle.entryLeft(plan)
+    local top
+    for _, o in ipairs(plan.remove) do
+        local sq, spr = o:getSquare(), o:getSprite()
+        local t = spr and spr:getType()
+        if sq and sq:getZ() == -1 and (t == IsoObjectType.stairsTN or t == IsoObjectType.stairsTW)
+            and Entry.digStair(spr:getName()) then
+            top = sq
+        end
+    end
+    local B = MinidoracatBuilder.Basement
+    if not (top and B) then return nil end
+    local cell, tx, ty = getCell(), top:getX(), top:getY()
+    local seen, queue, h, others = { [tx .. "," .. ty] = true }, { tx, ty }, 1, 0
+    while h < #queue do
+        local x, y = queue[h], queue[h + 1]
+        h = h + 2
+        local sq = (x ~= tx or y ~= ty) and cell:getGridSquare(x, y, -1)
+        if sq and (sq:has(IsoObjectType.stairsTN) or sq:has(IsoObjectType.stairsTW)) then others = others + 1 end
+        for _, d in ipairs(DIRS4) do
+            local nx, ny = x + d[1], y + d[2]
+            local k = nx .. "," .. ny
+            if not seen[k] and B.has(nx, ny, -1) then
+                seen[k] = true
+                queue[#queue + 1], queue[#queue + 2] = nx, ny
+            end
+        end
+    end
+    local under = false
+    for _, p in ipairs(people()) do
+        if p and not p:isDead() and math.floor(p:getZ()) == -1
+            and seen[math.floor(p:getX()) .. "," .. math.floor(p:getY())] then
+            under = true
+        end
+    end
+    return others, under
+end
+
 -- 能不能拆，回 code, extra 或 nil。順序：
 --   整組門不完整（plan.incomplete：有片沒載入 NOT_LOADED、少了片 NOT_OURS）；同一組有不是本 MOD 蓋的片（plan.foreign）：NOT_OURS。
 --   距離：和蓋一樣（Check.near：MaxDistance、上下差一層、同一層要走得到；在格邊上動手的從哪一側都能拆；建造作弊不查）。
@@ -429,6 +483,7 @@ end
 --     容器要空（isObjectNoContainerOrEmpty；伺服器的移除不倒出內容，IsoObject.java:4534-4542）、桌子上有桌上物件：
 --     NOT_EMPTY（集水的不列，Rules 的 COLLECTOR，所以不查有沒有水）。門框裝著門、窗框裝著窗、框上釘著木板：ATTACHED。
 --     二樓以上、樓梯頂端接著的地板：STAIRS_TOP。
+--   地下室最後一座入口樓梯、塊裡有人（Dismantle.entryLeft）：LAST_STAIR（拆了出不來）。沒人時放行，客戶端先跳確認框。
 --   二樓以上的地板：格上有別的東西（牆、家具、地上物品）不拆，不然會懸空。
 --   一樓以下的地板、正下方那一層有格子（地下室正上方）：格上有人、殭屍或動物 OCCUPIED（Check.occupied）。拆了到補泥土
 --     （Server 的 removeAll）之間那格沒有地板，站在上面的會掉下去。preview 不算下指令的人自己（輪到那一件時站在上面會先
@@ -460,6 +515,10 @@ function Dismantle.check(player, kind, plan, ...)
     end
     local code, at = Dismantle.blocked(kind, plan)
     if code then return code, at end
+    if kind == "stairs" then
+        local others, under = Dismantle.entryLeft(plan)
+        if others == 0 and under then return "LAST_STAIR", { x = cells[1].x, y = cells[1].y, z = cells[1].z } end
+    end
     if kind == "floor" then
         for _, c in ipairs(cells) do
             local at2 = { x = c.x, y = c.y, z = c.z }

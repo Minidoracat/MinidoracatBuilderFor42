@@ -924,5 +924,10 @@
   "IGUI_MBLD_Start_1": "왼쪽에서 종류를, 가운데에서 타일을 고르세요.",
   "IGUI_MBLD_Start_2": "여기에 재료와 도구가 나옵니다. '건축'을 누르세요.",
   "IGUI_MBLD_Start_3": "땅을 클릭해 놓고, 누른 채 드래그하면 한 줄로 놓습니다.",
-  "IGUI_MBLD_Start_4": "건물 전체를 지으려면 '계획'으로 청사진을 먼저 그리고 '청사진대로 건축'을 누르세요."
+  "IGUI_MBLD_Start_4": "건물 전체를 지으려면 '계획'으로 청사진을 먼저 그리고 '청사진대로 건축'을 누르세요.",
+  "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "이 지하실의 마지막 입구 계단이고 아래에 아직 사람이 있습니다. 해체하면 나올 수 없습니다. 모두 올라온 뒤 해체하세요.",
+  "IGUI_MBLD_UnbuildShort_LAST_STAIR": "마지막 입구, 아래에 사람 있음",
+  "IGUI_MBLD_LastStair_Title": "마지막 입구 계단을 해체할까요?",
+  "IGUI_MBLD_LastStair_Text": "이 지하실의 마지막 입구 계단입니다. 해체하면 내려갈 길이 없어지고, 구멍은 흙으로 메워집니다.",
+  "IGUI_MBLD_LastStair_Ok": "해체"
 }

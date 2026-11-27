@@ -3637,41 +3637,56 @@ local function dismantleScenario()
             C.dismantleMany(P, items, function(s) sum = s end)
             return shape(), function() local r = run() return r, sum end
         end
-        -- (a) 單件、站在那塊地板上：own 帶那一格（Area.item 照 plan.remove）時原版走路排隊當下就走開；own 沒帶到也在輪到時走開
+        -- (a) 單件、站在那塊地板上：排隊當下不排走路，輪到時走開（own 帶不帶那一格都一樣）
         local qa1, ra1 = go({ 263 }, nil, 263)
         local la1 = ra1()
         local okA1 = gone({ 263 })
         local qa2, ra2 = go({ 263 }, {}, 263)
         local la2 = ra2()
         local okA2 = gone({ 263 })
-        check(qa1 == "W262 S1" and la1 == "W262 S1 D1" and okA1 and qa2 == "S1" and la2 == "S1 W262 D1" and okA2,
-            "拆自己腳下的地板（單件）：先走到旁邊再拆，伺服器不回 OCCUPIED；own 沒帶到那一格也在輪到時走開（"
+        check(qa1 == "S1" and la1 == "S1 W262 D1" and okA1 and qa2 == "S1" and la2 == "S1 W262 D1" and okA2,
+            "拆自己腳下的地板（單件）：排隊當下不排走路，輪到時先走到旁邊再拆，伺服器不回 OCCUPIED；own 沒帶到那一格也走開（"
                 .. qa1 .. " → " .. la1 .. " / " .. qa2 .. " → " .. la2 .. "）")
-        -- (b) 一排 5 格、站在倒數第二格復原（後蓋的先拆）：拆第 2 件時走到第 3 件上，排隊當下它在 1.6 格內沒排走路
+        -- (b) 一排 5 格、站在倒數第二格復原（後蓋的先拆）：每件輪到時才找站位，不站同一批還沒拆的格子（剛拆好的一樓補了泥土照站）
         local qb, rb = go({ 265, 264, 263, 262, 261 }, nil, 264)
         local lb, sb = rb()
-        check(not lb:find("OCCUPIED", 1, true) and lb:find("S3 W262 D3", 1, true) ~= nil and gone({ 261, 262, 263, 264, 265 })
-            and sb and sb.done == 5,
-            "復原一排 5 格、站在倒數第二格：輪到被前面的走路帶上去的那一件時先走開，5 件都拆、伺服器沒有 OCCUPIED（"
+        check(qb == "S1 S2 S3 S4 S5" and lb == "S1 W266 D1 S2 W265 D2 S3 W264 D3 S4 W263 D4 S5 W262 D5"
+            and gone({ 261, 262, 263, 264, 265 }) and sb and sb.done == 5,
+            "復原一排 5 格、站在倒數第二格：輪到每一件才走到剛拆好那格（不站還沒拆的），5 件都拆、伺服器沒有 OCCUPIED（"
                 .. qb .. " → " .. lb .. "）")
         -- (c) 沒站在上面：不多走路（排隊與輪到時都沒有走路，站位動作直接排拆除）
         local qc, rc = go({ 263 }, nil, 262)
         local lc = rc()
         check(qc == "S1" and lc == "S1 D1" and gone({ 263 }), "拆地板、人沒站在上面：不多走一趟（" .. qc .. " → " .. lc .. "）")
         -- (d) 輪到時站在上面、四周站不了：那一件 NO_ROOM 跳過、不送，後面照拆
-        local qd, rd = go({ 265, 264, 262 }, nil, 263)
+        local qd, rd = go({ 264, 262 }, nil, 264)
         blocked = { [at(263, 261, 0)] = true, [at(265, 261, 0)] = true, [at(264, 260, 0)] = true, [at(264, 262, 0)] = true }
         local ld, sd = rd()
-        check(qd == "W264 S1 S2 S3" and ld == "W264 S1 D1 S2 S3 D3" and gone({ 265, 262 }) and has(at(264, 261, 0), floors[264])
-            and sd and sd.done == 2 and sd.skipped.NO_ROOM == 1 and not sd.stopped,
+        check(qd == "S1 S2" and ld == "S1 S2 W261 D2" and gone({ 262 }) and has(at(264, 261, 0), floors[264])
+            and sd and sd.done == 1 and sd.skipped.NO_ROOM == 1 and not sd.stopped,
             "輪到時站在那一件上、四周沒有能站的：NO_ROOM 跳過（不送、地板還在），後面的件照拆（" .. qd .. " → " .. ld .. "）")
-        -- NO_ROOM 是最後一件還沒結果的：站位動作自己結案（finish），總結照樣出來
-        local qf, rf = go({ 265, 264 }, nil, 263)
-        blocked = { [at(263, 261, 0)] = true, [at(265, 261, 0)] = true, [at(264, 260, 0)] = true, [at(264, 262, 0)] = true }
+        -- NO_ROOM 是最後一件還沒結果的：站位動作自己結案（finish），總結照樣出來。第 1 件四周也站不了、人站在還沒拆的第 2 件上：
+        -- 讓出還沒拆的格子後原地就在距離內，原地拆
+        local qf, rf = go({ 262, 264 }, nil, 264)
+        blocked = { [at(263, 261, 0)] = true, [at(265, 261, 0)] = true, [at(264, 260, 0)] = true, [at(264, 262, 0)] = true,
+            [at(261, 261, 0)] = true, [at(262, 260, 0)] = true, [at(262, 262, 0)] = true }
         local lf, sf = rf()
-        check(qf == "W264 S1 S2" and lf == "W264 S1 D1 S2" and sf ~= nil and sf.done == 1 and sf.skipped.NO_ROOM == 1
+        check(qf == "S1 S2" and lf == "S1 D1 S2" and sf ~= nil and sf.done == 1 and sf.skipped.NO_ROOM == 1
             and C.pendingUnbuild == nil,
-            "最後一件輪到時 NO_ROOM：這一批照樣結案、出總結（拆 1、跳過 1）（" .. qf .. " → " .. lf .. "）")
+            "最後一件輪到時 NO_ROOM：這一批照樣結案、出總結（拆 1、跳過 1）；前一件四周站不了照原地拆（" .. qf .. " → " .. lf .. "）")
+        -- (g) 二樓整排拆停在半路（⑧）的起因：站位挑到同一批還沒拆的格子（退料掉在上面，輪到它時 FLOOR_IN_USE）。
+        -- 人站在還沒拆的 262、拆旁邊的 261：舊版 1.6 格內不走（退料掉在 262）；現在走到不在這一批的 260
+        local qg, rg = go({ 261, 262, 263 }, nil, 262)
+        local lg, sg = rg()
+        check(qg == "S1 S2 S3" and lg:sub(1, 9) == "S1 W260 D" and not lg:find("OCCUPIED", 1, true)
+            and gone({ 261, 262, 263 }) and sg and sg.done == 3,
+            "一次拆一排、人站在還沒拆的那件上：站位不挑同一批還沒拆的格子（" .. qg .. " → " .. lg .. "）")
+        -- (h) 別人站著的格子不挑站位（unbuild-mp 實機：拆完 262 再拆 264，最近的鄰格 263 有 B，走過去被擋、拆到一半停下）
+        local qh, rh = go({ 262, 264 }, nil, 261)
+        at(263, 261, 0).moving = { {} }
+        local lh, sh = rh()
+        check(qh == "S1 S2" and lh == "S1 D1 S2 W265 D2" and gone({ 262, 264 }) and sh and sh.done == 2,
+            "拆一排、中間那格有別人站著：站位不挑有人的格子（" .. qh .. " → " .. lh .. "）")
         -- 建造作弊照舊原地拆、不走開：伺服器照算自己 OCCUPIED
         local keepMenu = ISBuildMenu
         ISBuildMenu = { cheat = true }
@@ -12579,12 +12594,12 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                 "E4 洞上本工具的地板：退料掉在腳下（地上 2 塊）、背包沒多、BUILD 紀錄寫 back=（" .. tostring(code) .. "）")
         end)()
 
-        -- E2：入口的樓梯片帶 EntityScript（Rules.classify 不列），照樓梯拆得掉：三片一起拆、照退料表退、洞留著
-        ;(function()
-            local ok, code, r = paidDig(3250, 7135)
+        -- 入口樓梯三片（圖帶 EntityScript）補上拆除要問的方法，回 { 頂片, 中, 底 }；洞那格的 getFloor 改照格上的物件
+        -- （假格子的 getFloor 是建格時給的，補洞要看那格現在有沒有地板）
+        local function entryParts(x, hs)
             local parts = {}
             for i = 0, 2 do
-                for _, o in ipairs(at(3250, Y0 + i).objects) do
+                for _, o in ipairs(at(x, Y0 + i).objects) do
                     if o.set and o.set.setIsStairs then
                         o.thump = true
                         function o:isStairsObject() return true end
@@ -12597,26 +12612,171 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                         parts[#parts + 1] = o
                     end
                 end
+                hs[i].getFloor = function(self) return self.objects[1] end
             end
-            local keepStairs = buildUtil.getStairObjects
+            return parts
+        end
+        local function stairsLeft(x)
+            local left = 0
+            for i = 0, 2 do
+                for _, o in ipairs(at(x, Y0 + i).objects) do if o.set and o.set.setIsStairs then left = left + 1 end end
+            end
+            return left
+        end
+        local function holesClosed(hs) -- 三格洞都只剩一片泥土地（BasementLedger.closeHole）
+            for i = 0, 2 do
+                local o = hs[i].objects
+                if #o ~= 1 or o[1].name ~= B.Place.DIRT then return false end
+            end
+            return true
+        end
+        -- 伺服器拆入口樓梯（頂片那格）；online＝線上玩家（Dismantle.entryLeft 找塊裡有沒有人）。回 Server.dismantle 的結果、最後一則回覆
+        local function unbuildEntry(r, x, n, parts, online)
+            local keepOn, keepStairs = getOnlinePlayers, buildUtil.getStairObjects
+            getOnlinePlayers = function() return javaList(online or {}) end
             buildUtil.getStairObjects = function() return parts end
+            sent = {}
+            Server.dismantleIntent(r.p, { n = n, t = { x, Y0, Z, "carpentry_02_98" } })
+            local done = Server.dismantle(r.p, n, 1)
+            getOnlinePlayers, buildUtil.getStairObjects = keepOn, keepStairs
+            return done, sent[#sent]
+        end
+
+        -- E2：入口的樓梯片帶 EntityScript（Rules.classify 不列），照樓梯拆得掉：三片一起拆、照退料表退；
+        -- 塊裡只剩這一座、沒有人在下面：放行，三格洞補成泥土地
+        ;(function()
+            local ok, code, r = paidDig(3250, 7135)
+            local parts = entryParts(3250, r.hs)
             local top = parts[1]
             local cls = Rules.classify(top:getSprite())
             local fo, fk = B.Dismantle.find(at(3250, Y0), "carpentry_02_98")
-            sent = {}
-            Server.dismantleIntent(r.p, { n = 51, t = { 3250, Y0, Z, "carpentry_02_98" } })
-            local done = Server.dismantle(r.p, 51, 1)
-            local last = sent[#sent]
-            buildUtil.getStairObjects = keepStairs
-            local left = 0
-            for i = 0, 2 do
-                for _, o in ipairs(at(3250, Y0 + i).objects) do if o.set and o.set.setIsStairs then left = left + 1 end end
-            end
+            local done, last = unbuildEntry(r, 3250, 51, parts)
+            local left = stairsLeft(3250)
             check(ok and cls == nil and #parts == 3 and fo == top and fk == "stairs" and done and last and last.cmd == "dismantled"
-                and left == 0 and holesOpen(r.hs) and next(r.plat.dropped) ~= nil,
-                "E2 入口的樓梯（圖帶 EntityScript）：照樓梯拆得掉、三片一起拆、退料掉在腳下、洞留著（" .. tostring(code)
-                .. " find=" .. tostring(fk) .. " sent=" .. tostring(last and last.cmd) .. " code=" .. tostring(last and last.args.code)
-                .. " left=" .. left .. "）")
+                and left == 0 and holesClosed(r.hs) and next(r.plat.dropped) ~= nil,
+                "E2 入口的樓梯（圖帶 EntityScript）：照樓梯拆得掉、三片一起拆、退料掉在腳下、只剩這座沒人時放行、洞補成泥土地（"
+                .. tostring(code) .. " find=" .. tostring(fk) .. " sent=" .. tostring(last and last.cmd) .. " code="
+                .. tostring(last and last.args.code) .. " left=" .. left .. "）")
+        end)()
+
+        -- E5：最後一座入口樓梯（Dismantle.entryLeft）：塊裡有人 → LAST_STAIR（預覽、伺服器同一份）、樓梯與洞都不動；
+        -- 客戶端沒人時先跳確認框（取消照整批被拒回 CANCELLED、確認才送）；塊裡還有別座入口時有人也放行
+        ;(function()
+            local x = 3780
+            local ok, code, r = paidDig(x, 7140)
+            local parts = entryParts(x, r.hs)
+            local top = parts[1]
+            local under = player({ id = 7141, x = x + 0.5, y = Y0 + 3.5, z = -1 })
+            local keepStairs = buildUtil.getStairObjects
+            buildUtil.getStairObjects = function() return parts end
+            local plan = B.Dismantle.plan(top, "stairs")
+            local keepOn = getOnlinePlayers
+            getOnlinePlayers = function() return javaList({ under }) end
+            local o1, u1 = B.Dismantle.entryLeft(plan)
+            local pre = B.Dismantle.check(r.p, "stairs", plan, true)
+            getOnlinePlayers = function() return javaList({}) end
+            local o0, u0 = B.Dismantle.entryLeft(plan)
+            getOnlinePlayers = keepOn
+            buildUtil.getStairObjects = keepStairs
+            local done, last = unbuildEntry(r, x, 52, parts, { under })
+            check(ok and o1 == 0 and u1 == true and pre == "LAST_STAIR" and o0 == 0 and u0 == false and done and last
+                and last.cmd == "dismantleSkipped" and last.args.code == "LAST_STAIR" and stairsLeft(x) == 3 and holesOpen(r.hs),
+                "E5 最後一座入口、塊裡有人：預覽與伺服器都回 LAST_STAIR，樓梯三片、洞都不動；沒人時 entryLeft 回 0 座、沒人（"
+                .. tostring(code) .. " pre=" .. tostring(pre) .. " sent=" .. tostring(last and last.cmd) .. " code="
+                .. tostring(last and last.args.code) .. "）")
+
+            -- 客戶端：沒人在下面 → 跳確認框、不送；取消回 CANCELLED；確認再呼叫一次 dismantleMany（confirmed＝true）
+            local C = MinidoracatBuilder.Client
+            local keepUI, keepJoy, keepN, keepSrv = MinidoracatUI, JoypadState, getNumActivePlayers, isServer
+            local shown, summary, again
+            MinidoracatUI = { v1 = { CAPABILITIES = { dialog = true }, Theme = { create = function() return {} end },
+                Dialog = { show = function(o) shown = o return {} end } } }
+            JoypadState = { players = {} }
+            getNumActivePlayers, isServer = function() return 0 end, function() return false end
+            getOnlinePlayers = function() return javaList({}) end
+            buildUtil.getStairObjects = function() return parts end
+            local item = { x = x, y = Y0, z = Z, name = "carpentry_02_98", kind = "stairs", route = "builder", obj = top }
+            -- pcall：沒跳框時會照送（這裡沒有排動作的替身，會丟錯），只記失敗
+            local okM, nonce = pcall(C.dismantleMany, r.p, { item }, function(s) summary = s end)
+            if shown then shown.onResult(false) end
+            local realMany = C.dismantleMany
+            C.dismantleMany = function(...) again = { ... } end
+            if shown then shown.onResult(true) end
+            C.dismantleMany = realMany
+            MinidoracatUI, JoypadState, getNumActivePlayers, isServer = keepUI, keepJoy, keepN, keepSrv
+            getOnlinePlayers, buildUtil.getStairObjects = keepOn, keepStairs
+            check(okM and nonce == nil and shown and shown.title == getText("IGUI_MBLD_LastStair_Title") and shown.danger == true
+                and summary and summary.refused == "CANCELLED" and summary.done == 0 and again and again[2][1] == item
+                and again[4] == true and stairsLeft(x) == 3,
+                "E5 客戶端拆最後一座入口：先跳確認框不送，取消回 CANCELLED，確認才帶 confirmed 再送")
+
+            -- 確認後排走路：人在地面時站在洞口旁的地面（walkAdj 拿到 z=0 那格），不走下樓梯進地下室（拆最後一座時伺服器會把
+            -- 自己算成塊裡有人）；人在地下照舊找同一層。zs＝walkAdj 看到的樓層
+            local keepQ, keepW, keepL, keepF = ISTimedActionQueue, ISWalkToTimedAction, luautils, AdjacentFreeTileFinder
+            local zs = {}
+            ISTimedActionQueue = { clear = function() end, add = function() end, isPlayerDoingAction = function() return false end,
+                getTimedActionQueue = function() return { queue = {} } end }
+            ISWalkToTimedAction = { new = function() return {} end }
+            luautils = { getCorrectSquareForWall = harnessWallSquare, walkAdjWall = function() return true end,
+                walkAdj = function(_, sq) zs[#zs + 1] = sq:getZ() return true end }
+            AdjacentFreeTileFinder = { Find = function() return nil end }
+            getNumActivePlayers, isServer = function() return 0 end, function() return false end
+            buildUtil.getStairObjects = function() return parts end
+            local function standZ(px, py, pz)
+                zs = {}
+                r.p.pos.x, r.p.pos.y, r.p.pos.z = px, py, pz
+                nowMs = nowMs + 6000
+                C.dismantleMany(r.p, { item }, function() end, true)
+                return zs[1]
+            end
+            local okS, zTop = pcall(standZ, x + 1.5, Y0 + 0.5, 0)
+            local okU, zUnder = pcall(standZ, x + 0.5, Y0 + 3.5, -1)
+            ISTimedActionQueue, ISWalkToTimedAction, luautils, AdjacentFreeTileFinder = keepQ, keepW, keepL, keepF
+            getNumActivePlayers, isServer = keepN, keepSrv
+            buildUtil.getStairObjects = keepStairs
+            C.pendingUnbuild = nil
+            check(okS and zTop == 0 and okU and zUnder == -1,
+                "E5 客戶端拆入口樓梯：人在地面站在洞口旁的地面拆、不走下去；人在地下照舊找地下那層（地面 "
+                .. tostring(zTop) .. "、地下 " .. tostring(zUnder) .. "）")
+
+            -- 塊裡還有別座入口（室裡那格有樓梯頂片）：有人在下面也放行，洞照補
+            local other = at(x, Y0 + 4)
+            local has0 = other.has
+            function other:has(k) return k == IsoObjectType.stairsTN or has0(self, k) end
+            buildUtil.getStairObjects = function() return parts end
+            getOnlinePlayers = function() return javaList({ under }) end
+            local o2, u2 = B.Dismantle.entryLeft(plan)
+            getOnlinePlayers, buildUtil.getStairObjects = keepOn, keepStairs
+            local done2, last2 = unbuildEntry(r, x, 53, parts, { under })
+            other.has = has0
+            check(o2 == 1 and u2 == true and done2 and last2 and last2.cmd == "dismantled" and stairsLeft(x) == 0
+                and holesClosed(r.hs),
+                "E5 塊裡還有別座入口：有人在下面也放行，三格洞補成泥土地（others=" .. tostring(o2) .. " sent="
+                .. tostring(last2 and last2.cmd) .. "）")
+        end)()
+
+        -- E6：補洞（BasementLedger.closeHole）：已經有地板回 true、不動；一格補不了（addFloor 沒放上去）回 false 與原因、
+        -- 不留半套；拆入口時第二格補不了：拆回已補的第一格、樓梯不拆，回 INTERNAL
+        ;(function()
+            local x = 3840
+            local ok, code, r = paidDig(x, 7142)
+            local parts = entryParts(x, r.hs)
+            local BL = MinidoracatBuilder.BasementLedger
+            local n0 = #r.plat.objects
+            local okF, added = BL.closeHole(r.plat)
+            local addFloor = r.hs[1].addFloor
+            r.hs[1].addFloor = function(_, name) return { name = name } end -- 沒加進格子（引擎例外被吞掉）
+            local okX, why = BL.closeHole(r.hs[1])
+            local logs, keepPrint = {}, print
+            print = function(s) logs[#logs + 1] = tostring(s) end
+            local done, last = unbuildEntry(r, x, 54, parts)
+            print = keepPrint
+            r.hs[1].addFloor = addFloor
+            check(ok and okF == true and added == nil and #r.plat.objects == n0 and okX == false and type(why) == "string"
+                and #r.hs[1].objects == 0 and last and last.args.code == "INTERNAL" and stairsLeft(x) == 3 and holesOpen(r.hs),
+                "E6 補洞：有地板回 true 不動；補不了回 false 與原因、不留半套；拆入口時補不了：拆回已補的、樓梯不拆、INTERNAL（"
+                .. tostring(code) .. " why=" .. tostring(why) .. " sent=" .. tostring(last and last.cmd) .. " code="
+                .. tostring(last and last.args.code) .. "）")
         end)()
 
         -- E3：一次拖曳挖一排 8 格（每格一次 commit，中間照常跑 tick）：集合、帳本、土牆當下就有；登錄延後，

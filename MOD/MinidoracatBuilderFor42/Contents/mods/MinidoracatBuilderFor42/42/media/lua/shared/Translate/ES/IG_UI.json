@@ -924,5 +924,10 @@
   "IGUI_MBLD_Start_1": "Elige un tipo a la izquierda y luego un tile en el centro.",
   "IGUI_MBLD_Start_2": "Aquí verás los materiales y herramientas. Pulsa Construir.",
   "IGUI_MBLD_Start_3": "Haz clic en el suelo para colocarlo; mantén pulsado y arrastra para poner una fila.",
-  "IGUI_MBLD_Start_4": "Para un edificio entero: pulsa Trazar para dibujar el plano y luego Construir según el plano."
+  "IGUI_MBLD_Start_4": "Para un edificio entero: pulsa Trazar para dibujar el plano y luego Construir según el plano.",
+  "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "Es la última escalera de entrada de este sótano y todavía hay alguien abajo: se quedaría encerrado. Espera a que todos suban.",
+  "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Última entrada, alguien abajo",
+  "IGUI_MBLD_LastStair_Title": "¿Desarmar la última escalera de entrada?",
+  "IGUI_MBLD_LastStair_Text": "Es la última escalera de entrada de este sótano. Sin ella no hay forma de bajar, y la abertura se rellenará con tierra.",
+  "IGUI_MBLD_LastStair_Ok": "Desarmar"
 }
