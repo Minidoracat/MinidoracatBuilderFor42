@@ -25667,7 +25667,7 @@ end)()
         check(fa == 0 and fb == 24 and n2 == n1, "屋頂（Roof）不看世界：屋頂層整片有地板時看世界的不補天花板、不看世界的照補 24 片（"
             .. fa .. "／" .. fb .. "），不叫 getCell")
 
-        -- RP.sample：示範房一圈牆 18 片＋屋頂片（不含天花板），由遠到近排好、都在框內；同一組同形狀第二次回同一份不再拿貼圖
+        -- RP.sample：示範房一圈牆 18 片＋屋頂片（含天花板），由遠到近排好、都在框內；同一組同形狀第二次回同一份不再拿貼圖
         local realTex, texCalls = getTexture, 0
         getTexture = function(n)
             texCalls = texCalls + 1
@@ -25675,9 +25675,10 @@ end)()
             return { n = n, getWidthOrig = c(128), getOffsetX = c(0), getOffsetY = c(0), getWidth = c(128), getHeight = c(256) }
         end
         st.gable = nil
-        local roofN = 0
+        local roofN, fillN = 0, 0
         for _, g in ipairs(Roof.layout(s30, "gable", "EW", 0, 0, 4, 3, 1, nil, true) or {}) do
-            if g.id ~= Roof.FILL then roofN = roofN + #g.cells end
+            roofN = roofN + #g.cells
+            if g.id == Roof.FILL then fillN = fillN + #g.cells end
         end
         local c0 = cellCalls
         local d1 = RP.sample(s30, "gable", "EW")
@@ -25685,17 +25686,17 @@ end)()
         local d2 = RP.sample(s30, "gable", "EW")
         local t2 = texCalls
         local d3 = RP.sample(s30, "hip", nil)
-        local okD, fill, walls = d1 ~= nil, false, 0
+        local okD, fill, walls = d1 ~= nil, 0, 0
         for i, it in ipairs(d1 or {}) do
             if i > 1 and d1[i - 1].k > it.k then okD = false end
             if it.x < 0 or it.y < 0 or it.x + it.w > d1.w or it.y + it.h > d1.h then okD = false end
-            if it.tex.n == Roof.FILL then fill = true end
+            if it.tex.n == Roof.FILL then fill = fill + 1 end
             if it.tex.n:find("^walls_exterior_house_02_") then walls = walls + 1 end
         end
         getTexture = realTex
-        check(okD and not fill and walls == 18 and roofN > 0 and #d1 == 18 + roofN and d2 == d1 and t2 == t1
+        check(okD and fillN == 20 and fill == fillN and walls == 18 and #d1 == 18 + roofN and d2 == d1 and t2 == t1
             and d3 and d3 ~= d1 and cellCalls == c0,
-            "屋頂（RoofPanel）示範房：牆 18 片＋屋頂 " .. roofN .. " 片（不畫天花板）、由遠到近、都在框內；同組同形狀回同一份，"
+            "屋頂（RoofPanel）示範房：牆 18 片＋屋頂 " .. roofN .. " 片（含天花板 " .. fill .. " 片）、由遠到近、都在框內；同組同形狀回同一份，"
                 .. "換形狀另排；不叫 getCell（" .. tostring(d1 and #d1) .. " 片）")
         getCell = realCell
 
@@ -28194,6 +28195,27 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         local narrowShown = pick("roofs_01_3")
         check(okAll and narrowShown and v.mode == "narrow" and v.roofBtn.title == "" and v.roofBtn.width == v.buildBtn.height
             and v.roofBtn.x == v.setBtn.x and v.roofBtn.y == v.setBtn.y, "窄版：屋頂助手鈕只有圖示、在整套鈕的位置")
+        B.RoofPanel = stubRP({ available = function() return false, false, "NOFAMILY" end, open = noop })
+        v.setKey = nil
+        pick("roofs_01_3")
+        local narrowWhy = v.focusText ~= nil and v.focusText:find("IGUI_MBLD_Roof_NoSet", 1, true) ~= nil
+        place(1100, 700)
+        v.setKey = nil
+        pick("roofs_01_3")
+        local wideNoWhy = v.focusText ~= nil and v.focusText:find("IGUI_MBLD_Roof_NoSet", 1, true) == nil
+        check(okAll and narrowWhy and wideNoWhy,
+            "窄版認不出整套：停用的屋頂助手鈕手把停不上去，原因接在格子的焦點說明後面（寬版詳情已寫，不重複）")
+        local realPadS = W.usingPad
+        local padTexts = {}
+        for _, pad in ipairs({ false, true }) do
+            W.usingPad = function() return pad end
+            pick(nil)
+            padTexts[#padTexts + 1] = opText("IGUI_MBLD_Start_3") and not opText("IGUI_MBLD_Start_3_Pad")
+            padTexts[#padTexts + 1] = opText("IGUI_MBLD_Start_3_Pad")
+        end
+        W.usingPad = realPadS
+        check(okAll and padTexts[1] and not padTexts[2] and not padTexts[3] and padTexts[4],
+            "上手清單第 3 步：滑鼠寫點地與拖一排（Start_3），用手把時換手把說法（Start_3_Pad）")
 
         -- 2026-11-21 回饋：詳情寫蓋好後的耐久（打不壞時換一句）；地板殭屍不打不寫；全高窗指出它的框是哪一種
         place(1100, 700)

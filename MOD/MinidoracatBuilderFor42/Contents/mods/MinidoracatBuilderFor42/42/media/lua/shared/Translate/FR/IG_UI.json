@@ -925,6 +925,7 @@
   "IGUI_MBLD_Start_2": "Ses matériaux et outils s'affichent ici. Appuyez sur Construire.",
   "IGUI_MBLD_Start_3": "Cliquez au sol pour poser ; maintenez et glissez pour poser une rangée.",
   "IGUI_MBLD_Start_4": "Pour un bâtiment entier : appuyez sur Planifier pour dessiner le plan, puis sur Construire le plan.",
+  "IGUI_MBLD_Start_3_Pad": "Déplacez le curseur avec la croix directionnelle et appuyez sur A pour poser ; LB/RB tournent, B annule.",
   "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "C'est le dernier escalier d'entrée de ce sous-sol et quelqu'un est encore en bas : il serait bloqué. Attendez que tout le monde soit remonté.",
   "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Dernière entrée, quelqu'un en bas",
   "IGUI_MBLD_LastStair_Title": "Démonter le dernier escalier d'entrée ?",

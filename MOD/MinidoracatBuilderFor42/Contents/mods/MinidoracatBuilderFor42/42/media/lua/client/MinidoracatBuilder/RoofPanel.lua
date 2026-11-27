@@ -85,7 +85,8 @@ local function layout(x1, y1, x2, y2, z)
 end
 
 -- 示範房（詳情的縮圖）：5×4 的房子，z=0 一圈磚牆（walls_exterior_house_02 的 96 西牆、97 北牆、98 西北角、99 轉角柱；
--- scripts/gen_basement_tiles.py 的註記），屋頂照 Roof.layout 不看世界排在 z=1。天花板片（Roof.FILL）被屋頂蓋住看不到，不畫。
+-- scripts/gen_basement_tiles.py 的註記），屋頂照 Roof.layout 不看世界排在 z=1。天花板片（Roof.FILL）也畫：沒有山牆時從側面
+-- 看得到那一層的天花板，不畫會看進牆裡（f1128roof-ch2 實蓋截圖對照）。
 -- 山牆照面板現在選的（同一族、雙斜或單斜才放；預設不放，使用者裁定）。回 { w, h, [i] = { tex, x, y, w, h } }（貼圖原尺寸的
 -- 像素、已照遠到近排好、左上角 0, 0）或 nil（排不出、貼圖都拿不到）。照 (組, 形狀, 方向, 山牆) 記住：換項目或形狀才排一次
 local DEMO_X, DEMO_Y = 4, 3 -- 房子佔 0..DEMO_X × 0..DEMO_Y
@@ -116,8 +117,11 @@ function RP.sample(set, shape, dir)
     put(WALL .. 99, DEMO_X + 1, DEMO_Y + 1, 0, false, true)
     local groups = Roof.layout(set, shape, dir, 0, 0, DEMO_X, DEMO_Y, 1, g, true)
     for _, grp in ipairs(groups or {}) do
-        local spr = grp.id ~= Roof.FILL and B.Entry.sprite(grp.id) or nil
-        local kind = spr and B.Rules.classify(spr)
+        local kind = grp.id == Roof.FILL and "floor" or nil
+        if not kind then
+            local spr = B.Entry.sprite(grp.id)
+            kind = spr and B.Rules.classify(spr)
+        end
         if kind then
             for _, c in ipairs(grp.cells) do put(grp.id, c[1], c[2], c[3], kind == "floor", kind == "wall") end
         end

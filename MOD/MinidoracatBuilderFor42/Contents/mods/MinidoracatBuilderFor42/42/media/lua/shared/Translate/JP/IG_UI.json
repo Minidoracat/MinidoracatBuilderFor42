@@ -925,6 +925,7 @@
   "IGUI_MBLD_Start_2": "ここに材料と道具が表示されます。「建築」を押します。",
   "IGUI_MBLD_Start_3": "地面をクリックして置きます。押したままドラッグで 1 列置けます。",
   "IGUI_MBLD_Start_4": "建物を丸ごと建てるなら、「計画」で設計図を描いてから「設計図から建築」を押します。",
+  "IGUI_MBLD_Start_3_Pad": "十字キーでカーソルを動かし、A で置きます。LB/RB で向きを変え、B でキャンセルします。",
   "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "この地下室の最後の入口階段で、まだ下に人がいます。取り壊すと出られなくなります。全員が上がってから取り壊してください。",
   "IGUI_MBLD_UnbuildShort_LAST_STAIR": "最後の入口、下に人がいる",
   "IGUI_MBLD_LastStair_Title": "最後の入口階段を取り壊しますか？",
