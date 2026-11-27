@@ -1945,6 +1945,11 @@ function Basement.fillPre(player, list, sprites, preview)
     for _, f in ipairs(list) do
         local sq = cell:getGridSquare(f.x, f.y, Z)
         if sq:isVehicleIntersecting() or Check.occupied(sq, preview and player or nil) then return "OCCUPIED", at(f) end
+        if Entry.digStairOn(sq) then -- 樓梯正上方的洞要補泥土地：沒載入不填、洞口有人或車不填（agy 第二意見 3-1、3-2）
+            local up = cell:getGridSquare(f.x, f.y, 0)
+            if not up then return "PART_UNLOADED", at(f) end
+            if up:isVehicleIntersecting() or Check.occupied(up, preview and player or nil) then return "OCCUPIED", at(f) end
+        end
         if sq:getWorldObjects():size() > 0 or not sq:getStaticMovingObjects():isEmpty() then return "FILL_CLEAR", at(f) end
         local objects = sq:getObjects()
         for i = 0, objects:size() - 1 do

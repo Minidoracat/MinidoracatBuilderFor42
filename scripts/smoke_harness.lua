@@ -31802,6 +31802,17 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
     local qq = player({ id = 9203, x = X0 + 0.5, y = Y0 - 0.5, here = plat })
     local s2 = tool(qq)
     getOnlinePlayers = function() return javaList({ qq }) end
+    -- 洞口（樓梯正上方 z=0）有人 OCCUPIED、沒載入 PART_UNLOADED（agy 第二意見 3-1、3-2）
+    hs[1].moving = { {} }
+    local holeBusy = tostring(Check.item(qq, FILL, 0, { X0, Y0 + 1, Z, 0 }))
+    hs[1].moving = {}
+    local hk = X0 .. "," .. (Y0 + 2) .. ",0"
+    local hsq = squares[hk]
+    squares[hk] = nil
+    local holeGone = tostring(Check.item(qq, FILL, 0, { X0, Y0 + 1, Z, 0 }))
+    squares[hk] = hsq
+    check(holeBusy == "OCCUPIED" and holeGone == "PART_UNLOADED",
+        "回填入口：樓梯正上方的洞口有人 OCCUPIED、洞口格沒載入 PART_UNLOADED（" .. holeBusy .. " " .. holeGone .. "）")
     local realFill = Ledger.fill
     Ledger.fill = function(pl, cells, unstair) return realFill(pl, cells, function() error("boom") end) end
     local bad = fill(qq, X0, Y0 + 1)
