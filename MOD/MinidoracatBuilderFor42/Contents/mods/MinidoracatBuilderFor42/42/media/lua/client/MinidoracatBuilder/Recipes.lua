@@ -1093,9 +1093,12 @@ local function isoCursor(player, r, L, containers)
     return o
 end
 
--- 第 d 面錨在 (x, y, z) 時每一格的地形過不過原版 isValidPerSquare（同原版 isValid 的迴圈，ISBuildIsoEntity.lua:458-482；
--- 材料、安全屋、技能、太暗另外看）。PlanCheck 判斷規劃片可不可蓋：第二格被擋住也不行。預覽不補格子：沒有格子的最低層算不行，
--- 上面幾層算可以（原版放之前 ensureSquaresExist 補出空格；推測空格 isFreeOrMidair 都過）。
+-- 第 d 面錨在 (x, y, z) 時每一格的地形過不過原版 isValidPerSquare（同原版 isValid 的迴圈，ISBuildIsoEntity.lua:466-482；
+-- 材料、安全屋、技能、太暗另外看）。PlanCheck 判斷規劃片可不可蓋：第二格被擋住也不行。預覽不補格子，沒有格子時照原版補出的空格算：
+-- 原版 render 先 ensureSquaresExist（:71,120-156）補出沒有物件的 IsoGridSquare；上面幾層走 isFreeOrMidair(true)，
+-- 空格沒有人、沒有 solid／tree 回 true（IsoGridSquare.java:3405-3421）→ 算可以；最低層走 isFree(true)，空格沒有 solidfloor
+-- 回 false（:3379-3403）→ 算不行（除非配方能蓋在水上或可疊放，空格也沒有水、沒有地板，照樣不行）。
+-- shortcut: 上層缺格不跑樓梯擋路、配方 OnIsValid 這兩項（要有格子才問得了），實機遇到誤判再補
 -- 游標物件每個玩家、配方、面留一個（換面時原版 getFace 會重載整面的圖）
 local fitters = {}
 function Recipes.fits(player, id, x, y, z, d)

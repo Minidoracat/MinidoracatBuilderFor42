@@ -420,15 +420,20 @@ function Plan.moveTo(plan, pieces, to)
     return relocate(plan, pieces, to, false)
 end
 
--- 這幾片繞自己的包圍盒順時針轉 90 度（北→東→南→西：(x, y) → (minX + maxY − y, minY + x − minX)）後在哪，不改藍圖；
--- list 可以是藍圖外的片（搬、複製的預覽）。turnPiece(piece, item) 回 新 d, 位移修正 dx, dy（格邊的片換邊時用）；
--- 回 nil＝朝向不換，位置照樣跟著轉。回 { { x, y, z, d }… }（照 list 的順序）, 朝向沒換的片數
-function Plan.turned(plan, list, turnPiece)
+-- 這幾片繞自己佔地的包圍盒順時針轉 90 度後在哪，不改藍圖；list 可以是藍圖外的片（搬、複製的預覽）。
+-- 格子 (x, y) → (minX + maxY − y, minY + x − minX)：包圍盒左上角不動、寬深對調，同一份選取連轉 4 次回原位。
+-- turnPiece(piece, item) 回 新 d, 位移修正 dx, dy（多格的對齊新面、格邊的片換邊時用）；回 nil＝朝向不換，位置照樣跟著轉。
+-- extent(piece, item) 回這片佔的範圍 x0, y0, x1, y1（相對錨點的格線座標：一格是 0, 0, 1, 1，北邊那條邊是 0, 0, 1, 0）；
+-- 沒給或回 nil 算錨點那一格。回 { { x, y, z, d }… }（照 list 的順序）, 朝向沒換的片數
+function Plan.turned(plan, list, turnPiece, extent)
     if #list == 0 then return {}, 0 end
-    local x0, y0, x1, y1 = list[1].x, list[1].y, list[1].x, list[1].y
+    local x0, y0, y1
     for _, p in ipairs(list) do
-        x0, x1 = math.min(x0, p.x), math.max(x1, p.x)
-        y0, y1 = math.min(y0, p.y), math.max(y1, p.y)
+        local a, b, _, d
+        if extent then a, b, _, d = extent(p, plan.items[p.it]) end
+        if a == nil then a, b, d = 0, 0, 1 end
+        x0, y0 = math.min(x0 or p.x + a, p.x + a), math.min(y0 or p.y + b, p.y + b)
+        y1 = math.max(y1 or p.y + d, p.y + d)
     end
     local to, stuck = {}, 0
     for i, p in ipairs(list) do
@@ -437,16 +442,16 @@ function Plan.turned(plan, list, turnPiece)
             stuck = stuck + 1
             d, ddx, ddy = p.d, 0, 0
         end
-        to[i] = { x0 + (y1 - p.y) + (ddx or 0), y0 + (p.x - x0) + (ddy or 0), p.z, d }
+        to[i] = { x0 + (y1 - 1 - p.y) + (ddx or 0), y0 + (p.x - x0) + (ddy or 0), p.z, d }
     end
     return to, stuck
 end
 
 -- 轉 90 度（Plan.turned）。回朝向沒換的片數；超出上限回 nil, 原因（整個不做）
-function Plan.rotate(plan, pieces, turnPiece)
+function Plan.rotate(plan, pieces, turnPiece, extent)
     local list = alive(plan, pieces)
     if #list == 0 then return 0 end
-    local to, stuck = Plan.turned(plan, list, turnPiece)
+    local to, stuck = Plan.turned(plan, list, turnPiece, extent)
     local ok, why = relocate(plan, list, to, false)
     if not ok then return nil, why end
     return stuck

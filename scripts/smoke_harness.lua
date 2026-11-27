@@ -20115,9 +20115,10 @@ end)()
     o:isValid(sq(63, 50, 0))
     o:rotateKey(19)
     o:tryBuild(63, 50, 0)
-    check(plan.n == n0 + 1 and wallD(63, 50, 0) and wallD(64, 50, 5) and not wallD(53, 50, 0),
+    -- 單獨一面牆繞自己那條邊轉（包圍盒左上角不動）：北邊轉成同一格的西邊
+    check(plan.n == n0 + 1 and wallD(63, 50, 0) and wallD(63, 50, 5) and not wallD(53, 50, 0),
         "PM4：搬 10 格再轉，中間位置疊到沒選的同款牆：兩片都在，搬的那片在預覽的位置")
-    check(PM.undo() and plan.n == n0 + 1 and wallD(53, 50, 0) and wallD(63, 50, 0) and not wallD(64, 50, 5),
+    check(PM.undo() and plan.n == n0 + 1 and wallD(53, 50, 0) and wallD(63, 50, 0) and not wallD(63, 50, 5),
         "PM4：搬加轉，上一步一次回到原樣")
     PM.selectRect(53, 50, 53, 50)
     PM.moveSel(true)
@@ -20125,7 +20126,7 @@ end)()
     o:isValid(sq(53, 50, 0))
     o:rotateKey(19)
     o:tryBuild(53, 50, 0)
-    check(plan.n == n0 + 2 and wallD(53, 50, 0) and wallD(54, 50, 5), "PM4：原地轉 90 度複製：新的那片照預覽加上，不漏片")
+    check(plan.n == n0 + 2 and wallD(53, 50, 0) and wallD(53, 50, 5), "PM4：原地轉 90 度複製：新的那片照預覽加上，不漏片")
     PM.undo()
     PM.undo()
     check(plan.n == n0, "上一步拿掉複製與加的牆")
@@ -30840,6 +30841,20 @@ end)()
     for i, n in ipairs({ "mt_bench_0", "mt_bench_1", "mt_bench_2", "mt_rack_8", "mt_rack_9", "mt_rack_10", "mt_tall_0", "mt_tall_1" }) do
         list[i] = ghostly(n, 9700 + i)
     end
+    -- 四面雙人床（朝南、東、北、西＝_0、_2、_4、_6，各兩格、錨點在左上）、一對牆（西、北）、假車庫門與雙開門的圖
+    local bedDirs = { "S", "E", "N", "W" }
+    for i = 0, 3 do
+        local keys = { IsMoveAble = "", Facing = bedDirs[i + 1] }
+        for j = 0, 3 do if j ~= i then keys[bedDirs[j + 1] .. "offset"] = tostring((j - i) * 2) end end
+        local a = sprite("mt_bed_01_" .. (i * 2), 9800 + i * 2, { keys = keys })
+        local b = sprite("mt_bed_01_" .. (i * 2 + 1), 9801 + i * 2, { keys = { IsMoveAble = "" } })
+        if i % 2 == 0 then fakeGrid(2, 1, { { a, b } }) else fakeGrid(1, 2, { { a }, { b } }) end
+        list[#list + 1], list[#list + 2] = a, b
+    end
+    list[#list + 1] = sprite("mt_wall_01_0", 9810, { flags = { "WallW" }, keys = { WallW = "" } })
+    list[#list + 1] = sprite("mt_wall_01_1", 9811, { flags = { "WallN" }, keys = { WallN = "" } })
+    list[#list + 1] = sprite("mt_gd_0", 9812, {})
+    list[#list + 1] = sprite("mt_dbl_0", 9813, {})
     world(list)
     squares["302,302,0"].objects[1] = obj("mt_bench_0")
     PC.reset()
@@ -30862,6 +30877,110 @@ end)()
         .. "mt_rack_9@303,305,0 mt_tall_0@308,302,0 mt_tall_1@308,302,1" and nFloor == 7 and PG.lastDrawn == 3,
         "虛影：三件每格有圖的都畫（曬架空著的左上格不畫、兩層高那件畫到上一層），地框每格一個；上限照片數算 3（"
         .. table.concat(ghostAt, " ") .. " floor=" .. nFloor .. "）")
+
+    -- 連轉 4 次回原位、原面：繞整份選取實際佔地的包圍盒（PM.turnExtent），每次的佔地＝上一次轉 90 度
+    local function geo(p, id) -- 佔的格子 C、北邊 N、西邊 W（格子座標）
+        local out = {}
+        if id:sub(1, 7) == "recipe:" then
+            local w, h = B.Recipes.span(id, p.d)
+            for dx = 0, w - 1 do for dy = 0, h - 1 do out[#out + 1] = { "C", p.x + dx, p.y + dy } end end
+            return out
+        end
+        local e = Entry.resolve(id)
+        local spr = Entry.face(e, p.d)
+        local n, w = Entry.edges(e.kind, spr)
+        local tag = n ~= w and (n and "N" or "W") or "C"
+        for _, c in ipairs(Entry.cells(spr)) do out[#out + 1] = { tag, p.x + c[1], p.y + c[2] } end
+        return out
+    end
+    local function rot(g, L, T, Bm) -- 連續座標繞包圍盒 [L..]×[T..Bm] 順時針轉、左上角不動
+        local x, y = g[2], g[3]
+        if g[1] == "C" then return "C" .. (L + Bm - y - 1) .. "," .. (T + x - L) end
+        if g[1] == "N" then return "W" .. (L + Bm - y) .. "," .. (T + x - L) end
+        return "N" .. (L + Bm - y - 1) .. "," .. (T + x - L)
+    end
+    local function spin(name, pieces)
+        local tp = Plan.new("轉四次")
+        local list4, start, ok, msg = {}, {}, true, {}
+        for i, q in ipairs(pieces) do
+            list4[i] = { x = q[2], y = q[3], z = 0, d = q[4], o = 0, it = Plan.item(tp, q[1]) }
+            start[i] = q[2] .. "," .. q[3] .. "," .. q[4]
+        end
+        for t = 1, 4 do
+            local gs, L, T, Bm = {}, nil, nil, nil
+            for i, p in ipairs(list4) do
+                gs[i] = geo(p, tp.items[p.it].id)
+                for _, g in ipairs(gs[i]) do
+                    local bottom = g[1] == "N" and g[3] or g[3] + 1
+                    L, T, Bm = math.min(L or g[2], g[2]), math.min(T or g[3], g[3]), math.max(Bm or bottom, bottom)
+                end
+            end
+            local to = Plan.turned(tp, list4, PM.turnPiece, PM.turnExtent)
+            for i, p in ipairs(list4) do
+                p.x, p.y, p.d = to[i][1], to[i][2], to[i][4]
+                local want, got = {}, {}
+                for _, g in ipairs(gs[i]) do want[#want + 1] = rot(g, L, T, Bm) end
+                for _, g in ipairs(geo(p, tp.items[p.it].id)) do got[#got + 1] = g[1] .. g[2] .. "," .. g[3] end
+                table.sort(want)
+                table.sort(got)
+                if table.concat(want, " ") ~= table.concat(got, " ") then
+                    ok = false
+                    msg[#msg + 1] = t .. ":" .. table.concat(got, " ") .. "≠" .. table.concat(want, " ")
+                end
+            end
+        end
+        for i, p in ipairs(list4) do
+            if p.x .. "," .. p.y .. "," .. p.d ~= start[i] then
+                ok = false
+                msg[#msg + 1] = "第 " .. i .. " 片停在 " .. p.x .. "," .. p.y .. "," .. p.d
+            end
+        end
+        check(ok, "連轉 4 次回原位、原面，每次佔地＝上一次轉 90 度：" .. name .. (#msg > 0 and "（" .. table.concat(msg, "；") .. "）" or ""))
+    end
+    spin("2×1 長凳", { { BENCH, 20, 20, 1 } })
+    spin("2×2 曬架（東面左上空著）", { { RACK, 20, 20, 3 } })
+    spin("兩層高配方", { { TALL, 20, 20, 1 } })
+    spin("雙人床", { { "mt_bed_01_0", 20, 20, 0 } })
+    spin("3 片混合（長凳、雙人床、曬架）", { { BENCH, 20, 20, 1 }, { "mt_bed_01_0", 23, 21, 0 }, { RACK, 20, 23, 3 } })
+    spin("一面北牆（繞自己那條邊）", { { "mt_wall_01_1", 20, 20, 0 } })
+    spin("北牆加雙人床", { { "mt_wall_01_1", 20, 20, 0 }, { "mt_bed_01_0", 21, 22, 0 } })
+
+    -- 非配方多格也框到任何一格就選整件：雙人床、車庫門、雙開門（框錨點那格照舊選得到、框旁邊沒佔的格不選）
+    PM.addCells(0, "mt_bed_01_0", { { 305, 309, 0, 0 } }) -- 朝南 (305..306, 309)
+    local pBed = piece(305, 309)
+    local bedHits = { PM.selectRect(306, 309, 306, 309), PM.isSelected(pBed) and 1 or 0, PM.selectRect(305, 309, 305, 309),
+        PM.selectRect(307, 309, 307, 309) }
+    local E = B.Entry
+    local resolve0, face0, doorSet0, cells0 = E.resolve, E.face, E.doorSet, E.cells
+    local gS, dS = E.sprite("mt_gd_0"), E.sprite("mt_dbl_0")
+    local gd, dbl = { kind = "door", name = "mt_gd", spr = gS }, { kind = "door", name = "mt_dbl", spr = dS }
+    E.resolve = function(id) return id == "mt_gd" and gd or id == "mt_dbl" and dbl or resolve0(id) end
+    E.face = function(e, f) if e == gd or e == dbl then return e.spr end return face0(e, f) end
+    E.doorSet = function(s) if s == gS then return { garage = true, north = true, parts = { s, s, s } } end return doorSet0(s) end
+    E.cells = function(s) if s == dS then return E.groupCells({ north = false, parts = { s, s, s, s } }, 2) end return cells0(s) end
+    PM.addCells(0, "mt_gd", { { 301, 310, 0, 0, 3 } }) -- 北向三格 (301..303, 310)
+    PM.addCells(0, "mt_dbl", { { 309, 311, 0, 0 } }) -- 西向四格 (309, 308..311)
+    local pG, pD = piece(301, 310), piece(309, 311)
+    local doorHits = { PM.selectRect(303, 310, 303, 310), PM.isSelected(pG) and 1 or 0, PM.selectRect(301, 310, 301, 310),
+        PM.selectRect(309, 308, 309, 308), PM.isSelected(pD) and 1 or 0, PM.selectRect(309, 311, 309, 311),
+        PM.selectRect(304, 310, 304, 310) }
+    E.resolve, E.face, E.doorSet, E.cells = resolve0, face0, doorSet0, cells0
+    check(table.concat(bedHits, ",") == "1,1,1,0" and table.concat(doorHits, ",") == "1,1,1,1,1,1,0",
+        "框選：雙人床框非錨點那格選到整件；三格車庫門框第三格、四格雙開門框最遠那格都選到整件；框錨點照舊選得到；旁邊沒佔的格不選（"
+        .. table.concat(bedHits, ",") .. " / " .. table.concat(doorHits, ",") .. "）")
+
+    -- 規劃裡真的按旋轉：選長凳、曬架、雙人床連轉 4 次，回到原位、原面
+    local function snap()
+        local t = {}
+        for _, p in ipairs(PM.selected()) do t[#t + 1] = plan.items[p.it].id .. "@" .. p.x .. "," .. p.y .. "," .. p.d end
+        table.sort(t)
+        return table.concat(t, " ")
+    end
+    PM.selectRect(302, 302, 306, 309)
+    local s0, n0 = snap(), #PM.selected()
+    local turnsOk = true
+    for _ = 1, 4 do turnsOk = PM.rotateSel() and turnsOk end
+    check(n0 == 3 and turnsOk and snap() == s0, "規劃中按旋轉：長凳、曬架、雙人床一起連轉 4 次回到原位、原面（" .. n0 .. "：" .. snap() .. "）")
     check(PM.clear() == true and PM.state() == "none", "多格配方：收起藍圖（存得進去，規劃關掉，不留給後面的段）")
 
     -- 排隊中的虛影（照圖蓋送的一排）：整件每一格都排進 row.parts

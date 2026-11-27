@@ -348,6 +348,33 @@ function PM.turnPiece(p, item)
     return canon(entry, nd), ax - bx, ay - by
 end
 
+-- 給 Plan.turned：這片佔的範圍（相對錨點的格線座標），轉向繞整份選取實際佔地的包圍盒，連轉 4 次才回原位。
+-- 配方照那一面整塊（Recipes.span，和 turnPiece 對齊的是同一塊）；只佔一條格邊的每格算那條線段（北邊 0..1×0、西邊 0×0..1）；
+-- 坡道算頭片那格（turnPiece 讓整組繞頭片轉）；其他照 footprint 每格整格。查不到回 nil（Plan.turned 算錨點那格）
+function PM.turnExtent(p, item)
+    local id = item and item.id
+    if type(id) ~= "string" then return nil end
+    if id:sub(1, 7) == "recipe:" then
+        local R, w, h = B.Recipes, nil, nil
+        if R and R.span then w, h = R.span(id, p.d) end
+        if not w then return nil end
+        return 0, 0, w, h
+    end
+    local entry = Entry.resolve(id)
+    if not entry or entry.kind == "ramp" then return nil end
+    local spr = Entry.face(entry, p.d)
+    if not spr then return nil end
+    local n, w = Entry.edges(entry.kind, spr)
+    local ex, ey = 1, 1
+    if n ~= w then ex, ey = n and 1 or 0, w and 1 or 0 end
+    local x0, y0, x1, y1
+    for _, o in ipairs(footprint(entry, spr, p.w)) do
+        x0, y0 = math.min(x0 or o[1], o[1]), math.min(y0 or o[2], o[2])
+        x1, y1 = math.max(x1 or o[1] + ex, o[1] + ex), math.max(y1 or o[2] + ey, o[2] + ey)
+    end
+    return x0, y0, x1, y1
+end
+
 local function allPieces(plan)
     local out = {}
     Plan.each(plan, function(p) out[#out + 1] = p end)
@@ -355,7 +382,7 @@ local function allPieces(plan)
 end
 
 -- 轉 90 度（整張或選到的）。回 true；超出上限通知並回 false
--- 某片查圖出錯（別的 MOD 的配方、圖塊資料）只算這片轉不了，不讓整次轉向中斷
+-- 某片查圖出錯（別的 MOD 的配方、圖塊資料）只算這片轉不了（範圍算錨點那格），不讓整次轉向中斷
 local function safeTurn(p, item)
     local ok, d, dx, dy = pcall(PM.turnPiece, p, item)
     if ok then return d, dx, dy end
@@ -363,8 +390,14 @@ local function safeTurn(p, item)
     return nil
 end
 
+local function safeExtent(p, item)
+    local ok, x0, y0, x1, y1 = pcall(PM.turnExtent, p, item)
+    if ok then return x0, y0, x1, y1 end
+    return nil
+end
+
 local function rotate(list)
-    local stuck, why = Plan.rotate(S.plan, list, safeTurn)
+    local stuck, why = Plan.rotate(S.plan, list, safeTurn, safeExtent)
     if stuck == nil then
         say(whyText(why))
         return false
@@ -850,29 +883,43 @@ function PM.redo()
     return true
 end
 
--- 世界座標的長方形裡的片：正在規劃的那一層，all＝全部樓層。配方片框到那一面任何一格（Recipes.parts，含上面幾層）就算整件
+-- 一片佔的每一格（相對錨點的 { dx, dy, dz… }）：配方照那一面每一格（Recipes.parts），其他照 footprint（多格家具、
+-- 雙開門、車庫門整組、坡道）；查不到回 false（算錨點那格）。rectPreview 每幀都框，照（項目, 面, 寬度）記住，換張或改過就清
+local shapes = { plan = nil, rev = nil }
+local function shapeOf(plan, p)
+    if shapes.plan ~= plan or shapes.rev ~= plan.rev then shapes = { plan = plan, rev = plan.rev } end
+    local k = p.it .. ":" .. tostring(p.d) .. ":" .. tostring(p.w)
+    local s = shapes[k]
+    if s ~= nil then return s end
+    local item = plan.items[p.it]
+    local id = item and item.id
+    s = false
+    if type(id) == "string" and id:sub(1, 7) == "recipe:" then
+        local R = B.Recipes
+        local list = R and R.parts and R.parts(id, p.d)
+        if list and list[1] then s = list end
+    elseif type(id) == "string" then
+        local entry = Entry.resolve(id)
+        local spr = entry and Entry.face(entry, p.d)
+        if spr then s = footprint(entry, spr, p.w) end
+    end
+    shapes[k] = s
+    return s
+end
+
+-- 世界座標的長方形裡的片：正在規劃的那一層，all＝全部樓層。框到一片佔的任何一格（shapeOf，含上面幾層）就算整件
 local function inRect(x1, y1, x2, y2, all)
-    local plan, out, R, memo = S.plan, {}, B.Recipes, {}
+    local plan, out = S.plan, {}
     local lx, ly, hx, hy = math.min(x1, x2), math.min(y1, y2), math.max(x1, x2), math.max(y1, y2)
     local z = S.level - plan.oz
     local function hit(x, y, pz) return x >= lx and x <= hx and y >= ly and y <= hy and (all or pz == z) end
     Plan.each(plan, function(p)
         local x, y = p.x + plan.ox, p.y + plan.oy
-        local item = plan.items[p.it]
-        local id = item and item.id
-        local cells
-        if R and R.parts and type(id) == "string" and id:sub(1, 7) == "recipe:" then
-            local k = p.it * 8 + (p.d or 0)
-            if memo[k] == nil then
-                local list = R.parts(id, p.d)
-                memo[k] = list and list[1] and list or false -- 查不到那一面：照錨點那格
-            end
-            cells = memo[k]
-        end
+        local cells = shapeOf(plan, p)
         local got = not cells and hit(x, y, p.z)
         for _, c in ipairs(cells or {}) do
             if got then break end
-            got = hit(x + c[1], y + c[2], p.z + c[3])
+            got = hit(x + c[1], y + c[2], p.z + (c[3] or 0))
         end
         if got then out[#out + 1] = p end
     end)
@@ -1086,7 +1133,7 @@ end
 
 -- 搬、複製中按旋轉只轉預覽（另做一份片，位置照 Plan.turned），放下才照預覽改藍圖；取消時原片完全沒動
 local function turnedCopy(list)
-    local to, stuck = Plan.turned(S.plan, list, safeTurn)
+    local to, stuck = Plan.turned(S.plan, list, safeTurn, safeExtent)
     if stuck > 0 then say(getText("IGUI_MBLD_PlanStuck", tostring(stuck))) end
     local out = {}
     for i, p in ipairs(list) do
