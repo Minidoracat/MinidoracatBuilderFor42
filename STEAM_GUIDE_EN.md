@@ -386,7 +386,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Changing level[/b]: PgUp/PgDn switches between one level up and this level. If your keyboard has no such keys, rebind them under Options, Key Bindings, "Minidoracat Build Anything".
 [*] [b]Dragging a row[/b]: start from the supported end, since each tile holds up the next.
 [*] [b]Keeping rain out[/b]: once a rain-proof roof is built, the square below is no longer outdoors.
-[*] [b]Counting as indoors (temperature)[/b]: the level above also needs a floor.
+[*] [b]Counting as indoors (temperature)[/b]: the level above also needs a floor or ceiling. Over half covered is enough in single player; on multiplayer servers and in rooms attached to map buildings, every cell must be covered.
 [*] [b]Roof pieces that let rain in[/b]: eaves and many roof pieces never kept rain out, and the details point them out.
 [/list]
 === 🧰 Rules for each kind: basements
@@ -1261,7 +1261,7 @@ You can add the mod mid-save. When you remove it, everything you built stays, bu
 [h3]Does my own house count as indoors?[/h3]
 [list]
 [*] Once a rain-proof roof is built, the square below is no longer outdoors.
-[*] For the room to count as indoors (temperature), the level above also needs a floor.
+[*] For the room to count as indoors (temperature), the level above needs a floor or ceiling: over half covered is enough in single player; on multiplayer servers and in rooms attached to map buildings, every cell must be covered.
 [*] Sloped roofs from the Roof Helper, 30-degree and 45-degree, get a ceiling tile under every tile (except tiles that already have a floor on the roof's level). Once built from blueprint, an enclosed room counts as indoors and you stay dry inside when it rains; this holds for Gable, Hip and Shed alike.
 [*] Houses built in older versions sometimes didn't count as indoors even when enclosed and roofed. After updating, they fix themselves when you load the game and return to the house; no need to rebuild.
 [/list]
