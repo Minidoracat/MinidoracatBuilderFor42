@@ -924,5 +924,10 @@
   "IGUI_MBLD_Start_1": "Pick a kind on the left, then a tile in the middle.",
   "IGUI_MBLD_Start_2": "Its materials and tools are listed here. Press Build.",
   "IGUI_MBLD_Start_3": "Click the ground to place it; hold and drag to place a row.",
-  "IGUI_MBLD_Start_4": "For a whole building: press Plan to draw a blueprint first, then Build from blueprint."
+  "IGUI_MBLD_Start_4": "For a whole building: press Plan to draw a blueprint first, then Build from blueprint.",
+  "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "This is the last entrance stair of this basement and someone is still down there. They would be trapped. Wait until everyone is out.",
+  "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Last entrance, someone below",
+  "IGUI_MBLD_LastStair_Title": "Dismantle the last entrance stair?",
+  "IGUI_MBLD_LastStair_Text": "This is the last entrance stair of this basement. Once it is gone there is no way down, and the opening will be filled with dirt.",
+  "IGUI_MBLD_LastStair_Ok": "Dismantle"
 }
