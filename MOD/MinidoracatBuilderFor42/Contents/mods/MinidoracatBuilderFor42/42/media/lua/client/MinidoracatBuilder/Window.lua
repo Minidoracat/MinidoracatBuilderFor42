@@ -2055,7 +2055,8 @@ local function prepareDetail(v)
         local ind = getTextManager():MeasureStringX(v.font, "4.") + 6
         for i = 1, 4 do
             text(ops, i .. ".", 0, y, c.textMuted, v.font)
-            y = para(v, ops, getText("IGUI_MBLD_Start_" .. i), ind, y, dw - ind, c.text, math.huge) + 2
+            local key = "IGUI_MBLD_Start_" .. i .. (i == 3 and W.usingPad() and "_Pad" or "") -- 手把沒有點地與拖一排
+            y = para(v, ops, getText(key), ind, y, dw - ind, c.text, math.huge) + 2
         end
         h = math.max(h, para(v, ops, getText("IGUI_MBLD_Detail_Pick"), 0, y + GAP, dw, c.textMuted, math.huge))
     end
@@ -2066,6 +2067,10 @@ local function prepareDetail(v)
     v.ops = ops
     v.focusName = name
     v.focusText = name and W.tipOf(v, name, short) or nil
+    -- 窄版沒有詳情欄，停用的屋頂助手鈕手把又停不上去（Focus 跳過停用的）：原因接在格子的焦點說明後面
+    if v.focusText and v.mode == "narrow" and isRoof and v.roofWhy then
+        v.focusText = v.focusText .. getText("IGUI_MBLD_Sep") .. getText(v.roofWhy)
+    end
     v.favBtn:setEnabled(name ~= nil)
     -- 沒給寬度建的框架按鈕 setTitle 時會照標題重算寬度（Controls.lua:260-269），排版給的寬度要設回去：
     -- 不然「移除最愛」撐寬後壓到「建造」（E2E ui-mp builder-uilang-1030en3）

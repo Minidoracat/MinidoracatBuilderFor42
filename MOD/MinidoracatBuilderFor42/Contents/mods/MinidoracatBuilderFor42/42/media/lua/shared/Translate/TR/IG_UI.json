@@ -925,6 +925,7 @@
   "IGUI_MBLD_Start_2": "Malzemeler ve aletler burada listelenir. İnşa Et'e bas.",
   "IGUI_MBLD_Start_3": "Koymak için zemine tıkla; basılı tutup sürükleyerek bir sıra koy.",
   "IGUI_MBLD_Start_4": "Bütün bir bina için: Planla ile önce planı çiz, sonra Plana göre inşa et'e bas.",
+  "IGUI_MBLD_Start_3_Pad": "İmleci yön tuşlarıyla taşı ve koymak için A'ya bas; LB/RB döndürür, B iptal eder.",
   "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "Bu, bu bodrumun son giriş merdiveni ve aşağıda hâlâ biri var; içeride mahsur kalır. Herkes çıkana kadar bekle.",
   "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Son giriş, aşağıda biri var",
   "IGUI_MBLD_LastStair_Title": "Son giriş merdiveni sökülsün mü?",

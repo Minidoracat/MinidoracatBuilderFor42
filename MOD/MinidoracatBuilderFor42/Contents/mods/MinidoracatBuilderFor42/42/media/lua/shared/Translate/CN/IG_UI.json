@@ -925,6 +925,7 @@
   "IGUI_MBLD_Start_2": "这里会列出材料和工具。按「建造」。",
   "IGUI_MBLD_Start_3": "在地上点一下放下，按住可以拖一排。",
   "IGUI_MBLD_Start_4": "要建整栋：按「规划」先画蓝图，再按「按图建造」。",
+  "IGUI_MBLD_Start_3_Pad": "用十字键移动光标，按 A 放下；LB/RB 转向，B 取消。",
   "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "这是这个地下室最后一座入口楼梯，下面还有人，拆了就出不来。等大家上来再拆。",
   "IGUI_MBLD_UnbuildShort_LAST_STAIR": "最后一座入口、下面有人",
   "IGUI_MBLD_LastStair_Title": "拆掉最后一座入口楼梯？",
