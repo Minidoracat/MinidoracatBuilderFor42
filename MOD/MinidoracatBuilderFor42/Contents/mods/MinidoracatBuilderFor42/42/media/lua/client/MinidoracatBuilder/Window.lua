@@ -3405,10 +3405,13 @@ function W.layout()
         v.detail:setWidth(v.detailBox:contentWidth())
     end
     -- 最小尺寸也要放得下一整排格子：多了滑桿那一列、格子多一行名稱以後，窄版在 320×縮放的最小高度只剩 68 px
-    -- （E2E ui-mp `builder-ui-1029c` minSize，一格 104）。差多少就把最小高度加多少，視窗比它矮就拉高再排一次；
-    -- 拉不高（框架照畫面夾住）就照現在的排，不再遞迴
+    -- （E2E ui-mp `builder-ui-1029c` minSize，一格 104）。差多少就把最小高度加多少，視窗比它矮就拉高再排一次。
+    -- 不拉過畫面高（框架只夾位置不夾大小：1280×720 字級 5 撐到 800，底下的詳情與建造鈕在畫面外），夾住時格子變矮、照樣捲；
+    -- 畫面連一格縮圖高都留不下（960×540 字級 5：上面幾列加詳情列就超過畫面）才照舊拉高
     if gh < v.tileH then
-        win.minHeight = math.max(win.minHeight, wh + v.tileH - gh)
+        local want, sh = wh + v.tileH - gh, getPlayerScreenHeight(W.playerNum)
+        if sh - (wh - gh) >= v.iconH then want = math.min(want, sh) end
+        win.minHeight = math.max(win.minHeight, want)
         win:setHeight(win.minHeight)
         if win.height ~= wh then return W.layout() end
     end
@@ -3445,6 +3448,7 @@ function W.create(UI)
     if want > half then want = math.max(half, math.floor(560 * s)) end
     local w = math.max(math.floor(360 * s), math.min(sw - 40, want))
     local h = math.max(math.floor(320 * s), math.min(sh - 80, math.max(math.floor(420 * s), math.floor(sh * 0.7))))
+    h = math.min(h, sh) -- 字級大、畫面矮時 320×縮放就超過畫面（W.layout 再看放不放得下）
     local v = { UI = UI, theme = theme, colors = theme.colors, font = font, fh = fh, s = s,
         tex = {}, texN = 0, text = {}, textN = 0, dim = {}, dimN = 0, rot = {}, rotN = 0, mat = {}, subs = {}, ops = EMPTY,
         sumAt = 0 }
@@ -3453,7 +3457,7 @@ function W.create(UI)
     st.perRow = st.perRow or W.loadPerRow() -- 第一次開窗才讀檔
     local opts = { x = math.max(sx, sx + sw - w - 20), y = sy + 60, width = w, height = h,
         title = getText("IGUI_MBLD_Title"), icon = "house", theme = theme, resizable = true,
-        minWidth = math.floor(360 * s), minHeight = math.floor(320 * s),
+        minWidth = math.floor(360 * s), minHeight = math.min(math.floor(320 * s), sh),
         onResize = function() MinidoracatBuilder.Window.layout() end,
         onClose = function() MinidoracatBuilder.Window.onClosed() end }
     -- 疊在別的視窗上時看得清楚（SH/Client.lua:44-47）。opaque 時框架不乘 theme.alpha（Widgets/Window.lua:148-149），調淡時不給

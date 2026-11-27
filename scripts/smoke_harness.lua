@@ -28095,6 +28095,22 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         check(r1 == "row1" and r2 == "slider" and r3 == "row4" and m1 >= 6 and m2 >= 6 and m3 >= 6,
             "只看能蓋的：三種排法右邊都留至少 6 px（" .. r1 .. " " .. m1 .. "、" .. r2 .. " " .. m2 .. "、" .. r3 .. " " .. m3 .. "）")
 
+        -- 視窗不拉過畫面高（1128：1280×720 字級 5 原本撐到 800）：留得下一格縮圖高就夾在畫面高，建造鈕在畫面裡、格子照樣有一格
+        -- 縮圖高；連一格縮圖高都留不下才照舊拉到放得下一排（植入：不看畫面一律拉高、或一律夾住）
+        local realSH, min0 = getPlayerScreenHeight, v.win.minHeight
+        local function fit(sh)
+            getPlayerScreenHeight = function() return sh end
+            v.win.minHeight = 320
+            place(380, 320)
+            return v.win.height, v.detailBox.y - 6 - v.grid.y, v.buildBtn.y + v.buildBtn.height -- 6＝Window.lua 的 GAP
+        end
+        local hA, gA, bA = fit(380)
+        local hB, gB = fit(330)
+        getPlayerScreenHeight, v.win.minHeight = realSH, min0
+        check(hA == 380 and bA <= 380 and gA >= v.iconH and gA < v.tileH and hB > 380 and gB >= v.tileH,
+            "視窗高：畫面 380 夾在 380、建造鈕底 " .. bA .. "、格子 " .. gA .. "（縮圖 " .. v.iconH .. "）；畫面 330 照舊拉到 "
+                .. hB .. "、格子 " .. gB .. "（一格 " .. v.tileH .. "）")
+
         -- 屋頂助手鈕：選著屋頂就有（占整套鈕的位置），RoofPanel.available 回 true 才能按；認不出時詳情與提示寫原因
         world({ sprite("roofs_01_3", 9903, { type = T.WestRoofB, keys = { RoofGroup = "1" } }),
             sprite("walls_interior_house_01_1", 9904, { type = T.wall, flags = { "collideW", "cutW" } }) })
