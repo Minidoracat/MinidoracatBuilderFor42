@@ -17930,6 +17930,7 @@ end)()
         local known = { select = 1, tostring = 1, pairs = 1, ipairs = 1, type = 1, error = 1, pcall = 1, ["function"] = 1,
             ["if"] = 1, ["while"] = 1, ["and"] = 1, ["or"] = 1, ["not"] = 1, ["return"] = 1, ["elseif"] = 1, ["in"] = 1 }
         for name in src:gmatch("local%s+function%s+([%a_][%w_]*)") do known[name] = 1 end
+        for name in src:gmatch("local%s+([%a_][%w_]*)%s*=%s*%.%.%.") do known[name] = 1 end -- 選填參數 local x = ...
         for params in src:gmatch("function[^(\n]*%(([^)]*)%)") do
             for name in params:gmatch("[%a_][%w_]*") do known[name] = 1 end
         end
@@ -20657,7 +20658,10 @@ end)()
     local c3 = PM.turnPiece({ d = c2 }, { id = "pm_chair_01_0" })
     local c4 = PM.turnPiece({ d = c3 }, { id = "pm_chair_01_0" })
     check(cd[1] == 4 and c2 == 1 and c3 == 2 and c4 == 0, "轉向：四面家具南→西→北→東，轉四次回到 0（和原來一模一樣）")
-    B.Recipes = { faces = function() return { n = 2, 1, 3 } end }
+    -- 1×1 的配方只有西、東兩面：轉到沒有的北面時換成形狀一樣的下一面（東），連按照舊在兩面之間循環
+    B.Recipes = { faces = function() return { n = 2, 1, 3 } end, get = function() return { kind = "furniture" } end,
+        parts = function(_, d) return (d == 1 or d == 3) and { { 0, 0, 0, "pm_nope" } } or nil end,
+        span = function(_, d) if d == 1 or d == 3 then return 1, 1 end end }
     check(PM.turnPiece({ d = 1 }, { id = "recipe:x" }) == 3 and PM.turnPiece({ d = 3 }, { id = "recipe:x" }) == 1
         and PM.turnPiece({ d = 2 }, { id = "recipe:x" }) == nil, "配方片照 Recipes.faces 循環；沒有的面回 nil")
     B.Recipes = { faces = function() return nil end }
@@ -30656,6 +30660,7 @@ end)()
     local cr = { getToolBoth = function() end, getToolRight = function() end, getToolLeft = function() end,
         canBeDoneInDark = function() return true end }
     local BENCH, RACK, TALL = "recipe:Base.MtBench", "recipe:Base.MtRack", "recipe:Base.MtTall"
+    local WALLR, DOORR, DBLR = "recipe:Base.MtWallR", "recipe:Base.MtDoorR", "recipe:Base.MtDblR"
     local infos = {
         [BENCH] = mkInfo({ mkFace(2, 1, 1, { ["0,0,0"] = "mt_bench_0", ["1,0,0"] = "mt_bench_1" }),
             mkFace(1, 2, 1, { ["0,0,0"] = "mt_bench_2", ["0,1,0"] = "mt_bench_3" }),
@@ -30671,9 +30676,15 @@ end)()
             mkFace(1, 1, 2, { ["0,0,0"] = "mt_tall_2", ["0,0,1"] = true }),
             mkFace(1, 1, 2, { ["0,0,0"] = "mt_tall_4", ["0,0,1"] = "mt_tall_5" }),
             mkFace(1, 1, 2, { ["0,0,0"] = "mt_tall_6", ["0,0,1"] = true }) }),
+        -- 只有西、北兩面的配方牆、門、雙開門（佔一條格邊，原版配方牆那種）
+        [WALLR] = mkInfo({ mkFace(1, 1, 1, { ["0,0,0"] = "mt_wall_01_0" }), mkFace(1, 1, 1, { ["0,0,0"] = "mt_wall_01_1" }) }),
+        [DOORR] = mkInfo({ mkFace(1, 1, 1, { ["0,0,0"] = "mt_door_w" }), mkFace(1, 1, 1, { ["0,0,0"] = "mt_door_n" }) }),
+        [DBLR] = mkInfo({ mkFace(1, 2, 1, { ["0,0,0"] = "mt_door_w", ["0,1,0"] = "mt_door_w" }),
+            mkFace(2, 1, 1, { ["0,0,0"] = "mt_door_n", ["1,0,0"] = "mt_door_n" }) }),
     }
     RR.list, RR.byId = { n = 0 }, {}
     for id, inf in pairs(infos) do RR.byId[id] = { id = id, info = inf, recipe = cr, kind = "furniture", name = id } end
+    RR.byId[WALLR].kind, RR.byId[DOORR].kind, RR.byId[DBLR].kind = "wall", "door", "door"
     B.Recipes = setmetatable({ state = function() return true, true end, dark = function() return false end,
         refresh = function() return false, "", 0 end, all = function() end, bySprite = {}, cursor = function() return nil end },
         { __index = RR })
@@ -30748,7 +30759,9 @@ end)()
         return { isKey = function() return false end, getScreenWidth = function() return 1920 end,
             getGameMode = function() return { toString = function() return "Sandbox" end } end }
     end
-    getWorld = function() return { getWorld = function() return "mt_world" end } end
+    getWorld = function()
+        return { getWorld = function() return "mt_world" end, isValidSquare = function(_, _, _, z) return z >= -32 and z <= 31 end }
+    end
     local disk = {}
     getFileWriter = function(p, _, append)
         if not append then disk[p] = "" end
@@ -30855,6 +30868,19 @@ end)()
     list[#list + 1] = sprite("mt_wall_01_1", 9811, { flags = { "WallN" }, keys = { WallN = "" } })
     list[#list + 1] = sprite("mt_gd_0", 9812, {})
     list[#list + 1] = sprite("mt_dbl_0", 9813, {})
+    list[#list + 1] = sprite("mt_door_w", 9814, { flags = { "doorW" }, keys = { doorW = "" } })
+    list[#list + 1] = sprite("mt_door_n", 9815, { flags = { "doorN" }, keys = { doorN = "" } })
+    -- 只有東、南兩面的家具（東 1×2、南 2×1）；沒有方向的 2×1 地毯
+    local hfE = sprite("mt_hf_01_0", 9820, { keys = { IsMoveAble = "", Facing = "E", Soffset = "2" } })
+    local hfE2 = sprite("mt_hf_01_1", 9821, { keys = { IsMoveAble = "" } })
+    local hfS = sprite("mt_hf_01_2", 9822, { keys = { IsMoveAble = "", Facing = "S", Eoffset = "-2" } })
+    local hfS2 = sprite("mt_hf_01_3", 9823, { keys = { IsMoveAble = "" } })
+    fakeGrid(1, 2, { { hfE }, { hfE2 } })
+    fakeGrid(2, 1, { { hfS, hfS2 } })
+    local rugA = sprite("mt_rug_01_0", 9824, { keys = { IsMoveAble = "" } })
+    local rugB = sprite("mt_rug_01_1", 9825, { keys = { IsMoveAble = "" } })
+    fakeGrid(2, 1, { { rugA, rugB } })
+    for _, s in ipairs({ hfE, hfE2, hfS, hfS2, rugA, rugB }) do list[#list + 1] = s end
     world(list)
     squares["302,302,0"].objects[1] = obj("mt_bench_0")
     PC.reset()
@@ -30882,6 +30908,16 @@ end)()
     local function geo(p, id) -- 佔的格子 C、北邊 N、西邊 W（格子座標）
         local out = {}
         if id:sub(1, 7) == "recipe:" then
+            -- 每格的圖都佔一條格邊的（配方牆、門）照邊，其他照整個範圍
+            local kind, edge = B.Recipes.get(id).kind, {}
+            for _, c in ipairs(B.Recipes.parts(id, p.d)) do
+                local s = c[4] and Entry.sprite(c[4])
+                local n, w = false, false
+                if s then n, w = Entry.edges(kind, s) end
+                if n == w then edge = nil break end
+                edge[#edge + 1] = { n and "N" or "W", p.x + c[1], p.y + c[2] }
+            end
+            if edge then return edge end
             local w, h = B.Recipes.span(id, p.d)
             for dx = 0, w - 1 do for dy = 0, h - 1 do out[#out + 1] = { "C", p.x + dx, p.y + dy } end end
             return out
@@ -30944,6 +30980,42 @@ end)()
     spin("3 片混合（長凳、雙人床、曬架）", { { BENCH, 20, 20, 1 }, { "mt_bed_01_0", 23, 21, 0 }, { RACK, 20, 23, 3 } })
     spin("一面北牆（繞自己那條邊）", { { "mt_wall_01_1", 20, 20, 0 } })
     spin("北牆加雙人床", { { "mt_wall_01_1", 20, 20, 0 }, { "mt_bed_01_0", 21, 22, 0 } })
+    -- 3×2 房間：北牆中間是只有西、北兩面的配方門（轉一次到東牆），配方雙開門，純配方牆
+    local function room(nId, nD, wId, wD, door, doorD)
+        local t = { { nId, 20, 20, nD }, { door, 21, 20, doorD }, { nId, 22, 20, nD } }
+        for x = 20, 22 do t[#t + 1] = { nId, x, 22, nD } end
+        for y = 20, 21 do t[#t + 1], t[#t + 2] = { wId, 20, y, wD }, { wId, 23, y, wD } end
+        return t
+    end
+    spin("3×2 房間北牆上的配方門", room("mt_wall_01_1", 0, "mt_wall_01_0", 0, DOORR, 2))
+    spin("純配方牆的 3×2 房間", room(WALLR, 2, WALLR, 1, WALLR, 2))
+    spin("配方雙開門（北面兩格）", { { DBLR, 20, 20, 2 } })
+    spin("配方雙開門（西面兩格）加雙人床", { { DBLR, 20, 20, 1 }, { "mt_bed_01_0", 22, 20, 0 } })
+    spin("只有東、南兩面的家具（轉到沒有的面用形狀一樣的另一面）", { { "mt_hf_01_0", 20, 20, 0 } })
+    do
+        local tp = Plan.new("轉不了")
+        local rugIt = Plan.item(tp, "mt_rug_01_0")
+        local lone = { x = 20, y = 20, z = 0, d = 0, o = 0, it = rugIt }
+        local seen, stuckAll = {}, true
+        for _ = 1, 4 do
+            local to, st = Plan.turned(tp, { lone }, PM.turnPiece, PM.turnExtent)
+            lone.x, lone.y, lone.d = to[1][1], to[1][2], to[1][4]
+            seen[#seen + 1] = lone.x .. "," .. lone.y .. "," .. lone.d
+            stuckAll = stuckAll and st == 1
+        end
+        local rug = { x = 20, y = 20, z = 0, d = 0, o = 0, it = rugIt }
+        local bed = { x = 20, y = 22, z = 0, d = 0, o = 0, it = Plan.item(tp, "mt_bed_01_0") }
+        local mid = {}
+        for _ = 1, 4 do
+            local to = Plan.turned(tp, { rug, bed }, PM.turnPiece, PM.turnExtent)
+            rug.x, rug.y, rug.d, bed.x, bed.y, bed.d = to[1][1], to[1][2], to[1][4], to[2][1], to[2][2], to[2][4]
+            mid[#mid + 1] = rug.x .. "," .. rug.y
+        end
+        check(stuckAll and table.concat(seen, " ") == "20,20,0 20,20,0 20,20,0 20,20,0"
+            and rug.x == 20 and rug.y == 20 and rug.d == 0 and bed.x == 20 and bed.y == 22 and bed.d == 0,
+            "轉不了的沒有方向 2×1 地毯：算轉不了、單獨一片不動；和雙人床一起連轉 4 次都回原位（" .. table.concat(seen, " ")
+            .. " / " .. table.concat(mid, " ") .. " 床 " .. bed.x .. "," .. bed.y .. "," .. bed.d .. "）")
+    end
 
     -- 非配方多格也框到任何一格就選整件：雙人床、車庫門、雙開門（框錨點那格照舊選得到、框旁邊沒佔的格不選）
     PM.addCells(0, "mt_bed_01_0", { { 305, 309, 0, 0 } }) -- 朝南 (305..306, 309)
@@ -30981,6 +31053,103 @@ end)()
     local turnsOk = true
     for _ = 1, 4 do turnsOk = PM.rotateSel() and turnsOk end
     check(n0 == 3 and turnsOk and snap() == s0, "規劃中按旋轉：長凳、曬架、雙人床一起連轉 4 次回到原位、原面（" .. n0 .. "：" .. snap() .. "）")
+
+    -- 檢查（agy 第二意見 1128）：上一層沒有格子不擋、超出世界上限擋；東、南邊沒有格子不問 isValidPerSquare（原版那幾個
+    -- 檢查直接拿鄰格、不判 nil）；只擋不畫的格上有人回 OCCUPIED；不翻背包找工具
+    asked = {}
+    local up1 = B.Recipes.fits(K, BENCH, 302, 302, 1, 1)
+    local top, topWhy = B.Recipes.fits(K, TALL, 302, 302, 31, 1)
+    local east0 = squares["312,302,0"] -- 前面幾段可能留下這格：確定東邊沒有格子
+    squares["312,302,0"] = nil
+    bad["311,302,0"] = true
+    local edgeOk = B.Recipes.fits(K, BENCH, 310, 302, 0, 1)
+    squares["312,302,0"] = east0
+    local askedEdge = false
+    for _, a in ipairs(asked) do if a:find("^311,302,0") then askedEdge = true end end
+    bad["311,302,0"] = nil
+    check(up1 == true and top == false and topWhy == "BLOCKED" and edgeOk == true and not askedEdge,
+        "檢查：上一層整層沒有格子不擋；兩層高的放在第 31 層（上層超出世界）擋；東邊沒有格子的那格不問（"
+        .. tostring(up1) .. "/" .. tostring(top) .. tostring(topWhy) .. "/" .. tostring(edgeOk) .. tostring(askedEdge) .. "）")
+    bad["303,306,0"], bad["302,305,0"] = true, nil
+    local blockedOnly, why0 = B.Recipes.fits(K, RACK, 302, 305, 0, 4)
+    squares["303,306,0"].moving = { K }
+    local occ, why1 = B.Recipes.fits(K, RACK, 302, 305, 0, 4)
+    bad["303,306,0"], bad["302,305,0"] = nil, true
+    squares["303,306,0"].moving, squares["302,305,0"].moving = {}, { K }
+    local drawn, why2 = B.Recipes.fits(K, RACK, 302, 305, 0, 4)
+    bad = {}
+    squares["302,305,0"].moving = {}
+    check(blockedOnly == false and why0 == "BLOCKED" and occ == false and why1 == "OCCUPIED" and drawn == false and why2 == "BLOCKED",
+        "檢查：只擋不畫的格被擋是 BLOCKED，上面站著人是 OCCUPIED（走開就能蓋）；有圖的格站著人照樣 BLOCKED（"
+        .. tostring(why0) .. "/" .. tostring(why1) .. "/" .. tostring(why2) .. "）")
+    local K2 = player({ x = 305.5, y = 305.5, z = 0 })
+    K2.getInventory = function() error("fits 不該翻背包") end
+    local okInv, fitInv = pcall(B.Recipes.fits, K2, BENCH, 302, 302, 0, 1)
+    check(okInv and fitInv == true, "檢查：問地形不翻背包找工具（換了玩家物件重建游標）（" .. tostring(fitInv) .. "）")
+
+    -- 檢查：可蓋的多格配方第二格後來被擋住，隔 STALE_MS 照樣重查整件變紅
+    PC.reset()
+    PC.tick(K)
+    local was = PC.state(pB)
+    -- 先過一輪材料摘要（第一次比會整份重排），之後只剩 sweep 的定時重查會再看這一片
+    clockStep = PC.STALE_MS + 1
+    getTimestampMs()
+    clockStep = 0
+    PC.tick(K)
+    bad["303,302,0"] = true
+    clockStep = PC.STALE_MS + 1
+    getTimestampMs()
+    clockStep = 0
+    PC.tick(K)
+    local now6 = PC.state(pB)
+    bad = {}
+    check(was == "ok" and now6 == "blocked", "檢查：可蓋的多格配方第二格後來被擋住，隔 STALE_MS 重查整件（" .. tostring(was) .. "→" .. tostring(now6) .. "）")
+
+    -- 檢查：安全屋同原版 isValid（ISBuildIsoEntity.lua:453-456，只在客戶端看錨點那格）
+    local isClient0 = isClient
+    isClient = function() return true end
+    squares["302,302,0"].owner = "someone"
+    PC.reset()
+    PC.tick(K)
+    local sS, cS = PC.state(pB)
+    squares["302,302,0"].owner = nil
+    isClient = isClient0
+    PC.reset()
+    check(sS == "blocked" and cS == "SAFEHOUSE", "檢查：配方片錨點在別人的安全屋裡算 SAFEHOUSE（" .. tostring(sS) .. "/" .. tostring(cS) .. "）")
+
+    -- 框選的形狀快取：種類開關或來源變了（Entry.digest）就重算，不只看藍圖改過沒
+    local cellsE, digestE = Entry.cells, Entry.digest
+    local hitA = PM.selectRect(306, 309, 306, 309)
+    Entry.cells = function() return { { 0, 0, 0 } } end
+    local hitB = PM.selectRect(306, 309, 306, 309)
+    Entry.digest = function() return "mt_changed" end
+    local hitC = PM.selectRect(306, 309, 306, 309)
+    Entry.cells, Entry.digest = cellsE, digestE
+    check(hitA == 1 and hitB == 1 and hitC == 0, "框選：形狀照藍圖、Entry.digest 記住，digest 變了才重算（" .. hitA .. hitB .. hitC .. "）")
+
+    -- 搬、複製中轉 90 度：預覽中心留在原處（抓點跟著移），連轉 4 次抓點回原處
+    PM.selectRect(302, 302, 306, 309)
+    local joy0 = JoypadState
+    JoypadState = joy0 or { players = {} }
+    PM.moveSel(false)
+    JoypadState = joy0
+    local od = drags[0]
+    local function midNow(o)
+        local x0, y0, x1, y1
+        for _, p in ipairs(o.preview) do
+            x0, y0 = math.min(x0 or p.x, p.x), math.min(y0 or p.y, p.y)
+            x1, y1 = math.max(x1 or p.x, p.x), math.max(y1 or p.y, p.y)
+        end
+        return (math.floor((x0 + x1) / 2) + o.dx) .. "," .. (math.floor((y0 + y1) / 2) + o.dy)
+    end
+    local m0, cx0, cy0, mids = od and midNow(od), od and od.cx, od and od.cy, {}
+    for _ = 1, 4 do
+        PM.dragRotate(od)
+        mids[#mids + 1] = midNow(od)
+    end
+    check(od and od.kind == "move" and table.concat(mids, " ") == string.rep(m0 .. " ", 3) .. m0 and od.cx == cx0 and od.cy == cy0,
+        "搬的時候轉：預覽中心不動、連轉 4 次抓點回原處（" .. tostring(m0) .. " → " .. table.concat(mids, " ") .. "）")
+    if od then PM.dragCancel(od) end
     check(PM.clear() == true and PM.state() == "none", "多格配方：收起藍圖（存得進去，規劃關掉，不留給後面的段）")
 
     -- 排隊中的虛影（照圖蓋送的一排）：整件每一格都排進 row.parts

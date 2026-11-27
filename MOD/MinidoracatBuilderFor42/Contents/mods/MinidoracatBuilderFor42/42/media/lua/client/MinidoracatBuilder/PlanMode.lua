@@ -276,103 +276,207 @@ local function footprint(entry, spr, w)
     return Entry.cells(spr)
 end
 
--- 給 Plan.rotate：順時針（北→東→南→西），Plan.rotate 先把錨點 (x, y) 轉到 M＝(minX + maxY − y, minY + x − minX)，
--- 一格的位移 (dx, dy) 轉成 (−dy, dx)。回 新朝向, 位移修正 dx, dy；這一片沒有那個方向的圖回 nil。
--- 只佔一條格邊的（牆、柵欄、門框、窗框、門、窗，含車庫門與雙開門）：北邊轉成右邊那格的西邊、西邊轉成北邊；
--- 整組佔的格子先轉，再照新方向挑錨點（北向取 x 最小、西向取 y 最大，Entry.groupCells 的排法）。
--- 其他有方向的：照 Facing 換到下一個方向，多格的對齊佔地的左上角。沒有方向的（地板、柱子）朝向不變。
+-- 一片佔的形狀，給轉向比對：{ { 種類, dx, dy, dz }… }（相對錨點），種類 "C"＝整格、"N"＝那格北邊那條邊、"W"＝西邊那條邊。
+-- 配方：那一面每格的圖都是只佔一條格邊的（牆、門、窗這類，照配方的種類認那條邊，Entry.edges）就照邊，其他照那一面
+-- 整塊（Recipes.span，和虛影外框、拖一排間距同一塊）。圖塊照 footprint 每格，佔格邊的種類照那條邊。沒有那一面回 nil
+local function outline(item, d, w)
+    local id, out = item.id, {}
+    if id:sub(1, 7) == "recipe:" then
+        local R = B.Recipes
+        local r = R and R.get and R.get(id)
+        local parts = r and R.parts(id, d)
+        if not parts then return nil end
+        for _, c in ipairs(parts) do
+            local spr = c[4] and Entry.sprite(c[4])
+            local n, west = false, false
+            if spr then n, west = Entry.edges(r.kind, spr) end
+            if n == west then
+                out = nil
+                break
+            end
+            out[#out + 1] = { n and "N" or "W", c[1], c[2], c[3] }
+        end
+        if out then return out end
+        local sw, sh = R.span(id, d)
+        if not sw then return nil end
+        out = {}
+        for x = 0, sw - 1 do
+            for y = 0, sh - 1 do out[#out + 1] = { "C", x, y, 0 } end
+        end
+        return out
+    end
+    local entry = Entry.resolve(id)
+    local spr = entry and Entry.face(entry, d)
+    if not spr then return nil end
+    local n, west = Entry.edges(entry.kind, spr)
+    local tag = n == west and "C" or (n and "N" or "W")
+    for _, o in ipairs(footprint(entry, spr, w)) do out[#out + 1] = { tag, o[1], o[2], o[3] or 0 } end
+    return out
+end
+
+-- 形狀的範圍（格線座標）：整格 x..x+1 × y..y+1，北邊 x..x+1 × y，西邊 x × y..y+1
+local function bounds(list)
+    local x0, y0, x1, y1
+    for _, e in ipairs(list) do
+        local ex, ey = e[1] == "W" and 0 or 1, e[1] == "N" and 0 or 1
+        x0, y0 = math.min(x0 or e[2], e[2]), math.min(y0 or e[3], e[3])
+        x1, y1 = math.max(x1 or e[2] + ex, e[2] + ex), math.max(y1 or e[3] + ey, e[3] + ey)
+    end
+    return x0, y0, x1, y1
+end
+
+-- 順時針轉過去的形狀，相對轉過去的錨點那格（Plan.turned 把錨點那格轉到 M）：整格 (dx, dy) → (−dy, dx)；
+-- 北邊那條邊轉成右邊那格的西邊、西邊轉成同一格的北邊。寫 0 − b 不寫 −b：−0 接成字串是 "-0"，shift 會比不上
+local function turned(list)
+    local out = {}
+    for i, e in ipairs(list) do
+        local t, a, b = e[1], e[2], e[3]
+        if t == "N" then
+            out[i] = { "W", 1 - b, a, e[4] }
+        elseif t == "W" then
+            out[i] = { "N", 0 - b, a, e[4] }
+        else
+            out[i] = { "C", 0 - b, a, e[4] }
+        end
+    end
+    return out
+end
+
+-- b 平移多少和 a 一模一樣：回 dx, dy；不一樣回 nil。先對齊排最前的那一個（種類、層、x、y），再逐一比
+local RANK = { N = 1, W = 2, C = 3 }
+local function before(e, f)
+    if e[1] ~= f[1] then return RANK[e[1]] < RANK[f[1]] end
+    if e[4] ~= f[4] then return e[4] < f[4] end
+    if e[2] ~= f[2] then return e[2] < f[2] end
+    return e[3] < f[3]
+end
+local function lead(list)
+    local best = list[1]
+    for i = 2, #list do
+        if before(list[i], best) then best = list[i] end
+    end
+    return best
+end
+local function shift(a, b)
+    if #a ~= #b or #a == 0 then return nil end
+    local la, lb = lead(a), lead(b)
+    if la[1] ~= lb[1] or la[4] ~= lb[4] then return nil end
+    local dx, dy = la[2] - lb[2], la[3] - lb[3]
+    local have = {}
+    for _, e in ipairs(a) do
+        local k = e[1] .. e[2] .. "," .. e[3] .. "," .. e[4]
+        have[k] = (have[k] or 0) + 1
+    end
+    for _, e in ipairs(b) do
+        local k = e[1] .. (e[2] + dx) .. "," .. (e[3] + dy) .. "," .. e[4]
+        if not have[k] or have[k] == 0 then return nil end
+        have[k] = have[k] - 1
+    end
+    return dx, dy
+end
+
 -- 坡道（一組一片、錨點是頭片）：照上坡方向換到下一個（Entry.face 的 1..4），位移不用修正：一整組沿上坡方向從頭片排開，
--- 錨點轉過去之後整組跟著轉；坡道片沒有 Facing 屬性，所以不走上一條
+-- 錨點轉過去之後整組跟著轉；坡道片沒有 Facing 屬性
+local function rampTurn(entry, p)
+    local cur = p.d
+    if cur == 0 then -- 項目自己那張圖：找它是哪個方向
+        for d = 1, 4 do
+            local f = Entry.face(entry, d)
+            if f and f:getName() == entry.name then
+                cur = d
+                break
+            end
+        end
+    end
+    if not cur or cur < 1 or cur > 4 then return nil end
+    local nd = cur % 4 + 1
+    if not Entry.face(entry, nd) then return nil end
+    return canon(entry, nd), 0, 0
+end
+
+-- 給 Plan.rotate：順時針（北→東→南→西）。回 新朝向, 位移修正 dx, dy（新面的錨點離錨點那格轉過去的位置多遠）；轉不了回 nil。
+-- 先挑照方向的下一面：佔一條格邊的換到另一條邊（Turn.other，含車庫門、雙開門），有 Facing 的換下一個方向，配方換下一面
+-- （面 1..4＝西、北、東、南）。位移照兩個形狀（outline）對齊：這一面轉過去的形狀和新面一模一樣時照它，不一樣（圖塊資料
+-- 不齊）就對齊兩個範圍的左上角。沒有那一面（只有兩面的家具、只有北西兩面的配方牆門、沒有方向的多格物件、樓梯），
+-- 照方向順序往後挑第一個形狀和轉過去一模一樣的面（只有東、南兩面的家具轉到西就用東那面），最後才是自己與配對面（d＝5）；
+-- 都沒有回 nil。所以任何選取連轉 4 次都回原位原面；樓梯只有往北、往西爬兩種，往西的轉成往北，往北的轉不了（沒有往東爬的）
 function PM.turnPiece(p, item)
     local id = item and item.id
     if type(id) ~= "string" then return nil end
-    if id:sub(1, 7) == "recipe:" then
-        -- 配方片佔錨點往 +x、+y 那一塊（Recipes.span）：同下面多格家具，新面對齊轉過的佔地左上角。
-        -- 舊面 w×h 轉過去佔 x−(h−1)..x、y..y+w−1，新面從錨點往右下排，所以錨點往左移 h−1 格
+    local recipe, entry, nominal = id:sub(1, 7) == "recipe:", nil, nil
+    local others, rets = {}, {} -- 沒有下一面時依序試的面，與試中時記成哪個 d
+    local function cycle(cur, has, ret)
+        if has(cur % 4 + 1) then nominal = ret(cur % 4 + 1) end
+        for k = 1, 3 do
+            local d = (cur + k) % 4 + 1
+            if has(d) then others[#others + 1], rets[#rets + 1] = d, ret(d) end
+        end
+    end
+    if recipe then
         local R = B.Recipes
         local f = R and R.faces and R.faces(id)
         if not f or f.n == 0 then return nil end
-        local dx = 0
-        if R.span then dx = 1 - (select(2, R.span(id, p.d)) or 1) end
-        if f.n == 1 then return p.d, dx, 0 end
-        for i = 1, f.n do
-            if f[i] == p.d then return f[i % f.n + 1], dx, 0 end
+        local set = {}
+        for i = 1, f.n do set[f[i]] = true end
+        cycle(p.d, function(d) return set[d] end, function(d) return d end)
+    else
+        entry = Entry.resolve(id)
+        if not entry then return nil end
+        if entry.kind == "ramp" then return rampTurn(entry, p) end
+        local spr = Entry.face(entry, p.d)
+        if not spr then return nil end
+        local n, w = Entry.edges(entry.kind, spr)
+        local cur = nil
+        if n ~= w then
+            nominal = Turn.other(entry, p.d)
+        else
+            cur = p.d
+            if cur == 0 or cur == 5 then cur = DIR_OF[spr:getProperties():get("Facing")] end
+            if not (cur and cur >= 1 and cur <= 4) then cur = nil end
         end
-        return nil
-    end
-    local entry = Entry.resolve(id)
-    if not entry then return nil end
-    if entry.kind == "ramp" then
-        local cur = p.d
-        if cur == 0 then -- 項目自己那張圖：找它是哪個方向
-            for d = 1, 4 do
-                local f = Entry.face(entry, d)
-                if f and f:getName() == entry.name then
-                    cur = d
-                    break
-                end
-            end
+        if cur then
+            cycle(cur, function(d) return Entry.face(entry, d) ~= nil end,
+                function(d) return d == cur and p.d or canon(entry, d) end)
+        else
+            others[1], rets[1] = p.d, p.d
         end
-        if not cur or cur < 1 or cur > 4 then return nil end
-        local nd = cur % 4 + 1
-        if not Entry.face(entry, nd) then return nil end
-        return canon(entry, nd), 0, 0
+        -- 配對面（d＝5，樓梯的另一組）與項目自己那張圖（d＝0）互為另一面
+        local pair = p.d == 5 and 0 or 5
+        others[#others + 1], rets[#rets + 1] = pair, pair
     end
-    local spr = Entry.face(entry, p.d)
-    if not spr then return nil end
-    local offs = footprint(entry, spr, p.w)
-    local n, w = Entry.edges(entry.kind, spr)
-    if n ~= w then
-        local od = Turn.other(entry, p.d)
-        if od == nil then return nil end
-        local bx, by
-        for _, o in ipairs(offs) do
-            local x, y = -o[2] + (n and 1 or 0), o[1]
-            if bx == nil or (n and y > by) or (not n and x < bx) then bx, by = x, y end
+    local from = outline(item, p.d, p.w)
+    if not from then return nil end
+    local want = turned(from)
+    local to = nominal and outline(item, nominal, p.w)
+    if to then
+        local dx, dy = shift(want, to)
+        if dx then return nominal, dx, dy end
+        local ax, ay = bounds(want)
+        local bx, by = bounds(to)
+        return nominal, ax - bx, ay - by
+    end
+    for i, d in ipairs(others) do
+        to = outline(item, d, p.w)
+        if to then
+            local dx, dy = shift(want, to)
+            if dx then return rets[i], dx, dy end
         end
-        return od, bx, by
     end
-    local cur = p.d
-    if cur == 0 or cur == 5 then cur = DIR_OF[spr:getProperties():get("Facing")] end
-    if not cur or cur < 1 or cur > 4 then return p.d, 0, 0 end
-    local nd = cur % 4 + 1
-    local nspr = Entry.face(entry, nd)
-    if not nspr then return nil end
-    local ax, ay, bx, by
-    for _, o in ipairs(offs) do
-        ax, ay = math.min(ax or -o[2], -o[2]), math.min(ay or o[1], o[1])
-    end
-    for _, o in ipairs(Entry.cells(nspr)) do
-        bx, by = math.min(bx or o[1], o[1]), math.min(by or o[2], o[2])
-    end
-    return canon(entry, nd), ax - bx, ay - by
+    return nil
 end
 
--- 給 Plan.turned：這片佔的範圍（相對錨點的格線座標），轉向繞整份選取實際佔地的包圍盒，連轉 4 次才回原位。
--- 配方照那一面整塊（Recipes.span，和 turnPiece 對齊的是同一塊）；只佔一條格邊的每格算那條線段（北邊 0..1×0、西邊 0×0..1）；
--- 坡道算頭片那格（turnPiece 讓整組繞頭片轉）；其他照 footprint 每格整格。查不到回 nil（Plan.turned 算錨點那格）
+-- 給 Plan.turned：這片佔的範圍（相對錨點的格線座標，outline 的範圍），轉向繞整份選取實際佔地的包圍盒，連轉 4 次才回原位。
+-- 坡道回 nil（算頭片那格：turnPiece 讓整組繞頭片轉）；查不到也回 nil（Plan.turned 算錨點那格）
 function PM.turnExtent(p, item)
     local id = item and item.id
     if type(id) ~= "string" then return nil end
-    if id:sub(1, 7) == "recipe:" then
-        local R, w, h = B.Recipes, nil, nil
-        if R and R.span then w, h = R.span(id, p.d) end
-        if not w then return nil end
-        return 0, 0, w, h
+    if id:sub(1, 7) ~= "recipe:" then
+        local entry = Entry.resolve(id)
+        if not entry or entry.kind == "ramp" then return nil end
     end
-    local entry = Entry.resolve(id)
-    if not entry or entry.kind == "ramp" then return nil end
-    local spr = Entry.face(entry, p.d)
-    if not spr then return nil end
-    local n, w = Entry.edges(entry.kind, spr)
-    local ex, ey = 1, 1
-    if n ~= w then ex, ey = n and 1 or 0, w and 1 or 0 end
-    local x0, y0, x1, y1
-    for _, o in ipairs(footprint(entry, spr, p.w)) do
-        x0, y0 = math.min(x0 or o[1], o[1]), math.min(y0 or o[2], o[2])
-        x1, y1 = math.max(x1 or o[1] + ex, o[1] + ex), math.max(y1 or o[2] + ey, o[2] + ey)
-    end
-    return x0, y0, x1, y1
+    local list = outline(item, p.d, p.w)
+    if not list or not list[1] then return nil end
+    return bounds(list)
 end
 
 local function allPieces(plan)
@@ -381,23 +485,43 @@ local function allPieces(plan)
     return out
 end
 
+-- 一次轉向裡（項目, 面, 寬度）一樣的片結果一樣：rotate、turnedCopy 轉之前建、轉完丟（整張 4,096 片多半只有幾種）
+local memo
+local function cached(slot, fn, p, item)
+    if not (memo and item) then return fn(p, item) end
+    local t = memo[item]
+    if not t then
+        t = {}
+        memo[item] = t
+    end
+    local k = ((p.d or 0) * 1024 + (p.w or 0)) * 2 + slot
+    local v = t[k]
+    if v == nil then
+        v = { fn(p, item) }
+        t[k] = v
+    end
+    return v[1], v[2], v[3], v[4]
+end
+
 -- 轉 90 度（整張或選到的）。回 true；超出上限通知並回 false
 -- 某片查圖出錯（別的 MOD 的配方、圖塊資料）只算這片轉不了（範圍算錨點那格），不讓整次轉向中斷
 local function safeTurn(p, item)
-    local ok, d, dx, dy = pcall(PM.turnPiece, p, item)
+    local ok, d, dx, dy = pcall(cached, 0, PM.turnPiece, p, item)
     if ok then return d, dx, dy end
     print(LOG .. "plan turn failed e=" .. tostring(item and item.id) .. ": " .. tostring(d))
     return nil
 end
 
 local function safeExtent(p, item)
-    local ok, x0, y0, x1, y1 = pcall(PM.turnExtent, p, item)
+    local ok, x0, y0, x1, y1 = pcall(cached, 1, PM.turnExtent, p, item)
     if ok then return x0, y0, x1, y1 end
     return nil
 end
 
 local function rotate(list)
+    memo = {}
     local stuck, why = Plan.rotate(S.plan, list, safeTurn, safeExtent)
+    memo = nil
     if stuck == nil then
         say(whyText(why))
         return false
@@ -641,11 +765,14 @@ local function stopTool()
     if d and d.kind ~= "place" then getCell():setDrag(nil, d.player) end
 end
 
+local shapes = {} -- 框選的形狀快取（見 shapeOf）
+
 local function leaveEdit()
     hooks(false)
     stopTool()
     S.tool = "draw"
     setSel(nil)
+    shapes = {} -- 框選的形狀快取（shapeOf）不留住藍圖
     local L = B.PlanLibrary
     if L and L.closeChooser then L.closeChooser() end -- 存檔前的三選一跟著規劃關（它不擋畫面）
 end
@@ -884,42 +1011,54 @@ function PM.redo()
 end
 
 -- 一片佔的每一格（相對錨點的 { dx, dy, dz… }）：配方照那一面每一格（Recipes.parts），其他照 footprint（多格家具、
--- 雙開門、車庫門整組、坡道）；查不到回 false（算錨點那格）。rectPreview 每幀都框，照（項目, 面, 寬度）記住，換張或改過就清
-local shapes = { plan = nil, rev = nil }
-local function shapeOf(plan, p)
-    if shapes.plan ~= plan or shapes.rev ~= plan.rev then shapes = { plan = plan, rev = plan.rev } end
-    local k = p.it .. ":" .. tostring(p.d) .. ":" .. tostring(p.w)
-    local s = shapes[k]
-    if s ~= nil then return s end
-    local item = plan.items[p.it]
+-- 雙開門、車庫門整組、坡道）；單格在錨點、查不到、查圖出錯回 false（算錨點那格）。rectPreview 每幀都框，照（項目, 面,
+-- 寬度）記住：換張、改過、種類開關或來源變了（Entry.digest）整份丟掉（shapesFor，inRect 每次問一次），離開規劃也丟
+local function shapesFor(plan)
+    local dg = Entry.digest()
+    if shapes.plan ~= plan or shapes.rev ~= plan.rev or shapes.dg ~= dg then shapes = { plan = plan, rev = plan.rev, dg = dg } end
+    return shapes
+end
+local function cellsAt(item, p)
     local id = item and item.id
-    s = false
-    if type(id) == "string" and id:sub(1, 7) == "recipe:" then
+    if type(id) ~= "string" then return nil end
+    if id:sub(1, 7) == "recipe:" then
         local R = B.Recipes
-        local list = R and R.parts and R.parts(id, p.d)
-        if list and list[1] then s = list end
-    elseif type(id) == "string" then
-        local entry = Entry.resolve(id)
-        local spr = entry and Entry.face(entry, p.d)
-        if spr then s = footprint(entry, spr, p.w) end
+        return R and R.parts and R.parts(id, p.d)
     end
-    shapes[k] = s
+    local entry = Entry.resolve(id)
+    local spr = entry and Entry.face(entry, p.d)
+    return spr and footprint(entry, spr, p.w)
+end
+local function shapeOf(memo2, plan, p)
+    local k = (p.it * 8 + (p.d or 0)) * 1024 + (p.w or 0)
+    local s = memo2[k]
+    if s ~= nil then return s end
+    local ok, list = pcall(cellsAt, plan.items[p.it], p)
+    s = false
+    if ok and list and list[1] then
+        local c = list[1]
+        if list[2] or c[1] ~= 0 or c[2] ~= 0 or (c[3] or 0) ~= 0 then s = list end
+    end
+    memo2[k] = s
     return s
 end
 
 -- 世界座標的長方形裡的片：正在規劃的那一層，all＝全部樓層。框到一片佔的任何一格（shapeOf，含上面幾層）就算整件
 local function inRect(x1, y1, x2, y2, all)
     local plan, out = S.plan, {}
+    local memo2 = shapesFor(plan)
     local lx, ly, hx, hy = math.min(x1, x2), math.min(y1, y2), math.max(x1, x2), math.max(y1, y2)
     local z = S.level - plan.oz
     local function hit(x, y, pz) return x >= lx and x <= hx and y >= ly and y <= hy and (all or pz == z) end
     Plan.each(plan, function(p)
         local x, y = p.x + plan.ox, p.y + plan.oy
-        local cells = shapeOf(plan, p)
+        local cells = shapeOf(memo2, plan, p)
         local got = not cells and hit(x, y, p.z)
-        for _, c in ipairs(cells or {}) do
-            if got then break end
-            got = hit(x + c[1], y + c[2], p.z + (c[3] or 0))
+        if cells then
+            for _, c in ipairs(cells) do
+                got = hit(x + c[1], y + c[2], p.z + (c[3] or 0))
+                if got then break end
+            end
         end
         if got then out[#out + 1] = p end
     end)
@@ -1131,9 +1270,21 @@ local function settle(ox, oy, oz)
     resume(saved == true)
 end
 
+-- 幾片的錨點包圍盒中心（藍圖座標，取整）：搬、複製的抓點
+local function midOf(list)
+    local x0, y0, x1, y1
+    for _, p in ipairs(list) do
+        x0, y0 = math.min(x0 or p.x, p.x), math.min(y0 or p.y, p.y)
+        x1, y1 = math.max(x1 or p.x, p.x), math.max(y1 or p.y, p.y)
+    end
+    return math.floor((x0 + x1) / 2), math.floor((y0 + y1) / 2)
+end
+
 -- 搬、複製中按旋轉只轉預覽（另做一份片，位置照 Plan.turned），放下才照預覽改藍圖；取消時原片完全沒動
 local function turnedCopy(list)
+    memo = {}
     local to, stuck = Plan.turned(S.plan, list, safeTurn, safeExtent)
+    memo = nil
     if stuck > 0 then say(getText("IGUI_MBLD_PlanStuck", tostring(stuck))) end
     local out = {}
     for i, p in ipairs(list) do
@@ -1190,8 +1341,13 @@ function PM.dragRotate(o)
         end
     elseif (o.kind == "move" or o.kind == "copy") and #S.sel > 0 then
         local rx, ry = o.rx, o.ry
-        o.preview = turnedCopy(o.preview or S.sel)
+        local from = o.preview or S.sel
+        local ax, ay = midOf(from)
+        o.preview = turnedCopy(from)
         o.turns = (o.turns or 0) + 1
+        -- 轉是繞佔地包圍盒的左上角，中心會偏：抓點跟著移，預覽中心留在原處（連轉 4 次抓點也回原處）
+        local bx, by = midOf(o.preview)
+        o.cx, o.cy, o.dx, o.dy = o.cx + bx - ax, o.cy + by - ay, o.dx - (bx - ax), o.dy - (by - ay)
         measure(o)
         -- 按住拖排中轉：照同一個位移馬上重排。轉完直接放開時中間沒有 rotateMouse，放下才不會用轉之前的份數與間距
         if rx and o.square then PM.dragRow(o, o.square:getX() + rx, o.square:getY() + ry) end
@@ -1324,12 +1480,8 @@ end
 
 -- 選到的片：搬、複製跟著游標；轉、刪除當場做
 local function selCenter()
-    local plan, x0, y0, x1, y1 = S.plan, nil, nil, nil, nil
-    for _, p in ipairs(S.sel) do
-        x0, y0 = math.min(x0 or p.x, p.x), math.min(y0 or p.y, p.y)
-        x1, y1 = math.max(x1 or p.x, p.x), math.max(y1 or p.y, p.y)
-    end
-    return plan.ox + math.floor((x0 + x1) / 2), plan.oy + math.floor((y0 + y1) / 2)
+    local x, y = midOf(S.sel)
+    return S.plan.ox + x, S.plan.oy + y
 end
 
 function PM.moveSel(copy)
