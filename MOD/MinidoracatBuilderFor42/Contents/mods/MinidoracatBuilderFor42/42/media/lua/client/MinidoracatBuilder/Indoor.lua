@@ -1,10 +1,11 @@
 -- 室內檢查（定稿 1.3 甲-1、甲-2）：右鍵「這裡算室內嗎？」查點到那一格所在的區域一次（不常駐、不掛事件、不加伺服器指令：
 -- 探針 P7 多人兩端的區域數字一致），框裡逐行寫結果；「補封頂」把缺的格子排成封頂（Entry.SEAL，看不見的地板）整批加進
 -- 藍圖（PlanMode.addMany，復原一次整個收回），照圖蓋才付料，材料、走位、權限全走既有的放置流程。
--- 算不算室內一律讀引擎的實際值（isInARoom／isOutside），不照蓋了幾成自己推：探針 P7c（單機、乾淨地）5×5 封閉區蓋到 13 片
--- 引擎就替整區建房間（連沒蓋的格都 isInARoom＝true、isOutside＝false，WorldRegionToMetaGrid 的 getRoofedPercentage≥0.5），
--- 12 片時有蓋的格只是 isOutside＝false；旁邊有地圖房子時建房間會被丟掉（P7b），要 25 片全蓋（區域的 isPlayerRoom，
--- IsoGridSquare.java:10007-10009）才算。所以「再蓋 N 格」只寫全蓋保證的那個數。
+-- 算不算室內讀引擎的實際值（isInARoom／isOutside），不照蓋了幾成自己推。探針 P7c（乾淨地、5×5 封閉區）：單機與多人客戶端
+-- 蓋到 13 片引擎就替整區建房間（連沒蓋的格都 isInARoom＝true、isOutside＝false；WorldRegionToMetaGrid 的
+-- getRoofedPercentage≥0.5），旁邊有地圖房子的房間定義時不建（P7b）；多人伺服器從不建，只有 25 片全蓋靠區域的 isPlayerRoom
+-- （IsoGridSquare.java:10007-10009）才算，沒蓋的格 isOutside＝true。所以多人分兩行：客戶端實際值，和照伺服器規則算的那行
+-- （區域 getRoofCnt＝getSquareSize，兩端區域數字一致，P7）；淋雨、體溫照伺服器。「再蓋 N 格」只寫全蓋保證的那個數。
 -- 作物看 isOutside（SFarmingSystem.lua:144-166）。睡眠、心情有沒有看室內沒查全，不寫。
 -- 框架缺或太舊時只跳通知（UI AGENTS 契約 3：不 error）。PlanMode、Window 晚綁定。
 require "MinidoracatBuilder/Entry"
@@ -49,10 +50,10 @@ end
 
 local function mapRoom(s) return s ~= nil and s:getRoom() ~= nil and not s:isUserDefinedRoom() end
 
--- 查 sq 所在的區域。回 { x, y, z, under（地下）, enclosed, full（每格都蓋住）, inroom、outside（這格的引擎實際值）,
--- kill（沙盒「室內作物死亡」）, size, roof（引擎的格數與蓋住格數）, big（超過 MAX 格，不逐格查）,
--- room、dry、open（同區各格：算室內／擋雨但不算室內／露天的格數；客戶端沒有格子的位置不算）,
--- joined（區域裡有地圖房子的格子）, missing＝{ { x, y }… } 沒蓋住的格子,
+-- 查 sq 所在的區域。回 { x, y, z, under（地下）, enclosed, full（每格都蓋住）, inroom、outside（這格在客戶端的引擎實際值）,
+-- mp、srvIn、srvOutside（多人：照伺服器規則算的這格）, kill（沙盒「室內作物死亡」）, size, roof（引擎的格數與蓋住格數）,
+-- big（超過 MAX 格，不逐格查）, room、dry、open（同區各格：算室內／擋雨但不算室內／露天的格數，多人照伺服器規則；
+-- 客戶端沒有格子的位置不算）, joined（區域裡有地圖房子的格子）, missing＝{ { x, y }… } 沒蓋住的格子,
 -- fix＝{ { x, y, z + 1, 0 }… } 其中地上有地板、補得了封頂的 }
 function Indoor.check(sq)
     local x, y, z = sq:getX(), sq:getY(), sq:getZ()
@@ -66,6 +67,12 @@ function Indoor.check(sq)
     res.enclosed = r ~= nil and r:isEnclosed()
     res.full = res.enclosed and r:isPlayerRoom()
     res.inroom, res.outside = sq:isInARoom(), sq:isOutside()
+    local srvFull = res.enclosed and r:getRoofCnt() == r:getSquareSize()
+    if isClient() then
+        res.mp = true
+        res.srvIn = srvFull or mapRoom(sq)
+        res.srvOutside = not res.srvIn and not Indoor.covered(getCell(), x, y, z)
+    end
     local opt = getSandboxOptions():getOptionByName("KillInsideCrops")
     res.kill = opt ~= nil and opt:getValue() == true
     -- 沒圍起來的區域漏到外面（探針 P7 缺一片牆時 5,178 格），格數沒有意義，不逐格查
@@ -82,17 +89,23 @@ function Indoor.check(sq)
         local cx, cy = queue[head], queue[head + 1]
         head = head + 2
         local s = cell:getGridSquare(cx, cy, z)
+        local cov = Indoor.covered(cell, cx, cy, z)
         if s then
-            if s:isInARoom() then
+            local inroom, outside = s:isInARoom(), s:isOutside()
+            if res.mp then
+                inroom = srvFull or mapRoom(s)
+                outside = not inroom and not cov
+            end
+            if inroom then
                 res.room = res.room + 1
-            elseif s:isOutside() then
+            elseif outside then
                 res.open = res.open + 1
             else
                 res.dry = res.dry + 1
             end
             if mapRoom(s) then res.joined = true end
         end
-        if not Indoor.covered(cell, cx, cy, z) then
+        if not cov then
             res.missing[#res.missing + 1] = { cx, cy }
             -- 封頂要正下方有地板（Check.item）：地上沒有地板的補不了
             if s and s:getFloor() then res.fix[#res.fix + 1] = { cx, cy, z + 1, 0 } end
@@ -127,14 +140,28 @@ function Indoor.lines(res)
     local left = res.size and res.size - res.roof or 0
     if res.size then add(left == 0 and "ok" or "bad", "IGUI_MBLD_Indoor_Roof", tostring(res.roof), tostring(res.size)) end
     if res.big then add("bad", "IGUI_MBLD_Indoor_Big", tostring(Indoor.MAX)) end
-    if res.inroom then
-        add("ok", "IGUI_MBLD_Indoor_In")
-        -- 已算室內但沒蓋滿（單機過半就建房間）：只寫事實，沒蓋的格淋不淋雨看下面那行各格計數（P7c 沒蓋的格也 isOutside＝false）
-        if res.enclosed and not res.big and left > 0 then add("note", "IGUI_MBLD_Indoor_InPart", tostring(left)) end
+    local function state(inroom, outside)
+        return inroom and "IGUI_MBLD_Indoor_In" or outside and "IGUI_MBLD_Indoor_Open_Sky" or "IGUI_MBLD_Indoor_Dry"
+    end
+    -- 淋雨、體溫、作物照伺服器：多人以伺服器那行為準
+    local inroom, outside = res.inroom, res.outside
+    if res.mp then
+        add(res.inroom and "ok" or "bad", "IGUI_MBLD_Indoor_Here", getText(state(res.inroom, res.outside)))
+        add(res.srvIn and "ok" or "bad", "IGUI_MBLD_Indoor_Srv", getText(state(res.srvIn, res.srvOutside)))
+        inroom, outside = res.srvIn, res.srvOutside
     else
-        add("bad", res.outside and "IGUI_MBLD_Indoor_Open_Sky" or "IGUI_MBLD_Indoor_Dry")
-        if res.enclosed and not res.big then
-            if left > 0 then add("note", "IGUI_MBLD_Indoor_FillAll", tostring(left)) else add("note", "IGUI_MBLD_Indoor_Wait") end
+        add(inroom and "ok" or "bad", state(inroom, outside))
+    end
+    if res.enclosed and not res.big then
+        if res.mp and res.inroom ~= res.srvIn and left > 0 then
+            add("note", "IGUI_MBLD_Indoor_Differ", tostring(left))
+        elseif inroom then
+            -- 已算室內但沒蓋滿（單機過半就建房間）：只寫事實
+            if left > 0 then add("note", "IGUI_MBLD_Indoor_InPart", tostring(left)) end
+        elseif left > 0 then
+            add("note", "IGUI_MBLD_Indoor_FillAll", tostring(left))
+        else
+            add("note", "IGUI_MBLD_Indoor_Wait")
         end
     end
     if res.enclosed and not res.big and (res.dry > 0 or res.open > 0) then
@@ -142,7 +169,7 @@ function Indoor.lines(res)
     end
     if res.joined then add("note", "IGUI_MBLD_Indoor_Joined") end
     local opt = getText("Sandbox_KillInsideCrops")
-    if res.outside then
+    if outside then
         add("note", "IGUI_MBLD_Indoor_Crop_Out")
     else
         add(res.kill and "bad" or "note", res.kill and "IGUI_MBLD_Indoor_Crop_Die" or "IGUI_MBLD_Indoor_Crop_Ok", opt)

@@ -949,11 +949,14 @@
   "IGUI_MBLD_Indoor_FixHint": "\"Completar techo\" añade las casillas que faltan al plano, marcadas en el nivel de arriba; los materiales solo se usan al construir según el plano, y Deshacer las quita todas de una vez",
   "IGUI_MBLD_Indoor_Big": "Esta zona supera las %1 casillas y no se comprueba casilla por casilla. Divídela con paredes y vuelve a comprobar",
   "IGUI_MBLD_Indoor_Under": "Bajo tierra: los sótanos excavados con esta herramienta siempre cuentan como interior",
-  "IGUI_MBLD_Indoor_Rule": "Una zona cerrada con todas sus casillas cubiertas siempre cuenta como interior; si está cubierta en parte, depende: fíate del resultado de arriba",
+  "IGUI_MBLD_Indoor_Rule": "En un jugador, una habitación cerrada cuenta como interior con más de la mitad cubierta; en servidores multijugador y en habitaciones pegadas a edificios del mapa hay que cubrir todas las casillas",
   "IGUI_MBLD_Indoor_Note": "Un techo es un suelo invisible por el que se puede caminar desde el nivel de arriba, como los techos que añade el Asistente de techos. Las ampliaciones no tienen lámpara de techo vanilla; usa las luces de Build Anything conectadas a un generador.",
   "IGUI_MBLD_Indoor_Fix": "Completar techo (%1)",
   "IGUI_MBLD_Indoor_Added": "Se añadieron %1 casillas de techo al plano; construye según el plano para ponerlas",
   "IGUI_MBLD_Indoor_Err_OFF": "No se pudo abrir el plano, no se añadió techo",
   "IGUI_MBLD_Seal": "Techo (suelo invisible)",
-  "IGUI_MBLD_Indoor_InPart": "Ya cuenta como interior; aún hay %1 casillas sin nada encima"
+  "IGUI_MBLD_Indoor_InPart": "Ya cuenta como interior; aún hay %1 casillas sin nada encima",
+  "IGUI_MBLD_Indoor_Here": "%1 (lo que ves tú)",
+  "IGUI_MBLD_Indoor_Srv": "%1 (lo que calcula el servidor; la lluvia y la temperatura corporal siguen esto)",
+  "IGUI_MBLD_Indoor_Differ": "No coinciden: tú lo ves como interior, pero el servidor solo acepta habitaciones con todas las casillas cubiertas, así que la lluvia te sigue mojando y la temperatura corporal cuenta como exterior. Cubre %1 casillas más y contará como interior en ambos"
 }

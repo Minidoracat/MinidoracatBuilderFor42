@@ -949,11 +949,14 @@
   "IGUI_MBLD_Indoor_FixHint": "\"Completar teto\" adiciona os quadrados que faltam ao projeto, marcados no andar de cima; os materiais só são gastos ao construir pelo projeto, e Desfazer remove tudo de uma vez",
   "IGUI_MBLD_Indoor_Big": "Esta área passa de %1 quadrados e não é verificada quadrado por quadrado. Divida-a com paredes e verifique de novo",
   "IGUI_MBLD_Indoor_Under": "Subsolo: porões cavados com esta ferramenta sempre contam como interior",
-  "IGUI_MBLD_Indoor_Rule": "Uma área fechada com todos os quadrados cobertos sempre conta como interior; se estiver coberta em parte, depende: veja o resultado acima",
+  "IGUI_MBLD_Indoor_Rule": "Em jogo individual, um cômodo com paredes conta como ambiente fechado com mais de metade coberta; em servidores multijogador e em cômodos encostados a edifícios do mapa é preciso cobrir todos os quadrados.",
   "IGUI_MBLD_Indoor_Note": "Um teto é um piso invisível em que se pode andar pelo andar de cima, como os tetos que o Assistente de telhado adiciona. Ampliações não têm luminária de teto vanilla; use as luzes do Build Anything ligadas a um gerador.",
   "IGUI_MBLD_Indoor_Fix": "Completar teto (%1)",
   "IGUI_MBLD_Indoor_Added": "%1 quadrados de teto adicionados ao projeto; construa pelo projeto para colocá-los",
   "IGUI_MBLD_Indoor_Err_OFF": "Não foi possível abrir o projeto, nenhum teto adicionado",
   "IGUI_MBLD_Seal": "Teto (piso invisível)",
-  "IGUI_MBLD_Indoor_InPart": "Já conta como interior; ainda há %1 quadrados sem nada por cima"
+  "IGUI_MBLD_Indoor_InPart": "Já conta como interior; ainda há %1 quadrados sem nada por cima",
+  "IGUI_MBLD_Indoor_Here": "%1 (o que você vê)",
+  "IGUI_MBLD_Indoor_Srv": "%1 (resultado do servidor, que vale para chuva e temperatura corporal)",
+  "IGUI_MBLD_Indoor_Differ": "Os dois não batem: você vê interior, mas o servidor só aceita cômodos com todos os quadrados cobertos, então a chuva ainda molha e a temperatura corporal conta como exterior. Cubra mais %1 quadrados e os dois contarão como interior"
 }

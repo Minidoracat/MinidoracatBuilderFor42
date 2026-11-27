@@ -31614,6 +31614,20 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     check(has(Lp, "IGUI_MBLD_Indoor_In") == "ok" and has(Lp, "IGUI_MBLD_Indoor_InPart") == "note"
         and not has(Lp, "IGUI_MBLD_Indoor_FillAll") and has(Lp, "IGUI_MBLD_Indoor_Missing"),
         "室內檢查：已算室內但沒蓋滿：寫還有幾格沒蓋，不叫人再蓋才算")
+    -- 多人：客戶端過半建了房間（P7c 多人），伺服器只認全蓋：兩行（你這邊／伺服器）、一句兩邊不一樣，各格與作物照伺服器
+    local keepCl = isClient
+    isClient = function() return true end
+    local okM, rm, Lm = pcall(function()
+        local r = Indoor.check(cell(186, 185, 0, { floor = {}, st = "room" }))
+        return r, Indoor.lines(r)
+    end)
+    isClient = keepCl
+    check(okM and rm.mp and rm.inroom and not rm.srvIn and not rm.srvOutside and rm.room == 0 and rm.dry == 1 and rm.open == 1
+        and has(Lm, "IGUI_MBLD_Indoor_Here") == "ok" and has(Lm, "IGUI_MBLD_Indoor_Srv") == "bad"
+        and has(Lm, "IGUI_MBLD_Indoor_Differ") == "note" and not has(Lm, "IGUI_MBLD_Indoor_InPart")
+        and not has(Lm, "IGUI_MBLD_Indoor_FillAll") and not has(Lm, "IGUI_MBLD_Indoor_In")
+        and has(Lm, "IGUI_MBLD_Indoor_Cells") and has(Lm, "IGUI_MBLD_Indoor_Crop_Ok"),
+        "室內檢查：多人客戶端已建房間、伺服器還不算：寫兩行和兩邊不一樣，各格照伺服器（" .. tostring(rm) .. "）")
     -- 沒圍起來：不逐格查、不寫格數
     regions["190,190,0"] = region(10, false, 5178, 0)
     local ro = Indoor.check(cell(190, 190, 0, { floor = {}, st = "open" }))
