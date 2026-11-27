@@ -924,5 +924,6 @@
   "IGUI_MBLD_Start_1": "Elige un tipo a la izquierda y luego un tile en el centro.",
   "IGUI_MBLD_Start_2": "Aquí verás los materiales y herramientas. Pulsa Construir.",
   "IGUI_MBLD_Start_3": "Haz clic en el suelo para colocarlo; mantén pulsado y arrastra para poner una fila.",
-  "IGUI_MBLD_Start_4": "Para un edificio entero: pulsa Trazar para dibujar el plano y luego Construir según el plano."
+  "IGUI_MBLD_Start_4": "Para un edificio entero: pulsa Trazar para dibujar el plano y luego Construir según el plano.",
+  "IGUI_MBLD_Start_3_Pad": "Mueve el cursor con la cruceta y pulsa A para colocarlo; LB/RB lo giran, B cancela."
 }

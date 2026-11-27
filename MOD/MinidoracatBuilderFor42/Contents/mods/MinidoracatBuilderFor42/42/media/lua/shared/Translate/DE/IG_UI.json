@@ -924,5 +924,6 @@
   "IGUI_MBLD_Start_1": "Links eine Art wählen, in der Mitte eine Kachel.",
   "IGUI_MBLD_Start_2": "Hier stehen Material und Werkzeug. Drück „Bauen“.",
   "IGUI_MBLD_Start_3": "Klick auf den Boden zum Setzen; gedrückt halten und ziehen setzt eine Reihe.",
-  "IGUI_MBLD_Start_4": "Für ein ganzes Gebäude: mit „Planen“ zuerst einen Bauplan zeichnen, dann „Nach Plan bauen“."
+  "IGUI_MBLD_Start_4": "Für ein ganzes Gebäude: mit „Planen“ zuerst einen Bauplan zeichnen, dann „Nach Plan bauen“.",
+  "IGUI_MBLD_Start_3_Pad": "Beweg den Cursor mit dem Steuerkreuz und drück A zum Setzen; LB/RB dreht, B bricht ab."
 }

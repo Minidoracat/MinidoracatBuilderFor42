@@ -28002,6 +28002,27 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         local narrowShown = pick("roofs_01_3")
         check(okAll and narrowShown and v.mode == "narrow" and v.roofBtn.title == "" and v.roofBtn.width == v.buildBtn.height
             and v.roofBtn.x == v.setBtn.x and v.roofBtn.y == v.setBtn.y, "窄版：屋頂助手鈕只有圖示、在整套鈕的位置")
+        B.RoofPanel = stubRP({ available = function() return false, false, "NOFAMILY" end, open = noop })
+        v.setKey = nil
+        pick("roofs_01_3")
+        local narrowWhy = v.focusText ~= nil and v.focusText:find("IGUI_MBLD_Roof_NoSet", 1, true) ~= nil
+        place(1100, 700)
+        v.setKey = nil
+        pick("roofs_01_3")
+        local wideNoWhy = v.focusText ~= nil and v.focusText:find("IGUI_MBLD_Roof_NoSet", 1, true) == nil
+        check(okAll and narrowWhy and wideNoWhy,
+            "窄版認不出整套：停用的屋頂助手鈕手把停不上去，原因接在格子的焦點說明後面（寬版詳情已寫，不重複）")
+        local realPadS = W.usingPad
+        local padTexts = {}
+        for _, pad in ipairs({ false, true }) do
+            W.usingPad = function() return pad end
+            pick(nil)
+            padTexts[#padTexts + 1] = opText("IGUI_MBLD_Start_3") and not opText("IGUI_MBLD_Start_3_Pad")
+            padTexts[#padTexts + 1] = opText("IGUI_MBLD_Start_3_Pad")
+        end
+        W.usingPad = realPadS
+        check(okAll and padTexts[1] and not padTexts[2] and not padTexts[3] and padTexts[4],
+            "上手清單第 3 步：滑鼠寫點地與拖一排（Start_3），用手把時換手把說法（Start_3_Pad）")
 
         -- 2026-11-21 回饋：詳情寫蓋好後的耐久（打不壞時換一句）；地板殭屍不打不寫；全高窗指出它的框是哪一種
         place(1100, 700)

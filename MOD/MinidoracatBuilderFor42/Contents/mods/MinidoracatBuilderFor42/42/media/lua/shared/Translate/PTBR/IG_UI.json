@@ -924,5 +924,6 @@
   "IGUI_MBLD_Start_1": "Escolha um tipo à esquerda e depois um tile no meio.",
   "IGUI_MBLD_Start_2": "Aqui aparecem os materiais e as ferramentas. Clique em Construir.",
   "IGUI_MBLD_Start_3": "Clique no chão para colocar; segure e arraste para pôr uma fileira.",
-  "IGUI_MBLD_Start_4": "Para um prédio inteiro: clique em Plano para desenhar o projeto e depois em Construir pelo projeto."
+  "IGUI_MBLD_Start_4": "Para um prédio inteiro: clique em Plano para desenhar o projeto e depois em Construir pelo projeto.",
+  "IGUI_MBLD_Start_3_Pad": "Mova o cursor com o direcional e aperte A para colocar; LB/RB giram, B cancela."
 }

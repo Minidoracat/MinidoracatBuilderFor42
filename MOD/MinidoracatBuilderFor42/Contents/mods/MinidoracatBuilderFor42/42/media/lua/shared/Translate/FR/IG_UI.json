@@ -924,5 +924,6 @@
   "IGUI_MBLD_Start_1": "Choisissez un type à gauche, puis une tile au centre.",
   "IGUI_MBLD_Start_2": "Ses matériaux et outils s'affichent ici. Appuyez sur Construire.",
   "IGUI_MBLD_Start_3": "Cliquez au sol pour poser ; maintenez et glissez pour poser une rangée.",
-  "IGUI_MBLD_Start_4": "Pour un bâtiment entier : appuyez sur Planifier pour dessiner le plan, puis sur Construire le plan."
+  "IGUI_MBLD_Start_4": "Pour un bâtiment entier : appuyez sur Planifier pour dessiner le plan, puis sur Construire le plan.",
+  "IGUI_MBLD_Start_3_Pad": "Déplacez le curseur avec la croix directionnelle et appuyez sur A pour poser ; LB/RB tournent, B annule."
 }

@@ -924,5 +924,6 @@
   "IGUI_MBLD_Start_1": "Solda bir tür, ortada bir tile seç.",
   "IGUI_MBLD_Start_2": "Malzemeler ve aletler burada listelenir. İnşa Et'e bas.",
   "IGUI_MBLD_Start_3": "Koymak için zemine tıkla; basılı tutup sürükleyerek bir sıra koy.",
-  "IGUI_MBLD_Start_4": "Bütün bir bina için: Planla ile önce planı çiz, sonra Plana göre inşa et'e bas."
+  "IGUI_MBLD_Start_4": "Bütün bir bina için: Planla ile önce planı çiz, sonra Plana göre inşa et'e bas.",
+  "IGUI_MBLD_Start_3_Pad": "İmleci yön tuşlarıyla taşı ve koymak için A'ya bas; LB/RB döndürür, B iptal eder."
 }

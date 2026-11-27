@@ -924,5 +924,6 @@
   "IGUI_MBLD_Start_1": "Po lewej wybierz rodzaj, w środku kafelek.",
   "IGUI_MBLD_Start_2": "Tutaj pojawią się materiały i narzędzia. Naciśnij „Wybuduj”.",
   "IGUI_MBLD_Start_3": "Kliknij na ziemi, żeby postawić; przytrzymaj i przeciągnij, żeby postawić rząd.",
-  "IGUI_MBLD_Start_4": "Cały budynek: naciśnij „Planuj”, narysuj projekt, potem „Buduj według projektu”."
+  "IGUI_MBLD_Start_4": "Cały budynek: naciśnij „Planuj”, narysuj projekt, potem „Buduj według projektu”.",
+  "IGUI_MBLD_Start_3_Pad": "Przesuń kursor krzyżakiem i naciśnij A, żeby postawić; LB/RB obraca, B anuluje."
 }
