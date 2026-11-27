@@ -203,8 +203,15 @@ ArrayList = { new = function(list) return list end, class = "ArrayList" }
 __classmetatables = {
     IsoGridSquare = { __index = { getSpecialObjects = function(sq) return sq:getSpecialObjects() end } },
     ArrayList = { __index = { size = function(list) return list:size() end } },
+    -- 假物件多半沒寫 getTextureName：退回圖名，都沒有就當有圖（只有寫了 getTextureName 的假空圖門會回 nil）
+    IsoObject = { __index = { getTextureName = function(o)
+        if o.getTextureName then return o:getTextureName() end
+        local s = o.getSprite and o:getSprite()
+        return s and s.getName and s:getName() or "harness"
+    end } },
 }
 IsoGridSquare = { class = "IsoGridSquare" }
+IsoObject = { class = "IsoObject" }
 -- 假 SpriteConfigManager：建造配方的轉角柱（Rules.recordCorners 讀 getScript():getCornerSprite()）。
 -- 名稱放 SpriteConfigManager.corners（主程式的 local 已到 200 上限）
 SpriteConfigManager = { corners = {}, GetObjectInfoList = function()
