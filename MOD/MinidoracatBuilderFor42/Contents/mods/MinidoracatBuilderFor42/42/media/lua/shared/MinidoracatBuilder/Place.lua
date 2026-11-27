@@ -2261,8 +2261,9 @@ end
 -- 記號拆成圖集名與編號
 local function entryOf(obj)
     local e = markOf(obj)
-    local ts, n = type(e) == "string" and e:match("^(.*)_(%d+)$")
-    return ts or nil, tonumber(n)
+    if type(e) ~= "string" then return nil end
+    local ts, n = e:match("^(.*)_(%d+)$")
+    return ts, tonumber(n)
 end
 
 -- 那一格同方向的空圖 IsoDoor。區塊沒載入回 false；沒有（含格子物件不存在：二樓以上的空氣，IsoChunk.java:2398-2406）回 nil
@@ -2452,31 +2453,31 @@ local function fixOrphan(obj)
     return n
 end
 
--- 換上的圖第一次用之前整張表查一遍（getNamedMap，不用 getSprite）：缺任何一張就整個不做，不會拆到一半
-local vanOk
+-- 換上的圖動手前整張表查一遍（getNamedMap，不用 getSprite）：缺任何一張就整個不做，不會拆到一半。查到全在才記住；缺的話
+-- 只印一次，之後有空圖門排進來再查（只在有空圖門時，32 次查表）
+local vanOk, vanWarned = false, false
 local function vanillaOk()
-    if vanOk == nil then
-        local names = { VAN.single[true][1], VAN.single[true][2], VAN.single[false][1], VAN.single[false][2] }
-        for _, north in ipairs({ true, false }) do
-            for j = 1, 4 do
-                names[#names + 1] = DD_TS .. VAN.double[north][j][1]
-                names[#names + 1] = DD_TS .. VAN.double[north][j][2]
-            end
-            for r = 0, 2 do
-                names[#names + 1] = GD_TS .. (VAN.garage[north] + r)
-                names[#names + 1] = GD_TS .. (VAN.garage[north] + r + 8)
-            end
+    if vanOk then return true end
+    local names = { VAN.single[true][1], VAN.single[true][2], VAN.single[false][1], VAN.single[false][2] }
+    for _, north in ipairs({ true, false }) do
+        for j = 1, 4 do
+            names[#names + 1] = DD_TS .. VAN.double[north][j][1]
+            names[#names + 1] = DD_TS .. VAN.double[north][j][2]
         end
-        vanOk = true
-        for _, name in ipairs(names) do
-            if not Entry.sprite(name) then
-                vanOk = false
-                print(LOG .. "ORPHAN vanilla door sprite missing: " .. name .. "; blank doors left as they are")
-                break
-            end
+        for r = 0, 2 do
+            names[#names + 1] = GD_TS .. (VAN.garage[north] + r)
+            names[#names + 1] = GD_TS .. (VAN.garage[north] + r + 8)
         end
     end
-    return vanOk
+    for _, name in ipairs(names) do
+        if not Entry.sprite(name) then
+            if not vanWarned then print(LOG .. "ORPHAN vanilla door sprite missing: " .. name .. "; blank doors left as they are") end
+            vanWarned = true
+            return false
+        end
+    end
+    vanOk = true
+    return true
 end
 
 local orphans, waiting, fixing = {}, nil, false
@@ -2519,7 +2520,7 @@ local function kick()
 end
 -- 讀檔回呼命中空圖時叫（呼叫端先判空圖，平常不必問 isClient）
 local function queueOrphan(obj)
-    if vanOk == false or isClient() or not (instanceof(obj, "IsoDoor") or instanceof(obj, "IsoCurtain")) then return end
+    if isClient() or not (instanceof(obj, "IsoDoor") or instanceof(obj, "IsoCurtain")) then return end
     orphans[#orphans + 1] = obj
     kick()
 end
