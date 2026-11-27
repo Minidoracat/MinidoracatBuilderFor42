@@ -31226,6 +31226,482 @@ end)()
     getCore, getWorld = keep.core, keep.world
 end)()
 
+-- ===== 空圖門、窗簾（圖塊包拿掉之後）=====
+print("情境（OrphanDoors）：圖塊包拿掉後的空圖門換成原版門、空圖窗簾拆掉（讀檔排隊、OnTickEvenPaused 換、整組認法、等鄰格）")
+;(function()
+    local Place, Ledger = MinidoracatBuilder.Place, MinidoracatBuilder.Ledger
+    local S = SandboxVars.MinidoracatBuilder
+    local real = { inst = instanceof, door = IsoDoor, client = isClient, print = print, proof = S.ZombieProofDoors }
+    instanceof = function(o, cls) return type(o) == "table" and o.class == cls end
+    S.ZombieProofDoors = false
+    local logs = {}
+    print = function(s, ...) logs[#logs + 1] = tostring(s) real.print(s, ...) end
+    local function logged(pat, from)
+        for i = from or 1, #logs do if logs[i]:find(pat, 1, true) then return true end end
+        return false
+    end
+    -- 原版圖，照原版 tiledef 的值（雙開門 DoubleDoor 1–4、開著 5–8；車庫門 GarageDoor 1–3、開著 4–6）
+    local SD, DD, GD = "fixtures_doors_01_", "fixtures_doors_fences_01_", "walls_garage_01_"
+    local added = {}
+    local function add(name, dir, key, v)
+        if added[name] == nil then added[name] = spriteMap[name] or false end
+        spriteMap[name] = sprite(name, 0, { flags = { dir }, keys = key and { [key] = tostring(v) } or nil })
+    end
+    add(SD .. 0, "doorW") add(SD .. 1, "doorN") add(SD .. 2, "doorW") add(SD .. 3, "doorN")
+    local DDN = { { 98, 103 }, { 99, 102 }, { 106, 110 }, { 107, 111 } }
+    local DDW = { { 104, 108 }, { 105, 109 }, { 96, 101 }, { 97, 100 } }
+    for i = 1, 4 do
+        add(DD .. DDN[i][1], "doorN", "DoubleDoor", i) add(DD .. DDN[i][2], "doorN", "DoubleDoor", i + 4)
+        add(DD .. DDW[i][1], "doorW", "DoubleDoor", i) add(DD .. DDW[i][2], "doorW", "DoubleDoor", i + 4)
+    end
+    for r = 0, 2 do
+        add(GD .. (3 + r), "doorN", "GarageDoor", r + 1) add(GD .. (11 + r), "doorN", "GarageDoor", r + 4)
+        add(GD .. r, "doorW", "GarageDoor", r + 1) add(GD .. (8 + r), "doorW", "GarageDoor", r + 4)
+    end
+    -- 雙開門各片和第 1 片的位置差（IsoDoor.java:141-148），記號編號差（原版 ISDoubleDoor 的圖號）
+    local DOFF = {
+        [true] = { [false] = { { 0, 0 }, { 1, 0 }, { 2, 0 }, { 3, 0 } }, [true] = { { 0, 0 }, { 0, 1 }, { 3, 1 }, { 3, 0 } } },
+        [false] = { [false] = { { 0, 0 }, { 0, -1 }, { 0, -2 }, { 0, -3 } }, [true] = { { 0, 0 }, { 1, 0 }, { 1, -3 }, { 0, -3 } } },
+    }
+    local DNUM = { [true] = { 0, 1, 8, 9 }, [false] = { 0, 1, -8, -7 } }
+    -- 假門：getTextureName 計數（每件最多 1 次 Java 呼叫）；name＝nil 是空圖（佔位圖沒有屬性）
+    local PH = sprite("orphan_placeholder", 0)
+    local tex, built = 0, {}
+    local function mk(sq, north, name, cls)
+        local d = { class = cls or "IsoDoor", sq = sq, north = north, name = name, md = {}, hp = 500, key = -1,
+            open = false, locked = false, byKey = false, sent = 0 }
+        function d:getTextureName() tex = tex + 1 return self.name end
+        function d:getSprite() return self.name and spriteMap[self.name] or PH end
+        function d:getProperties() return self:getSprite():getProperties() end
+        function d:getType() return T.normal end
+        function d:getSquare() return self.sq end
+        function d:getModData() return self.md end
+        function d:hasModData() return next(self.md) ~= nil end
+        function d:isNorth() return self.north end
+        function d:isOpen() return self.open end
+        function d:setOpen(v) self.open = v end
+        function d:setSpriteFromName(n) self.name = n end
+        function d:getKeyId() return self.key end
+        function d:setKeyId(v) self.key = v end
+        function d:checkKeyId() self.key = 777 end -- 照圖重算（植入違規：取代 setKeyId 就對不上）
+        function d:isLocked() return self.locked end
+        function d:setLocked(v) self.locked = v end
+        function d:isLockedByKey() return self.byKey end
+        function d:setLockedByKey(v, tx) self.byKey, self.tx = v, tx end
+        function d:getHealth() return self.hp end
+        function d:setHealth(v) self.hp = v end
+        function d:getMaxHealth() return 500 end
+        function d:HasCurtains() return self.curtain and self or nil end
+        function d:setExplored() end
+        function d:transmitCompleteItemToClients() self.sent = self.sent + 1 end
+        function d:transmitModData() end
+        function d:getContainerCount() return 0 end
+        function d:isFloor() return false end
+        return d
+    end
+    IsoDoor = { new = function(_, sq, name, north)
+        local d = mk(sq, north, name)
+        built[#built + 1] = d
+        return d
+    end }
+    function IsoDoor.getGarageDoorIndex() return -1 end -- 圖還在的原版單扇門（Place.ourDoor）
+    function IsoDoor.getDoubleDoorIndex() return -1 end
+    local made = {}
+    local function sqAt(x, y, z)
+        local k = x .. "," .. y .. "," .. z
+        if not squares[k] then
+            local s = square(x, y, z)
+            s.dropped = {}
+            function s:AddWorldInventoryItem(ft) self.dropped[ft] = (self.dropped[ft] or 0) + 1 end
+            made[#made + 1] = k
+        end
+        return squares[k]
+    end
+    local function put(x, y, north, o)
+        o = o or {}
+        local sq = sqAt(x, y, o.z or 0)
+        local d = mk(sq, north, o.name, o.cls)
+        d.open, d.key, d.locked, d.byKey = o.open == true, o.key or -1, o.locked == true, o.byKey == true
+        d.hp, d.curtain = o.hp or 500, o.curtain
+        if o.mark then d.md.builderEntry = o.mark end
+        sq.objects[#sq.objects + 1] = d
+        return d
+    end
+    local function filler(x, y, typ) -- 門框（typ）或別的東西，排在格子物件裡看新門插在哪
+        local sq = sqAt(x, y, 0)
+        local o = { class = "IsoObject" }
+        function o:getType() return typ or T.normal end
+        function o:getProperties() return nil end
+        sq.objects[#sq.objects + 1] = o
+        return o
+    end
+    local function doorIn(x, y, north, z)
+        local sq = squares[x .. "," .. y .. "," .. (z or 0)]
+        for _, o in ipairs(sq and sq.objects or {}) do if o.class == "IsoDoor" and o.north == north then return o end end
+        return nil
+    end
+    local function load(list) for _, d in ipairs(list) do Place.migrate(d) end end
+    -- 只跑這一節新掛上 OnTickEvenPaused 的回呼（原本就在的 Runner、RoofShow 不動）
+    local before = {}
+    for _, f in ipairs(handlers.OnTickEvenPaused or {}) do before[f] = true end
+    local function hooked()
+        local list = {}
+        for _, f in ipairs(handlers.OnTickEvenPaused or {}) do if not before[f] then list[#list + 1] = f end end
+        return list
+    end
+    local function tick() for _, f in ipairs(hooked()) do f() end end
+    local function pending() return #hooked() end
+    local X = 784 -- 每一案一塊（8×8），兩案之間隔一塊沒載入的
+    local function zone()
+        for _, k in ipairs(made) do squares[k] = nil end
+        made, built = {}, {}
+        X = X + 16
+        return X
+    end
+    local plank = { ["Base.Plank"] = 2 }
+    check(Ledger.instance ~= nil, "OrphanDoors：帳本已建（前面的情境建的）")
+
+    -- 20. 原版圖缺一張：一片都不拆、印一行；補上後下次讀到照換
+    local x = zone()
+    spriteMap[GD .. 13] = nil
+    local a = put(x + 2, 804, true, { mark = "mysd_01_1" })
+    local mark = #logs + 1
+    load({ a })
+    tick()
+    check(doorIn(x + 2, 804, true) == a and #built == 0 and pending() == 0 and logged("ORPHAN vanilla door sprite missing: " .. GD .. "13", mark),
+        "OrphanDoors 20：換上的原版圖缺一張（getNamedMap 查不到）→ 一片都不拆、印一行、回呼摘掉")
+    -- 補上那張圖（add 記過原本的值，結束時還原）
+    add(GD .. 13, "doorN", "GarageDoor", 6)
+    load({ a })
+    tick()
+    check(doorIn(x + 2, 804, true) ~= a and #built == 1, "OrphanDoors 20：圖補上後再讀到那一格就照換")
+
+    -- 1. 單扇門：朝北關著（上鎖、鑰匙 42）、朝西開著
+    x = zone()
+    a = put(x + 2, 804, true, { mark = "mysd_01_1", key = 42, locked = true, byKey = true })
+    local b = put(x + 5, 804, false, { mark = "mysd_01_0", open = true })
+    load({ a, b })
+    check(doorIn(x + 2, 804, true) == a and doorIn(x + 5, 804, false) == b and pending() == 1,
+        "OrphanDoors 1：讀檔回呼只排隊（不在回呼裡移除），掛一個 OnTickEvenPaused")
+    tick()
+    local na, nb = doorIn(x + 2, 804, true), doorIn(x + 5, 804, false)
+    check(na and na ~= a and na.name == SD .. 1 and not na.open and na.key == 42 and na.locked and na.byKey and na.tx == false
+        and na.md.builderEntry == SD .. 1 and na.sent == 1 and #squares[(x + 2) .. ",804,0"].objects == 1,
+        "OrphanDoors 1：朝北關著的換成 " .. SD .. "1：鑰匙、上鎖、鑰匙鎖照舊（setLockedByKey 不另發封包），記號＝新圖，舊片移除、新片送一次")
+    check(nb and nb ~= b and nb.open and nb.name == SD .. 2 and nb.md.builderEntry == SD .. 0 and pending() == 0,
+        "OrphanDoors 1：朝西開著的換成 " .. SD .. "0（開著顯示 _2），記號＝關著的圖；做完回呼摘掉")
+
+    -- 2、21、11. 圖還在的不排隊；每件最多多 1 次 getTextureName；沒命中空圖不問 isClient
+    x = zone()
+    local c = put(x + 2, 804, true, { name = SD .. 1, mark = SD .. 1 })
+    local v = put(x + 5, 804, false, { name = SD .. 0 })
+    local asked = 0
+    isClient = function() asked = asked + 1 return false end
+    local t0 = tex
+    load({ v })
+    local tv, askedV = tex - t0, asked
+    isClient = real.client
+    t0 = tex
+    load({ c })
+    local tc = tex - t0
+    tick()
+    check(doorIn(x + 2, 804, true) == c and doorIn(x + 5, 804, false) == v and #built == 0 and pending() == 0,
+        "OrphanDoors 2：圖還在的本工具門、原版門不排隊、不動")
+    check(tv <= 1 and tc <= 1, "OrphanDoors 21：沒記號的、有記號的非 Thumpable 在 migrate 裡各最多 1 次 getTextureName（" .. tv .. "／" .. tc .. "）")
+    a = put(x + 2, 806, true, { mark = "mysd_01_1" })
+    isClient = function() return true end
+    load({ a })
+    isClient = real.client
+    tick()
+    check(askedV == 0 and doorIn(x + 2, 806, true) == a and pending() == 0,
+        "OrphanDoors 11：客戶端不排隊；沒命中空圖時 isClient 一次都沒問")
+
+    -- 3、4、13、14. 雙開門：沒開關過（四片都有記號）、開關過（第 2、3 片沒記號）× 開關 × 方向
+    local function double(x0, north, open, o)
+        o = o or {}
+        local base, parts = north and 20 or 30, {}
+        for i = 1, 4 do
+            if i ~= o.skip then
+                local p = DOFF[north][open][i]
+                local marked = not o.toggled or i == 1 or i == 4
+                parts[i] = put(x0 + 2 + p[1], 804 + p[2], north,
+                    { open = open, mark = marked and ("mydd_01_" .. (base + DNUM[north][i])) or nil })
+            end
+        end
+        return parts
+    end
+    local function isDouble(x0, north, open)
+        local set = Entry.doorSet(spriteMap[DD .. (north and 98 or 104)])
+        if not set then return false end
+        for i = 1, 4 do
+            local p = DOFF[north][open][i]
+            local d, closed = doorIn(x0 + 2 + p[1], 804 + p[2], north), set.parts[i]:getName()
+            if not (d and d.open == open and d.md.builderEntry == closed
+                and (open and d.name ~= closed and set.closed[d.name] == set.parts[i] or not open and d.name == closed)) then
+                return false
+            end
+        end
+        return true
+    end
+    for _, north in ipairs({ true, false }) do
+        x = zone()
+        local parts = double(x, north, false)
+        Ledger.putDoor(parts[1], plank)
+        load(parts)
+        tick()
+        local first = doorIn(x + 2, 804, north)
+        local e = first and Ledger.getDoor(first)
+        check(isDouble(x, north, false) and #built == 4 and e and e["Base.Plank"] == 2,
+            "OrphanDoors 3、13、14：雙開門沒開關過（" .. (north and "北" or "西") .. "）→ 四片換成原版雙開門對應片（同 Entry.doorSet），帳本那一筆還在")
+        if first then Ledger.forgetDoor(first) end
+        for _, open in ipairs({ false, true }) do
+            x = zone()
+            local p2 = DOFF[north][open][2]
+            filler(x + 2, 804, north and T.doorFrN or T.doorFrW)
+            filler(x + 2 + p2[1], 804 + p2[2], north and T.doorFrN or T.doorFrW)
+            parts = double(x, north, open, { toggled = true })
+            local after1, after2 = filler(x + 2, 804), filler(x + 2 + p2[1], 804 + p2[2])
+            load(parts)
+            tick()
+            local s1, s2 = squares[(x + 2) .. ",804,0"].objects, squares[(x + 2 + p2[1]) .. "," .. (804 + p2[2]) .. ",0"].objects
+            local d1, d2 = doorIn(x + 2, 804, north), doorIn(x + 2 + p2[1], 804 + p2[2], north)
+            local placed = (open and s2[#s2] == d2 or not open and s2[2] == d2 and s2[3] == after2)
+                and s1[2] == d1 and s1[3] == after1
+            check(isDouble(x, north, open) and #built == 4 and placed,
+                "OrphanDoors 4：雙開門開關過（第 2、3 片沒記號，" .. (north and "北" or "西") .. (open and "、開著" or "、關著")
+                .. "）→ 四片位置照 IsoDoor 偏移、圖照原版；第 1 片插在門框後，開著的第 2 片加在格子物件最後")
+        end
+    end
+
+    -- 5、13、14. 車庫門寬 2（有帳本）、3、5 × 方向 × 開關
+    local function garage(x0, north, open, w, head)
+        local parts = {}
+        for k = 1, w do
+            local r = k == 1 and 0 or k == w and 2 or 1
+            parts[k] = put(x0 + 1 + (north and k - 1 or 0), 805 - (north and 0 or k - 1), north,
+                { open = open, mark = "mygd_01_" .. ((head or (north and 43 or 40)) + r) })
+        end
+        return parts
+    end
+    local function isGarage(x0, north, open, w, from)
+        local h = north and 3 or 0
+        local set = Entry.doorSet(spriteMap[GD .. h])
+        if not set then return false end
+        for k = 1, w do
+            local r = k == 1 and 0 or k == w and 2 or 1
+            local d = doorIn(x0 + 1 + (from or 0) + (north and k - 1 or 0), 805 - (north and 0 or k - 1), north)
+            local closed = set.parts[r + 1]:getName()
+            if not (d and closed == GD .. (h + r) and d.md.builderEntry == closed and d.open == open
+                and d.name == (open and GD .. (h + r + 8) or closed)) then
+                return false
+            end
+        end
+        return true
+    end
+    for _, north in ipairs({ true, false }) do
+        for _, open in ipairs({ false, true }) do
+            for _, w in ipairs({ 2, 3, 5 }) do
+                x = zone()
+                local parts = garage(x, north, open, w)
+                if w == 2 then Ledger.putDoor(parts[1], plank) end
+                load(parts)
+                tick()
+                local head = doorIn(x + 1, 805, north)
+                local e = w == 2 and head and Ledger.getDoor(head)
+                check(isGarage(x, north, open, w) and #built == w and (w ~= 2 or e and e["Base.Plank"] == 2),
+                    "OrphanDoors 5：車庫門寬 " .. w .. "（" .. (north and "北" or "西") .. (open and "、開著" or "、關著")
+                    .. (w == 2 and "，頭片有帳本" or "") .. "）→ 頭、中、尾片換成原版車庫門" .. (w == 2 and "，帳本還在" or ""))
+                if head then Ledger.forgetDoor(head) end
+            end
+        end
+    end
+
+    -- 6. 並排單扇門：同款、編號差 2 沒帳本、編號遞減（頭片有帳本）都各自當單扇門
+    for _, marks in ipairs({ { 1, 1 }, { 1, 3 }, { 3, 1 } }) do
+        x = zone()
+        a = put(x + 2, 804, true, { mark = "mysd_01_" .. marks[1] })
+        b = put(x + 3, 804, true, { mark = "mysd_01_" .. marks[2] })
+        if marks[1] == 3 then Ledger.putDoor(a, plank) end
+        load({ a, b })
+        tick()
+        na, nb = doorIn(x + 2, 804, true), doorIn(x + 3, 804, true)
+        check(na and nb and na.name == SD .. 1 and nb.name == SD .. 1 and na.md.builderEntry == SD .. 1 and nb.md.builderEntry == SD .. 1,
+            "OrphanDoors 6：並排兩扇單扇門（記號 " .. marks[1] .. "、" .. marks[2] .. (marks[1] == 3 and "，第一扇那格有帳本" or "，沒帳本")
+            .. "）→ 各自換成單扇門，不當車庫門")
+        if na then Ledger.forgetDoor(na) end
+    end
+
+    -- 7. 雙開門旁邊緊貼一扇同圖集的單扇門
+    x = zone()
+    local parts = double(x, true, false)
+    a = put(x + 6, 804, true, { mark = "mydd_01_30" })
+    parts[#parts + 1] = a
+    load(parts)
+    tick()
+    na = doorIn(x + 6, 804, true)
+    check(isDouble(x, true, false) and na and na.name == SD .. 1 and #built == 5, "OrphanDoors 7：雙開門旁緊貼一扇單扇門 → 分別換")
+
+    -- 8. 兩座同款車庫門緊貼並排；兩款連號的車庫門緊貼並排（頭片有帳本 → 兩座；都沒帳本 → 認不出、印 ambiguous，不留空圖）
+    x = zone()
+    parts = garage(x, true, false, 3)
+    for _, d in ipairs(garage(x + 3, true, false, 3)) do parts[#parts + 1] = d end
+    load(parts)
+    tick()
+    check(isGarage(x, true, false, 3) and isGarage(x, true, false, 3, 3) and #built == 6, "OrphanDoors 8：兩座同款車庫門緊貼並排 → 認成兩座")
+    x = zone()
+    parts = garage(x, true, false, 3, 0)
+    for _, d in ipairs(garage(x + 3, true, false, 3, 3)) do parts[#parts + 1] = d end
+    Ledger.putDoor(parts[1], plank)
+    Ledger.putDoor(parts[4], plank)
+    load({ parts[3], parts[4], parts[1], parts[2], parts[5], parts[6] })
+    tick()
+    check(isGarage(x, true, false, 3) and isGarage(x, true, false, 3, 3) and #built == 6,
+        "OrphanDoors 8：兩款連號的車庫門緊貼並排（[0,1,2][3,4,5]）、頭片有帳本 → 認成兩座")
+    Ledger.forgetDoor(doorIn(x + 1, 805, true))
+    Ledger.forgetDoor(doorIn(x + 4, 805, true))
+    x = zone()
+    parts = garage(x, true, false, 3, 0)
+    for _, d in ipairs(garage(x + 3, true, false, 3, 3)) do parts[#parts + 1] = d end
+    mark = #logs + 1
+    load({ parts[2], parts[1], parts[3], parts[4], parts[5], parts[6] })
+    tick()
+    local blankLeft = false
+    for k = 1, 6 do
+        local d = doorIn(x + k, 805, true)
+        if not d or d.name == nil then blankLeft = true end
+    end
+    check(logged("ORPHAN ambiguous", mark) and not blankLeft and #built == 6,
+        "OrphanDoors 8：兩款連號的車庫門都沒帳本、從中段先讀 → 印 ORPHAN ambiguous，六片都換成原版門（不留空圖）")
+
+    -- 9. 鄰格的區塊沒載入：帳本沒那一組 → 當場照單扇門換；帳本有 → 等，之後有格子載入重看，補上後整組換
+    x = zone()
+    a = put(x + 7, 804, true, { mark = "mydd_01_20" })
+    load({ a })
+    tick()
+    na = doorIn(x + 7, 804, true)
+    check(na and na.name == SD .. 1 and pending() == 0, "OrphanDoors 9：雙開門其他片的區塊沒載入、帳本沒有那一組 → 當場照單扇門換、不等")
+    x = zone()
+    a = put(x + 7, 804, true, { mark = "mydd_01_20" })
+    Ledger.putDoor(a, plank)
+    load({ a })
+    tick()
+    check(doorIn(x + 7, 804, true) == a and #built == 0 and pending() == 0, "OrphanDoors 9：帳本有那一組 → 這一片不動、進等待表、回呼摘掉")
+    fire("LoadGridsquare", sqAt(x, 800, 0))
+    check(pending() == 1, "OrphanDoors 9：等待中有格子載入 → 重掛一次")
+    tick()
+    check(doorIn(x + 7, 804, true) == a and pending() == 0, "OrphanDoors 9：鄰格還沒載入 → 繼續等、回呼摘掉")
+    local rest = {}
+    for i = 2, 4 do rest[i] = put(x + 6 + i, 804, true, { mark = "mydd_01_" .. (20 + DNUM[true][i]) }) end
+    for i = 2, 4 do fire("LoadGridsquare", rest[i]:getSquare()) end
+    tick()
+    local set = Entry.doorSet(spriteMap[DD .. 98])
+    local whole = #built == 4
+    for i = 1, 4 do
+        local d = doorIn(x + 6 + i, 804, true)
+        whole = whole and d and d.name == set.parts[i]:getName()
+    end
+    fire("LoadGridsquare", sqAt(x, 800, 0))
+    check(whole and pending() == 0, "OrphanDoors 9：鄰格補上 → 整組換成原版雙開門；等待表清空（再有格子載入不重掛）")
+    Ledger.forgetDoor(doorIn(x + 7, 804, true))
+
+    -- 10. 二樓：鄰格的區塊有載入、格子物件不存在 → 不等，當場換（帳本有那一組也一樣）
+    x = zone()
+    sqAt(x + 2, 804, 0)
+    a = put(x + 2, 804, true, { z = 1, mark = "mydd_01_20" })
+    b = put(x + 3, 804, true, { z = 1, mark = "mygd_01_43" })
+    Ledger.putDoor(a, plank)
+    Ledger.putDoor(b, plank)
+    load({ a, b })
+    tick()
+    na, nb = doorIn(x + 2, 804, true, 1), doorIn(x + 3, 804, true, 1)
+    check(na and nb and na.name == SD .. 1 and nb.name == SD .. 1 and pending() == 0,
+        "OrphanDoors 10：二樓的雙開門片、車庫門頭片，鄰格沒有格子物件 → 不等、當場照單扇門換")
+    if na then Ledger.forgetDoor(na) end
+    if nb then Ledger.forgetDoor(nb) end
+
+    -- 12、17. 窗簾（有記號、沒記號）拆掉掉 1 張床單；門上的床單掉在地上
+    x = zone()
+    c = put(x + 2, 804, true, { cls = "IsoCurtain", mark = "mycur_01_0" })
+    local c2 = put(x + 4, 804, false, { cls = "IsoCurtain" })
+    a = put(x + 6, 804, true, { mark = "mysd_01_1", curtain = true })
+    load({ c, c2, a })
+    tick()
+    local sc, sc2, sa = squares[(x + 2) .. ",804,0"], squares[(x + 4) .. ",804,0"], squares[(x + 6) .. ",804,0"]
+    check(#sc.objects == 0 and sc.dropped["Base.Sheet"] == 1 and #sc2.objects == 0 and sc2.dropped["Base.Sheet"] == 1,
+        "OrphanDoors 12、17：空圖窗簾（有記號、沒記號）→ 拆掉、那格多 1 張床單")
+    check(doorIn(x + 6, 804, true) ~= a and sa.dropped["Base.Sheet"] == 1, "OrphanDoors 12：門上掛著床單 → 新門那格多 1 張床單")
+
+    -- 15. 同一片排兩次只換一次；排隊後格子換成別的物件 → 不動、不等；排隊後那一片被移走 → 同組別片不動
+    x = zone()
+    a = put(x + 2, 804, true, { mark = "mysd_01_1" })
+    load({ a, a })
+    tick()
+    check(#built == 1, "OrphanDoors 15：同一片排兩次 → 只換一次")
+    x = zone()
+    a = put(x + 2, 804, true, { mark = "mysd_01_1" })
+    load({ a })
+    squares[(x + 2) .. ",804,0"] = nil
+    local fresh = sqAt(x + 2, 804, 0)
+    tick()
+    fire("LoadGridsquare", fresh)
+    check(#built == 0 and pending() == 0, "OrphanDoors 15：排隊後那一格換成別的格子物件（同座標）→ 不動、不進等待表")
+    x = zone()
+    parts = double(x, true, false, { toggled = true })
+    load({ parts[2] })
+    local s2 = parts[2]:getSquare()
+    table.remove(s2.objects, 1)
+    tick()
+    check(#built == 0, "OrphanDoors 15：排隊後那一片已不在格子上 → 跳過，同組其他片不動")
+
+    -- 16、17. 殭屍敲不破門：本工具的新門照建造的耐久；認不得的門換單扇木門、不寫記號、不套；舊耐久 0 → 1
+    x = zone()
+    S.ZombieProofDoors = true
+    a = put(x + 2, 804, true, { mark = "mysd_01_1", hp = 300 })
+    local f = put(x + 5, 804, false, { hp = 300 })
+    load({ a, f })
+    tick()
+    S.ZombieProofDoors = false
+    na, nb = doorIn(x + 2, 804, true), doorIn(x + 5, 804, false)
+    check(na and na.hp == 1000000000, "OrphanDoors 16：殭屍敲不破門開著 → 本工具的新門耐久照 Place.build")
+    check(nb and nb ~= f and nb.name == SD .. 0 and nb.md.builderEntry == nil and nb.hp == 300,
+        "OrphanDoors 17：沒記號、不屬於任何一組的空圖門 → 換成原版單扇木門，沒有記號、不套殭屍敲不破門")
+    x = zone()
+    a = put(x + 2, 804, true, { mark = "mysd_01_1", hp = 0 })
+    load({ a })
+    tick()
+    na = doorIn(x + 2, 804, true)
+    check(na and na.hp == 1, "OrphanDoors 16：舊片耐久 0 → 新片 1")
+
+    -- 18. 雙開門缺第 4 片、第 2、3 片沒記號 → 剩下三片各換成單扇木門
+    x = zone()
+    parts = double(x, true, false, { toggled = true, skip = 4 })
+    load({ parts[1], parts[2], parts[3] })
+    tick()
+    local singles = #built == 3
+    for i = 1, 3 do
+        local d = doorIn(x + 2 + i - 1, 804, true)
+        singles = singles and d and d.name == SD .. 1 and (d.md.builderEntry ~= nil) == (i == 1)
+    end
+    check(singles, "OrphanDoors 18：雙開門缺第 4 片 → 剩下三片各換成單扇木門（有記號的那片寫記號）")
+
+    -- 19. 帳本還沒建 → 不動、回呼留著；建好後下一次換好並摘掉（全程只發 OnTickEvenPaused）
+    x = zone()
+    a = put(x + 2, 804, true, { mark = "mysd_01_1" })
+    load({ a })
+    local inst = Ledger.instance
+    Ledger.instance = nil
+    tick()
+    local held = doorIn(x + 2, 804, true) == a and pending() == 1
+    Ledger.instance = inst
+    tick()
+    check(held and doorIn(x + 2, 804, true) ~= a and pending() == 0,
+        "OrphanDoors 19：帳本還沒建 → 不動、回呼留著；建好後下一次 OnTickEvenPaused 換好並摘掉")
+
+    zone()
+    for name, old in pairs(added) do spriteMap[name] = old or nil end
+    instanceof, IsoDoor, isClient, print, S.ZombieProofDoors = real.inst, real.door, real.client, real.print, real.proof
+end)()
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")
