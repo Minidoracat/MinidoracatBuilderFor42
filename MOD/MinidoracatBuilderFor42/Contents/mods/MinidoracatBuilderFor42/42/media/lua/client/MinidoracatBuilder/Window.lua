@@ -1577,22 +1577,59 @@ local function footprint(spr, kind)
 end
 W.footprint = footprint -- 離線測試用（同 W.runSubs）
 
--- 寬、中版：預覽大圖（原比例＋佔地格線）、名稱、來源、佔地與朝向數、材料（圖示＋有／要）、工具、經驗、拆除方式
+-- 預覽框高（detailFull；屋頂形狀鈕排在它下面，roofRow）
+local function boxHeight(v, dw)
+    return math.min(math.floor(150 * v.s), math.floor(dw * 0.75))
+end
+
+-- 詳情的屋頂形狀：選著的（沒選過照屋頂助手上次用的）夾回這一套做得出的；方向照屋頂助手上次用的，不合就第一個。回形狀定義、方向
+local function roofPick(v)
+    local def
+    for _, d in ipairs(v.roofShapes) do
+        if d.id == v.roofShape then def = d end
+    end
+    def = def or v.roofShapes[1]
+    v.roofShape = def.id
+    local dir = def.dirs[1]
+    for _, d in ipairs(def.dirs) do
+        if d == B.RoofPanel.st.dir then dir = d end
+    end
+    return def, dir
+end
+
+-- 寬、中版：預覽大圖（原比例＋佔地格線；認得出整套的屋頂改畫示範房＋形狀鈕）、名稱、來源、佔地與朝向數、材料（圖示＋有／要）、
+-- 工具、經驗、拆除方式
 local function detailFull(v, ops, e, total, costs, missing, tools)
     local c, fh, s = v.colors, v.fh, v.s
     local dw = v.detail.width
     local Text, lh = v.UI.Text, fh + 4
-    local boxH = math.min(math.floor(150 * s), math.floor(dw * 0.75))
+    local boxH = boxHeight(v, dw)
     add(ops, { t = "box", x = 0, y = 0, w = dw, h = boxH, c = c.border or c.textFaint })
-    local tex = texOf(v, e.name)
-    if tex then add(ops, { t = "tex", tex = tex, x = 6, y = 6, w = dw - 12, h = boxH - 12 }) end
+    -- 屋頂：這一套蓋在示範房上的樣子（RoofPanel.sample 照組、形狀、方向記住，這裡每秒重組只查表）
+    local demo
+    if v.roofShapes then
+        local def, dir = roofPick(v)
+        for _, b in ipairs(v.roofBtns or {}) do b.btn:setActive(b.id == def.id) end
+        demo = B.RoofPanel.sample(v.roofSet, def.id, dir)
+    end
+    local tex = not demo and texOf(v, e.name)
+    if demo then
+        local bw, bh = dw - 12, boxH - 12
+        local sc = math.min(bw / demo.w, bh / demo.h)
+        add(ops, { t = "iso", demo = demo, s = sc, x = 6 + (bw - demo.w * sc) / 2, y = 6 + (bh - demo.h * sc) / 2 })
+    elseif tex then
+        add(ops, { t = "tex", tex = tex, x = 6, y = 6, w = dw - 12, h = boxH - 12 })
+    end
     local fw, fd, mask = footprint(e.spr, e.kind)
     local cell = math.max(6, math.floor(10 * s))
-    if fw * fd > 1 then -- 1×1 不畫佔地格線
+    if fw * fd > 1 and not demo then -- 1×1 不畫佔地格線
         add(ops, { t = "grid", x = dw - 6 - fw * cell, y = boxH - 6 - fd * cell, cols = fw, rows = fd, cell = cell, c = c.textMuted,
             mask = mask })
     end
     local y = boxH + GAP
+    if (v.roofRowH or 0) > 0 then y = y + v.roofRowH + GAP end
+    -- 屋頂助手按不了的原因（認不出整套、圖被關掉）：寫在預覽下面，不捲動就看得到
+    if v.roofWhy then y = para(v, ops, getText(v.roofWhy), 0, y, dw, c.textMuted, math.huge) + 2 end
     local fhM = getTextManager():getFontHeight(UIFont.Medium)
     -- 名稱最多三行，第三行接上剩下的字截短（完整 tileset ID 是搜尋要用的字，截掉處要看得出來）
     for _, line in ipairs(wrapMax(Text, Names.of(e.name, e.kind), dw, UIFont.Medium, 3)) do
@@ -1931,6 +1968,29 @@ local function recipeRow(v, ops, r, need, short)
     text(ops, Text.fit(line, dw - tx, v.font), tx, y + fh + 4, short and c.warning or c.textMuted, v.font)
 end
 
+-- 屋頂助手按不了的原因（RoofPanel.available 的第三個回傳）→ 句子
+local ROOF_WHY = { NOFAMILY = "IGUI_MBLD_Roof_NoSet", DISABLED = "IGUI_MBLD_Roof_Err_DISABLED", OFF = "IGUI_MBLD_Roof_Err_OFF" }
+
+-- 詳情的形狀鈕（寬、中版，認得出整套的屋頂）：v.detail 的子元件，排在預覽框下面（detailFull 留 v.roofRowH 的高）。
+-- 換一套或詳情寬度變了才重建；按了換 v.roofShape、重組詳情（縮圖跟著換）。手把照一般按鈕走焦點
+local function roofRow(v)
+    local dw = v.detail.width
+    local want = v.roofShapes ~= nil and v.mode ~= "narrow"
+    local key = want and (v.roofSet.ts .. "_" .. v.roofSet.base .. "|" .. dw) or nil
+    if key == v.roofRowKey then return end
+    for _, b in ipairs(v.roofBtns or {}) do v.detail:removeChild(b.btn) end
+    v.roofBtns, v.roofRowH, v.roofRowKey = nil, 0, key
+    if want then
+        v.roofBtns, v.roofRowH = B.RoofPanel.shapeButtons(v.UI, v.theme, v.detail, 0, boxHeight(v, dw) + GAP, dw,
+            v.roofShapes, v.roofShape, function(id)
+                v.roofShape = id
+                v.detailDirty = true
+            end)
+    end
+    local F = v.UI.Focus
+    if F and F.invalidate then F.invalidate(v.win) end
+end
+
 local function prepareDetail(v)
     local ops = { n = 0 }
     local name = v.selName
@@ -1938,6 +1998,32 @@ local function prepareDetail(v)
     local e = not r and name and Entry.resolve(name) or nil
     local short
     local h = v.detailBox.height -- 面板高＝內容高（至少可視高）：捲動容器照子元件下緣量捲動範圍
+    -- 「整套」：選著的是牆類而且湊得到兩項才能按，表的排法不同時寫「同一組」（W.setOf）；選著滑門、全高窗時是
+    -- 「找可用的框」（W.framesOf）。窄版只有圖示，字在提示框。
+    -- 換了項目、設定、目錄（catAt：整理狀態變了、進度重整）或看得到的配方（recipeSig）才重算：同一組那條要排整個
+    -- tileset，這裡每秒跑
+    local setKey = (e or r) and (name .. "|" .. tostring(v.digest) .. "|" .. tostring(v.catAt) .. "|" .. tostring(v.recipeSig))
+        or nil
+    if setKey ~= v.setKey then
+        v.setKey, v.setInfo = setKey, setKey and (W.setOf(name) or W.framesOf(name)) or nil
+        v.roofLate = true
+    end
+    -- 「屋頂助手」：選著屋頂就有這顆（晚綁定：沒載入就沒有），認得出整套才能按，認不出、圖被關掉時詳情寫原因（v.roofWhy）。
+    -- 認整套要掃一整組圖，和整套一樣只在換項目、目錄或設定時算；貼圖遮罩還沒載好（RP.available 第二個回傳）時不記住、
+    -- 也不寫原因（不是認不出），下一次重組詳情（選著東西時約每秒，SUMMARY_MS）再判。屋頂不是牆類、整套鈕一定按不了，
+    -- 所以占它的位置（W.layout 排在同一處）。認得出時詳情畫示範房與形狀鈕（detailFull、roofRow），要先判
+    local RP = B.RoofPanel
+    local isRoof = e ~= nil and e.kind == "roof" and RP ~= nil and RP.available ~= nil
+    if v.roofLate then
+        local on, late, why = false, false, nil
+        if isRoof then on, late, why = RP.available(name) end
+        v.roofOn, v.roofLate = on == true, late == true
+        v.roofWhy = why and ROOF_WHY[why] or nil
+        v.roofSet = v.roofOn and B.Roof.family(name) or nil
+        v.roofShapes = v.roofSet and B.Roof.shapes(v.roofSet) or nil
+        if v.roofShape == nil then v.roofShape = RP and RP.st.shape end
+    end
+    roofRow(v)
     if r then
         local need
         need, short = recipeNeeds(r)
@@ -1962,8 +2048,16 @@ local function prepareDetail(v)
         local why = code and W.whyText(code, arg, name) or getText("IGUI_MBLD_Detail_Gone")
         local y = para(v, ops, Names.of(name), 0, 0, v.detail.width, v.colors.text, v.mode == "narrow" and 1 or 2)
         h = math.max(h, para(v, ops, why, 0, y, v.detail.width, v.colors.warning, math.huge)) -- 詳情會捲動，原因不截
-    elseif v.mode ~= "narrow" then -- 沒選：說這一欄會出現什麼（窄版的選取列空著就好）
-        h = math.max(h, para(v, ops, getText("IGUI_MBLD_Detail_Pick"), 0, 0, v.detail.width, v.colors.textMuted, math.huge))
+    elseif v.mode ~= "narrow" then -- 沒選：四步上手清單（窄版的選取列空著就好）
+        local dw, c = v.detail.width, v.colors
+        text(ops, getText("IGUI_MBLD_Start_Title"), 0, 0, c.text, UIFont.Medium)
+        local y = getTextManager():getFontHeight(UIFont.Medium) + GAP
+        local ind = getTextManager():MeasureStringX(v.font, "4.") + 6
+        for i = 1, 4 do
+            text(ops, i .. ".", 0, y, c.textMuted, v.font)
+            y = para(v, ops, getText("IGUI_MBLD_Start_" .. i), ind, y, dw - ind, c.text, math.huge) + 2
+        end
+        h = math.max(h, para(v, ops, getText("IGUI_MBLD_Detail_Pick"), 0, y + GAP, dw, c.textMuted, math.huge))
     end
     v.detail:setHeight(h)
     -- 換了項目從頭看（拆除方式、材料在最前面）。選取有兩條路會變：方格點選（W.pump）與搜尋、篩選（applyItems
@@ -1979,34 +2073,17 @@ local function prepareDetail(v)
     v.favBtn:setTitle(getText(name and Favorites.has(name) and "IGUI_MBLD_Fav_Remove" or "IGUI_MBLD_Fav_Add"))
     v.favBtn:setWidth(fw)
     v.buildBtn:setEnabled(e ~= nil or r ~= nil)
-    -- 「整套」：選著的是牆類而且湊得到兩項才能按，表的排法不同時寫「同一組」（W.setOf）；選著滑門、全高窗時是
-    -- 「找可用的框」（W.framesOf）。窄版只有圖示，字在提示框。
-    -- 換了項目、設定、目錄（catAt：整理狀態變了、進度重整）或看得到的配方（recipeSig）才重算：同一組那條要排整個
-    -- tileset，這裡每秒跑
-    local setKey = (e or r) and (name .. "|" .. tostring(v.digest) .. "|" .. tostring(v.catAt) .. "|" .. tostring(v.recipeSig))
-        or nil
-    if setKey ~= v.setKey then
-        v.setKey, v.setInfo = setKey, setKey and (W.setOf(name) or W.framesOf(name)) or nil
-        v.roofLate = true
-    end
-    -- 「屋頂助手」：選著屋頂、而且屋頂助手認得出這一項的整套才有（晚綁定：沒載入就沒有這顆）。認整套要掃一整組圖，
-    -- 和整套一樣只在換項目、目錄或設定時算；貼圖遮罩還沒載好（RP.available 第二個回傳）時不記住，下一次重組詳情
-    -- （選著東西時約每秒，SUMMARY_MS）再判。屋頂不是牆類、整套鈕一定按不了，所以占它的位置（W.layout 排在同一處）
-    if v.roofLate then
-        local RP, on, late = B.RoofPanel, false, false
-        if e ~= nil and e.kind == "roof" and RP ~= nil and RP.available ~= nil then on, late = RP.available(name) end
-        v.roofOn, v.roofLate = on == true, late == true
-    end
     local set = v.setInfo
     local key = set and set.button or "IGUI_MBLD_Set"
     v.setBtn:setTitle(v.mode == "narrow" and "" or getText(key))
     v.setBtn:setTooltip(getText(key .. "_Tip"))
     v.setBtn:setEnabled(set ~= nil)
     v.roofBtn:setTitle(v.mode == "narrow" and "" or getText("IGUI_MBLD_Entry_Roof"))
-    local roof = v.roofOn == true
-    if v.roofBtn:getIsVisible() ~= roof then
-        v.roofBtn:setVisible(roof)
-        v.setBtn:setVisible(not roof)
+    v.roofBtn:setEnabled(v.roofOn == true)
+    v.roofBtn:setTooltip(getText(v.roofWhy or "IGUI_MBLD_Entry_Roof_Tip")) -- 窄版沒有詳情欄，原因只看得到這裡
+    if v.roofBtn:getIsVisible() ~= isRoof then
+        v.roofBtn:setVisible(isRoof)
+        v.setBtn:setVisible(not isRoof)
         local F = v.UI.Focus
         if F and F.invalidate then F.invalidate(v.win) end -- 焦點正在被藏起來的那顆上時換到別處
     end
@@ -2044,7 +2121,7 @@ local function padScroll(v)
     local F = v.UI.Focus
     if not (F and F.holdsJoypad and F.focused and getJoypadAimingAxisY and F.holdsJoypad(v.win)) then return end
     local c = F.focused()
-    if c == v.detailBox or c == v.nav then return end
+    if c == v.detailBox or c == v.nav or (c and c.parent == v.detail) then return end -- 詳情裡的屋頂形狀鈕也交給框架
     local data = getJoypadData(W.playerNum)
     local axis = data and getJoypadAimingAxisY(data.id) or 0
     if axis <= 0.75 and axis >= -0.75 then return end
@@ -2185,6 +2262,12 @@ function W.drawDetail(panel)
                 panel:drawTextRight(o.s, o.x, o.y, c.r, c.g, c.b, c.a or 1, o.f)
             elseif t == "tex" then
                 panel:drawTextureScaledAspect(o.tex, o.x, o.y, o.w, o.h, 1, 1, 1, 1)
+            elseif t == "iso" then -- 示範房（RoofPanel.sample：已照遠到近排好、原尺寸像素），縮放 o.s 倍
+                local d, sc = o.demo, o.s
+                for k = 1, #d do
+                    local it = d[k]
+                    panel:drawTextureScaled(it.tex, o.x + it.x * sc, o.y + it.y * sc, it.w * sc, it.h * sc, 1, 1, 1, 1)
+                end
             elseif t == "icon" then
                 v.UI.Icons.draw(panel, o.key, o.x, o.y, o.size, c, 1)
             elseif t == "box" then
@@ -2841,11 +2924,11 @@ function W.openPlans()
     return opened
 end
 
--- 屋頂助手：照選著的屋頂開面板（RoofPanel.open，晚綁定）。按鈕只在 prepareDetail 認得出整套時才看得到
+-- 屋頂助手：照選著的屋頂開面板（RoofPanel.open，晚綁定），帶著詳情選好的形狀。按鈕在 prepareDetail 認得出整套時才能按
 function W.openRoof()
     local RP, v = B.RoofPanel, W.v
     local name = v and v.selName
-    if name and RP and RP.open then RP.open(W.playerNum, name) end
+    if name and RP and RP.open then RP.open(W.playerNum, name, v.roofShape) end
 end
 
 -- 拆除一區：開長方形游標（Area.start，同右鍵選單），視窗收起
@@ -3489,7 +3572,7 @@ function W.create(UI)
     v.overBtn:setEnabled(false)
     win:addChild(v.overBtn)
     win:addChild(v.setBtn)
-    -- 「屋頂助手」（W.openRoof）：選著屋頂而且屋頂助手認得出整套時，取代整套鈕（同一格、焦點順序也在同一處）
+    -- 「屋頂助手」（W.openRoof）：選著屋頂時取代整套鈕（同一格、焦點順序也在同一處），認得出整套才能按（prepareDetail）
     v.roofBtn = UI.Button.new({ x = 0, y = 0, width = 100, title = getText("IGUI_MBLD_Entry_Roof"), icon = "house",
         theme = theme, tooltip = getText("IGUI_MBLD_Entry_Roof_Tip"),
         onClick = function() MinidoracatBuilder.Window.openRoof() end })

@@ -24,14 +24,17 @@ local ADD_WHY = { FULL = "IGUI_MBLD_Roof_Err_FULL", TOO_WIDE = "IGUI_MBLD_Roof_E
 
 local function title() return getText("IGUI_MBLD_Roof_Title") end
 
--- 認得出整套、而且規劃模式有整批加片的入口（PlanMode.addMany）才給。回 能不能用, 還沒載好（true＝貼圖遮罩還沒建好，
--- 不是認不出：呼叫的不要記住這次的結果，晚點再問）
+-- 認得出整套、而且規劃模式有整批加片的入口（PlanMode.addMany）才給。回 能不能用, 還沒載好, 原因：還沒載好＝true 時貼圖
+-- 遮罩還沒建好，不是認不出（呼叫的不要記住這次的結果，晚點再問，原因是 nil）；不能用時的原因 OFF＝沒有 addMany、
+-- NOFAMILY＝這一組排不成整棟、DISABLED＝要用的圖被沙盒關掉（Roof.shapes 一種都不給）
 function RP.available(name)
     local PM = B.PlanMode
-    if not (PM and PM.addMany) then return false, false end
+    if not (PM and PM.addMany) then return false, false, "OFF" end
     local set, late = Roof.family(name)
-    if not set then return false, late == true end
-    return #Roof.shapes(set) > 0, false
+    if late then return false, true, nil end
+    if not set then return false, false, "NOFAMILY" end
+    if #Roof.shapes(set) == 0 then return false, false, "DISABLED" end
+    return true, false, nil
 end
 
 -- 形狀與方向夾回這一套做得出的；回形狀定義
@@ -79,6 +82,94 @@ local function layout(x1, y1, x2, y2, z)
     if st.gableWait then RP.pickGable(st.gableTs) end
     if st.gableWait then return nil, "GABLE_WAIT" end
     return Roof.layout(st.set, st.shape, st.dir, x1, y1, x2, y2, z, st.gable)
+end
+
+-- 示範房（詳情的縮圖）：5×4 的房子，z=0 一圈磚牆（walls_exterior_house_02 的 96 西牆、97 北牆、98 西北角、99 轉角柱；
+-- scripts/gen_basement_tiles.py 的註記），屋頂照 Roof.layout 不看世界排在 z=1。天花板片（Roof.FILL）被屋頂蓋住看不到，不畫。
+-- 山牆照面板現在選的（同一族、雙斜或單斜才放；預設不放，使用者裁定）。回 { w, h, [i] = { tex, x, y, w, h } }（貼圖原尺寸的
+-- 像素、已照遠到近排好、左上角 0, 0）或 nil（排不出、貼圖都拿不到）。照 (組, 形狀, 方向, 山牆) 記住：換項目或形狀才排一次
+local DEMO_X, DEMO_Y = 4, 3 -- 房子佔 0..DEMO_X × 0..DEMO_Y
+local WALL = "walls_exterior_house_02_"
+local demo = {}
+function RP.sample(set, shape, dir)
+    local g = RP.st.gable
+    if not (g and g.fam == set.fam and (shape == "gable" or shape == "shed")) then g = nil end
+    local key = set.ts .. "_" .. set.base .. "|" .. tostring(shape) .. "|" .. tostring(dir) .. "|" .. (g and g.ts or "")
+    if demo[key] ~= nil then return demo[key] or nil end
+    local out = {}
+    -- 畫的順序照引擎：一層一層，同一層先畫全部地板再畫其他，同一類由遠到近（x＋y 小的先），同一格牆先於屋頂片
+    local function put(name, x, y, z, floor, wall)
+        local tex = getTexture(name)
+        if tex then
+            out[#out + 1] = { tex = tex, gx = x, gy = y, gz = z,
+                k = ((z * 2 + (floor and 0 or 1)) * 100 + x + y) * 2 + (wall and 0 or 1) }
+        end
+    end
+    for x = 0, DEMO_X do
+        put(WALL .. (x == 0 and 98 or 97), x, 0, 0, false, true)
+        put(WALL .. 97, x, DEMO_Y + 1, 0, false, true)
+    end
+    for y = 0, DEMO_Y do
+        if y > 0 then put(WALL .. 96, 0, y, 0, false, true) end
+        put(WALL .. 96, DEMO_X + 1, y, 0, false, true)
+    end
+    put(WALL .. 99, DEMO_X + 1, DEMO_Y + 1, 0, false, true)
+    local groups = Roof.layout(set, shape, dir, 0, 0, DEMO_X, DEMO_Y, 1, g, true)
+    for _, grp in ipairs(groups or {}) do
+        local spr = grp.id ~= Roof.FILL and B.Entry.sprite(grp.id) or nil
+        local kind = spr and B.Rules.classify(spr)
+        if kind then
+            for _, c in ipairs(grp.cells) do put(grp.id, c[1], c[2], c[3], kind == "floor", kind == "wall") end
+        end
+    end
+    if not groups or #out == 0 then
+        demo[key] = false
+        return nil
+    end
+    for i = 2, #out do -- 穩定插入排序（家族不用 table.sort；最多幾十片）
+        local it, j = out[i], i - 1
+        while j >= 1 and out[j].k > it.k do
+            out[j + 1] = out[j]
+            j = j - 1
+        end
+        out[j + 1] = it
+    end
+    -- 等角：格子往東一格右下 (寬/2, 寬/4)、往南一格左下、上一層往上 1.5 個寬（2x 圖 128 寬：64、32、192）；
+    -- 貼圖照原版圖塊清單畫法加上裁切位移（SeamEditorUI_TileList.lua:222）
+    local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
+    for _, it in ipairs(out) do
+        local t = it.tex
+        local fw = t:getWidthOrig()
+        it.x = (it.gx - it.gy) * fw / 2 + t:getOffsetX()
+        it.y = (it.gx + it.gy) * fw / 4 - it.gz * fw * 1.5 + t:getOffsetY()
+        it.w, it.h = t:getWidth(), t:getHeight()
+        x0, y0 = math.min(x0, it.x), math.min(y0, it.y)
+        x1, y1 = math.max(x1, it.x + it.w), math.max(y1, it.y + it.h)
+    end
+    for _, it in ipairs(out) do it.x, it.y = it.x - x0, it.y - y0 end
+    out.w, out.h = x1 - x0, y1 - y0
+    demo[key] = out
+    return out
+end
+
+-- 形狀鈕一排（Roof.shapes 給什麼列什麼，不寫死）：詳情與面板共用。chip 樣式、選著的亮起；一列放不下就換行。
+-- 回 { { id, btn }, … }, 總高
+function RP.shapeButtons(UI, theme, parent, x, y, w, shapes, sel, onShape)
+    local list, cx, cy, rowH = {}, x, y, 0
+    for _, d in ipairs(shapes) do
+        local id = d.id
+        local b = UI.Button.new({ x = 0, y = 0, title = getText("IGUI_MBLD_Roof_Shape_" .. id), style = "chip",
+            active = id == sel, theme = theme, onClick = function() onShape(id) end })
+        b:fitWidth()
+        if b.width > w then b:setWidth(w) end
+        if cx > x and cx + b.width > x + w then cx, cy = x, cy + rowH + GAP end
+        b:setX(cx)
+        b:setY(cy)
+        cx, rowH = cx + b.width + GAP, b.height
+        parent:addChild(b)
+        list[#list + 1] = { id = id, btn = b }
+    end
+    return list, #list > 0 and (cy + rowH - y) or 0
 end
 
 -- 長方形游標的預覽（Cursor.startArea 的 cb.preview）：屋頂片的格子（灰框，排在規劃樓層）與兩行字。游標每秒再問一次：
@@ -154,6 +245,8 @@ function RP.release(x1, y1, x2, y2)
         Messages.toast(player, getText(ADD_WHY[why] or ADD_WHY.OFF), title())
         return false
     end
+    -- 加進去了：說片數與下一步（材料箱、照圖蓋、復原整個收回）；山牆底下有補不了牆的格子另跳一則說幾格
+    Messages.toast(player, getText("IGUI_MBLD_Roof_Added", tostring(n)), title())
     local warn = code
     if warn and warn.GAP then Messages.toast(player, getText("IGUI_MBLD_Roof_Warn_GAP", tostring(warn.GAP)), title()) end
     return true
@@ -242,16 +335,14 @@ function Panel.new(UI, pn)
         win:addChild(ctl)
         y = y + ctl.height + GAP
     end
-    local shapeOpts = {}
-    for _, d in ipairs(Roof.shapes(st.set)) do
-        shapeOpts[#shapeOpts + 1] = { id = d.id, label = getText("IGUI_MBLD_Roof_Shape_" .. d.id) }
-    end
-    self.shapeDD = UI.Dropdown.new({ x = cx, y = y, width = cw, options = shapeOpts, selected = st.shape, theme = theme,
-        target = self, onChange = function(t, id)
-            RP.st.shape = id
-            t:syncDirs()
-        end })
-    row("IGUI_MBLD_Roof_Shape", self.shapeDD)
+    -- 形狀：一排鈕（RP.shapeButtons，和建造視窗詳情同一排）
+    self.shapeBtns, self.shapeH = RP.shapeButtons(UI, theme, win, cx, y, cw, Roof.shapes(st.set), st.shape, function(id)
+        RP.st.shape = id
+        self:syncDirs()
+    end)
+    local bh = self.shapeBtns[1] and self.shapeBtns[1].btn.height or fh
+    self.rows[#self.rows + 1] = { s = getText("IGUI_MBLD_Roof_Shape"), y = y + math.floor((bh - fh) / 2) }
+    y = y + math.max(self.shapeH, fh) + GAP
     self.dirDD = UI.Dropdown.new({ x = cx, y = y, width = cw, options = {}, placeholder = "-", theme = theme, target = self,
         onChange = function(_, id) RP.st.dir = id end })
     row("IGUI_MBLD_Roof_Dir", self.dirDD)
@@ -314,9 +405,11 @@ function Panel.new(UI, pn)
     return self
 end
 
--- 方向下拉照目前的形狀換選項；沒有方向的（四坡、平頂）停用。山牆下拉只在雙斜、單斜可選（另兩種不放山牆，選擇留著）
+-- 形狀鈕亮起選著的那顆；方向下拉照目前的形狀換選項，沒有方向的（四坡、平頂）停用。山牆下拉只在雙斜、單斜可選（另兩種不放山牆，
+-- 選擇留著）
 function Panel:syncDirs()
     local def = RP.fix()
+    for _, s in ipairs(self.shapeBtns) do s.btn:setActive(s.id == RP.st.shape) end
     local st, opts = RP.st, {}
     for _, d in ipairs(def and def.dirs or {}) do opts[#opts + 1] = { id = d, label = dirLabel(st.shape, d) } end
     self.dirDD:setOptions(opts)
@@ -369,9 +462,10 @@ end
 
 -- 開面板（同時只開一個，新的取代舊的）：認不出整套、沒有 addMany、沒有框架、建不起來、規劃開不了回 false（後三種跳通知）。
 -- 面板建好才開規劃、把規劃樓層設成玩家那層加 1（屋頂預設蓋在上一層，同建造游標的 LAYERED）：失敗時規劃、樓層、選擇都不動。
--- Panel.new 最後一步才 addToUIManager，建到一半出錯不會留下視窗
+-- Panel.new 最後一步才 addToUIManager，建到一半出錯不會留下視窗。第三個參數（選用）＝建造視窗詳情選好的形狀
 local KEEP = { "pn", "set", "shape", "dir", "gable", "gableTs", "gableWait" }
-function RP.open(playerNum, name)
+function RP.open(playerNum, name, ...)
+    local shape = ...
     local PM, W = B.PlanMode, B.Window
     local player = getSpecificPlayer(playerNum)
     if not (player and PM and PM.addMany) then return false end
@@ -390,6 +484,7 @@ function RP.open(playerNum, name)
         return false
     end
     st.pn, st.set = playerNum, set
+    if shape then st.shape = shape end
     if st.gable and st.gable.fam ~= set.fam then st.gable, st.gableTs = nil, "" end
     RP.fix()
     if RP.panel then RP.panel.win:close() end

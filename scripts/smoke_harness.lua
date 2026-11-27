@@ -25086,8 +25086,12 @@ end)()
     check(av and noAdd == false, "屋頂（RoofPanel）available：認得出整套才給；✗ 沒有 PlanMode.addMany 不給")
     local st = RP.st
     st.pn, st.set, st.shape, st.dir, st.gable, st.gableTs = 0, s30, "gable", "EW", nil, ""
+    local realTextR = getText
+    getText = function(k, ...) return table.concat({ k, ... }, "|") end
     local okR = RP.release(100, 200, 105, 207)
-    check(okR and calls == 1 and total(last) == 96 and #toasts == 0, "屋頂（RoofPanel）放開：整批只叫一次 addMany（30 度 6×8 含天花板 96 片），不跳通知")
+    getText = realTextR
+    check(okR and calls == 1 and total(last) == 96 and #toasts == 1 and toasts[1] == "IGUI_MBLD_Roof_Added|5",
+        "屋頂（RoofPanel）放開：整批只叫一次 addMany（30 度 6×8 含天花板 96 片），跳一則通知寫出 addMany 回的片數（" .. tostring(toasts[1]) .. "）")
     local why = {}
     for _, code in ipairs({ "FULL", "TOO_WIDE", "TOO_HIGH", "OFF" }) do
         ret = { nil, code }
@@ -25169,7 +25173,7 @@ end)()
     local p4 = RP.preview(100, 200, 102, 207)
     toasts = {}
     local okGap = RP.release(100, 200, 102, 207)
-    local gapToast = toasts[1]
+    local gapToast = toasts[#toasts]
     -- 選了山牆但它的貼圖還沒載好：留著選擇、不排（GABLE_WAIT），遮罩好了下一次預覽就認出來、照常排
     local pickLate = RP.pickGable("late_gable_02")
     local waitTs, waitG = st.gableTs, st.gable
@@ -25263,6 +25267,9 @@ end)()
         function E.setVisible(s, v) s.visible = v end
         function E.setEnabled(s, v) s.enabled = v end
         function E.setTooltip(s, t) s.tooltip = t end
+        function E.setWidth(s, v) s.width = v end
+        function E.setActive(s, v) s.active = v end
+        function E.fitWidth(s) s.width = #(s.title or "") * 7 + 20 end
         function E.contentTop() return 24 end
         function E.setOptions(s, o) s.options = o end
         function E.setSelected(s, id) s.selected = id end
@@ -25279,7 +25286,7 @@ end)()
         local theme = function() return { colors = { text = col, textMuted = col, warning = col } } end
         local UI = { Theme = { create = theme }, Text = { wrap = function(s) return { s } end },
             Window = { new = function(o) return el({ width = o.width, height = o.height, title = o.title, onClose = o.onClose }) end },
-            Button = { new = function(o) return el({ title = o.title, onClick = o.onClick }) end },
+            Button = { new = function(o) return el({ title = o.title, onClick = o.onClick, active = o.active }) end },
             Dropdown = { new = function(o)
                 return el({ width = o.width, options = o.options, selected = o.selected, target = o.target, onChange = o.onChange })
             end, close = noop } }
@@ -25317,13 +25324,20 @@ end)()
         local p = RP.panel
         check(opened == true and p and p.win.visible and inUI[p.win] and pm.toggles == 1 and pm.lastLevel == 3
             and st.set == s45 and #toasts == 0, "屋頂（RoofPanel）open：建出面板、加進畫面，再開規劃、樓層設成玩家那層加 1")
-        p.shapeDD.onChange(p.shapeDD.target, "shed")
+        local function pickShape(id)
+            for _, s in ipairs(p.shapeBtns) do if s.id == id then s.btn.onClick() end end
+        end
+        local nShapes = #p.shapeBtns
+        pickShape("shed")
         local shedDirs = #p.dirDD.options
         p.dirDD.onChange(p.dirDD.target, "E")
         local shedOk = st.shape == "shed" and st.dir == "E" and shedDirs == 2 and p.dirDD.enabled and p.gableDD.enabled
-        p.shapeDD.onChange(p.shapeDD.target, "flat")
-        check(shedOk and st.shape == "flat" and st.dir == nil and p.dirDD.enabled == false and p.gableDD.enabled == false,
-            "屋頂（RoofPanel）換形狀、方向：RP.st 跟著變；45 度單斜只有兩個方向；平頂停用方向與山牆下拉")
+        pickShape("flat")
+        local lit = {}
+        for _, s in ipairs(p.shapeBtns) do if s.btn.active then lit[#lit + 1] = s.id end end
+        check(shedOk and st.shape == "flat" and st.dir == nil and p.dirDD.enabled == false and p.gableDD.enabled == false
+            and nShapes == #Roof.shapes(s45) and #lit == 1 and lit[1] == "flat",
+            "屋頂（RoofPanel）形狀鈕（照 Roof.shapes 一顆一顆）、方向：RP.st 跟著變、只亮選著的那顆；45 度單斜只有兩個方向；平頂停用方向與山牆下拉")
         p.gableDD.onChange(p.gableDD.target, "walls_exterior_roofs_01")
         local pickedOk = st.gableTs == "walls_exterior_roofs_01" and st.gable == g45 and not p.gableBad
         p.gableDD.onChange(p.gableDD.target, "walls_exterior_roofs_30_01")
@@ -25335,7 +25349,7 @@ end)()
         local pv = RP.preview(300, 300, 302, 302)
         calls, toasts = 0, {}
         local rel = RP.release(300, 300, 302, 302)
-        check(#pv.cells == 9 and rel and calls == 1 and total(last) == 9 and #toasts == 0,
+        check(#pv.cells == 9 and rel and calls == 1 and total(last) == 9 and #toasts == 1,
             "屋頂（RoofPanel）選了山牆再切平頂：預覽 9 格、放開整批加進藍圖")
 
         -- RB3：開關幾次、開著再開，畫面裡最多一個屋頂面板
@@ -25348,6 +25362,14 @@ end)()
         RP.open(0, "roofs_01_3")
         check(afterClose == 0 and shown() == 1 and RP.panel and inUI[RP.panel.win],
             "屋頂（RoofPanel）開關 4 次後畫面裡沒有留下視窗；開著再開只剩新的一個")
+        RP.panel.win:close()
+        -- 1128：建造視窗詳情選好的形狀帶進面板（第三個參數）；沒帶照上次的
+        RP.open(0, "roofs_01_3", "hip")
+        local hipOn = st.shape == "hip"
+        for _, s in ipairs(RP.panel.shapeBtns) do hipOn = hipOn and (s.btn.active == (s.id == "hip")) end
+        RP.panel.win:close()
+        RP.open(0, "roofs_01_3")
+        check(hipOn and st.shape == "hip", "屋頂（RoofPanel）open 第三個參數＝詳情選好的形狀：RP.st 換成它、那顆鈕亮；沒帶照上次的")
         RP.panel.win:close()
 
         -- RB8：手把玩家
@@ -25366,6 +25388,137 @@ end)()
         getPlayerScreenLeft, getPlayerScreenTop, getPlayerScreenWidth, getPlayerScreenHeight = realG.left, realG.top,
             realG.sw, realG.sh
         B.Window.ui = realG.wui
+    end
+
+    do -- 1128：示範房（Roof.layout 不看世界、RP.sample）、形狀鈕、認不出的原因
+        local function bag(groups)
+            local t, n = {}, 0
+            for _, g in ipairs(groups or {}) do
+                for _, c in ipairs(g.cells) do
+                    local k = g.id .. "@" .. c[1] .. "," .. c[2] .. "," .. c[3]
+                    t[k], n = (t[k] or 0) + 1, n + 1
+                end
+            end
+            return t, n
+        end
+        local function same(a, b)
+            local ta, na = bag(a)
+            local tb, nb = bag(b)
+            if na ~= nb or na == 0 then return false end
+            for k, v in pairs(ta) do if tb[k] ~= v then return false end end
+            return true
+        end
+        local function fills(groups)
+            for _, g in ipairs(groups or {}) do if g.id == Roof.FILL then return #g.cells end end
+            return 0
+        end
+        local realCell, cellCalls = getCell, 0
+        getCell = function(...)
+            cellCalls = cellCalls + 1
+            return realCell(...)
+        end
+        local eq, runs = true, 0
+        for _, set in ipairs({ s30, s45 }) do
+            for _, sh in ipairs(Roof.shapes(set)) do
+                for _, dd in ipairs(#sh.dirs > 0 and sh.dirs or { false }) do
+                    local a = Roof.layout(set, sh.id, dd or nil, 500, 500, 505, 503, 1, nil)
+                    local n0 = cellCalls
+                    local b = Roof.layout(set, sh.id, dd or nil, 500, 500, 505, 503, 1, nil, true)
+                    eq = eq and same(a, b) and cellCalls == n0
+                    runs = runs + 1
+                end
+            end
+        end
+        check(eq and runs >= 8, "屋頂（Roof）不看世界（第 10 個參數）：空地上 30／45 度每種形狀、方向排出來和看世界的一樣（"
+            .. runs .. " 種），而且不叫 getCell")
+        for x = 500, 505 do
+            for y = 500, 503 do square(x, y, 1, { flags = { solidfloor = true } }) end
+        end
+        local fa = fills(Roof.layout(s30, "gable", "EW", 500, 500, 505, 503, 1, nil))
+        local n1 = cellCalls
+        local fb = fills(Roof.layout(s30, "gable", "EW", 500, 500, 505, 503, 1, nil, true))
+        local n2 = cellCalls
+        for x = 500, 505 do
+            for y = 500, 503 do squares[x .. "," .. y .. ",1"] = nil end
+        end
+        check(fa == 0 and fb == 24 and n2 == n1, "屋頂（Roof）不看世界：屋頂層整片有地板時看世界的不補天花板、不看世界的照補 24 片（"
+            .. fa .. "／" .. fb .. "），不叫 getCell")
+
+        -- RP.sample：示範房一圈牆 18 片＋屋頂片（不含天花板），由遠到近排好、都在框內；同一組同形狀第二次回同一份不再拿貼圖
+        local realTex, texCalls = getTexture, 0
+        getTexture = function(n)
+            texCalls = texCalls + 1
+            local function c(v) return function() return v end end
+            return { n = n, getWidthOrig = c(128), getOffsetX = c(0), getOffsetY = c(0), getWidth = c(128), getHeight = c(256) }
+        end
+        st.gable = nil
+        local roofN = 0
+        for _, g in ipairs(Roof.layout(s30, "gable", "EW", 0, 0, 4, 3, 1, nil, true) or {}) do
+            if g.id ~= Roof.FILL then roofN = roofN + #g.cells end
+        end
+        local c0 = cellCalls
+        local d1 = RP.sample(s30, "gable", "EW")
+        local t1 = texCalls
+        local d2 = RP.sample(s30, "gable", "EW")
+        local t2 = texCalls
+        local d3 = RP.sample(s30, "hip", nil)
+        local okD, fill, walls = d1 ~= nil, false, 0
+        for i, it in ipairs(d1 or {}) do
+            if i > 1 and d1[i - 1].k > it.k then okD = false end
+            if it.x < 0 or it.y < 0 or it.x + it.w > d1.w or it.y + it.h > d1.h then okD = false end
+            if it.tex.n == Roof.FILL then fill = true end
+            if it.tex.n:find("^walls_exterior_house_02_") then walls = walls + 1 end
+        end
+        getTexture = realTex
+        check(okD and not fill and walls == 18 and roofN > 0 and #d1 == 18 + roofN and d2 == d1 and t2 == t1
+            and d3 and d3 ~= d1 and cellCalls == c0,
+            "屋頂（RoofPanel）示範房：牆 18 片＋屋頂 " .. roofN .. " 片（不畫天花板）、由遠到近、都在框內；同組同形狀回同一份，"
+                .. "換形狀另排；不叫 getCell（" .. tostring(d1 and #d1) .. " 片）")
+        getCell = realCell
+
+        -- RP.shapeButtons：Roof.shapes 幾種就幾顆、順序照它；只亮選著的；寬的一列排完，窄的換行；按下回那一種
+        local kids = {}
+        local parent = { addChild = function(_, c) kids[#kids + 1] = c end }
+        local BM = { fitWidth = function(s) s.width = #s.title * 7 + 20 end, setWidth = function(s, v) s.width = v end,
+            setX = function(s, v) s.x = v end, setY = function(s, v) s.y = v end }
+        local FU = { Button = { new = function(o)
+            return setmetatable({ title = o.title, onClick = o.onClick, active = o.active, height = 20 }, { __index = BM })
+        end } }
+        local picked
+        local sh45 = Roof.shapes(s45)
+        local wide, hW = RP.shapeButtons(FU, {}, parent, 10, 50, 2000, sh45, "hip", function(id) picked = id end)
+        local nKids = #kids
+        local narrow, hN = RP.shapeButtons(FU, {}, parent, 10, 50, 60, sh45, "hip", function(id) picked = id end)
+        local okW, okN = #wide == #sh45 and nKids == #sh45 and hW == 20, #narrow == #sh45 and hN > 20 * #sh45
+        for i, s in ipairs(wide) do
+            okW = okW and s.id == sh45[i].id and s.btn.y == 50 and (s.btn.active == true) == (s.id == "hip")
+            okN = okN and narrow[i].btn.width <= 60 and (i == 1 or narrow[i].btn.y > narrow[i - 1].btn.y)
+        end
+        wide[#wide].btn.onClick()
+        check(#sh45 >= 3 and okW and okN and picked == sh45[#sh45].id,
+            "屋頂（RoofPanel）形狀鈕：Roof.shapes 幾種就幾顆（" .. #sh45 .. "）、只亮選著的、寬的一列、窄的換行；按下回那一種")
+
+        -- RP.available 第三個回傳：認不出 NOFAMILY；貼圖還沒載好不報原因（✗ 誤報成認不出）；沒有 addMany OFF；圖被關 DISABLED
+        roofSet("late_roofs_30c", 0, F30.off)
+        lateMask["late_roofs_30c_3"] = true
+        local a1, l1, w1 = RP.available("roofs_shallow_x_0")
+        local a2, l2, w2 = RP.available("late_roofs_30c_0")
+        local keepAdd = B.PlanMode.addMany
+        B.PlanMode.addMany = nil
+        local a3, _, w3 = RP.available("roofs_30_01_5")
+        B.PlanMode.addMany = keepAdd
+        local realRes = Entry.resolve
+        Entry.resolve = function(name)
+            if name == Roof.FILL then return nil end
+            return realRes(name)
+        end
+        local a4, _, w4 = RP.available("roofs_30_01_5")
+        Entry.resolve = realRes
+        local a5, l5, w5 = RP.available("roofs_30_01_5")
+        check(a1 == false and l1 == false and w1 == "NOFAMILY" and a2 == false and l2 == true and w2 == nil
+            and a3 == false and w3 == "OFF" and a4 == false and w4 == "DISABLED" and a5 == true and l5 == false and w5 == nil,
+            "屋頂（RoofPanel）available 原因：認不出 NOFAMILY、還沒載好不報原因、沒有 addMany OFF、補天花板的圖被關 DISABLED、能用沒有原因（"
+                .. table.concat({ tostring(w1), tostring(w2), tostring(w3), tostring(w4) }, "／") .. "）")
     end
 
     st.pn, st.set, st.shape, st.dir, st.gable, st.gableTs = nil, nil, nil, nil, nil, ""
@@ -27668,7 +27821,7 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
             return el({ x = o.x, y = o.y, width = o.width, height = o.height, minWidth = o.minWidth, minHeight = o.minHeight })
         end },
         Button = { new = function(o)
-            local b = el({ width = o.width, height = o.height, title = o.title, icon = o.icon, style = o.style })
+            local b = el({ width = o.width, height = o.height, title = o.title, icon = o.icon, style = o.style, onClick = o.onClick })
             if not o.width then b:fitWidth() end
             return b
         end },
@@ -27718,7 +27871,7 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         check(r1 == "row1" and r2 == "slider" and r3 == "row4" and m1 >= 6 and m2 >= 6 and m3 >= 6,
             "只看能蓋的：三種排法右邊都留至少 6 px（" .. r1 .. " " .. m1 .. "、" .. r2 .. " " .. m2 .. "、" .. r3 .. " " .. m3 .. "）")
 
-        -- 屋頂助手鈕：選著屋頂、而且 RoofPanel.available 回 true 才有，占整套鈕的位置
+        -- 屋頂助手鈕：選著屋頂就有（占整套鈕的位置），RoofPanel.available 回 true 才能按；認不出時詳情與提示寫原因
         world({ sprite("roofs_01_3", 9903, { type = T.WestRoofB, keys = { RoofGroup = "1" } }),
             sprite("walls_interior_house_01_1", 9904, { type = T.wall, flags = { "collideW", "cutW" } }) })
         local realTex, realSM = getTexture, getScriptManager
@@ -27728,54 +27881,91 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         end
         place(1100, 700)
         local okAll = true
-        local function pick(name) -- 回：屋頂助手鈕出現、整套鈕藏起來
+        local function pick(name) -- 回：屋頂助手鈕出現而且能按、整套鈕藏起來
             v.selName = name
             local okP, err = pcall(W.prepareDetail, v)
             if not okP then print("    prepareDetail: " .. tostring(err)) end
             okAll = okAll and okP
-            return v.roofBtn.visible == true and v.setBtn.visible == false
+            return v.roofBtn.visible == true and v.roofBtn.enabled == true and v.setBtn.visible == false
         end
+        local function opText(s)
+            for _, o in ipairs(v.ops or {}) do if o.t == "text" and o.s == s then return true end end
+            return false
+        end
+        local RPreal = real.roofPanel
+        local function stubRP(o) return setmetatable(o, { __index = RPreal }) end -- 示範房、形狀鈕、st 用真的
         B.RoofPanel = nil
         local noPanel = pick("roofs_01_3")
+        local noPanelHidden = v.roofBtn.visible == false
         local asked
-        B.RoofPanel = { available = function(name) asked = name return false end, open = noop }
+        B.RoofPanel = stubRP({ available = function(name)
+            asked = name
+            return false, false, "NOFAMILY"
+        end, open = noop })
         v.setKey = nil
         local notAvail = pick("roofs_01_3")
+        local whyShown = v.roofBtn.visible == true and v.roofBtn.enabled == false and v.setBtn.visible == false
+            and v.roofBtn.tooltip == "IGUI_MBLD_Roof_NoSet" and opText("IGUI_MBLD_Roof_NoSet")
         local opened
-        B.RoofPanel = { available = function() return true end, open = function(pn, name) opened = { pn, name } end }
+        local realTexD = getTexture
+        getTexture = function(n) -- 示範房要貼圖（尺寸同 2x 圖塊）
+            local function c(x) return function() return x end end
+            return { n = n, getWidthOrig = c(128), getOffsetX = c(0), getOffsetY = c(0), getWidth = c(128), getHeight = c(256) }
+        end
+        B.RoofPanel = stubRP({ available = function() return true, false, nil end, open = function(pn, name, ...)
+            opened = { pn, name, ... }
+        end })
+        -- 認得出的一套（這段的世界只有一張屋頂圖，借 Roof 的三個入口給一套兩種形狀；示範房只剩一圈牆）
+        local RoofM = B.Roof
+        local keepRoof = { family = RoofM.family, shapes = RoofM.shapes, layout = RoofM.layout }
+        local fakeSet = { ts = "roofs_demo", base = 0, fam = "45" }
+        RoofM.family = function() return fakeSet end
+        RoofM.shapes = function() return { { id = "gable", dirs = { "EW", "NS" } }, { id = "hip", dirs = {} } } end
+        RoofM.layout = function() return {} end
         v.setKey = nil
         inval = 0
         local shown = pick("roofs_01_3")
+        local iso, nShape = false, #(v.roofShapes or {})
+        for _, o in ipairs(v.ops or {}) do if o.t == "iso" and o.demo and #o.demo > 0 then iso = true end end
+        local rowOk = nShape >= 1 and #(v.roofBtns or {}) == nShape and v.roofBtns[1].btn.parent == v.detail
+            and not opText("IGUI_MBLD_Roof_NoSet")
+        if rowOk then v.roofBtns[nShape].btn.onClick() end
+        local pickedShape, lastShape = v.roofShape, v.roofShapes and v.roofShapes[nShape] and v.roofShapes[nShape].id
         local sameSpot = v.roofBtn.x == v.setBtn.x and v.roofBtn.y == v.setBtn.y and v.roofBtn.width == v.setBtn.width
         local order = 0
         for i, c in ipairs(v.win.children) do
             if c == v.setBtn then order = i elseif c == v.roofBtn then order = order > 0 and i - order or -1 end
         end
         W.openRoof()
+        getTexture = realTexD
+        RoofM.family, RoofM.shapes, RoofM.layout = keepRoof.family, keepRoof.shapes, keepRoof.layout
         local wall = pick("walls_interior_house_01_1")
         local setBack = v.setBtn.visible == true
-        check(okAll and not noPanel and not notAvail and asked == "roofs_01_3",
-            "✗ 沒有 RoofPanel、或 available 回 false：詳情沒有屋頂助手鈕（整套鈕照舊在）")
+        check(okAll and not noPanel and noPanelHidden and not notAvail and whyShown and asked == "roofs_01_3",
+            "✗ 沒有 RoofPanel：沒有屋頂助手鈕；✗ 認不出整套（available 回 NOFAMILY）：鈕在但停用，提示與詳情寫「可以一片一片放」那句（整套鈕照舊藏）")
         check(okAll and shown and sameSpot and order == 1 and inval >= 1 and opened and opened[1] == W.playerNum
-            and opened[2] == "roofs_01_3",
-            "屋頂助手鈕：available 回 true 才出現、占整套鈕那一格、焦點順序緊跟在它後面；按下開 RoofPanel.open(玩家, 名稱)")
+            and opened[2] == "roofs_01_3" and opened[3] == pickedShape and pickedShape == lastShape and lastShape == "hip",
+            "屋頂助手鈕：available 回 true 才能按、占整套鈕那一格、焦點順序緊跟在它後面；按下開 RoofPanel.open(玩家, 名稱, 詳情選的形狀)")
+        check(okAll and iso and rowOk, "屋頂詳情：預覽框畫示範房（iso）、下面一排形狀鈕（" .. nShape .. " 顆，掛在詳情捲動區裡）、認得出不寫原因")
         check(okAll and not wall and setBack, "✗ 換到不是屋頂的項目：屋頂助手鈕收起、整套鈕回來")
         -- 貼圖遮罩還沒載好（available 回 false, true）：不記住，下一次重組詳情（約每秒）再判；載好了鈕就出現，不用換選擇
         local lateCalls, loaded = 0, false
-        B.RoofPanel = { available = function()
+        B.RoofPanel = stubRP({ available = function()
             lateCalls = lateCalls + 1
-            if loaded then return true, false end
-            return false, true
-        end, open = noop }
+            if loaded then return true, false, nil end
+            return false, true, nil
+        end, open = noop })
         v.setKey = nil
         local late1 = pick("roofs_01_3")
+        local late1Quiet = v.roofBtn.visible == true and v.roofBtn.enabled == false and v.roofWhy == nil
+            and not opText("IGUI_MBLD_Roof_NoSet")
         loaded = true
         local late2 = pick("roofs_01_3")
         local n2 = lateCalls
         local late3 = pick("roofs_01_3")
-        check(okAll and not late1 and late2 and n2 == 2 and late3 and lateCalls == 2,
-            "屋頂助手鈕：第一次貼圖還沒載好時沒有鈕、不記住；同一項下一次重組詳情再判，載好了鈕出現（不用換選擇），之後不再重判")
-        B.RoofPanel = { available = function() return true end, open = function(pn, name) opened = { pn, name } end }
+        check(okAll and not late1 and late1Quiet and late2 and n2 == 2 and late3 and lateCalls == 2,
+            "屋頂助手鈕：第一次貼圖還沒載好時鈕停用、不寫原因（✗ 誤報認不出）、不記住；同一項下一次重組詳情再判，載好了就能按（不用換選擇），之後不再重判")
+        B.RoofPanel = stubRP({ available = function() return true, false, nil end, open = function(pn, name) opened = { pn, name } end })
         place(380, 400) -- 窄版：屋頂助手和整套一樣只放圖示
         v.setKey = nil
         local narrowShown = pick("roofs_01_3")
