@@ -949,10 +949,11 @@
   "IGUI_MBLD_Indoor_FixHint": "按「补封顶」把缺的格子加进蓝图、标在上一层；照图盖才扣材料，按撤销可以整批收回",
   "IGUI_MBLD_Indoor_Big": "这一区超过 %1 格，不逐格查：用墙隔小一点再查",
   "IGUI_MBLD_Indoor_Under": "地下的楼层：本工具挖的地下室一律算室内",
-  "IGUI_MBLD_Indoor_Rule": "封闭的一区要每一格都盖住，整区才一起算室内；只盖住一部分时，盖住的格子能挡雨，但不算室内",
+  "IGUI_MBLD_Indoor_Rule": "封闭的一区每一格都盖住，整区就一定算室内；只盖住一部分时算不算看情况，以上面的实际结果为准",
   "IGUI_MBLD_Indoor_Note": "封顶是看不见的地板，上一层可以走上去，和屋顶助手补的天花板一样。扩建的房间没有原版的顶灯，用自由建造的灯接发电机。",
   "IGUI_MBLD_Indoor_Fix": "补封顶（%1 格）",
   "IGUI_MBLD_Indoor_Added": "已把 %1 格封顶加进蓝图，照图盖就会盖起来",
   "IGUI_MBLD_Indoor_Err_OFF": "蓝图打不开，补不了封顶",
-  "IGUI_MBLD_Seal": "封顶（看不见的地板）"
+  "IGUI_MBLD_Seal": "封顶（看不见的地板）",
+  "IGUI_MBLD_Indoor_InPart": "已经算室内；还有 %1 格上面没盖住"
 }

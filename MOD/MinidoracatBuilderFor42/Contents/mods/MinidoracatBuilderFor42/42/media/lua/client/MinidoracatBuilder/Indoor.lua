@@ -1,9 +1,10 @@
 -- 室內檢查（定稿 1.3 甲-1、甲-2）：右鍵「這裡算室內嗎？」查點到那一格所在的區域一次（不常駐、不掛事件、不加伺服器指令：
 -- 探針 P7 多人兩端的區域數字一致），框裡逐行寫結果；「補封頂」把缺的格子排成封頂（Entry.SEAL，看不見的地板）整批加進
 -- 藍圖（PlanMode.addMany，復原一次整個收回），照圖蓋才付料，材料、走位、權限全走既有的放置流程。
--- 算不算室內一律讀引擎的實際值（isInARoom／isOutside），不照蓋了幾成自己推：探針 P7b（專用服＋客戶端，兩端讀到的一樣）
--- 5×5 封閉區蓋 17 片時，有蓋的格 isInARoom＝false、isOutside＝false（擋雨但不算室內），補滿 25 片整區才 isInARoom＝true
--- （isInARoom 的第二條是區域層級的 isPlayerRoom，IsoGridSquare.java:10007-10009）。
+-- 算不算室內一律讀引擎的實際值（isInARoom／isOutside），不照蓋了幾成自己推：探針 P7c（單機、乾淨地）5×5 封閉區蓋到 13 片
+-- 引擎就替整區建房間（連沒蓋的格都 isInARoom＝true、isOutside＝false，WorldRegionToMetaGrid 的 getRoofedPercentage≥0.5），
+-- 12 片時有蓋的格只是 isOutside＝false；旁邊有地圖房子時建房間會被丟掉（P7b），要 25 片全蓋（區域的 isPlayerRoom，
+-- IsoGridSquare.java:10007-10009）才算。所以「再蓋 N 格」只寫全蓋保證的那個數。
 -- 作物看 isOutside（SFarmingSystem.lua:144-166）。睡眠、心情有沒有看室內沒查全，不寫。
 -- 框架缺或太舊時只跳通知（UI AGENTS 契約 3：不 error）。PlanMode、Window 晚綁定。
 require "MinidoracatBuilder/Entry"
@@ -128,6 +129,8 @@ function Indoor.lines(res)
     if res.big then add("bad", "IGUI_MBLD_Indoor_Big", tostring(Indoor.MAX)) end
     if res.inroom then
         add("ok", "IGUI_MBLD_Indoor_In")
+        -- 已算室內但沒蓋滿（單機過半就建房間）：只寫事實，沒蓋的格淋不淋雨看下面那行各格計數（P7c 沒蓋的格也 isOutside＝false）
+        if res.enclosed and not res.big and left > 0 then add("note", "IGUI_MBLD_Indoor_InPart", tostring(left)) end
     else
         add("bad", res.outside and "IGUI_MBLD_Indoor_Open_Sky" or "IGUI_MBLD_Indoor_Dry")
         if res.enclosed and not res.big then
@@ -152,7 +155,7 @@ function Indoor.lines(res)
         if #res.fix < n then add("note", "IGUI_MBLD_Indoor_NoFloor", tostring(n - #res.fix)) end
         if #res.fix > 0 then add("note", "IGUI_MBLD_Indoor_FixHint") end
     end
-    -- 規則那一句單獨一個 key：單機是否另有規則等探針 P7c，定稿只改這一句的 16 語
+    -- 規則那一句單獨一個 key：多人是否也過半就建房間等探針 seal2，定稿只改這一句的 16 語
     add("note", "IGUI_MBLD_Indoor_Rule")
     add("note", "IGUI_MBLD_Indoor_Note")
     return out

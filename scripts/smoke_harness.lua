@@ -31605,6 +31605,15 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     check(has(Lf, "IGUI_MBLD_Indoor_In") == "ok" and not has(Lf, "IGUI_MBLD_Indoor_FillAll")
         and not has(Lf, "IGUI_MBLD_Indoor_Cells") and not has(Lf, "IGUI_MBLD_Indoor_Missing"),
         "室內檢查：每格都蓋住的封閉區：算室內，不列缺格")
+    -- 已算室內但沒蓋滿（單機過半就建房間，P7c）：寫「已經算室內、還有 N 格沒蓋」，不寫「再蓋 N 格才算」
+    regions["186,185,0"] = region(12, true, 2, 1)
+    regions["187,185,0"] = regions["186,185,0"]
+    cell(186, 185, 1, { flags = { solidfloor = true } })
+    cell(187, 185, 0, { floor = {}, st = "room" })
+    local Lp = Indoor.lines(Indoor.check(cell(186, 185, 0, { floor = {}, st = "room" })))
+    check(has(Lp, "IGUI_MBLD_Indoor_In") == "ok" and has(Lp, "IGUI_MBLD_Indoor_InPart") == "note"
+        and not has(Lp, "IGUI_MBLD_Indoor_FillAll") and has(Lp, "IGUI_MBLD_Indoor_Missing"),
+        "室內檢查：已算室內但沒蓋滿：寫還有幾格沒蓋，不叫人再蓋才算")
     -- 沒圍起來：不逐格查、不寫格數
     regions["190,190,0"] = region(10, false, 5178, 0)
     local ro = Indoor.check(cell(190, 190, 0, { floor = {}, st = "open" }))

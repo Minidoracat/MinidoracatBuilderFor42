@@ -949,10 +949,11 @@
   "IGUI_MBLD_Indoor_FixHint": "„Uzupełnij sufit” dodaje brakujące pola do projektu i zaznacza je piętro wyżej; materiały zużywa dopiero budowanie według projektu, a Cofnij usuwa wszystko naraz",
   "IGUI_MBLD_Indoor_Big": "Ten obszar ma ponad %1 pól i nie jest sprawdzany pole po polu. Podziel go ścianami i sprawdź ponownie",
   "IGUI_MBLD_Indoor_Under": "Pod ziemią: piwnice wykopane tym narzędziem zawsze liczą się jako wnętrze",
-  "IGUI_MBLD_Indoor_Rule": "Zamknięty obszar liczy się jako wnętrze dopiero, gdy każde pole jest zakryte; przy częściowym zakryciu zakryte pola chronią przed deszczem, ale nie liczą się jako wnętrze",
+  "IGUI_MBLD_Indoor_Rule": "Zamknięty obszar z każdym polem zakrytym zawsze liczy się jako wnętrze; przy częściowym zakryciu to zależy – patrz wynik powyżej",
   "IGUI_MBLD_Indoor_Note": "Sufit to niewidzialna podłoga, po której można chodzić z piętra wyżej, jak sufity z Kreatora dachu. Dobudówki nie mają lampy sufitowej z gry; użyj lamp Build Anything podłączonych do generatora.",
   "IGUI_MBLD_Indoor_Fix": "Uzupełnij sufit (%1)",
   "IGUI_MBLD_Indoor_Added": "Dodano do projektu %1 pól sufitu; buduj według projektu, żeby je postawić",
   "IGUI_MBLD_Indoor_Err_OFF": "Nie udało się otworzyć projektu, nie dodano sufitu",
-  "IGUI_MBLD_Seal": "Sufit (niewidzialna podłoga)"
+  "IGUI_MBLD_Seal": "Sufit (niewidzialna podłoga)",
+  "IGUI_MBLD_Indoor_InPart": "Już liczy się jako wnętrze; nad %1 polami wciąż nic nie ma"
 }
