@@ -1262,6 +1262,7 @@ You can add the mod mid-save. When you remove it, everything you built stays, bu
 [list]
 [*] Once a rain-proof roof is built, the square below is no longer outdoors.
 [*] For the room to count as indoors (temperature), the level above also needs a floor.
+[*] [b]Right-click Build Anything > Does this count as indoors?[/b]: right-click the floor inside a room to see whether the area is enclosed, how many tiles the level above covers, whether it counts as indoors right now and what that means for crops, plus the tiles still uncovered. Press Fill Ceiling (N) to add those tiles to the blueprint as ceilings (invisible floors, 1 plank and 1 nail each), then build from the blueprint. Ceilings can be dismantled from the floor below too; if a roof piece sits on the same tile, dismantle the roof first.
 [*] Sloped roofs from the Roof Helper, 30-degree and 45-degree, get a ceiling tile under every tile (except tiles that already have a floor on the roof's level). Once built from blueprint, an enclosed room counts as indoors and you stay dry inside when it rains; this holds for Gable, Hip and Shed alike.
 [*] Houses built in older versions sometimes didn't count as indoors even when enclosed and roofed. After updating, they fix themselves when you load the game and return to the house; no need to rebuild.
 [/list]
