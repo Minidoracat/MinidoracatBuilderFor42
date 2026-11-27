@@ -3681,6 +3681,12 @@ local function dismantleScenario()
         check(qg == "S1 S2 S3" and lg:sub(1, 9) == "S1 W260 D" and not lg:find("OCCUPIED", 1, true)
             and gone({ 261, 262, 263 }) and sg and sg.done == 3,
             "一次拆一排、人站在還沒拆的那件上：站位不挑同一批還沒拆的格子（" .. qg .. " → " .. lg .. "）")
+        -- (h) 別人站著的格子不挑站位（unbuild-mp 實機：拆完 262 再拆 264，最近的鄰格 263 有 B，走過去被擋、拆到一半停下）
+        local qh, rh = go({ 262, 264 }, nil, 261)
+        at(263, 261, 0).moving = { {} }
+        local lh, sh = rh()
+        check(qh == "S1 S2" and lh == "S1 D1 S2 W265 D2" and gone({ 262, 264 }) and sh and sh.done == 2,
+            "拆一排、中間那格有別人站著：站位不挑有人的格子（" .. qh .. " → " .. lh .. "）")
         -- 建造作弊照舊原地拆、不走開：伺服器照算自己 OCCUPIED
         local keepMenu = ISBuildMenu
         ISBuildMenu = { cheat = true }

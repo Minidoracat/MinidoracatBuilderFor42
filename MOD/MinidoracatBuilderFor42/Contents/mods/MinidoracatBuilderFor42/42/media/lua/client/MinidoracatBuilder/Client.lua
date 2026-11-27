@@ -433,6 +433,21 @@ local function unbuildSkip(b, i, it, wide)
             skip[#skip + 1] = cell:getGridSquare(o.x, o.y, o.z)
         end
     end
+    -- 別人、殭屍、動物站著的鄰格不挑（AdjacentFreeTileFinder 不看格上有沒有人，AdjacentFreeTileFinder.java:184-196）：
+    -- 站不上去（unbuild-mp 實機：A 拆完 (2,6) 再拆 (4,6)，最近的鄰格是 B 站的 (3,6)，拆到一半停下、A 停在 B 那格）
+    local z = it.z > math.floor(b.player:getZ()) and it.z - 1 or it.z
+    for dy = -1, 1 do
+        for dx = -1, 1 do
+            local s = cell:getGridSquare(it.x + dx, it.y + dy, z)
+            local m = s and s:getMovingObjects()
+            for k = 0, (m and m:size() or 0) - 1 do
+                if m:get(k) ~= b.player then
+                    skip[#skip + 1] = s
+                    break
+                end
+            end
+        end
+    end
     return skip
 end
 
