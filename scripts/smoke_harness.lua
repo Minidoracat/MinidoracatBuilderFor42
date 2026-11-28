@@ -31977,6 +31977,10 @@ print("情境（OrphanDoors）：圖塊包拿掉後的空圖門換成原版門�
         function d:transmitModData() end
         function d:getContainerCount() return 0 end
         function d:isFloor() return false end
+        d.att = {} -- 附加圖（第 24 項）：引擎沒有時回 null
+        function d:getAttachedAnimSprite() return #self.att > 0 and javaList(self.att) or nil end
+        function d:addAttachedAnimSprite(s) self.att[#self.att + 1] = { getParentSprite = function() return s end } end
+        function d:transmitUpdatedSpriteToClients() self.upd = (self.upd or 0) + 1 end
         return d
     end
     IsoDoor = { new = function(_, sq, name, north)
@@ -32211,6 +32215,71 @@ print("情境（OrphanDoors）：圖塊包拿掉後的空圖門換成原版門�
         if na then Ledger.forgetDoor(na) end
     end
 
+    -- 23. 記號拆不出圖集與編號（配方記號、數字、空字串）：不走車庫門（以前 n－back 丟錯被 pcall 吞、永遠不換），照單扇換
+    x = zone()
+    local odd = { put(x + 2, 804, true, { mark = "recipe:Base.MyDoor" }), put(x + 4, 804, true, { mark = 5 }),
+        put(x + 6, 804, true, { mark = "" }) }
+    local mark23 = #logs + 1
+    load(odd)
+    tick()
+    local all23 = #built == 3 and pending() == 0 and not logged("ORPHAN fix failed", mark23)
+    for i = 1, 3 do
+        local d = doorIn(x + 2 * i, 804, true)
+        all23 = all23 and d ~= odd[i] and d.name == SD .. 1 and d.md.builderEntry == SD .. 1
+    end
+    check(all23, "OrphanDoors 23：記號是 recipe:…、數字、空字串的空圖門 → 照單扇換好（不丟錯、不卡著）")
+
+    -- 24. 車庫門上本工具掛的牆面疊圖：舊片移除時覆蓋帳本不清（getGarageDoor 找不到空圖門）→ 掛到新片、帳本照舊；
+    -- 圖也不在了的那張退料掉地上、帳本清掉；別的 MOD 的附加圖照掛。換成單扇門（不是宿主）的退料掉地上、記號拿掉
+    local Overlays = MinidoracatBuilder.Overlays
+    local OV, GONE, OTHER = "ovtest_01_0", "ovgone_01_0", "othermod_01_0"
+    add(OV, "attachedN") add(OTHER, "attachedN")
+    local function hang(d, names, marks)
+        for _, s in ipairs(names) do d:addAttachedAnimSprite(spriteMap[s] or sprite(s, 0)) end
+        d.md.builderOverlays = marks
+    end
+    local function garageAt(sq) -- 照引擎：屬性帶 GarageDoor 的才算（空圖門的屬性是 null）
+        function sq:getGarageDoor(north)
+            for _, o in ipairs(self.objects) do
+                local p = o.class == "IsoDoor" and o.north == north and o:getProperties()
+                if p and p:has("GarageDoor") then return o end
+            end
+            return nil
+        end
+    end
+    x = zone()
+    local g24 = garage(x, true, false, 3)
+    local hsq = g24[1]:getSquare()
+    garageAt(hsq)
+    hang(g24[1], { OV, GONE, OTHER }, { [OV] = true, [GONE] = true })
+    Overlays.put(hsq, OV, { ["Base.Nails"] = 2 }, "N")
+    Overlays.put(hsq, GONE, { ["Base.Nails"] = 3 }, "N")
+    local mark24 = #logs + 1
+    load(g24)
+    tick()
+    local h24 = doorIn(x + 1, 805, true)
+    local names24 = {}
+    for _, e in ipairs(h24 and h24.att or {}) do names24[#names24 + 1] = e.getParentSprite():getName() end
+    local own24 = h24 and h24.md.builderOverlays
+    local kept = Overlays.get(hsq, OV, "N")
+    check(isGarage(x, true, false, 3) and h24 ~= g24[1] and table.concat(names24, ",") == OV .. "," .. OTHER
+        and own24 and own24[OV] and own24[GONE] == nil and kept and kept["Base.Nails"] == 2
+        and Overlays.get(hsq, GONE, "N") == nil and hsq.dropped["Base.Nails"] == 3 and (h24.upd or 0) >= 1
+        and logged("ORPHAN overlay " .. (x + 1) .. ",805,0 N " .. GONE, mark24),
+        "OrphanDoors 24：車庫門頭片的疊圖掛到新片、帳本照舊；圖不在的退 3 根釘子在地上、帳本清掉；別的附加圖照掛（"
+        .. table.concat(names24, ",") .. "）")
+    Overlays.forget(hsq, OV, "N")
+    x = zone()
+    a = put(x + 2, 804, true, { mark = "mysd_01_1" })
+    hang(a, { OV }, { [OV] = true })
+    Overlays.put(a:getSquare(), OV, { ["Base.Nails"] = 4 }, "N")
+    load({ a })
+    tick()
+    na = doorIn(x + 2, 804, true)
+    check(na and na ~= a and #na.att == 0 and na.md.builderOverlays == nil and Overlays.get(a:getSquare(), OV, "N") == nil
+        and a:getSquare().dropped["Base.Nails"] == 4,
+        "OrphanDoors 24：記號寫著掛了疊圖、換成單扇門（不是那條邊的宿主）→ 不掛、記號拿掉、退料掉地上、帳本清掉")
+
     -- 7. 雙開門旁邊緊貼一扇同圖集的單扇門
     x = zone()
     local parts = double(x, true, false)
@@ -32380,7 +32449,8 @@ print("情境（OrphanDoors）：圖塊包拿掉後的空圖門換成原版門�
         "OrphanDoors 19：帳本還沒建 → 不動、回呼留著；建好後下一次 OnTickEvenPaused 換好並摘掉")
 
     -- 22. 通知附近玩家（決定 2＝B）：一處＝一組（雙開門 4 片算 1 處）、同一輪合併一則；每軸 ≤143 格、不限樓層；
-    -- 當下沒人在範圍內的進補發清單，玩家本次開機第一次送指令補一則、第二次不發；清單不因發送而刪；上限 256 丟最舊
+    -- 當下沒人在範圍內的進補發清單，玩家本次開機送指令時補一則（發了才記：遠處的走近後下一個指令補）、收過的不再發；
+    -- 清單不因發送而刪；上限 256 丟最舊
     local function notes(from, who)
         local out = {}
         for i = from, #sent do
@@ -32423,7 +32493,14 @@ print("情境（OrphanDoors）：圖塊包拿掉後的空圖門換成原版門�
     cmd(pa) cmd(pd) cmd(pe)
     local nd, ne = notes(from, pd), notes(from, pe)
     check(#notes(from, pa) == 0 and #nd == 1 and nd[1].args.n == 1 and #ne == 1 and ne[1].args.n == 1,
-        "OrphanDoors 22：同一帶的另一位玩家第一次送指令也收得到（清單不因發送而刪）；遠處的、當下收過的不補")
+        "OrphanDoors 22：同一帶的另一位玩家第一次送指令也收得到（清單不因發送而刪）；遠處的不補")
+    pa.pos.x, pa.pos.y = NX + 10.5, 804.5 -- 走近（第一次送指令時清單上沒有他附近的，沒記成收過）
+    from = #sent + 1
+    cmd(pa)
+    local na2 = notes(from, pa)
+    cmd(pa)
+    check(#na2 == 1 and na2[1].args.n == 1 and #notes(from, pa) == 1,
+        "OrphanDoors 22：遠處的玩家第一次送指令不發也不記，走近後下一個指令補一則、再下一個不發")
     -- 沒人在線：進清單；上限 256，滿了丟最舊
     zone()
     local many = {}

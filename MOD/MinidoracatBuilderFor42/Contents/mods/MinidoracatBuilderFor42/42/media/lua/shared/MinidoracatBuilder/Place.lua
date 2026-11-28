@@ -2309,9 +2309,9 @@ local function doubleDoor(X, x, y, z, north, open, Ledger)
     return wait and "wait" or nil
 end
 
--- X（有記號）是本工具車庫門的一片：依序試 X 是中段、頭片、尾片（頭片編號 H、中段 H+1、尾片 H+2），往 −d 走到頭片、再往 +d 走到
--- 尾片，每片都要空圖、同方向、有記號、同圖集。寬 2 的要頭片有帳本（不然並排兩扇編號差 2 的單扇門會被當成一座）。成立的不只一個
--- 時取頭片有帳本的那一個（兩款連號的車庫門緊貼並排）。走到沒載入的格子、帳本證實有一組跨過去 → "wait"
+-- X（記號拆得出圖集與編號，orphanGroup 先擋）是本工具車庫門的一片：依序試 X 是中段、頭片、尾片（頭片編號 H、中段 H+1、尾片 H+2），
+-- 往 −d 走到頭片、再往 +d 走到尾片，每片都要空圖、同方向、有記號、同圖集。寬 2 的要頭片有帳本（不然並排兩扇編號差 2 的單扇門
+-- 會被當成一座）。成立的不只一個時取頭片有帳本的那一個（兩款連號的車庫門緊貼並排）。走到沒載入的格子、帳本證實有一組跨過去 → "wait"
 local function garageDoor(X, x, y, z, north, Ledger)
     local ts, n = entryOf(X)
     local dx, dy = north and 1 or 0, north and 0 or -1
@@ -2368,13 +2368,49 @@ local function orphanGroup(X)
     local kind, parts = doubleDoor(X, x, y, z, north, X:isOpen(), Ledger)
     if kind == "double" then return kind, parts end
     local wait = kind == "wait"
-    if markOf(X) then
+    if entryOf(X) then -- 拆不出編號的記號（配方的 recipe:…、空字串、非字串）不會是車庫門的一片：照單扇換
         kind, parts = garageDoor(X, x, y, z, north, Ledger)
         if kind == "garage" then return kind, parts end
         wait = wait or kind == "wait"
     end
     if wait then return "wait" end
     return markOf(X) and "single" or "foreign"
+end
+
+-- 車庫門上本工具掛的牆面疊圖（Place.wallAt 那條邊沒有牆、窗時退到車庫門）：舊片的附加圖 hung（移除前讀的）掛到新片。舊片移除時
+-- 覆蓋帳本不會清（空圖門的屬性表是 null，getGarageDoor 找不到它，Overlays.drop 對不上），新片接著當宿主就照舊有效；
+-- 新片不是那條邊的宿主（換成單扇門）或那張圖也不在了的，帳本那幾筆的退料掉在地上、清掉，記號跟著拿掉。別的附加圖照掛
+local function carryOverlays(new, sq, north, hung)
+    local md, edge = new:getModData(), north and "N" or "W"
+    local Overlays = MinidoracatBuilder.Overlays
+    local host = Place.wallAt(sq, edge) == new
+    local own = type(md.builderOverlays) == "table" and md.builderOverlays or {}
+    local keep, any = {}, false
+    for _, spr in ipairs(hung) do
+        local name = spr:getName()
+        if host or not own[name] then
+            new:addAttachedAnimSprite(spr)
+            if own[name] then keep[name], any = true, true end
+        end
+    end
+    if md.builderOverlays ~= nil then md.builderOverlays = any and keep or nil end
+    local ledger = host and Overlays and Overlays.at(sq, edge) or {}
+    if not host and Overlays then -- 不是宿主：只清舊片記號寫著的（那條邊的帳本可能是別的宿主的）
+        for name in pairs(own) do ledger[name] = type(name) == "string" and Overlays.get(sq, name, edge) or nil end
+    end
+    for name, items in pairs(ledger) do
+        if not keep[name] then
+            for ft, c in pairs(items) do
+                for _ = 1, c do sq:AddWorldInventoryItem(ft, 0.5, 0.5, 0) end
+            end
+            Overlays.forget(sq, name, edge)
+            print(LOG .. "ORPHAN overlay " .. at(sq) .. " " .. edge .. " " .. name .. " -> gone, refund dropped")
+        end
+    end
+    if #hung > 0 then
+        new:transmitUpdatedSpriteToClients()
+        new:transmitModData()
+    end
 end
 
 -- 拆掉 old、原位放原版門 name（開著的圖 openName），回換了幾片（old 已經不在格子上回 0）。moves＝雙開門第 2、3 片：開著時
@@ -2385,6 +2421,12 @@ local function rebuildDoor(old, name, openName, ours, moves, label)
     local keyId, byKey, locked, hp = old:getKeyId(), old:isLockedByKey(), old:isLocked(), old:getHealth()
     local md, sheet = old:hasModData() and old:getModData(), old:HasCurtains() ~= nil
     local was, moved = markOf(old), moves and open
+    local list, hung = old:getAttachedAnimSprite(), {} -- 圖還在的才掛（圖塊包一起拿掉的那幾張不掛）
+    for i = 0, (list and list:size() or 0) - 1 do
+        local spr = list:get(i):getParentSprite()
+        local s = spr and spr:getName()
+        if s and Entry.sprite(s) then hung[#hung + 1] = spr end
+    end
     if sq:transmitRemoveItemFromSquare(old, false) == -1 then return 0 end
     local new = IsoDoor.new(getCell(), sq, moved and openName or name, north)
     if open then
@@ -2407,6 +2449,7 @@ local function rebuildDoor(old, name, openName, ours, moves, label)
     -- 門上的床單是門自己的欄位，沒有不用角色的掛法（IsoDoor.java:2261-2263,2343-2346）：掉在地上
     if sheet then sq:AddWorldInventoryItem("Base.Sheet", 0.5, 0.5, 0) end
     finish(sq, new, not moved and edgeIndex(sq, "door", north) or nil)
+    if #hung > 0 or (md and md.builderOverlays ~= nil) then carryOverlays(new, sq, north, hung) end
     Place.repush(sq, "door", new)
     sq:RecalcAllWithNeighbours(true)
     print(LOG .. "ORPHAN door " .. at(sq) .. (north and " N " or " W ") .. label .. " open=" .. tostring(open) .. " locked="
@@ -2485,7 +2528,7 @@ end
 -- 通知附近玩家（使用者決定 2＝B）：一處＝一次 fixOrphan（一組雙開門、一座車庫門、一片窗簾各算一處），同一輪合併一則。
 -- 附近＝每軸水平距離 ≤ NOTICE_R，不限樓層：伺服器替玩家載入他 ±range/2*8 格碰到的整塊 64 格 ServerCell（ServerMap.java:260-268），
 -- range 夾在 12..20（GameServer.java:2836）→ 因他載入的格子每軸最遠 80+63 格；單機的 chunk map 最多 19 塊（IsoChunkMap.java:114-119），更近。
--- 當下沒人在範圍內的記進 unseen（只在記憶體、不存檔），玩家本次開機第一次送指令時補發（Place.orphanNotice）；不因發送而刪，
+-- 當下沒人在範圍內的記進 unseen（只在記憶體、不存檔），玩家送指令時補發（Place.orphanNotice）；不因發送而刪，
 -- 同一帶的其他玩家進服也收得到
 local NOTICE_R, NOTICE_MAX = 143, 256
 local unseen, noticed = {}, {}
@@ -2523,12 +2566,14 @@ local function noticeRound(pts)
         end
     end
 end
--- 伺服器分派每個指令最前面叫：沒有待補發的、或這位玩家這次開機已經查過就不做；只查一次，不論有沒有發
+-- 伺服器分派每個指令最前面叫：沒有待補發的、或這位玩家這次開機已經收過就不做。發了才記：進服時還在遠處的，走近後下一個指令
+-- 補發。成本：還沒收過的玩家每個指令掃一次 unseen（最多 NOTICE_MAX 筆）
 function Place.orphanNotice(player)
     if #unseen == 0 or noticed[player:getUsername()] then return end
-    noticed[player:getUsername()] = true
     local n = nearCount(player, unseen)
-    if n > 0 then notice(player, n) end
+    if n == 0 then return end
+    noticed[player:getUsername()] = true
+    notice(player, n)
 end
 
 local orphans, waiting, fixing = {}, nil, false
