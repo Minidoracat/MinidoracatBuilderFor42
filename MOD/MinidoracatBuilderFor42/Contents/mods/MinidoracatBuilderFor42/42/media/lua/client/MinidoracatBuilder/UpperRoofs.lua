@@ -376,18 +376,30 @@ local function pick(s, hx, hy)
     local h, hq = hole(hx, hy, s.z)
     -- 洞裡本來就有 SpriteGridPos 的格（多格家具）：格上出現的款這次不掛（掛了那格就整格照畫、遮住玩家），用到它的候選格不收。
     -- 直接問世界、不靠掃描的 ban：清單滿 400 片後上面的層不掃，洞格最遠偏移 24 格也超過半徑 R。叫的時候都還沒換上
-    -- （scan 在 UR.draw 的 RS.restore 之後、UR.on 在寫入之前），格上的旗標都是本來的
-    local hb, cell = {}, getCell()
+    -- （scan 在 UR.draw 的 RS.restore 之後、UR.on 在寫入之前），格上的旗標都是本來的。
+    -- 這種格上有上一次挑中（掛過）的款：它在洞外時被引擎整格照畫過、烤進繪製快取，剛進洞這次不掛了也要重烤一次（記進 s.hn，
+    -- 下一次換上或改畫虛影時標髒）。上一次挑中的款不會在當時的 hb 裡，所以這裡碰到的都是剛進洞（或剛冒出旗標）的格
+    local hb, was, hn, cell = {}, {}, s.hn, getCell()
+    for i = 1, s.rs and #s.rs or 0 do was[s.rs[i]] = true end
     for i = 1, #hq, 3 do
         local sq = cell:getGridSquare(hq[i], hq[i + 1], hq[i + 2])
         if sq and sq:has("SpriteGridPos") then
             local objs = sq:getObjects()
+            local hit = false
             for j = 0, objs:size() - 1 do
                 local spr = objs:get(j):getSprite()
-                if spr then hb[spr] = true end
+                if spr then
+                    hb[spr] = true
+                    hit = hit or was[spr] == true
+                end
+            end
+            if hit then
+                hn = hn or {}
+                hn[#hn + 1], hn[#hn + 2], hn[#hn + 3] = hq[i], hq[i + 1], hq[i + 2]
             end
         end
     end
+    s.hn = hn
     local rs, rg, rq, rc, rk, zs, rf, rsz, keys, seen = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
     for i = 1, #s.cq do
         local r = s.cq[i]
@@ -571,6 +583,10 @@ function UR.on(pn, idle, restart)
     end
     if ghost then
         s.swapped, s.redo = false, nil
+        if s.hn then
+            dirty(s.hn) -- 剛進洞的格烤過整格照畫的屋頂：重畫一次
+            s.hn = nil
+        end
         if s.was then
             dirty(s.dq) -- 快取裡烤著屋頂：重畫一次
             s.was, s.dq, s.dsig = false, nil, nil
@@ -591,6 +607,14 @@ function UR.on(pn, idle, restart)
     elseif s.dsig ~= s.sig then
         q = changed(s.dq, s.dk, s.rc, s.rk)
         s.dq, s.dk, s.dsig = s.rc, s.rk, s.sig
+    end
+    -- 剛進洞、烤過整格照畫的格（pick 記的 s.hn）跟這次進出的格一起標髒一次；併進 q 讓繪前被換回時照樣欠著
+    if s.hn then
+        dirty(s.hn)
+        local m = {}
+        for i = 1, q and #q or 0 do m[i] = q[i] end
+        for i = 1, #s.hn do m[#m + 1] = s.hn[i] end
+        q, s.hn = m, nil
     end
     -- 全部寫完才算換上：中途出錯時這一幀照畫虛影，下一次換上整批重烤
     s.was, s.swapped = false, false
@@ -730,7 +754,8 @@ function UR.sync()
         UR.off()
         for _, s in pairs(per) do
             if s.was then dirty(s.dq) end
-            s.was, s.dq, s.dsig, s.rn, s.cq, s.swapped, s.pend = false, nil, nil, 0, nil, false, false
+            dirty(s.hn)
+            s.was, s.dq, s.dsig, s.rn, s.cq, s.swapped, s.pend, s.hn = false, nil, nil, 0, nil, false, false, nil
         end
         grids = {}
     elseif swap and not B.RoofShow.wanted(swap.pn, swap.idle) then

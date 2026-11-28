@@ -37084,6 +37084,26 @@ end)()
     W[key(328, 328, 7)] = nil
     RS.touch()
     now = now + 600 step() step()
+    -- 洞外時被整格照畫（烤進繪製快取）的洞格 B，走一步進洞：這款不掛了，B 那格也要重烤一次（不只看當下畫不畫）
+    do
+        local sqZ = mk(328, 328, 7, { objs = { obj(hA) } })
+        sqZ.props.SpriteGridPos = true
+        px = 303
+        RS.touch()
+        now = now + 600 step()
+        local outPaint, inPaint
+        step(function() outPaint = paints(sqZ) end)
+        px = 304
+        dirt = {}
+        step(function() inPaint = paints(sqZ) end)
+        local hit = false
+        for _, k in ipairs(dirt) do if k == "328,328,7" then hit = true end end
+        check(outPaint and not inPaint and hit,
+            "洞外整格照畫過的洞格（d=7）走一步進洞：這款不掛、那格標髒重烤（" .. table.concat(dirt, " ") .. "）")
+        W[key(328, 328, 7)] = nil
+        RS.touch()
+        now = now + 600 step() step()
+    end
     end
     -- 動態掛的處理器：第一次執行排在換上之後，讀 sprite 的 grid 前先換回（目錄整理照實跑一次）；UR.off 換回前自己比對 grid 不算
     local reads = 0
