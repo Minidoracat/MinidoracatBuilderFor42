@@ -35811,6 +35811,10 @@ end)()
     local function piece(name, id, flags)
         local s = sprite(name, id, { type = T.normal, flags = flags })
         function s:RenderGhostTileColor(x, y, z, r, g, b, a) drawn[#drawn + 1] = { name, x, y, z, r, a } end
+        function s:setSpriteGrid(g)
+            if g then gridSets = gridSets + 1 end
+            self.grid = g
+        end
         return s
     end
     mk(302, 301, 1, { objs = { obj(piece("roofs_ur_01_0", 42104, { "solidfloor" })) } })
@@ -36130,12 +36134,17 @@ end)()
         renderedRS()
         render()
     end
-    local sqA, sqB, sqF = W[key(301, 301, 1)], W[key(303, 303, 1)], W[key(302, 301, 1)]
-    local function on() return hA.grid ~= nil and hB.grid ~= nil and sqA.props.SpriteGridPos and sqB.props.SpriteGridPos end
-    local function clean()
-        return hA.grid == nil and hB.grid == nil and not sqA.props.SpriteGridPos and not sqB.props.SpriteGridPos
-            and not sqF.props.SpriteGridPos
+    local sqA, sqB, sqF, sqG = W[key(301, 301, 1)], W[key(303, 303, 1)], W[key(302, 301, 1)], W[key(304, 302, 1)]
+    local flatS, gableS = sqF.objs[1].getSprite(), sqG.objs[1].getSprite()
+    local function on()
+        return hA.grid ~= nil and hB.grid ~= nil and flatS.grid ~= nil and gableS.grid ~= nil and sqA.props.SpriteGridPos
+            and sqB.props.SpriteGridPos and sqF.props.SpriteGridPos and sqG.props.SpriteGridPos
     end
+    local function clean()
+        return hA.grid == nil and hB.grid == nil and flatS.grid == nil and gableS.grid == nil and not sqA.props.SpriteGridPos
+            and not sqB.props.SpriteGridPos and not sqF.props.SpriteGridPos and not sqG.props.SpriteGridPos
+    end
+    local REAL4 = "301,301,1 302,301,1 303,303,1 304,302,1"
     px, py, pz = 304, 304, 0
     always.v, upper.v = true, 2
     RS.sync()
@@ -36154,15 +36163,15 @@ end)()
         local g = hA.grid
         layout = g ~= nil and g:getLevels() == 8 and g:getSprite(0, 0, 7) == hA and g:getAnchorSprite() == nil
     end)
-    check(during and not sqF.props.SpriteGridPos, "換上：real 格兩片斜屋頂掛 grid、兩格 set SpriteGridPos；只有平屋頂的格不動")
+    check(during, "換上：real 格四片屋頂片（斜 2、平屋頂 1、山牆板 1）都掛 grid、四格 set SpriteGridPos")
     check(layout, "grid 8 層、sprite 在第 7 層、第 0 層空著（getAnchorSprite 回 nil）")
-    check(names() == "roofs_ur_01_0 roofs_ur_01_1", "換了那一幀：real 格上的片與依附的封板不畫虛影，其他照畫（" .. names() .. "）")
+    check(names() == "", "換了那一幀：real 格上的片與依附的封板都不畫虛影（" .. names() .. "）")
     check(clean(), "OnPostRender 之後：grid 全回 nil、SpriteGridPos 全清")
     table.sort(dirt)
-    check(table.concat(dirt, " ") == "301,301,1 303,303,1", "換上第一幀：兩個 real 格各標髒一次（" .. table.concat(dirt, " ") .. "）")
+    check(table.concat(dirt, " ") == REAL4, "換上第一幀：四個 real 格各標髒一次（" .. table.concat(dirt, " ") .. "）")
     dirt, gridSets = {}, 0
     for _ = 1, 5 do step() end
-    check(#dirt == 0 and gridSets == 10, "站著 5 幀：每幀照換（" .. gridSets .. "）、不再標髒（" .. #dirt .. "）")
+    check(#dirt == 0 and gridSets == 20, "站著 5 幀：每幀照換（" .. gridSets .. "）、不再標髒（" .. #dirt .. "）")
     check(pcall(RS.restore) and pcall(RS.restore) and clean(), "換回連叫兩次不出錯")
     -- UR.draw 開頭的 RS.restore：換著時直接叫 draw（不經 RoofShow 的 OnPostRender），重掃前先換回，real 格照收
     tickRS()
@@ -36175,6 +36184,38 @@ end)()
     local rnOn
     step(function() rnOn = on() end)
     check(rnOn, "那次重掃照收 real 格（不會把自己 set 的 SpriteGridPos 當成本來就有的）")
+    -- 玩家看得到自己：站在 H 後面（296,296），擋住玩家的那幾條線經過 301,301,1 與 302,301,1，這兩格退回虛影
+    px, py = 296, 296
+    now = now + 600 step()
+    local holeOn, holeOff
+    dirt = {}
+    step(function()
+        holeOn = hB.grid ~= nil and gableS.grid ~= nil and sqB.props.SpriteGridPos and sqG.props.SpriteGridPos
+        holeOff = not sqA.props.SpriteGridPos and not sqF.props.SpriteGridPos
+    end)
+    table.sort(dirt)
+    check(holeOn and holeOff and names() == "roofs_ur_01_0 urf_01_0 urh_01_0",
+        "擋住玩家的格（遮擋線上）不收 real、照畫虛影（連依附的封板），其他照換（" .. names() .. "）")
+    check(table.concat(dirt, " ") == "301,301,1 302,301,1", "洞跟著玩家：只標髒進出 real 的兩格（" .. table.concat(dirt, " ") .. "）")
+    px, py = 304, 304
+    now = now + 600 step()
+    dirt = {}
+    step()
+    table.sort(dirt)
+    check(table.concat(dirt, " ") == "301,301,1 302,301,1", "走回來：那兩格回 real，只標髒它們（" .. table.concat(dirt, " ") .. "）")
+    -- 格上有一片掛不了（能搬的山牆板）：整格不收，兩片都畫虛影（不然那片 MinusFloor 引擎不畫、也沒虛影）
+    local mvG = piece("roofs_urm_01_1", 42131)
+    mvG.getProperties = function() return { has = function(_, k) return k == "IsMoveAble" end } end
+    sqA.objs = { obj(hA), obj(mvG) }
+    RS.touch()
+    now = now + 600 step()
+    local partOn
+    step(function() partOn = sqA.props.SpriteGridPos or hA.grid ~= nil or mvG.grid ~= nil end)
+    check(not partOn and sqB.props.SpriteGridPos == nil and names():find("roofs_urm_01_1", 1, true) and names():find("urh_01_0", 1, true),
+        "格上有一片掛不了：整格不收、兩片都畫虛影（" .. names() .. "）")
+    sqA.objs = { obj(hA) }
+    RS.touch()
+    now = now + 600 step() step()
     -- 換上中途出錯：已經掛上的照樣換回
     local setB = hB.setSpriteGrid
     hB.setSpriteGrid = function(self, g) if g then error("boom") end return setB(self, g) end
@@ -36185,14 +36226,14 @@ end)()
     hB.setSpriteGrid = setB
     check(not okBoom and half and clean(), "換上中途出錯：已經掛上的 grid 換回時照清")
     renderedRS()
-    -- real 格變了：舊的與新的都標髒
+    -- real 格變了：只標髒進出 real 的格
     W[key(303, 303, 1)].objs = {}
     RS.touch()
     now = now + 600 step()
     dirt = {}
     step()
     table.sort(dirt)
-    check(table.concat(dirt, " ") == "301,301,1 301,301,1 303,303,1", "real 格少了一格：舊的兩格與新的一格都標髒（" .. table.concat(dirt, " ") .. "）")
+    check(table.concat(dirt, " ") == "303,303,1", "real 格少了一格：只標髒那一格（" .. table.concat(dirt, " ") .. "）")
     W[key(303, 303, 1)].objs = { obj(hB) }
     RS.touch()
     now = now + 600 step() step()
@@ -36200,8 +36241,8 @@ end)()
     drag, dirt = {}, {}
     local idleOn
     step(function() idleOn = hA.grid ~= nil end)
-    check(not idleOn and #dirt == 2 and names() == HSET,
-        "手上拿著別的游標、不拿本工具：不換、整片畫虛影，烤過的兩格標髒一次（" .. #dirt .. "）")
+    check(not idleOn and #dirt == 4 and names() == HSET,
+        "手上拿著別的游標、不拿本工具：不換、整片畫虛影，烤過的四格標髒一次（" .. #dirt .. "）")
     dirt = {}
     step()
     check(#dirt == 0, "繼續拿著：不再標髒")
@@ -36299,6 +36340,7 @@ end)()
         ["Basement.lua:flush"] = "地下室（z < 0）的土牆", ["Basement.lua:flushGrow"] = "登錄地下室房間",
         ["Place.lua:flush"] = "推區域位元、補門的耐久", ["Place.lua:recheck"] = "比對區域位元",
         ["Place.lua:fixTick"] = "空圖門換原版門（OnTickEvenPaused，暫停時沒有載入）",
+        ["Basement.lua:calmTick"] = "多人回填延後窗口到了登錄地下室房間（同 registerSoon 走 registerNear）",
     }
     local bad, seenH = {}, 0
     local win = package.config:sub(1, 1) == "\\"
@@ -36334,7 +36376,7 @@ end)()
     local backN = #dirt
     gridSets, sqSets, dirt = 0, 0, {}
     step() step()
-    check(backN == 2 and #dirt == 0 and gridSets == 0 and sqSets == 0, "切回半透明：烤過的兩格標髒一次（" .. backN .. "），之後不換不標")
+    check(backN == 4 and #dirt == 0 and gridSets == 0 and sqSets == 0, "切回半透明：烤過的四格標髒一次（" .. backN .. "），之後不換不標")
     always.v = false
     RS.sync()
     tickRS()
