@@ -12672,6 +12672,27 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
             end
             return parts
         end
+        -- 室西邊再一座往西爬的入口（E5、E7 用）：頂片 TW (x-4, Y0+3)、中 (x-3)、底 (x-2)，底片前面就是室的 (x-1, Y0+3)；
+        -- 平台 (x-5, Y0+3, 0)、洞 (x-4..x-2, Y0+3, 0)。三格樓梯當挖過的（包一層 Basement.has），extra 改 has、記進 restores
+        local function westEntry(x, extra, restores)
+            local W = { sq = {}, holes = {} }
+            W.land = ug(x - 5, Y0 + 3, 0, { floor = {}, flags = { solidfloor = true } })
+            for i = 0, 2 do
+                W.holes[i] = ug(x - 4 + i, Y0 + 3, 0)
+                W.sq[i] = at(x - 4 + i, Y0 + 3) or ug(x - 4 + i, Y0 + 3, Z, { floor = {}, flags = { solidfloor = true } })
+            end
+            extra(W.sq[0], { [IsoObjectType.stairsTW] = true })
+            extra(W.sq[1], { [IsoObjectType.stairsMW] = true })
+            extra(W.sq[2], { [IsoObjectType.stairsBW] = true })
+            local BB = MinidoracatBuilder.Basement
+            local has0 = BB.has
+            BB.has = function(a, b, c)
+                if c == Z and b == Y0 + 3 and a >= x - 4 and a <= x - 2 then return true end
+                return has0(a, b, c)
+            end
+            restores[#restores + 1] = function() BB.has = has0 end
+            return W
+        end
         local function stairsLeft(x)
             local left = 0
             for i = 0, 2 do
@@ -12802,8 +12823,7 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                 .. tostring(wTop[3]) .. "、地下 " .. table.concat(wUnder, ",") .. " own=" .. tostring(wUnder.own) .. "、樓梯上 "
                 .. table.concat(wMid, ",") .. "）")
 
-            -- 另一座入口（往西爬）：頂片 TW (x-1, Y0+4)、中 (x, Y0+4)、底 (x+1, Y0+4)，平台 (x-2, Y0+4, 0)、洞 (x-1..x+1, Y0+4, 0)。
-            -- extra＝暫時改那格的 has（值是 false 的拿掉）；undo 照相反順序還原
+            -- 另一座入口在室西邊（westEntry）。extra＝暫時改那格的 has（值是 false 的拿掉）；undo 照相反順序還原
             local restores = {}
             local function extra(sq, set)
                 local has0 = sq.has
@@ -12820,12 +12840,7 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                 end
             end
             local T2 = IsoObjectType
-            local land2 = ug(x - 2, Y0 + 4, 0, { floor = {}, flags = { solidfloor = true } })
-            local holes2 = {}
-            for i = -1, 1 do holes2[i] = ug(x + i, Y0 + 4, 0) end
-            extra(at(x - 1, Y0 + 4), { [T2.stairsTW] = true })
-            extra(at(x, Y0 + 4), { [T2.stairsMW] = true })
-            extra(at(x + 1, Y0 + 4), { [T2.stairsBW] = true })
+            local W = westEntry(x, extra, restores)
             local base = #restores
             local keepCheck = B.Dismantle.check
             local function probe(set)
@@ -12839,31 +12854,40 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                 return o, u, pre
             end
             local oFull, uFull, preFull = probe()
-            local oMid, _, preMid = probe(function() extra(at(x, Y0 + 4), { [T2.stairsMW] = false }) end)
-            local oCov = probe(function() extra(holes2[0], { [IsoFlagType.solidfloor] = true }) end)
-            local oLand = probe(function() extra(land2, { [IsoFlagType.solidfloor] = false }) end)
-            local oExit = probe(function() extra(holes2[-1], { [IsoFlagType.cutW] = true }) end)
+            local oMid, _, preMid = probe(function() extra(W.sq[1], { [T2.stairsMW] = false }) end)
+            local oCov = probe(function() extra(W.holes[1], { [IsoFlagType.solidfloor] = true }) end)
+            local oLand = probe(function() extra(W.land, { [IsoFlagType.solidfloor] = false }) end)
+            local oExit = probe(function() extra(W.holes[0], { [IsoFlagType.cutW] = true }) end)
+            -- 只能從樓梯側面上去的不算（樓梯兩側引擎當牆，CollideWithObstaclesPoly.java:894-896,913-915,932-962）：
+            -- 西座拿掉，改一座往西爬的蓋在室的南排 (x-1..x+1, Y0+4) 上，底片前面 (x+2, Y0+4) 沒挖
+            local landS = ug(x - 2, Y0 + 4, 0, { floor = {}, flags = { solidfloor = true } })
+            for i = -1, 1 do ug(x + i, Y0 + 4, 0) end
+            local oSide = probe(function()
+                extra(W.sq[1], { [T2.stairsMW] = false })
+                extra(at(x - 1, Y0 + 4), { [T2.stairsTW] = true })
+                extra(at(x, Y0 + 4), { [T2.stairsMW] = true })
+                extra(at(x + 1, Y0 + 4), { [T2.stairsBW] = true })
+            end)
             local function wallN(open)
-                return function()
-                    for i = -1, 1 do extra(at(x + i, Y0 + 4), { [IsoFlagType.cutN] = true, [IsoFlagType.DoorWallN] = open }) end
-                end
+                return function() extra(at(x - 1, Y0 + 3), { [IsoFlagType.cutW] = true, [IsoFlagType.DoorWallW] = open }) end
             end
             local oWall, _, preWall = probe(wallN(false))
             local oDoor = probe(wallN(true))
             -- 隔牆另一邊的人不算塊裡有人：只有 far 在牆那一邊
-            local far = player({ id = 7143, x = x + 1.5, y = Y0 + 4.5, z = -1 })
+            local far = player({ id = 7143, x = x - 1.5, y = Y0 + 3.5, z = -1 })
             getOnlinePlayers = function() return javaList({ far }) end
             buildUtil.getStairObjects = function() return parts end
             wallN(false)()
             local oFar, uFar = B.Dismantle.entryLeft(plan)
             undo(base)
             getOnlinePlayers, buildUtil.getStairObjects = keepOn, keepStairs
-            check(oFull == 1 and uFull == true and preFull == nil and oMid == 0 and preMid == "LAST_STAIR" and oCov == 0
-                and oLand == 0 and oExit == 0 and oWall == 0 and preWall == "LAST_STAIR" and oDoor == 1 and oFar == 0
-                and uFar == false,
-                "E5 別座入口要走得出去、走得到：完整的算 1 座；少中片、洞被蓋、平台沒地板、出口邊有牆都不算；隔著實牆走不到不算"
-                .. "（LAST_STAIR）、隔著門口算；隔牆那邊的人不算塊裡有人（" .. table.concat({ tostring(oFull), tostring(oMid),
-                    tostring(oCov), tostring(oLand), tostring(oExit), tostring(oWall), tostring(oDoor), tostring(oFar) }, ",")
+            check(landS and oFull == 1 and uFull == true and preFull == nil and oMid == 0 and preMid == "LAST_STAIR" and oCov == 0
+                and oLand == 0 and oExit == 0 and oSide == 0 and oWall == 0 and preWall == "LAST_STAIR" and oDoor == 1
+                and oFar == 0 and uFar == false,
+                "E5 別座入口要走得出去、走得到：完整的算 1 座；少中片、洞被蓋、平台沒地板、出口邊有牆、只能從樓梯側面上去都不算；"
+                .. "隔著實牆走不到不算（LAST_STAIR）、隔著門口算；隔牆那邊的人不算塊裡有人（" .. table.concat({ tostring(oFull),
+                    tostring(oMid), tostring(oCov), tostring(oLand), tostring(oExit), tostring(oSide), tostring(oWall),
+                    tostring(oDoor), tostring(oFar) }, ",")
                 .. " pre=" .. tostring(preFull) .. "/" .. tostring(preMid) .. "/" .. tostring(preWall) .. "）")
 
             -- 樓梯上有人（別座在、不是最後一座）：預覽不算自己、伺服器回 OCCUPIED，樓梯、洞都不動
@@ -13000,21 +13024,17 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
             extra(at(x, Y0), { [T2.stairsTN] = true })
             extra(at(x, Y0 + 1), { [T2.stairsMN] = true })
             extra(at(x, Y0 + 2), { [T2.stairsBN] = true })
-            ug(x - 2, Y0 + 4, 0, { floor = {}, flags = { solidfloor = true } })
-            for i = -1, 1 do ug(x + i, Y0 + 4, 0) end
+            local W = westEntry(x, extra, restores)
             local names = { "carpentry_02_90", "carpentry_02_89", "carpentry_02_88" }
             local parts2 = {}
             for i = 1, 3 do
-                local sq = at(x - 2 + i, Y0 + 4)
+                local sq = W.sq[i - 1]
                 local o = obj(sq, names[i], true)
                 o.md = { builderEntry = names[i] }
                 function o:isStairsObject() return true end
                 sq.objects[#sq.objects + 1] = o
                 parts2[i] = o
             end
-            extra(at(x - 1, Y0 + 4), { [T2.stairsTW] = true })
-            extra(at(x, Y0 + 4), { [T2.stairsMW] = true })
-            extra(at(x + 1, Y0 + 4), { [T2.stairsBW] = true })
             local top2 = parts2[1]
             local keepStairs, keepOn = buildUtil.getStairObjects, getOnlinePlayers
             -- 照原版：先拿物件所在格的座標（buildUtil.lua:getStairObjects），物件不在格子上時丟錯
@@ -13039,7 +13059,7 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                 walkAdj = function() return true end }
             AdjacentFreeTileFinder = { Find = function() return nil end }
             local item1 = { x = x, y = Y0, z = Z, name = "carpentry_02_98", kind = "stairs", route = "builder", obj = top }
-            local item2 = { x = x - 1, y = Y0 + 4, z = Z, name = "carpentry_02_90", kind = "stairs", route = "builder", obj = top2 }
+            local item2 = { x = x - 4, y = Y0 + 3, z = Z, name = "carpentry_02_90", kind = "stairs", route = "builder", obj = top2 }
             local function ask(items)
                 shown = nil
                 nowMs = nowMs + 6000
