@@ -34933,9 +34933,18 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     Menu.fillAll(hasShovel, tilesB)
     t400 = os.clock() - t400
     Q.push = keep[24]
+    -- 對照：同一座照 fillOrder 逐格預覽，帶 whole 與不帶（逐格查連通）每格的拒絕碼要一樣（沒有牆、一座入口的版面）
+    local ordB = {}
+    for _, t in pairs(tilesB) do ordB[#ordB + 1] = { t[1], t[2], -1, 0 } end
+    ordB = Basement.fillOrder(ordB)
+    local withW, noW = Cur.preview(hasShovel, FILL, 0, ordB, nil, nil, {}), Cur.preview(hasShovel, FILL, 0, ordB, nil)
+    local diffB = 0
+    for i = 1, #ordB do if withW[i].code ~= noW[i].code then diffB = diffB + 1 end end
     Basement.remove(big)
     print(string.format("  cost400: %d tiles, %d anchors, preview %.1f ms (desktop Lua)", nB, pushedB, t400 * 1000))
-    check(nB == 400 and pushedB == 397 + 1, "右鍵回填整座 400 格：整座排進去（" .. nB .. " " .. pushedB .. "）")
+    check(nB == 400 and pushedB == 397 + 1 and t400 < 0.03,
+        "右鍵回填整座 400 格：整座排進去、預覽低於 30 ms（" .. nB .. " " .. pushedB .. " " .. t400 * 1000 .. "）")
+    check(#ordB == 398 and diffB == 0, "右鍵回填整座：帶 whole 與逐格查連通每格的拒絕碼一樣（" .. #ordB .. " " .. diffB .. "）")
 
     -- 拖曳文字：回填照實際填的格數寫，入口樓梯一組（一個錨點）算 3 格（多模型審查第 1 輪 c-ui S2）
     local realText, said = getText, {}
