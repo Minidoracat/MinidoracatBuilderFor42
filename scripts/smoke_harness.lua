@@ -36228,11 +36228,12 @@ end)()
     local rnOn
     step(function() rnOn = on() end)
     check(rnOn, "那次重掃照收 real 格（不會把自己 set 的 SpriteGridPos 當成本來就有的）")
-    -- 玩家看得到自己：站在 H 後面（296,296），擋住玩家的那幾條線經過 301,301,1 與 302,301,1，這兩格退回虛影
+    -- 玩家看得到自己：站在 H 後面（296,296），擋住玩家的那幾條線經過 301,301,1 與 302,301,1，這兩格退回虛影；
+    -- 換格那一幀（還沒重掃）洞就跟著走
     px, py = 296, 296
+    dirt = {}
     now = now + 600 step()
     local holeOn, holeOff
-    dirt = {}
     step(function()
         holeOn = hB.grid ~= nil and gableS.grid ~= nil and sqB.props.SpriteGridPos and sqG.props.SpriteGridPos
         holeOff = not sqA.props.SpriteGridPos and not sqF.props.SpriteGridPos
@@ -36242,8 +36243,8 @@ end)()
         "擋住玩家的格（遮擋線上）不收 real、照畫虛影（連依附的封板），其他照換（" .. names() .. "）")
     check(table.concat(dirt, " ") == "301,301,1 302,301,1", "洞跟著玩家：只標髒進出 real 的兩格（" .. table.concat(dirt, " ") .. "）")
     px, py = 304, 304
-    now = now + 600 step()
     dirt = {}
+    now = now + 600 step()
     step()
     table.sort(dirt)
     check(table.concat(dirt, " ") == "301,301,1 302,301,1", "走回來：那兩格回 real，只標髒它們（" .. table.concat(dirt, " ") .. "）")
@@ -36334,6 +36335,15 @@ end)()
         "分割畫面拿本工具：真的屋頂不換、照畫虛影（" .. gridSets .. "/" .. sqSets .. "，" .. names() .. "）")
     drag = nil
     step()
+    -- 洞跟人走：掃描之後走到 300,300（還沒重掃），換上的那一幀洞已經照新位置算（301,301、303,303 在新洞裡），進出的格標髒
+    px, py, dirt = 300, 300, {}
+    local holeA, holeB
+    step(function() holeA, holeB = sqA.props.SpriteGridPos, sqB.props.SpriteGridPos end)
+    local dirtHole = " " .. table.concat(dirt, " ") .. " "
+    px, py = 304, 304
+    step()
+    check(not holeA and not holeB and dirtHole:find(" 303,303,1 ", 1, true),
+        "走到 300,300、還沒重掃：洞照新位置算，301,301、303,303 不收，標髒進出的格（" .. dirtHole .. "）")
     local function never(label)
         local was = false
         gridSets, sqSets = 0, 0

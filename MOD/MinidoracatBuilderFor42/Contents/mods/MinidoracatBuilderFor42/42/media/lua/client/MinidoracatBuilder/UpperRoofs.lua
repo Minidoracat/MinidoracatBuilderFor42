@@ -271,11 +271,11 @@ local HOLE = { -2, -2, -1, -1, -2, -1, -1, 0, -1, -2, 0, -1 }
 for a = 0, 3 do HOLE[#HOLE + 1], HOLE[#HOLE + 2] = a, a end
 for i = 1, #LEFT do HOLE[#HOLE + 1] = LEFT[i] end
 for i = 1, #RIGHT do HOLE[#HOLE + 1] = RIGHT[i] end
-local function hole(c)
+local function hole(x, y, z)
     local h = {}
     for d = 1, 7 do
         for i = 1, #HOLE, 2 do
-            h[(c.x + HOLE[i] + 3 * d) .. "," .. (c.y + HOLE[i + 1] + 3 * d) .. "," .. (c.z + d)] = true
+            h[(x + HOLE[i] + 3 * d) .. "," .. (y + HOLE[i + 1] + 3 * d) .. "," .. (z + d)] = true
         end
     end
     return h
@@ -285,14 +285,14 @@ end
 -- 有 SpriteGridPos、格上第一個多層 grid 的物件 z − 它在 grid 的層 ≤ 玩家 z，就整格照畫（FBORenderCutaways.java:801-813），
 -- 但 MinusFloor 層的物件沒有多層 grid 的不畫（FBORenderCell.java:2463-2484；Floor 層不分照畫），所以格上每一片屋頂片都掛：
 -- sprite 放在 8 層 grid 的第 7 層（第 0 層空著：getAnchorSprite 只看第 0 層），只收比玩家高 7 層以內的。格上有一片掛不了
--- （本來就有 grid 的多格物件、能搬的：搬動游標讀 grid 判多格）或在玩家的洞（hole）裡，整格不收。依附 real 格的封板引擎
--- 一起畫（FBORenderCell.java:4560-4563）。引擎照畫的片標 e[8]。
+-- （本來就有 grid 的多格物件、能搬的：搬動游標讀 grid 判多格）整格不收。依附 real 格的封板引擎一起畫
+-- （FBORenderCell.java:4560-4563）。這裡只記候選格（掃描時算一次）；玩家的洞（hole）在 pick 挖，玩家換格就重挑。
 -- 格上不是屋頂片的地板（solidfloor：下一層的天花板 ceilings_*）在 Floor 層也照畫（FBORenderCell.java:2259-2271），洞旁邊
 -- 露成黑板（realroof-4 拿掉 68 片 ceilings_01_0 後黑板消失），記進 rf，換上時暫時 setDoRender(false)：getDoRender 為 false
 -- 的物件不分層、不畫（FBORenderCell.java:1696-1697）；doRender 不存檔（IsoObject.java 只有 reset 設回 true）
 local function realize(s, c)
     -- 本來就有 SpriteGridPos 的被藏格上出現的款不能掛（掛了那格就整格照畫）；別人的 grid、能搬的也不能
-    local h, cells, ban = hole(c), {}, {}
+    local ban, ok = {}, {}
     for sq in pairs(c.gp) do
         local objs = sq:getObjects()
         for j = 0, objs:size() - 1 do
@@ -302,63 +302,81 @@ local function realize(s, c)
     end
     for i = 1, s.n do
         local e = s.list[i]
-        if e[6] == "building" and e[7] ~= "fascia" then
-            local k = e[2] .. "," .. e[3] .. "," .. e[4]
-            local ok = cells[k]
-            if ok == nil then ok = e[4] - c.z <= 7 and not h[k] end
-            if ok then ok = e[1]:getSpriteGrid() == nil and not ban[e[1]] and not e[1]:getProperties():has("IsMoveAble") end
-            cells[k] = ok
-        end
-    end
-    local rs, rg, rq, rc, zs, keys, seen = {}, {}, {}, {}, {}, {}, {}
-    for i = 1, s.n do
-        local e = s.list[i]
-        local k = e[7] ~= "fascia" and (e[2] .. "," .. e[3] .. "," .. e[4])
-        if k and cells[k] then
-            if keys[k] == nil then
-                local sq = c.cell:getGridSquare(e[2], e[3], e[4])
-                keys[k] = sq ~= nil
-                if sq then
-                    rq[#rq + 1] = sq
-                    rc[#rc + 1], rc[#rc + 2], rc[#rc + 3] = e[2], e[3], e[4]
-                    zs[e[4]] = true
-                end
-            end
-            local spr = e[1]
-            if keys[k] and not seen[spr] then
-                seen[spr] = true
-                local g = grids[spr]
-                if not g then
-                    g = IsoSpriteGrid.new(1, 1, 8)
-                    g:setSprite(0, 0, 7, spr)
-                    grids[spr] = g
-                end
-                rs[#rs + 1], rg[#rg + 1] = spr, g
-            end
-        end
-    end
-    if #rq == 0 then return end
-    for i = 1, s.n do
-        local e = s.list[i]
+        -- e[9]：這片畫在哪一格（封板是它依附的格）；那格 real 時引擎照畫這片
         local a = c.att[e]
-        local k = a and (a:getX() .. "," .. a:getY() .. "," .. a:getZ()) or (e[2] .. "," .. e[3] .. "," .. e[4])
-        e[8] = keys[k] == true
+        e[9] = a and (a:getX() .. "," .. a:getY() .. "," .. a:getZ()) or (e[2] .. "," .. e[3] .. "," .. e[4])
+        if e[6] == "building" and e[7] ~= "fascia" then
+            local v = ok[e[9]]
+            if v == nil then v = e[4] - c.z <= 7 end
+            if v then v = e[1]:getSpriteGrid() == nil and not ban[e[1]] and not e[1]:getProperties():has("IsMoveAble") end
+            ok[e[9]] = v
+        end
     end
-    local rf, rsz, RS = {}, {}, B.RoofShow
-    for i = 1, #rq do
-        local objs = rq[i]:getObjects()
-        rsz[i] = objs:size()
-        for j = 0, objs:size() - 1 do
+    -- 每個候選格一筆：格子、格上的屋頂 sprite、天花板片（rf）、物件數（UR.off 比對用）
+    local cq, at, RS = {}, {}, B.RoofShow
+    for i = 1, s.n do
+        local e = s.list[i]
+        if e[7] ~= "fascia" and ok[e[9]] then
+            local r = at[e[9]]
+            if r == nil then
+                local sq = c.cell:getGridSquare(e[2], e[3], e[4])
+                r = sq and { k = e[9], sq = sq, x = e[2], y = e[3], z = e[4], spr = {}, rf = {} } or false
+                at[e[9]] = r
+                if r then cq[#cq + 1] = r end
+            end
+            if r then r.spr[#r.spr + 1] = e[1] end
+        end
+    end
+    for i = 1, #cq do
+        local r = cq[i]
+        local objs = r.sq:getObjects()
+        r.n = objs:size()
+        for j = 0, r.n - 1 do
             local o = objs:get(j)
             local spr = o:getSprite()
-            if spr and not RS.piece(spr) and spr:getProperties():has(IsoFlagType.solidfloor) then rf[#rf + 1] = o end
+            if spr and not RS.piece(spr) and spr:getProperties():has(IsoFlagType.solidfloor) then r.rf[#r.rf + 1] = o end
         end
     end
+    s.cq = cq
+end
+
+-- 照玩家現在站的格（hx, hy）挖洞，從候選格挑出這一份 real 格（引擎照畫的片標 e[8]）；掃描完、玩家換格時叫（洞跟人走）
+local function pick(s, hx, hy)
+    local h = hole(hx, hy, s.z)
+    local rs, rg, rq, rc, zs, rf, rsz, keys, seen = {}, {}, {}, {}, {}, {}, {}, {}, {}
+    for i = 1, #s.cq do
+        local r = s.cq[i]
+        if not h[r.k] then
+            keys[r.k] = true
+            rq[#rq + 1], rsz[#rsz + 1] = r.sq, r.n
+            rc[#rc + 1], rc[#rc + 2], rc[#rc + 3] = r.x, r.y, r.z
+            zs[r.z] = true
+            for j = 1, #r.rf do rf[#rf + 1] = r.rf[j] end
+            for j = 1, #r.spr do
+                local spr = r.spr[j]
+                if not seen[spr] then
+                    seen[spr] = true
+                    local g = grids[spr]
+                    if not g then
+                        g = IsoSpriteGrid.new(1, 1, 8)
+                        g:setSprite(0, 0, 7, spr)
+                        grids[spr] = g
+                    end
+                    rs[#rs + 1], rg[#rg + 1] = spr, g
+                end
+            end
+        end
+    end
+    for i = 1, s.n do
+        local e = s.list[i]
+        e[8] = keys[e[9]] == true
+    end
+    s.hx, s.hy = hx, hy
     s.rs, s.rg, s.rq, s.rc, s.zs, s.rn, s.sig, s.rf, s.rsz = rs, rg, rq, rc, zs, #rq, table.concat(rc, ","), rf, rsz
 end
 
 local function scan(s, x, y, z)
-    s.list, s.n, s.rn = {}, 0, 0 -- 每次換一份
+    s.list, s.n, s.rn, s.cq = {}, 0, 0, {} -- 每次換一份
     local RS = B.RoofShow
     local c = { cell = getCell(), mg = getWorld():getMetaGrid(), x = x, y = y, z = z, all = z < 0, defs = {}, nd = 0,
         orphan = false, memo = {}, seen = {}, col = {}, att = {}, gp = {} }
@@ -407,7 +425,10 @@ local function scan(s, x, y, z)
     end
     -- 由下往上、由後往前畫，前面的蓋住後面的（家族規則不用 table.sort：Kahlua 的是遞迴快排）
     B.PlanLibrary.sort(s.list, order)
-    if mode == "real" then realize(s, c) end
+    if mode == "real" then
+        realize(s, c)
+        pick(s, x, y)
+    end
 end
 
 local dirtied = 0 -- 標髒過幾格（給檢查用：UR.dirtied）
@@ -447,16 +468,23 @@ function UR.on(pn, idle, restart)
     if not s then return nil end
     if restart then s.was = false end
     local p = getSpecificPlayer(pn)
-    -- 掃描之後才冒出別人的 grid：這幀不換（不覆寫），下一次重掃就不收
-    local taken = false
-    for i = 1, (s.rn or 0) > 0 and #s.rs or 0 do
-        if s.rs[i]:getSpriteGrid() ~= nil then taken = true break end
-    end
-    if taken then fresh = true end
-    -- 分割畫面（拿本工具時 RS.wanted 照換同層，但 grid 掛在全場共用的 sprite 上、幾位玩家的換回順序沒驗）、沒有 real 格、
-    -- 離掃描點太遠：這幀改畫虛影
-    local ghost = s.rn == 0 or not p or taken or getNumActivePlayers() > 1 or math.floor(p:getZ()) ~= s.z
+    -- 分割畫面（拿本工具時 RS.wanted 照換同層，但 grid 掛在全場共用的 sprite 上、幾位玩家的換回順序沒驗）、離掃描點太遠：
+    -- 這幀改畫虛影
+    local ghost = not p or getNumActivePlayers() > 1 or math.floor(p:getZ()) ~= s.z
         or math.abs(math.floor(p:getX()) - s.x) > NEAR or math.abs(math.floor(p:getY()) - s.y) > NEAR
+    local taken = false
+    if not ghost then
+        -- 玩家換格（還沒到重掃）：洞照現在的位置重挑
+        local hx, hy = math.floor(p:getX()), math.floor(p:getY())
+        if s.cq and (s.hx ~= hx or s.hy ~= hy) then pick(s, hx, hy) end
+        -- 掃描之後才冒出別人的 grid：這幀不換（不覆寫），下一次重掃就不收
+        for i = 1, (s.rn or 0) > 0 and #s.rs or 0 do
+            if s.rs[i]:getSpriteGrid() ~= nil then taken = true break end
+        end
+        if taken then fresh = true end
+    end
+    -- 沒有 real 格：也畫虛影
+    ghost = ghost or taken or (s.rn or 0) == 0
     -- 手上拿著工具（搬家具這類游標會在 idle 窗口內讀 sprite 的 grid）：idle 窗口不換，但先不標髒——拿的是本工具時游標那條
     -- （RS.before）這一幀就換上；拿別的游標、這幀沒換上的，UR.draw 再標髒
     if not ghost and idle and getCell():getDrag(pn) ~= nil then
