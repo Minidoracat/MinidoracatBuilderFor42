@@ -2112,18 +2112,29 @@ end
 -- 回 code, extra 或 nil。順序就是回報的優先序：
 -- 安全屋排在切斷之前（別人安全屋底下整片都不能動，先說切斷會讓人改填遠的格子、再被安全屋擋）。
 -- planned＝游標預覽同一次拖曳前面可填的格子（Cursor.preview 照格鍵記）：算成已經填掉。cells[1] 點在洞上的已經由
--- Basement.fillHole 改成正下方那片（Check.item 量距離之前）
+-- Basement.fillHole 改成正下方那片（Check.item 量距離之前）。whole＝右鍵「回填整座」的客戶端預覽（Menu.fillAll 每次點建一張
+-- 空表、整批錨點共用；伺服器不帶）：整座照 Basement.fillOrder 由遠到近填，每一步都不會切斷剩下的，所以不判 FILL_CUT；
+-- 那一塊有沒有格子沒載入每塊只掃一次（whole[塊]＝這次掃的結果）。其他照逐格查
 function Basement.fillPre(player, list, sprites, preview, ...)
-    local planned = ...
+    local planned, whole = ...
     local c, cell = list[1], getCell()
     local Entry = MinidoracatBuilder.Entry
     local none = {}
     local gone = planned or none -- 格鍵 key(x, y) 就是 Place.key(x, y, -1)，和 planned 同一種鍵
     if c.z ~= Z or not has(c.x, c.y, Z) or gone[key(c.x, c.y)] then return "FILL_NONE", at(c) end
     local b = blocks[cells[key(c.x, c.y)]]
-    for _, t in pairs(b.tiles) do
-        if not cell:getGridSquare(t[1], t[2], Z) then return "PART_UNLOADED", at(c) end
+    local loaded = whole and whole[b]
+    if loaded == nil then
+        loaded = true
+        for _, t in pairs(b.tiles) do
+            if not cell:getGridSquare(t[1], t[2], Z) then
+                loaded = false
+                break
+            end
+        end
+        if whole then whole[b] = loaded end
     end
+    if not loaded then return "PART_UNLOADED", at(c) end
     local piece = Entry.digStairOn(cell:getGridSquare(c.x, c.y, Z))
     local s = piece and STEP[piece:getSprite():getType()]
     if s then
@@ -2143,21 +2154,23 @@ function Basement.fillPre(player, list, sprites, preview, ...)
         local code = Check.safehouse(player, { x = f.x, y = f.y, z = Z, sq = cell:getGridSquare(f.x, f.y, Z) }, preview, "dismantle")
         if code then return code, at(f) end
     end
-    local D = MinidoracatBuilder.Dismantle
-    local fill = {}
-    for _, f in ipairs(list) do fill[key(f.x, f.y)] = true end
-    local function reach(skip)
-        local starts, shut = {}, {}
-        for k in pairs(gone) do shut[k] = true end
-        for k in pairs(skip) do shut[k] = true end
-        for k, t in pairs(b.tiles) do
-            if not shut[k] and D.isEntry(cell, t[1], t[2]) then starts[#starts + 1], starts[#starts + 2] = t[1], t[2] end
+    if not whole then
+        local D = MinidoracatBuilder.Dismantle
+        local fill = {}
+        for _, f in ipairs(list) do fill[key(f.x, f.y)] = true end
+        local function reach(skip)
+            local starts, shut = {}, {}
+            for k in pairs(gone) do shut[k] = true end
+            for k in pairs(skip) do shut[k] = true end
+            for k, t in pairs(b.tiles) do
+                if not shut[k] and D.isEntry(cell, t[1], t[2]) then starts[#starts + 1], starts[#starts + 2] = t[1], t[2] end
+            end
+            return (D.reach(starts, shut))
         end
-        return (D.reach(starts, shut))
-    end
-    local after = reach(fill)
-    for k in pairs(reach(none)) do
-        if not fill[k] and not after[k] then return "FILL_CUT", at(c) end
+        local after = reach(fill)
+        for k in pairs(reach(none)) do
+            if not fill[k] and not after[k] then return "FILL_CUT", at(c) end
+        end
     end
     for _, f in ipairs(list) do
         local sq = cell:getGridSquare(f.x, f.y, Z)
@@ -2181,9 +2194,12 @@ function Basement.fillPre(player, list, sprites, preview, ...)
 end
 
 -- 回填的順序（游標拖一片、右鍵回填整座、收回剛挖的共用）：離入口遠的先填（先填近的會切斷遠的，fillPre 回 FILL_CUT），
--- 走不到入口的最先，入口樓梯最後；同一組樓梯只留一個錨點（fillPre 整組一起填），有頂片就留頂片（填入口的站位照頂片旁的平台找，
--- Client 的 fillStand；留中、底片時入口兩旁貼著別的東西就找不到）。步數照 fillPre 同一套走法（Dismantle.reach，從塊裡走得出去的
--- 入口 Dismantle.isEntry 出發，不跨實牆）算。不在集合裡的照原順序放最後（預覽標 FILL_NONE）。錨點 { x, y, z, ... } 的 z 是 0（點在洞上）照正下方
+-- 走不到入口的最先，走得出去的入口樓梯（Dismantle.isEntry）最後；同一組樓梯只留一個錨點（fillPre 整組一起填），有頂片就留頂片
+-- （填入口的站位照頂片旁的平台找，Client 的 fillStand；留中、底片時入口兩旁貼著別的東西就找不到）。步數照 fillPre 同一套走法
+-- （Dismantle.reach，從塊裡走得出去的入口出發，不跨實牆）算；走不出去的樓梯（平台被擋、洞被蓋）不是起點，只能從室裡走進去，
+-- 照它最遠那片的步數排（樓梯只通底片前面那格，沒有別的格子要經過它，所以排在它前面那格之前就不會切斷）。
+-- 由遠到近填，每一步都不會切斷剩下的（reach 的每條邊兩個方向一樣；剩下的格子的最短路只經過步數更小的格子）：fillPre 帶
+-- whole 時靠這一點略過切斷判斷。不在集合裡的照原順序放最後（預覽標 FILL_NONE）。錨點 { x, y, z, ... } 的 z 是 0（點在洞上）照正下方
 -- 那格算。回新陣列，錨點本身不複製。照步數分桶排，同一桶照原順序（不用 table.sort：Kahlua 的是遞迴快排，大陣列會溢位）
 function Basement.fillOrder(list)
     local cell, Entry, D = getCell(), MinidoracatBuilder.Entry, MinidoracatBuilder.Dismantle
@@ -2199,6 +2215,16 @@ function Basement.fillOrder(list)
         return d
     end
     local CUT = -3 -- 走不到入口的（已經被切斷）：放最前面
+    -- 一組樓梯的桶：頂片是走得出去的入口 -1（最後），不然照三片裡最遠的步數，三片都走不到 CUT
+    local function stairBucket(b, gx, gy, s)
+        if D.isEntry(cell, gx, gy) then return -1 end
+        local d, r = stepsOf(b), nil
+        for i = 0, 2 do
+            local v = d[key(gx + s[1] * i, gy + s[2] * i)]
+            if v and (not r or v > r) then r = v end
+        end
+        return r or CUT
+    end
     for _, a in ipairs(list) do
         local k = key(a[1], a[2])
         local id = (a[3] == Z or a[3] == 0) and cells[k]
@@ -2207,12 +2233,14 @@ function Basement.fillOrder(list)
             local piece = Entry.digStairOn(cell:getGridSquare(a[1], a[2], Z))
             local s = piece and STEP[piece:getSprite():getType()]
             if s then
-                local g = key(a[1] - s[1] * s[3], a[2] - s[2] * s[3])
+                local gx, gy = a[1] - s[1] * s[3], a[2] - s[2] * s[3]
+                local g = key(gx, gy)
                 local seen = groups[g]
                 if not seen then
-                    r, groups[g] = -1, { a = a, top = s[3] == 0 }
+                    r = stairBucket(blocks[id], gx, gy, s)
+                    groups[g] = { a = a, top = s[3] == 0, r = r }
                 elseif s[3] == 0 and not seen.top then -- 先遇到中、底片：換成頂片，位置不變
-                    local list1 = bucket[-1]
+                    local list1 = bucket[seen.r]
                     for i = 1, #list1 do if list1[i] == seen.a then list1[i] = a end end
                     seen.a, seen.top, r = a, true, nil
                 else
