@@ -38,8 +38,9 @@ local block, hooked = false, false
 -- always：選項 ShowRoofsAlways（sync 讀進來）；live：不拿游標那四個回呼掛著沒有；drawn：上一次換了之後收到 OnPostRender 沒有；
 -- fresh：附近可能多了新款屋頂（選項剛開、載入了格子、自己蓋好、多人別人蓋好），站著不動也要重掃一次
 local always, live, drawn, fresh = false, false, true, false
--- held[pn]：這一幀那位玩家的游標叫過 RS.before（tick 清掉）；樓上的屋頂（UpperRoofs）拿它決定 RS.wanted 的 idle
-local held = {}
+-- held[pn]：這一幀那位玩家的游標叫過 RS.before（tick 換一張新表；anyHeld＝這一幀有設過，沒設過 tick 不碰）；
+-- 樓上的屋頂（UpperRoofs）拿它決定 RS.wanted 的 idle
+local held, anyHeld = {}, false
 
 -- 斜屋頂片（引擎淡出、換替身認的 WestRoofB/M/T）：是的回原型別，不是回 nil。換著替身時回 nil。樓上的屋頂共用這一份
 function RS.slope(spr)
@@ -160,7 +161,7 @@ local function before(pn, idle)
 end
 
 function RS.before(pn)
-    held[pn] = true
+    held[pn], anyHeld = true, true
     return before(pn, false)
 end
 
@@ -203,7 +204,7 @@ end
 local function tick()
     RS.restore()
     block = false
-    for k in pairs(held) do held[k] = nil end
+    if anyHeld then held, anyHeld = {}, false end
     if always ~= live then -- 選項關著時這四個事件沒有本模組的回呼
         live = always
         local f = always and "Add" or "Remove"

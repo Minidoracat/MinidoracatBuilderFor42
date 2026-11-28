@@ -35991,6 +35991,18 @@ end)()
     tickRS()
     render()
     check(#drawn == 0, "下一幀（tick 清掉 held）收起游標：不畫")
+    -- tick 每 tick 都跑，沒拿過游標時不碰 held（只走 per 那一次 pairs）；拿過的下一個 tick 換新表、RS.held 變 false
+    local realPairs, np = pairs, 0
+    pairs = function(t) np = np + 1 return realPairs(t) end
+    tickRS()
+    local idleN = np
+    B.Cursor.beforeWorldRender({ player = 0 })
+    np = 0
+    tickRS()
+    local heldN = np
+    pairs = realPairs
+    check(idleN == 1 and heldN == 1 and not RS.held(0),
+        "tick：沒呼叫過 RS.before 時不迭代 held，拿過游標的下一個 tick 換新表（pairs " .. idleN .. "/" .. heldN .. "）")
 
     -- 11. 兩個屋頂選項都關回去：摘掉
     showRoofs.v = false
