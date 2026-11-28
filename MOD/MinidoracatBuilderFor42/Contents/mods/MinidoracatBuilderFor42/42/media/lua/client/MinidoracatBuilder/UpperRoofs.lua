@@ -279,10 +279,14 @@ local function scan(s, x, y, z)
             c.box = { x1, y1, x2, y2 }
         end
     end
+    -- 有範圍框時，離玩家比框最遠的邊還遠的圈整圈都在框外，不必走（perf3：剪掉框外的格之後重掃仍約 3.3 ms）
+    local rings = R
+    local bx = c.box
+    if bx then rings = math.min(R, math.max(x - bx[1], bx[3] - x, y - bx[2], bx[4] - y)) end
     -- 每層從玩家頭上一圈一圈往外收：清單滿了留下的是離玩家近的，而且整個停掉不再掃
     for zz = z + 1, MAXH - 1 do
         local any = visit(c, s, RS, x, y, zz)
-        for d = 1, R do
+        for d = 1, rings do
             if s.n >= MAX then break end
             for k = -d, d - 1 do
                 if visit(c, s, RS, x + k, y - d, zz) then any = true end
