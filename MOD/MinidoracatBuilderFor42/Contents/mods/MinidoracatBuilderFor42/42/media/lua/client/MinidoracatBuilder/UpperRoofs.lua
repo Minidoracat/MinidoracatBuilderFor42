@@ -94,7 +94,13 @@ local function hidden(c, sq, x, y, z)
     if z <= c.z then return nil end
     if c.all then return "basement" end
     if c.nd > 0 then
-        local d = c.mg:getAssociatedBuildingAt(x, y)
+        -- 同一欄每層問的都一樣，記一次（值 false＝不歸任何建築）
+        local k = x * 100000 + y
+        local d = c.col[k]
+        if d == nil then
+            d = c.mg:getAssociatedBuildingAt(x, y) or false
+            c.col[k] = d
+        end
         if d and c.defs[d] then
             -- 跨層物件的底在玩家這層以下時整格照畫（FBORenderCutaways.java:806-812）；不分是哪一層的底，有跨層物件就不畫
             if sq:has("SpriteGridPos") then return nil end
@@ -224,6 +230,8 @@ end
 
 -- 看一格：格子在就回 true；被藏就收上面的屋頂片（先問圖塊名，是屋頂片才問 isFascia）與依附在它上面的封板
 local function visit(c, s, RS, i, j, zz)
+    local b = c.box
+    if b and (i < b[1] or i > b[3] or j < b[2] or j > b[4]) then return false end
     local sq = c.cell:getGridSquare(i, j, zz)
     if not sq then return false end
     local why = hidden(c, sq, i, j, zz)
@@ -247,7 +255,7 @@ local function scan(s, x, y, z)
     s.list, s.n = {}, 0 -- 每次換一份
     local RS = B.RoofShow
     local c = { cell = getCell(), mg = getWorld():getMetaGrid(), z = z, all = z < 0, defs = {}, nd = 0, orphan = false,
-        memo = {}, seen = {} }
+        memo = {}, seen = {}, col = {} }
     if not c.all then
         -- 玩家站的格子不在（例如正在掉下去）時引擎不收起建築（IsoCell.java:3808）
         if not c.cell:getGridSquare(x, y, z) then return end
@@ -255,6 +263,21 @@ local function scan(s, x, y, z)
         c.orphan = inFront(c, x, y, z, false)
         if c.nd == 0 and inFront(c, x, y, z, true) then c.orphan = true end
         if c.nd == 0 and not c.orphan then return end -- 引擎沒藏任何一層（站屋外、旁邊沒有孤立結構）
+        -- 只收起建築、旁邊沒有孤立結構時，藏起來的格都在那幾棟的關聯範圍裡：getAssociatedBuildingAt 照房間矩形往西、北
+        -- 各多 1 格算（IsoMetaChunk.java:312-329），房間與 emptyoutside 的外框是 BuildingDef 的 x..x2、y..y2
+        -- （BuildingDef.java:225-279）。範圍外的格不拿出來看：半徑 20 一層 1681 格，原版兩層屋的範圍只有 160 格
+        -- （實機重掃一次約 4 ms，uproof-4）；「這層附近一格都沒有」也只看範圍內
+        if not c.orphan then
+            local x1, y1, x2, y2
+            for d in pairs(c.defs) do
+                local a, b2, e, f = d:getX() - 1, d:getY() - 1, d:getX2(), d:getY2()
+                x1 = x1 and math.min(x1, a) or a
+                y1 = y1 and math.min(y1, b2) or b2
+                x2 = x2 and math.max(x2, e) or e
+                y2 = y2 and math.max(y2, f) or f
+            end
+            c.box = { x1, y1, x2, y2 }
+        end
     end
     -- 每層從玩家頭上一圈一圈往外收：清單滿了留下的是離玩家近的，而且整個停掉不再掃
     for zz = z + 1, MAXH - 1 do
