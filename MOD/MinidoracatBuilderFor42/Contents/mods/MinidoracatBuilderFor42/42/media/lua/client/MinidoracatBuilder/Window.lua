@@ -2003,7 +2003,8 @@ end
 local ROOF_WHY = { NOFAMILY = "IGUI_MBLD_Roof_NoSet", DISABLED = "IGUI_MBLD_Roof_Err_DISABLED", OFF = "IGUI_MBLD_Roof_Err_OFF" }
 
 -- 詳情的形狀鈕（寬、中版，認得出整套的屋頂）：v.detail 的子元件，排在預覽框下面（detailFull 留 v.roofRowH 的高）。
--- 換一套、形狀清單（沙盒開關天花板）或詳情寬度變了才重建；按了寫 RP.st.shape、重組詳情（縮圖跟著換），面板開著同一套就跟著換。
+-- 換一套、形狀清單（沙盒開關天花板）或詳情寬度變了才重建；按了寫 RP.st.shape、重組詳情（縮圖跟著換）；面板開著（哪一套都一樣）
+-- 就叫它 syncDirs：形狀、方向夾回面板那套做得出的，亮的鈕跟著換。
 -- 手把照一般按鈕走焦點
 local function roofRow(v)
     local dw = v.detail.width
@@ -2023,7 +2024,7 @@ local function roofRow(v)
                 local RP = B.RoofPanel
                 RP.st.shape = id
                 v.detailDirty = true
-                if RP.panel and RP.st.set == v.roofSet then RP.panel:syncDirs() end
+                if RP.panel then RP.panel:syncDirs() end
             end)
     end
     local F = v.UI.Focus

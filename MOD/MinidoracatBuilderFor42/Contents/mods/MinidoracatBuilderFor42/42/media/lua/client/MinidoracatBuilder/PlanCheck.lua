@@ -232,8 +232,11 @@ local function built(id, x, y, z, d, w, sq)
         end
         return true, 0, 0, #offs > 1
     end
-    -- 坡道一片代表整組：頭片在、中段或平台不在的殘組不算蓋好
-    if Entry.rampSet(spr) then return rampBuilt(cell, offs, x, y, z), 0, 0, true end
+    -- 坡道一片代表整組：頭片在、中段或平台不在的殘組不算蓋好。同車庫門，只在蓋好後回 multi（sweep 隔 STALE_MS 重查整組）
+    if Entry.rampSet(spr) then
+        local ok = rampBuilt(cell, offs, x, y, z)
+        return ok, 0, 0, ok
+    end
     return hasTile(sq, spr:getName())
 end
 

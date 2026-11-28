@@ -76,9 +76,11 @@ local memo = {}
 -- 大範圍排一次要好幾毫秒（64×64 四坡離線量約 9 ms，遊戲裡更慢）：排一次超過 SLOW_MS 的範圍，SLOW_EVERY 內再問回上一份
 RP.SLOW_MS = 4
 RP.SLOW_EVERY = 5000
--- 山牆還沒認出來（gableWait）先再認一次；還是沒載好就不排（排了會少山牆）：GABLE_WAIT
+-- 山牆還沒認出來（gableWait）先再認一次；還是沒載好就不排（排了會少山牆）：GABLE_WAIT。
+-- 形狀、方向先夾回這一套做得出的：建造視窗詳情對別套按形狀也寫 RP.st.shape，組合可能不合法（Roof.layout 會丟錯）
 local function layout(x1, y1, x2, y2, z)
     local st = RP.st
+    if not RP.fix() then return nil, "DISABLED" end
     if st.gableWait then RP.pickGable(st.gableTs) end
     if st.gableWait then return nil, "GABLE_WAIT" end
     return Roof.layout(st.set, st.shape, st.dir, x1, y1, x2, y2, z, st.gable)
@@ -250,6 +252,11 @@ function RP.release(x1, y1, x2, y2)
     if not n then
         Messages.toast(player, getText(ADD_WHY[why] or ADD_WHY.OFF), title())
         return false
+    end
+    -- 整批都已在藍圖（addMany 回 0，沒記復原步驟）：只說已在藍圖，不給復原指示
+    if n == 0 then
+        Messages.toast(player, getText("IGUI_MBLD_Roof_InPlan"), title())
+        return true
     end
     -- 加進去了：說片數與下一步（材料箱、照圖蓋、復原整個收回）；山牆底下有補不了牆的格子另跳一則說幾格
     Messages.toast(player, getText("IGUI_MBLD_Roof_Added", tostring(n)), title())
