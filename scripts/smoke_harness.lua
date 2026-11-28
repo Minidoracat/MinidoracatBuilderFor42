@@ -33396,16 +33396,23 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
         end
         drag = Basement.fillOrder(drag)
         collectgarbage("collect") -- 前面測試留下的垃圾不算進這次（量的是這一次預覽自己的成本）
-        local t0 = os.clock()
-        local dragCodes = run(drag, nil, {})
-        local dragMs = (os.clock() - t0) * 1000
+        -- 兩個時間都取三次的最小值：單次會被系統排程拖過門檻（預覽不寫東西，重跑結果一樣）
+        local dragCodes, dragMs = nil, math.huge
+        for _ = 1, 3 do
+            local t0 = os.clock()
+            dragCodes = run(drag, nil, {})
+            dragMs = math.min(dragMs, (os.clock() - t0) * 1000)
+        end
         local whole = {}
         for _, t in pairs(all) do whole[#whole + 1] = { t[1], t[2], Z } end
         whole = Basement.fillOrder(whole)
         collectgarbage("collect")
-        t0 = os.clock()
-        run(whole, {}, {})
-        local wholeMs = (os.clock() - t0) * 1000
+        local wholeMs = math.huge
+        for _ = 1, 3 do
+            local t0 = os.clock()
+            run(whole, {}, {})
+            wholeMs = math.min(wholeMs, (os.clock() - t0) * 1000)
+        end
         Basement.remove(tiles)
         local dragOk = true
         for _, c in ipairs(dragCodes) do dragOk = dragOk and c == "nil" end
@@ -35027,9 +35034,12 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     for _ in pairs(tilesB) do nB = nB + 1 end
     local pushedB = -1
     Q.push = function(_, _, anchors) pushedB = #anchors return 1 end
-    local t400 = os.clock()
-    Menu.fillAll(hasShovel, tilesB)
-    t400 = os.clock() - t400
+    local t400 = math.huge
+    for _ = 1, 3 do -- 取三次的最小值：單次會被系統排程或 GC 拖到剛好踩線（2026-11-28 同一份碼量到 20.000 ms）
+        local t0 = os.clock()
+        Menu.fillAll(hasShovel, tilesB)
+        t400 = math.min(t400, os.clock() - t0)
+    end
     Q.push = keep[24]
     -- 對照：同一座照 fillOrder 逐格預覽（planned 累加），帶 whole（不判切斷）與不帶（逐格查連通）每格的拒絕碼要一樣；不一樣就是
     -- fillOrder 的順序或 whole 的前提錯了。回 錨點數、不一樣的格子（x,y:帶/不帶）、不帶時各拒絕碼的格數
