@@ -39,7 +39,7 @@ local ALPHA, FASCIA, NIGHT = 0.5, 0.6, 0.3
 local per = {}
 local mode, live, fresh = "off", false, false
 -- 換著的那一次：{ spr、g = 這次真的掛上的 sprite 與 grid, sq、n = 這次真的 set 了 SpriteGridPos 的格與掃描時的物件數,
--- obj = 這次真的關掉 doRender 的天花板片, s = 哪一份, q = idle 換上那一幀標髒的格 }；UR.off 換回
+-- obj = 這次真的關掉 doRender 的天花板片, s = 哪一份, q = idle 換上那一幀標髒的格（含欠的）, pn、idle = 哪個窗口 }；UR.off 換回
 local swap
 local grids = {} -- sprite → 它的假 grid（離開「真的屋頂」才清）
 local gens = 0 -- 候選格內容的代數（realize：要藏的天花板片換了實例就換一個）
@@ -605,7 +605,7 @@ function UR.on(pn, idle, restart)
             for i = 1, q and #q or 0 do wq[#wq + 1] = q[i] end
         end
     end
-    swap = { spr = spr, g = gs, sq = set, n = cnt, obj = hid, s = s, q = wq }
+    swap = { spr = spr, g = gs, sq = set, n = cnt, obj = hid, s = s, q = wq, pn = pn, idle = idle }
     for i = 1, #s.rs do
         s.rs[i]:setSpriteGrid(s.rg[i])
         spr[i], gs[i] = s.rs[i], s.rg[i]
@@ -733,6 +733,13 @@ function UR.sync()
             s.was, s.dq, s.dsig, s.rn, s.cq, s.swapped, s.pend = false, nil, nil, 0, nil, false, false
         end
         grids = {}
+    elseif swap and not B.RoofShow.wanted(swap.pn, swap.idle) then
+        -- 還在「真的屋頂」、但換著的那個窗口已不符合 RS.wanted（兩個都勾、沒拿工具、idle 窗口換著時只關「一直顯示」）：
+        -- 當下換回，烤過的格重畫一次；仍合法的窗口不動
+        local s = swap.s
+        UR.off()
+        if s.was then dirty(s.dq) end
+        s.was, s.dq, s.dsig, s.swapped, s.redo = false, nil, nil, false, nil
     end
     fresh = true
     if on ~= live then

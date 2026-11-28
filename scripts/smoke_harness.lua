@@ -36715,6 +36715,28 @@ end)()
         check(c1 == REAL4 and c2 == REAL4 and g1 == HSET and g2 == HSET and c3 == REAL4 and g3 == "" and #dirt == 0,
             "連續兩次繪前被換回：兩幀都畫虛影、各標一次；真的畫完那一幀再標一次（" .. c3 .. "），之後不標（" .. #dirt .. "）")
     end
+    do
+        -- 兩個屋頂選項都勾、沒拿工具（idle 窗口換上了、世界還沒畫）時只關「一直顯示」：當下換回，烤過的格重畫一次
+        showRoofs.v = true
+        RS.sync()
+        now = now + 600 step() step()
+        tickRS()
+        rsFn("OnTick")()
+        local midOn = on()
+        always.v = false
+        dirt = {}
+        RS.sync()
+        local offNow = clean()
+        table.sort(dirt)
+        local offDirt = table.concat(dirt, " ")
+        renderedRS()
+        render()
+        check(midOn and offNow and offDirt == REAL4,
+            "兩個都勾、idle 窗口換著時只關「一直顯示」：當下換回、烤過的四格重畫（" .. offDirt .. "）")
+        always.v, showRoofs.v = true, false
+        RS.sync()
+        now = now + 600 step() step()
+    end
     -- real 格變了：只標髒進出 real 的格
     W[key(303, 303, 1)].objs = {}
     RS.touch()
