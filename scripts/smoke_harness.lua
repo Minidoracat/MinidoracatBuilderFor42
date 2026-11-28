@@ -36357,6 +36357,47 @@ end)()
     step(function() keptB = sqB.props.SpriteGridPos end)
     check(keptB and sqB.props.SpriteGridPos == true and not sqA.props.SpriteGridPos, "本來就有 SpriteGridPos 的格：換回後照樣留著")
     sqB.props.SpriteGridPos = nil
+    -- 同款屋頂片也出現在本來就有 SpriteGridPos 的格（被收起的建築裡、格上有多格家具）：引擎在那格讀到假 grid 就整格照畫
+    -- （FBORenderCutaways.java:739-755,801-814），所以這款不掛、它所在的 real 格整格不收；那格的 SpriteGridPos 不動
+    local sqK = mk(305, 305, 1, { objs = { obj(hA) } })
+    sqK.props.SpriteGridPos = true
+    RS.touch()
+    now = now + 600 step()
+    local kOn, kOthers
+    step(function()
+        kOn = hA.grid ~= nil or sqA.props.SpriteGridPos
+        kOthers = hB.grid ~= nil and sqB.props.SpriteGridPos
+    end)
+    check(not kOn and kOthers and sqK.props.SpriteGridPos == true and clean(),
+        "同款屋頂片在本來有 SpriteGridPos 的格上：這款不掛、所在的 real 格不收，其他照換；那格的旗標不動")
+    W[key(305, 305, 1)] = nil
+    RS.touch()
+    now = now + 600 step() step()
+    -- 掃描之後才冒出 grid（別的 MOD 設的）：這一幀整個不換、改畫虛影，它的 grid 不動；下一次重掃就不收
+    local third = IsoSpriteGrid.new(2, 1, 1)
+    hB.grid = third
+    gridSets, sqSets = 0, 0
+    local tOn
+    step(function() tOn = hA.grid ~= nil or sqA.props.SpriteGridPos or sqB.props.SpriteGridPos end)
+    check(not tOn and gridSets == 0 and sqSets == 0 and hB.grid == third and names() == HSET,
+        "換上當下 sprite 已經有別人的 grid：這幀不換、照畫虛影，那個 grid 不動（" .. gridSets .. "/" .. sqSets .. "）")
+    hB.grid = nil
+    RS.touch()
+    now = now + 600 step() step()
+    -- 換著的時候 grid 被別人換掉、格子多了自帶 SpriteGridPos 的多格物件：換回只清自己掛的、那格的旗標留著
+    local furn = piece("furn_ur_01_0", 42132)
+    furn.getProperties = function() return { has = function(_, k) return k == "SpriteGridPos" end } end
+    local swapped2
+    step(function()
+        swapped2 = on()
+        hB.grid = third
+        sqA.objs = { obj(hA), obj(furn) }
+    end)
+    check(swapped2 and hB.grid == third and hA.grid == nil and sqA.props.SpriteGridPos == true and not sqF.props.SpriteGridPos,
+        "換回：被別人換掉的 grid 不清、格上多了自帶 SpriteGridPos 的物件時旗標留著，其他照清")
+    hB.grid, sqA.objs, sqA.props.SpriteGridPos = nil, { obj(hA) }, nil
+    RS.touch()
+    now = now + 600 step() step()
     -- 本來就有 grid 的、能搬的斜屋頂片不收
     local legit = IsoSpriteGrid.new(2, 1, 1)
     hA.grid = legit
@@ -36376,12 +36417,13 @@ end)()
     W[key(303, 303, 1)].objs = { obj(hB) }
     RS.touch()
     now = now + 600 step() step()
-    -- 動態掛的處理器：第一次執行排在換上之後，讀 sprite 的 grid 前先換回（目錄整理照實跑一次）
+    -- 動態掛的處理器：第一次執行排在換上之後，讀 sprite 的 grid 前先換回（目錄整理照實跑一次）；UR.off 換回前自己比對 grid 不算
     local reads = 0
     local function spy(s)
         local g = s.getSpriteGrid
         s.getSpriteGrid = function(self)
-            if self.grid and self.grid.levels == 8 then reads = reads + 1 end
+            local own = debug.getinfo(2, "S").source:find("UpperRoofs", 1, true)
+            if self.grid and self.grid.levels == 8 and not own then reads = reads + 1 end
             return g(self)
         end
         return g

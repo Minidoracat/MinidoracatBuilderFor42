@@ -107,8 +107,12 @@ local function hidden(c, sq, x, y, z)
             c.col[k] = d
         end
         if d and c.defs[d] then
-            -- 跨層物件的底在玩家這層以下時整格照畫（FBORenderCutaways.java:806-812）；不分是哪一層的底，有跨層物件就不畫
-            if sq:has("SpriteGridPos") then return nil end
+            -- 跨層物件的底在玩家這層以下時整格照畫（FBORenderCutaways.java:806-812）；不分是哪一層的底，有跨層物件就不畫。
+            -- 「真的屋頂」：這格掛著假 grid 的同款 sprite 也會被引擎當成跨層物件、整格照畫（:739-755），記下來給 realize 排除
+            if sq:has("SpriteGridPos") then
+                c.gp[sq] = true
+                return nil
+            end
             return "building"
         end
     end
@@ -287,14 +291,22 @@ end
 -- 露成黑板（realroof-4 拿掉 68 片 ceilings_01_0 後黑板消失），記進 rf，換上時暫時 setDoRender(false)：getDoRender 為 false
 -- 的物件不分層、不畫（FBORenderCell.java:1696-1697）；doRender 不存檔（IsoObject.java 只有 reset 設回 true）
 local function realize(s, c)
-    local h, cells = hole(c), {}
+    -- 本來就有 SpriteGridPos 的被藏格上出現的款不能掛（掛了那格就整格照畫）；別人的 grid、能搬的也不能
+    local h, cells, ban = hole(c), {}, {}
+    for sq in pairs(c.gp) do
+        local objs = sq:getObjects()
+        for j = 0, objs:size() - 1 do
+            local spr = objs:get(j):getSprite()
+            if spr then ban[spr] = true end
+        end
+    end
     for i = 1, s.n do
         local e = s.list[i]
         if e[6] == "building" and e[7] ~= "fascia" then
             local k = e[2] .. "," .. e[3] .. "," .. e[4]
             local ok = cells[k]
             if ok == nil then ok = e[4] - c.z <= 7 and not h[k] end
-            if ok then ok = e[1]:getSpriteGrid() == nil and not e[1]:getProperties():has("IsMoveAble") end
+            if ok then ok = e[1]:getSpriteGrid() == nil and not ban[e[1]] and not e[1]:getProperties():has("IsMoveAble") end
             cells[k] = ok
         end
     end
@@ -332,23 +344,24 @@ local function realize(s, c)
         local k = a and (a:getX() .. "," .. a:getY() .. "," .. a:getZ()) or (e[2] .. "," .. e[3] .. "," .. e[4])
         e[8] = keys[k] == true
     end
-    local rf, RS = {}, B.RoofShow
+    local rf, rsz, RS = {}, {}, B.RoofShow
     for i = 1, #rq do
         local objs = rq[i]:getObjects()
+        rsz[i] = objs:size()
         for j = 0, objs:size() - 1 do
             local o = objs:get(j)
             local spr = o:getSprite()
             if spr and not RS.piece(spr) and spr:getProperties():has(IsoFlagType.solidfloor) then rf[#rf + 1] = o end
         end
     end
-    s.rs, s.rg, s.rq, s.rc, s.zs, s.rn, s.sig, s.rf = rs, rg, rq, rc, zs, #rq, table.concat(rc, ","), rf
+    s.rs, s.rg, s.rq, s.rc, s.zs, s.rn, s.sig, s.rf, s.rsz = rs, rg, rq, rc, zs, #rq, table.concat(rc, ","), rf, rsz
 end
 
 local function scan(s, x, y, z)
     s.list, s.n, s.rn = {}, 0, 0 -- 每次換一份
     local RS = B.RoofShow
     local c = { cell = getCell(), mg = getWorld():getMetaGrid(), x = x, y = y, z = z, all = z < 0, defs = {}, nd = 0,
-        orphan = false, memo = {}, seen = {}, col = {}, att = {} }
+        orphan = false, memo = {}, seen = {}, col = {}, att = {}, gp = {} }
     if not c.all then
         -- 玩家站的格子不在（例如正在掉下去）時引擎不收起建築（IsoCell.java:3808）
         if not c.cell:getGridSquare(x, y, z) then return end
@@ -434,9 +447,16 @@ function UR.on(pn, idle, restart)
     if not s then return nil end
     if restart then s.was = false end
     local p = getSpecificPlayer(pn)
+    -- 掃描之後才冒出別人的 grid：這幀不換（不覆寫），下一次重掃就不收
+    local taken = false
+    for i = 1, (s.rn or 0) > 0 and #s.rs or 0 do
+        if s.rs[i]:getSpriteGrid() ~= nil then taken = true break end
+    end
+    if taken then fresh = true end
     -- 手上拿著別的工具（搬家具這類游標會在 idle 窗口內讀 sprite 的 grid）、分割畫面（拿本工具時 RS.wanted 照換同層，但 grid
     -- 掛在全場共用的 sprite 上、幾位玩家的換回順序沒驗）、沒有 real 格、離掃描點太遠：這幀改畫虛影
-    if s.rn == 0 or not p or getNumActivePlayers() > 1 or (idle and getCell():getDrag(pn) ~= nil) or math.floor(p:getZ()) ~= s.z
+    if s.rn == 0 or not p or taken or getNumActivePlayers() > 1 or (idle and getCell():getDrag(pn) ~= nil)
+        or math.floor(p:getZ()) ~= s.z
         or math.abs(math.floor(p:getX()) - s.x) > NEAR or math.abs(math.floor(p:getY()) - s.y) > NEAR then
         s.swapped = false
         if s.was then
@@ -454,14 +474,18 @@ function UR.on(pn, idle, restart)
         s.dq, s.dsig = s.rc, s.sig
     end
     s.was, s.swapped = true, true
-    local set, hid = {}, {}
-    swap = { spr = s.rs, sq = set, obj = hid } -- 先記：中途出錯 UR.off 也換得乾淨
-    for i = 1, #s.rs do s.rs[i]:setSpriteGrid(s.rg[i]) end
+    local spr, gs, set, cnt, hid = {}, {}, {}, {}, {}
+    -- 先記、只記真的寫過的：中途出錯 UR.off 也換得乾淨，沒輪到的不碰
+    swap = { spr = spr, g = gs, sq = set, n = cnt, obj = hid }
+    for i = 1, #s.rs do
+        s.rs[i]:setSpriteGrid(s.rg[i])
+        spr[i], gs[i] = s.rs[i], s.rg[i]
+    end
     for i = 1, #s.rq do
         local sq = s.rq[i]
         if not sq:has("SpriteGridPos") then -- 本來就有的（多格家具）不碰
             sq:set("SpriteGridPos")
-            set[#set + 1] = sq
+            set[#set + 1], cnt[#cnt + 1] = sq, s.rsz[i]
         end
     end
     for i = 1, #s.rf do
@@ -474,12 +498,28 @@ function UR.on(pn, idle, restart)
     return s.zs
 end
 
--- 換回 UR.on 換上的；可重複叫
+-- 格上有沒有自帶 SpriteGridPos 的物件（格子的屬性是格上物件 sprite 屬性的合集，IsoGridSquare.java:7237-7264）
+local function native(objs)
+    for i = 0, objs:size() - 1 do
+        local spr = objs:get(i):getSprite()
+        if spr and spr:getProperties():has("SpriteGridPos") then return true end
+    end
+    return false
+end
+
+-- 換回 UR.on 換上的；可重複叫。grid 被別人換掉的不清；格上物件數跟掃描時不同、又多了自帶 SpriteGridPos 的物件
+-- （窗口內 RecalcProperties 從物件重算過）時旗標留著
 function UR.off()
     local w = swap
     if not w then return end
-    for i = 1, #w.spr do w.spr[i]:setSpriteGrid(nil) end
-    for i = 1, #w.sq do w.sq[i]:unset("SpriteGridPos") end
+    for i = 1, #w.spr do
+        if w.spr[i]:getSpriteGrid() == w.g[i] then w.spr[i]:setSpriteGrid(nil) end
+    end
+    for i = 1, #w.sq do
+        local sq = w.sq[i]
+        local objs = sq:getObjects()
+        if objs:size() == w.n[i] or not native(objs) then sq:unset("SpriteGridPos") end
+    end
     for i = 1, #w.obj do w.obj[i]:setDoRender(true) end
     swap = nil
 end
