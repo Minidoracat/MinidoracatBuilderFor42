@@ -312,6 +312,7 @@ square = function(x, y, z, o)
         if type(k) == "table" then return flags[k.name] == true end
         return flags[k] == true
     end
+    function sq:hasRainBlockingTile() return flags.solidfloor == true or flags.BlockRain == true end
     -- 照引擎：只有邊方向列舉的版本（IsoGridSquare.java:3634-3680），傳 boolean 會丟錯
     local function edgeArg(dir)
         if dir ~= GridSquareEdgeFacingDirection.NORTH_SOUTH and dir ~= GridSquareEdgeFacingDirection.EAST_WEST then
@@ -25807,6 +25808,7 @@ end)()
         function E.contentTop() return 24 end
         function E.setOptions(s, o) s.options = o end
         function E.setSelected(s, id) s.selected = id end
+        E.drawText = noop
         function E.close(s)
             s.visible = false
             if s.onClose then s.onClose(s) end
@@ -25897,14 +25899,36 @@ end)()
         check(afterClose == 0 and shown() == 1 and RP.panel and inUI[RP.panel.win],
             "屋頂（RoofPanel）開關 4 次後畫面裡沒有留下視窗；開著再開只剩新的一個")
         RP.panel.win:close()
-        -- 1128：建造視窗詳情選好的形狀帶進面板（第三個參數）；沒帶照上次的
-        RP.open(0, "roofs_01_3", "hip")
-        local hipOn = st.shape == "hip"
+        -- 1128 第二意見 B-3：形狀只有 RP.st.shape 一份。面板按形狀鈕：RP.st 換、那顆亮、建造視窗詳情要重組（detailDirty）；
+        -- 關了再開照它（植入：詳情另存一份、開面板時蓋回去）
+        local wv0 = B.Window.v
+        B.Window.v = {}
+        RP.open(0, "roofs_01_3")
+        for _, s in ipairs(RP.panel.shapeBtns) do if s.id == "hip" then s.btn.onClick() end end
+        local hipOn, dirty = st.shape == "hip", B.Window.v.detailDirty == true
         for _, s in ipairs(RP.panel.shapeBtns) do hipOn = hipOn and (s.btn.active == (s.id == "hip")) end
         RP.panel.win:close()
+        B.Window.v = wv0
         RP.open(0, "roofs_01_3")
-        check(hipOn and st.shape == "hip", "屋頂（RoofPanel）open 第三個參數＝詳情選好的形狀：RP.st 換成它、那顆鈕亮；沒帶照上次的")
+        check(hipOn and dirty and st.shape == "hip",
+            "屋頂（RoofPanel）面板選四坡：RP.st 換成它、那顆亮、建造視窗詳情標成要重組；關了再開還是四坡")
         RP.panel.win:close()
+        -- 1128 第二意見範圍外 1：目錄還在整理時開面板，山牆下拉只有「不放」；整理完（Catalog.state 變）面板自己重填、選擇留著
+        -- （植入：只在建面板時填一次）
+        local keepCat, keepWall, keepSub = B.Catalog.state, B.Index.kindSets.wall, B.Window.subOf
+        B.Window.subOf = function() return "gable" end
+        B.Catalog.state, B.Index.kindSets.wall = "running", { n = 0 }
+        RP.open(0, "roofs_01_3")
+        local gp = RP.panel
+        local nRun = #gp.gableDD.options
+        B.Catalog.state, B.Index.kindSets.wall = "ready", { n = 1, "walls_gable_harness" }
+        gp:draw()
+        local nReady = #(gp.gableDD.options or {})
+        gp:draw()
+        gp.win:close()
+        B.Catalog.state, B.Index.kindSets.wall, B.Window.subOf = keepCat, keepWall, keepSub
+        check(nRun == 1 and nReady == 2 and gp.gableDD.selected == st.gableTs,
+            "屋頂（RoofPanel）目錄整理中開面板：山牆下拉只有「不放」；整理完下一幀重填（" .. nRun .. " → " .. nReady .. "）、選擇留著")
 
         -- RB8：手把玩家
         JoypadState = { players = { true } }
@@ -26004,11 +26028,26 @@ end)()
             if it.tex.n == Roof.FILL then fill = fill + 1 end
             if it.tex.n:find("^walls_exterior_house_02_") then walls = walls + 1 end
         end
-        getTexture = realTex
         check(okD and fillN == 20 and fill == fillN and walls == 18 and #d1 == 18 + roofN and d2 == d1 and t2 == t1
             and d3 and d3 ~= d1 and cellCalls == c0,
             "屋頂（RoofPanel）示範房：牆 18 片＋屋頂 " .. roofN .. " 片（含天花板 " .. fill .. " 片）、由遠到近、都在框內；同組同形狀回同一份，"
                 .. "換形狀另排；不叫 getCell（" .. tostring(d1 and #d1) .. " 片）")
+        -- 1128 第二意見 B-1：沙盒改了（Entry.digest 變）要重排。關掉天花板的圖：30 度排不出（nil）；再開回來（摘要又變）照排
+        -- （植入：快取鍵不含摘要，關掉時還回舊的、開回來還是 nil）
+        local realDig, realRes0 = Entry.digest, Entry.resolve
+        Entry.digest = function() return "off" end
+        Entry.resolve = function(name)
+            if name == Roof.FILL then return nil end
+            return realRes0(name)
+        end
+        local dOff = RP.sample(s30, "hip", nil)
+        Entry.resolve = realRes0
+        Entry.digest = function() return "on2" end
+        local dOn = RP.sample(s30, "hip", nil)
+        Entry.digest = realDig
+        check(dOff == nil and dOn ~= nil and dOn ~= d3 and RP.sample(s30, "hip", nil) == d3,
+            "屋頂（RoofPanel）示範房：沙盒摘要變了重排（關掉天花板排不出、開回來照排），摘要回原樣用原本那份")
+        getTexture = realTex
         getCell = realCell
 
         -- RP.shapeButtons：Roof.shapes 幾種就幾顆、順序照它；只亮選著的；寬的一列排完，窄的換行；按下回那一種
@@ -28333,6 +28372,7 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
     function M.setTitle(s, t) s.title = t end
     function M.setTooltip(s, t) s.tooltip = t end
     function M.setEnabled(s, on) s.enabled = on end
+    function M.setActive(s, on) s.active = on end
     function M.fitWidth(s) s.width = #(s.title or "") * 7 + 20 + (s.icon and 22 or 0) end
     function M.addChild(s, c)
         s.children[#s.children + 1] = c
@@ -28406,6 +28446,22 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         check(r1 == "row1" and r2 == "slider" and r3 == "row4" and m1 >= 6 and m2 >= 6 and m3 >= 6,
             "只看能蓋的：三種排法右邊都留至少 6 px（" .. r1 .. " " .. m1 .. "、" .. r2 .. " " .. m2 .. "、" .. r3 .. " " .. m3 .. "）")
 
+        -- 視窗不拉過畫面高（1128：1280×720 字級 5 原本撐到 800）：留得下一格縮圖高就夾在畫面高，建造鈕在畫面裡、格子照樣有一格
+        -- 縮圖高；連一格縮圖高都留不下才照舊拉到放得下一排（植入：不看畫面一律拉高、或一律夾住）
+        local realSH, min0 = getPlayerScreenHeight, v.win.minHeight
+        local function fit(sh)
+            getPlayerScreenHeight = function() return sh end
+            v.win.minHeight = 320
+            place(380, 320)
+            return v.win.height, v.detailBox.y - 6 - v.grid.y, v.buildBtn.y + v.buildBtn.height -- 6＝Window.lua 的 GAP
+        end
+        local hA, gA, bA = fit(380)
+        local hB, gB = fit(330)
+        getPlayerScreenHeight, v.win.minHeight = realSH, min0
+        check(hA == 380 and bA <= 380 and gA >= v.iconH and gA < v.tileH and hB > 380 and gB >= v.tileH,
+            "視窗高：畫面 380 夾在 380、建造鈕底 " .. bA .. "、格子 " .. gA .. "（縮圖 " .. v.iconH .. "）；畫面 330 照舊拉到 "
+                .. hB .. "、格子 " .. gB .. "（一格 " .. v.tileH .. "）")
+
         -- 屋頂助手鈕：選著屋頂就有（占整套鈕的位置），RoofPanel.available 回 true 才能按；認不出時詳情與提示寫原因
         world({ sprite("roofs_01_3", 9903, { type = T.WestRoofB, keys = { RoofGroup = "1" } }),
             sprite("walls_interior_house_01_1", 9904, { type = T.wall, flags = { "collideW", "cutW" } }) })
@@ -28465,7 +28521,33 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         local rowOk = nShape >= 1 and #(v.roofBtns or {}) == nShape and v.roofBtns[1].btn.parent == v.detail
             and not opText("IGUI_MBLD_Roof_NoSet")
         if rowOk then v.roofBtns[nShape].btn.onClick() end
-        local pickedShape, lastShape = v.roofShape, v.roofShapes and v.roofShapes[nShape] and v.roofShapes[nShape].id
+        local pickedShape, lastShape = RPreal.st.shape, v.roofShapes and v.roofShapes[nShape] and v.roofShapes[nShape].id
+        -- B-3：面板那邊改選雙斜（只改 RP.st），詳情重組後亮雙斜；再按屋頂助手不帶形狀（面板照 RP.st）
+        RPreal.st.shape = "gable"
+        pcall(W.prepareDetail, v)
+        local followPanel = rowOk and v.roofBtns[1].btn.active == true and v.roofBtns[nShape].btn.active ~= true
+        RPreal.st.shape = pickedShape
+        -- 1128 第二意見 B-2：同一套的形狀清單變了（沙盒關掉天花板只剩平頂）形狀鈕要重建（植入：重建鍵不含清單，留著舊的兩顆）
+        local twoShapes = RoofM.shapes
+        RoofM.shapes = function() return { { id = "flat", dirs = {} } } end
+        v.setKey = nil
+        pcall(W.prepareDetail, v)
+        local rebuilt = #(v.roofBtns or {}) == 1 and v.roofBtns[1].id == "flat"
+        RoofM.shapes = twoShapes
+        v.setKey = nil
+        pcall(W.prepareDetail, v)
+        rebuilt = rebuilt and #(v.roofBtns or {}) == nShape
+        check(okAll and rowOk and rebuilt, "屋頂詳情：同一套的形狀清單變了（沙盒開關天花板）形狀鈕跟著重建")
+        -- B-4：拉成窄版的那一次排版就收掉形狀鈕（植入：等下一幀重組詳情才收，那一幀舊鈕還在焦點清單裡）
+        local ww0, wh0, minH0 = v.win.width, v.win.height, v.win.minHeight
+        v.win.width = 380
+        W.layout()
+        local narrowGone = v.mode == "narrow" and v.roofBtns == nil
+        v.win.width, v.win.height, v.win.minHeight = ww0, wh0, minH0
+        W.layout()
+        pcall(W.prepareDetail, v)
+        check(okAll and rowOk and narrowGone and #(v.roofBtns or {}) == nShape,
+            "屋頂詳情：拉成窄版的那一次排版就收掉形狀鈕、拉回來照排（" .. tostring(v.mode) .. "）")
         local sameSpot = v.roofBtn.x == v.setBtn.x and v.roofBtn.y == v.setBtn.y and v.roofBtn.width == v.setBtn.width
         local order = 0
         for i, c in ipairs(v.win.children) do
@@ -28479,8 +28561,9 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         check(okAll and not noPanel and noPanelHidden and not notAvail and whyShown and asked == "roofs_01_3",
             "✗ 沒有 RoofPanel：沒有屋頂助手鈕；✗ 認不出整套（available 回 NOFAMILY）：鈕在但停用，提示與詳情寫「可以一片一片放」那句（整套鈕照舊藏）")
         check(okAll and shown and sameSpot and order == 1 and inval >= 1 and opened and opened[1] == W.playerNum
-            and opened[2] == "roofs_01_3" and opened[3] == pickedShape and pickedShape == lastShape and lastShape == "hip",
-            "屋頂助手鈕：available 回 true 才能按、占整套鈕那一格、焦點順序緊跟在它後面；按下開 RoofPanel.open(玩家, 名稱, 詳情選的形狀)")
+            and opened[2] == "roofs_01_3" and opened[3] == nil and pickedShape == lastShape and lastShape == "hip" and followPanel,
+            "屋頂助手鈕：available 回 true 才能按、占整套鈕那一格、焦點順序緊跟在它後面；詳情按形狀寫 RP.st.shape，"
+                .. "面板改了詳情跟著亮；按下開 RoofPanel.open(玩家, 名稱)（形狀只有 RP.st 一份）")
         check(okAll and iso and rowOk, "屋頂詳情：預覽框畫示範房（iso）、下面一排形狀鈕（" .. nShape .. " 顆，掛在詳情捲動區裡）、認得出不寫原因")
         check(okAll and not wall and setBack, "✗ 換到不是屋頂的項目：屋頂助手鈕收起、整套鈕回來")
         -- 貼圖遮罩還沒載好（available 回 false, true）：不記住，下一次重組詳情（約每秒）再判；載好了鈕就出現，不用換選擇
@@ -32366,6 +32449,7 @@ print("從底下拆封頂：右鍵與一區拆除掃上一層時也收本工具�
         function o:isBarricaded() return false end
         function o:hasFluid() return false end
         function o:getContainerCount() return 0 end
+        function o:getOverlaySprite() return nil end
         sq.objects[#sq.objects + 1] = o
         return o
     end
@@ -32382,6 +32466,19 @@ print("從底下拆封頂：右鍵與一區拆除掃上一層時也收本工具�
     local list = Area.collect(160, 160, 162, 160, 0, K)
     local ups = {}
     for _, t in ipairs(list) do if t.z == 1 then ups[#ups + 1] = t end end
+    -- 「換成...」不指向頭上看不見的封頂（站樓下會以為在換腳下的地板）；框選只收本工具蓋的封頂，
+    -- 引擎補的（IsoRoofFixer）與地圖原有的不收
+    local swappable
+    for i = 1, 200 do
+        local n, v = debug.getupvalue(Menu.fill, i)
+        if not n then break end
+        if n == "swappable" then swappable = v end
+    end
+    require "MinidoracatBuilder/Capture"
+    local job = B.Capture.scan(160, 160, 161, 160, 1)
+    B.Capture.square(job.res, squares["160,160,1"], 1)
+    B.Capture.square(job.res, squares["161,160,1"], 1)
+    local cap = job.res
     for x = 160, 162 do squares[x .. ",160,0"], squares[x .. ",160,1"] = nil, nil end
     instanceof, spriteMap, spriteOrder = keep.inst, keep.map, keep.order
     check(#t1 == 1 and t1[1].obj == mine and t1[1].kind == "floor" and #t2 == 0 and #t3 == 0,
@@ -32390,6 +32487,109 @@ print("從底下拆封頂：右鍵與一區拆除掃上一層時也收本工具�
     check(#ups == 1 and ups[1].obj == mine and ups[1].route == "builder" and ups[1].code == nil and Area.sendable(ups[1]),
         "一區拆除：從底下框收到頭上的封頂、預覽可拆；另兩格不收（" .. #ups .. " "
         .. tostring(ups[1] and ups[1].code) .. "）")
+    check(swappable and t1[1] and not swappable(t1[1]) and cap.n == 1 and cap.pieces[1].id == Entry.SEAL
+        and cap.pieces[1].x == 160,
+        "封頂：樓下右鍵不出「換成...」；框選只收本工具蓋的封頂，引擎補的不收（" .. tostring(swappable and t1[1]
+        and swappable(t1[1])) .. " " .. cap.n .. "）")
+end)()
+
+print("一區拆除：同一批排在前面、能送的那幾件預覽當作已拆，同格的封頂／二樓地板一次框完（agy-review-3 A-8、範圍外 3）")
+;(function()
+    local B = MinidoracatBuilder
+    require "MinidoracatBuilder/Area"
+    local Area, Dismantle = B.Area, B.Dismantle
+    local keep = { map = spriteMap, order = spriteOrder, inst = instanceof }
+    local sealS = sprite(Entry.SEAL, 6121, { flags = { "solidfloor", "attachedFloor" } })
+    local floorS = sprite("a8fl_01_0", 6122, { flags = { "solidfloor" } })
+    local roofS = sprite("a8rf_01_0", 6123, { type = T.WestRoofB, keys = { RoofGroup = "1" } })
+    world({ sealS, floorS, roofS })
+    instanceof = function(o, cls) return type(o) == "table" and o.class == cls end
+    local made = {}
+    local function sq(x, y, z)
+        made[#made + 1] = x .. "," .. y .. "," .. z
+        return square(x, y, z)
+    end
+    -- mine＝false：不是本 MOD 蓋的（地上物品、原版家具），不在這一批
+    local function obj(s, spr, mine)
+        local o = { class = "IsoThumpable", md = mine and { builderEntry = spr:getName() } or {} }
+        function o:getSprite() return spr end
+        function o:getSquare() return s end
+        function o:getObjectIndex() return 0 end
+        function o:hasModData() return true end
+        function o:getModData() return self.md end
+        function o:isDismantable() return true end
+        function o:getBuildMaterials() return {} end
+        function o:hasBuildMaterials() return false end
+        function o:isFloor() return spr ~= roofS end
+        function o:getProperties() return spr:getProperties() end
+        function o:getTextureName() return spr:getName() end
+        function o:getType() return spr:getType() end
+        function o:getSpriteGridObjectsIncludingSelf() return javaList({ self }) end
+        function o:isConnectedSpriteGridObject(x) return x == self end
+        function o:isStairsObject() return false end
+        function o:getContainer() return nil end
+        function o:getAttachedAnimSprite() return nil end
+        function o:isObjectNoContainerOrEmpty() return true end
+        function o:isBarricaded() return false end
+        function o:hasFluid() return false end
+        function o:getContainerCount() return 0 end
+        s.objects[#s.objects + 1] = o
+        return o
+    end
+    for x = 170, 173 do sq(x, 170, 0) end
+    -- 170：封頂＋本 MOD 的屋頂（A-8）；171：封頂＋原版的東西（不在這一批，照舊擋）；172：只有封頂
+    local S1, R1 = obj(sq(170, 170, 1), sealS, true), nil
+    R1 = obj(squares["170,170,1"], roofS, true)
+    local S2 = obj(sq(171, 170, 1), sealS, true)
+    obj(squares["171,170,1"], floorS, false)
+    local S3 = obj(sq(172, 170, 1), sealS, true)
+    local K = player({ x = 171.5, y = 171.5, z = 0, cheat = true })
+    local function byObj(list)
+        local m = {}
+        for _, t in ipairs(list) do if t.obj then m[t.obj] = t end end
+        return m
+    end
+    local list = Area.collect(170, 170, 173, 170, 0, K)
+    local m = byObj(list)
+    local tr, t1, t2, t3 = m[R1], m[S1], m[S2], m[S3]
+    local order = 0
+    for i, t in ipairs(list) do if t == tr then order = i elseif t == t1 and order == 0 then order = -1 end end
+    local on = {}
+    for _, t in ipairs(list) do on[t.tab] = true end
+    local picked = {}
+    for _, it in ipairs(Area.pick(list, on, 32)) do picked[#picked + 1] = it end
+    check(tr and t1 and tr.code == nil and t1.code == nil and order > 0 and t1.needs and #t1.needs == 1
+        and t1.needs[1] == tr and t2 and t2.code == "FLOOR_IN_USE" and t3 and t3.code == nil and t3.needs == nil
+        and #picked == 3 and Area.summary(list, on).n == 3,
+        "一區拆除（A-8）：屋頂排在同格封頂前面、預覽當作已拆，封頂一次就能送（needs＝那片屋頂）；同格有不在這一批的東西照舊 "
+        .. "FLOOR_IN_USE；只有封頂的照常（" .. tostring(t1 and t1.code) .. "/" .. tostring(t2 and t2.code) .. "/"
+        .. #picked .. "）")
+    -- 反面：伺服器不傳 gone，照格子當下重查（屋頂還在＝封頂 FLOOR_IN_USE，Server.dismantle 在移除前就跳過，不留半拆）
+    local srv = Dismantle.check(K, "floor", Dismantle.plan(S1, "floor"))
+    local pre = Dismantle.check(K, "floor", Dismantle.plan(S1, "floor"), true, nil, { [R1] = true })
+    check(srv == "FLOOR_IN_USE" and pre == nil,
+        "反面：伺服器（不傳 gone）屋頂還在時封頂照舊 FLOOR_IN_USE；預覽傳了屋頂才放行（" .. tostring(srv) .. "/" .. tostring(pre) .. "）")
+    -- 反面：前面那件不送（頁籤沒勾、被擋），靠它的封頂不送、算進 FLOOR_IN_USE
+    local realTab = tr.tab
+    tr.tab = "a8-off"
+    local s = Area.summary(list, on)
+    local n2 = #Area.pick(list, on, 32)
+    tr.tab = realTab
+    local n3 = #Area.pick(list, on, 1) -- 上限 1：只送屋頂，封頂排在後面本來就不送
+    tr.code = "NO_TOOL"
+    local n4 = #Area.pick(list, on, 32)
+    tr.code = nil
+    check(s.n == 1 and s.skip.FLOOR_IN_USE == 2 and n2 == 1 and n3 == 1 and n4 == 1,
+        "反面：屋頂頁籤沒勾／被擋時封頂不送、面板記 FLOOR_IN_USE（只送只有封頂那格）；上限只夠屋頂時只送屋頂（"
+        .. s.n .. "/" .. tostring(s.skip.FLOOR_IN_USE) .. "/" .. n2 .. "/" .. n3 .. "/" .. n4 .. "）")
+    -- 植入違規：collect 不傳 gone（改前的行為）→ 封頂 FLOOR_IN_USE，上一條抓得到
+    local realCheck = Dismantle.check
+    Dismantle.check = function(p, k, pl, pv, memo) return realCheck(p, k, pl, pv, memo) end
+    local planted = byObj(Area.collect(170, 170, 173, 170, 0, K))[S1]
+    Dismantle.check = realCheck
+    check(planted and planted.code == "FLOOR_IN_USE", "植入違規（預覽不扣前面的）：封頂 FLOOR_IN_USE、要框兩次，抓得到")
+    for _, k in ipairs(made) do squares[k] = nil end
+    instanceof, spriteMap, spriteOrder = keep.inst, keep.map, keep.order
 end)()
 
 print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結果、列缺封頂的格子，補封頂整批加進藍圖（2026-11-28 室內）")
@@ -32400,8 +32600,10 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     local Indoor, Menu = B.Indoor, B.Menu
     local keep = { reg = IsoRegions.getIsoWorldRegion, sb = getSandboxOptions, toast = B.Messages.toast, pm = B.PlanMode,
         sp = getSpecificPlayer, cm = ISContextMenu, wcm = ISWorldObjectContextMenu, targets = Menu.targets,
-        tiles = Menu.tiles, boxes = Menu.planBoxes }
-    local regions, made, kill = {}, {}, false
+        tiles = Menu.tiles, boxes = Menu.planBoxes, flags = IsoRegions.getSquareFlags }
+    local regions, made, kill, fl = {}, {}, false, {}
+    -- 區域自己的格子旗標：fl 有的照 fl（客戶端沒讀進格子、區域資料有的位置），其餘照格子算
+    IsoRegions.getSquareFlags = function(x, y, z) return fl[x .. "," .. y .. "," .. z] or keep.flags(x, y, z) end
     IsoRegions.getIsoWorldRegion = function(x, y, z)
         if z < 0 then error("IsoRegions z<0") end -- 引擎在 z<0 陣列越界
         return regions[x .. "," .. y .. "," .. z]
@@ -32419,7 +32621,7 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     -- st＝room／dry／open：引擎的 isInARoom、isOutside；mapRoom＝地圖原本房子的格子
     local function cell(x, y, z, o)
         o = o or {}
-        local s = square(x, y, z, { floor = o.floor, flags = o.flags })
+        local s = square(x, y, z, { floor = o.floor, flags = o.flags, stairs = o.stairs })
         made[#made + 1] = x .. "," .. y .. "," .. z
         function s:HasStairsNorth() return o.stairs == true end
         function s:HasStairsWest() return false end
@@ -32463,17 +32665,56 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     check(has(Indoor.lines(Indoor.check(click)), "IGUI_MBLD_Indoor_Crop_Die") == "bad",
         "室內檢查：不是露天而且沙盒開了室內作物死亡：作物那行警告")
     kill = false
-    -- 挑高：中間那層是封閉區才往上找；沒封閉就斷；這格有樓梯算蓋住（DataChunk.recalcRoofs）
+    -- 挑高：中間那層是封閉區才往上找；沒封閉就斷；這格有樓梯算蓋住（DataChunk.recalcRoofs，讀區域的格子旗標）
+    regions["180,180,0"], regions["181,180,0"] = region(19, true, 2, 2), region(19, true, 2, 2)
     cell(180, 180, 0)
     cell(180, 180, 1)
     cell(180, 180, 2, { flags = { solidfloor = true } })
     regions["180,180,1"] = region(8, true, 4, 4)
-    local tall = Indoor.covered(getCell(), 180, 180, 0)
+    local tall = Indoor.covered(180, 180, 0)
     regions["180,180,1"] = region(8, false, 4, 4)
-    local leak = Indoor.covered(getCell(), 180, 180, 0)
+    local leak = Indoor.covered(180, 180, 0)
     cell(181, 180, 0, { stairs = true })
-    check(tall and not leak and Indoor.covered(getCell(), 181, 180, 0),
+    check(tall and not leak and Indoor.covered(181, 180, 0),
         "室內檢查：挑高房間算蓋住、中間那層沒封閉就不算、樓梯格算蓋住")
+    -- 缺格照區域資料（getSquareFlags，和 getRoofCnt 同一份）：客戶端沒讀進格子、區域說上面有地板的不算缺
+    regions["940,940,0"], regions["941,940,0"] = region(14, true, 2, 2), region(14, true, 2, 2)
+    fl["940,940,1"], fl["941,940,1"] = 16, 16
+    local ru = Indoor.check(cell(940, 940, 0, { floor = {}, st = "room" }))
+    check(#ru.missing == 0, "室內檢查：客戶端沒讀進的格子照區域資料算蓋住，不報成缺（" .. #ru.missing .. "）")
+    -- 補封頂排在哪層：最高層（z=31）上面沒有樓層不排；上一層也是封閉區（挑高）時缺口在更上面，不排在 z+1
+    regions["945,945,31"] = region(15, true, 1, 0)
+    local r31 = Indoor.check(cell(945, 945, 31, { floor = {}, st = "open" }))
+    regions["946,945,0"], regions["946,945,1"] = region(16, true, 1, 0), region(17, true, 1, 0)
+    local rt = Indoor.check(cell(946, 945, 0, { floor = {}, st = "dry" }))
+    local Lt = Indoor.lines(rt)
+    check(#r31.missing == 1 and #r31.fix == 0 and #rt.missing == 1 and #rt.fix == 0
+        and has(Lt, "IGUI_MBLD_Indoor_Upper") and not has(Lt, "IGUI_MBLD_Indoor_NoFloor")
+        and not has(Lt, "IGUI_MBLD_Indoor_FixHint"),
+        "補封頂：最高層不排到 z=32；挑高房間的缺口在更上面，不排在上一層、說到那層補（" .. #r31.fix .. "/" .. #rt.fix .. "）")
+    -- 多人伺服器的露天照引擎 haveRoof（IsoCell.checkHaveRoof）：上面任一層有 solidfloor 或 BlockRain 就不露天，
+    -- 中間那層圍不圍都一樣；樓梯不算頂
+    local RS = region(13, true, 3, 0)
+    regions["950,950,0"], regions["951,950,0"], regions["952,950,0"] = RS, RS, RS
+    cell(950, 950, 1, { flags = { BlockRain = true } })
+    cell(951, 950, 1)
+    cell(951, 950, 2, { flags = { solidfloor = true } })
+    cell(951, 950, 0, { floor = {}, st = "dry" })
+    cell(952, 950, 0, { floor = {}, st = "dry", stairs = true })
+    -- 伺服器已全蓋、客戶端這格還沒刷新成室內：提示等幾秒再查
+    regions["955,955,0"] = region(18, true, 1, 1)
+    cell(955, 955, 1, { flags = { solidfloor = true } })
+    local keepC = isClient
+    isClient = function() return true end
+    local okS, rs, rw = pcall(function()
+        return Indoor.check(cell(950, 950, 0, { floor = {}, st = "dry" })),
+            Indoor.check(cell(955, 955, 0, { floor = {}, st = "dry" }))
+    end)
+    isClient = keepC
+    check(okS and rs.srvOutside == false and rs.open == 1 and rs.dry == 2 and rw.srvIn and not rw.inroom
+        and has(Indoor.lines(rw), "IGUI_MBLD_Indoor_Wait"),
+        "室內檢查：多人伺服器那行的露天照引擎 haveRoof（只有防雨片、中間沒圍、樓梯）；伺服器已算、客戶端還沒刷新時叫人等（"
+        .. tostring(rs) .. "）")
     -- 整區每格都蓋住：算室內，不列缺格
     regions["185,185,0"] = region(9, true, 1, 1)
     cell(185, 185, 1, { flags = { solidfloor = true } })
@@ -32532,9 +32773,11 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     local addRet
     B.Messages.toast = function(_, text) toasts[#toasts + 1] = text end
     getSpecificPlayer = function() return { getVehicle = function() return nil end } end
+    local ovf, toggles = nil, 0
     B.PlanMode = { addMany = function(_, groups) got = groups; if addRet then return nil, addRet end return #groups[1].cells end,
         planning = function() return on end, setLevel = function(z) lvl = z end,
-        toggle = function() on = toggleOk; return toggleOk end }
+        toggle = function() toggles = toggles + 1; on = toggleOk; return toggleOk end,
+        plan = function() return nil end, overflow = function() return ovf end }
     local n = Indoor.fix(0, res)
     check(n == 5 and lvl == 1 and got and #got == 1 and got[1].id == Entry.SEAL and got[1].cells == res.fix
         and toasts[#toasts] == "IGUI_MBLD_Indoor_Added",
@@ -32546,6 +32789,16 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     check(n2 == nil and toasts[#toasts - 1] == "IGUI_MBLD_Indoor_Err_OFF" and n3 == nil
         and toasts[#toasts] == "IGUI_MBLD_PlanFull",
         "補封頂：規劃開不起來不加、藍圖滿了說同一句規劃模式的話")
+    -- 放不下：規劃、樓層都不動；都已在藍圖裡（加了 0 片）：不說「已把 0 格」
+    on, toggleOk, addRet, lvl, toggles, ovf = false, true, nil, nil, 0, "TOO_WIDE"
+    local n4 = Indoor.fix(0, res)
+    local t4 = toasts[#toasts]
+    ovf = nil
+    B.PlanMode.addMany = function() return 0 end
+    local n5 = Indoor.fix(0, res)
+    check(n4 == nil and t4 == "IGUI_MBLD_PlanTooWide" and toggles == 1 and lvl == 1 and n5 == 0
+        and toasts[#toasts] == "IGUI_MBLD_Indoor_InPlan",
+        "補封頂：放不下時不開規劃、不換樓層；都已在藍圖裡時說已經在了（" .. toggles .. " " .. tostring(t4) .. "）")
     -- 沒有 UI 框架：結果寫成通知，不丟錯
     local okO, opened = pcall(Indoor.open, 0, click)
     check(okO and opened == false and toasts[#toasts]:find("IGUI_MBLD_Indoor_Closed", 1, true) ~= nil,
@@ -32585,6 +32838,7 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     check(items["Base.Plank"] == 1 and items["Base.Nails"] == 1 and nItems == 2, "補封頂的成本：每格木板 1、釘子 1")
     for _, k in ipairs(made) do squares[k] = nil end
     IsoRegions.getIsoWorldRegion, getSandboxOptions, B.Messages.toast, B.PlanMode = keep.reg, keep.sb, keep.toast, keep.pm
+    IsoRegions.getSquareFlags = keep.flags
     getSpecificPlayer, ISContextMenu, ISWorldObjectContextMenu = keep.sp, keep.cm, keep.wcm
     Menu.targets, Menu.tiles, Menu.planBoxes = keep.targets, keep.tiles, keep.boxes
 end)()
