@@ -948,7 +948,7 @@
   "IGUI_MBLD_Indoor_Missing": "Felder ohne Decke (%1): %2",
   "IGUI_MBLD_Indoor_NoFloor": "Davon haben %1 keinen Boden, darüber kann keine Decke hin. Leg zuerst einen Boden",
   "IGUI_MBLD_Indoor_Upper": "Bei %1 davon liegt die Lücke weiter oben (hohe Decke oder Raum darüber): prüf von dieser Etage aus oder leg einen Boden darüber",
-  "IGUI_MBLD_Indoor_FixHint": "„Decke ergänzen“ trägt die fehlenden Felder in den Bauplan ein und markiert sie eine Etage höher; Material wird erst beim Bauen nach Plan verbraucht, Rückgängig nimmt alles auf einmal zurück",
+  "IGUI_MBLD_Indoor_FixHint": "„Decke ergänzen“ trägt die fehlenden Felder in den Bauplan ein und markiert sie eine Etage höher; Material wird erst beim Bauen nach Plan verbraucht, „Zurück“ nimmt alles auf einmal zurück",
   "IGUI_MBLD_Indoor_Big": "Dieser Bereich hat mehr als %1 Felder und wird nicht Feld für Feld geprüft. Teil ihn mit Wänden kleiner auf und prüf noch einmal",
   "IGUI_MBLD_Indoor_Under": "Unter der Erde: Mit diesem Werkzeug gegrabene Keller zählen immer als drinnen",
   "IGUI_MBLD_Indoor_Rule": "Ein geschlossener Raum zählt im Einzelspieler als drinnen, wenn mehr als die Hälfte bedeckt ist; auf Mehrspieler-Servern und bei Räumen an Kartengebäuden muss jedes Feld bedeckt sein.",
