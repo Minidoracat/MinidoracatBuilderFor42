@@ -36459,6 +36459,54 @@ end)()
     renderedRS()
     step()
     check(sqA.props.SpriteGridPos == nil, "存檔之後下一次 tick：照常（換回乾淨）")
+    -- 換著時存檔（OnSave）：當下全部換回（天花板片也還原）；下一幀照常換上、不多標髒
+    sqA.objs, cA.dr = { obj(hA), cA }, true
+    RS.touch()
+    now = now + 600 step() step()
+    tickRS()
+    rsFn("OnTick")()
+    local saveMid = on() and cA.dr == false
+    savingRS()
+    local saveClean = clean() and cA.dr == true
+    renderedRS()
+    render()
+    dirt = {}
+    local saveNext
+    step(function() saveNext = on() and cA.dr == false end)
+    check(saveMid and saveClean and saveNext and #dirt == 0 and cA.dr == true,
+        "換著時存檔（OnSave）：當下全部換回、天花板片還原；下一幀照常換上、不多標髒（" .. #dirt .. "）")
+    -- 已藏一片天花板之後才出錯：藏過的照樣還原、沒輪到的不碰；走正式的 OnPostRender 收尾，下一次換上整批重烤
+    local cB2 = ceil("ceilings_ur_01_4", 42144, true)
+    cB2.sq = sqB
+    sqB.objs = { obj(hB), cB2 }
+    RS.touch()
+    now = now + 600 step() step()
+    local hides, setA, setB2 = 0, cA.setDoRender, cB2.setDoRender
+    local function boom2(orig)
+        return function(self, v)
+            if v == false then
+                hides = hides + 1
+                if hides == 2 then error("boom") end
+            end
+            return orig(self, v)
+        end
+    end
+    cA.setDoRender, cB2.setDoRender = boom2(setA), boom2(setB2)
+    tickRS()
+    local okC = pcall(rsFn("OnTick"))
+    local oneHid = (cA.dr == false) ~= (cB2.dr == false)
+    renderedRS()
+    cA.setDoRender, cB2.setDoRender = setA, setB2
+    local ceilBack = cA.dr == true and cB2.dr == true and clean()
+    render()
+    dirt = {}
+    local ceilNext
+    step(function() ceilNext = on() and cA.dr == false and cB2.dr == false end)
+    check(not okC and oneHid and ceilBack and ceilNext and #dirt == 4,
+        "藏了一片天花板才出錯：OnPostRender 收尾時藏過的還原、沒輪到的不碰；下一次換上整批重烤（" .. #dirt .. "）")
+    sqA.objs, sqB.objs = { obj(hA) }, { obj(hB) }
+    RS.touch()
+    now = now + 600 step() step()
     -- 本來就有 SpriteGridPos 的格（多格家具）：不 set、也不清掉
     sqB.props.SpriteGridPos = true
     local keptB
