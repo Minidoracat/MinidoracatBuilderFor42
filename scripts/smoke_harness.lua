@@ -36022,6 +36022,31 @@ end)()
     local far = 0
     for i = 1, kn do far = math.max(far, math.abs(klist[i][2] - 415), math.abs(klist[i][3] - 415)) end
     check(kn == 400 and far <= 10, "清單滿 400 片：留下離玩家最近的（" .. kn .. " 片，最遠 " .. far .. " 格）")
+
+    -- 9f. 孤立結構只在玩家上一層右下一格（引擎也看上一層右下那幾格自己的掃描線，IsoCell.java:3814-3815；實機孤立結構站位）
+    mk(470, 470, 0)
+    mk(471, 471, 1, { slope = true, floor = {}, objs = { obj(roof("uro_01_8", 42128)) } })
+    px, py = 470, 470
+    now = now + 600 render()
+    check(names() == "uro_01_8" and whys("orphan"), "孤立結構在玩家上一層右下一格：畫（" .. names() .. "）")
+
+    -- 9g. 左濾鏡碰到建築就不算右濾鏡（FBORenderCutaways.java:621-626）：只在右邊掃描線上的那棟，左邊沒有建築時才畫
+    local defR, defL = { name = "R" }, { name = "L" }
+    local Rb = { getDef = function() return defR end, isEntirelyEmptyOutside = function() return false end }
+    local Lb = { getDef = function() return defL end, isEntirelyEmptyOutside = function() return false end }
+    mk(520, 520, 0)
+    mk(521, 520, 0, { bld = Rb })
+    ASSOC["521,520"] = defR
+    mk(521, 520, 1, { slope = true, objs = { obj(roof("urr_01_0", 42131)) } })
+    px, py = 520, 520
+    now = now + 600 render()
+    check(names() == "urr_01_0", "左濾鏡沒碰到建築：右濾鏡碰到的那棟畫（" .. names() .. "）")
+    mk(520, 521, 0, { bld = Lb })
+    ASSOC["520,521"] = defL
+    mk(520, 521, 1, { slope = true, objs = { obj(roof("url_01_0", 42132)) } })
+    UR.touch()
+    now = now + 600 render()
+    check(names() == "url_01_0", "左濾鏡碰到建築：只畫左邊那棟，右濾鏡那棟引擎不一定收、不畫（" .. names() .. "）")
     -- 10. 觸發跟同層屋頂共用：只開「建造時顯示」時，拿游標那一幀才畫
     px, py = 304, 304
     always.v, showRoofs.v = false, true

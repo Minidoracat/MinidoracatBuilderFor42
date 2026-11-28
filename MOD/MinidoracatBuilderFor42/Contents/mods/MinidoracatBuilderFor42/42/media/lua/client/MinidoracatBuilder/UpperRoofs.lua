@@ -7,12 +7,13 @@
 -- 只畫引擎這一幀藏起來的（站屋外時引擎照畫樓上的屋頂，不能再疊一層）。Lua 讀不到引擎的 collapse 名單，照引擎的算法取它一定
 -- 包含的那一部分（下限）：
 -- - 玩家 z < 0：上面每一層都藏（:815-816）。
--- - 玩家那一格起往右下斜上的四條掃描線（IsoGridOcclusionData.java:93-96 的 _allBuildings，左右兩種濾鏡都含它，:107-110）碰到的
---   建築：引擎一定 collapse（FBORenderCutaways.java:617-633 → IsoCell.java:3805-3843），格子的 associatedBuilding 是其中一棟、
---   z 高於玩家就藏（:805）。玩家在屋裡時自己那一棟就在第一條線的第一格。
--- - 同一組掃描線碰到孤立結構（玩家蓋的地板、整棟空的 roofHide 建築）時全域旗標一定是開的（IsoCell.java:3838），孤立結構格與
---   它的八個鄰格、z 高於玩家就藏（FBORenderCutaways.java:820-832、1795-1866）。
--- 漏掉的（引擎有藏、這裡不畫）：只在左或右濾鏡裡的建築、玩家以外的關注點（爬窗、看得到的同棟格）、從窗戶探頭的那一棟。
+-- - 玩家所在格這個關注點的 GetBuildingsInFrontOfCharacter（IsoCell.java:3805-3845，FBORenderCutaways.java:617-633 一定算它）：
+--   玩家那一格，以及上一層右下的四格（不在就再往上一層、右下 3 格找）各自的遮擋資料（IsoGridOcclusionData.java:85-114：四條
+--   共用的右下斜上掃描線，加左或右三條），先用左濾鏡，一棟建築都沒碰到才再用右濾鏡（:621-626）。碰到的建築一定 collapse，格子的
+--   associatedBuilding 是其中一棟、z 高於玩家就藏（:805）。玩家在屋裡時自己那一棟就在第一條線的第一格。
+-- - 同一組掃描線碰到孤立結構（玩家蓋的地板、整棟空的 roofHide 建築）時全域旗標一定是開的（FBORenderCutaways.java:636），
+--   孤立結構格與它的八個鄰格、z 高於玩家就藏（:820-832、1795-1866）。
+-- 漏掉的（引擎有藏、這裡不畫）：玩家以外的關注點（爬窗、看得到的同棟格、瞄準時的游標）、從窗戶探頭的那一棟。
 -- 屋頂片（RS.piece，和同層屋頂同一份判定）：斜屋頂片、原版屋頂圖塊（roofs_）的平屋頂與山牆板等，加上依附在被藏格的屋簷封板
 -- （isFascia＋getFasciaAttachedSquare，引擎藏封板的判定 FBORenderCell.java:4560-4563）。
 -- 清單照 RoofShow 的節奏重掃：換層立刻、換格或有 touch 滿 500 ms、拿游標時每 500 ms；每幀只走清單。
@@ -150,6 +151,44 @@ local function project(c, x, y, z)
     return found
 end
 
+-- 一格的遮擋資料（IsoGridOcclusionData.java:85-114）：四條共用線，加左濾鏡的左三條或右濾鏡的右三條；回碰沒碰到孤立結構
+local LEFT, RIGHT = { 0, 1, 1, 2, 2, 3 }, { 1, 0, 2, 1, 3, 2 }
+local function occl(c, x, y, z, right)
+    local found = false
+    for k = 0, 3 do
+        if project(c, x + k, y + k, z) then found = true end
+    end
+    local d = right and RIGHT or LEFT
+    for i = 1, 5, 2 do
+        if project(c, x + d[i], y + d[i + 1], z) then found = true end
+    end
+    return found
+end
+
+-- GetBuildingsInFrontOfCharacterSquare（IsoCell.java:3826-3845）：格子不在就往上一層、右下 3 格再找
+local function front(c, x, y, z, right)
+    while z < MAXH do
+        if c.cell:getGridSquare(x, y, z) then return occl(c, x, y, z, right) end
+        x, y, z = x + 3, y + 3, z + 1
+    end
+    return false
+end
+
+-- GetBuildingsInFrontOfCharacter（IsoCell.java:3805-3824）：玩家那一格，加上一層的四格（兩格用另一邊的濾鏡）
+local function inFront(c, x, y, z, right)
+    local found = front(c, x, y, z, right)
+    if front(c, x + 2, y + 2, z + 1, right) then found = true end
+    if front(c, x + 1, y + 1, z + 1, right) then found = true end
+    if right then
+        if front(c, x + 3, y + 2, z + 1, false) then found = true end
+        if front(c, x + 2, y + 1, z + 1, false) then found = true end
+    else
+        if front(c, x + 2, y + 3, z + 1, true) then found = true end
+        if front(c, x + 1, y + 2, z + 1, true) then found = true end
+    end
+    return found
+end
+
 -- 清單一片 = { sprite, x, y, z, 調暗（封板）, 原因（hidden 回的）, 類別（RS.piece 回的，或 "fascia"） }
 local function add(s, spr, x, y, z, dim, why, kind)
     if s.n >= MAX then return end
@@ -212,9 +251,9 @@ local function scan(s, x, y, z)
     if not c.all then
         -- 玩家站的格子不在（例如正在掉下去）時引擎不收起建築（IsoCell.java:3808）
         if not c.cell:getGridSquare(x, y, z) then return end
-        for k = 0, 3 do
-            if project(c, x + k, y + k, z) then c.orphan = true end
-        end
+        -- 先左濾鏡；一棟都沒碰到才再算右濾鏡（FBORenderCutaways.java:621-626），孤立結構旗標兩次的都算
+        c.orphan = inFront(c, x, y, z, false)
+        if c.nd == 0 and inFront(c, x, y, z, true) then c.orphan = true end
         if c.nd == 0 and not c.orphan then return end -- 引擎沒藏任何一層（站屋外、旁邊沒有孤立結構）
     end
     -- 每層從玩家頭上一圈一圈往外收：清單滿了留下的是離玩家近的，而且整個停掉不再掃
