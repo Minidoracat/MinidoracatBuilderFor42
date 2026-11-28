@@ -47,6 +47,9 @@ local OTHER = { N = "W", W = "N" }
 -- lit(x, y, L 或 nil)＝記成了沒，格子不在帳本回 false）；客戶端是 nil
 local cells, blocks, bof, redo, unhung, swTiles, lastId = {}, {}, {}, {}, {}, {}, 0
 local roomLit = {}
+-- 多人客戶端：回填快照只讓棟變小（角在、分法沒變、沒有新格子）時那幾棟延後重建（Basement.reset）。r＝{ [棟]＝true }，
+-- first／last＝這一窗第一份、最後一份回填快照的時間，hooked＝掛著 calmTick
+local calm = { r = {}, first = 0, last = 0, hooked = false }
 local anyCell = false -- 這一份加過格子沒有（Basement.any）：沒有地下室的存檔不讀格子、不排登錄
 
 local function inRange(x, y)
@@ -216,15 +219,28 @@ local function drop(gone)
         end
         b.rooms = n
     end
-    return reborn
+    return reborn, cut
+end
+
+-- 客戶端回填延後窗口到了沒有：最後一份之後 GROW_QUIET，或第一份之後 GROW_MAX（同伺服器的 flushGrow）
+local function calmOver(now) return now - calm.last >= Basement.GROW_QUIET or now - calm.first >= Basement.GROW_MAX end
+local function calmTick()
+    if not calmOver(getTimestampMs()) then return end
+    Events.OnTick.Remove(calmTick)
+    calm.r, calm.hooked = {}, false
+    local ok, done = pcall(Basement.registerNear, nil)
+    if not (ok and done) then print(LOG .. "calm register failed: " .. tostring(done)) end
 end
 
 -- 客戶端收到 basements：大區 (ax, ay) 周圍 3×3 範圍內的格子整份換成 tiles（範圍外的不動、tiles 裡範圍外的不收）；還在等
 -- block 的格子（fresh，比這份快照新的 dug）留著，範圍內的塊不再等（這一次登錄含它們）。包圍盒碰不到範圍的塊記成範圍外
 -- （stale）：之後收不到它的 dug、block，走回去時手上的可能是舊的，等涵蓋它的快照到了才登錄（Basement.registerNear）。
 -- 有格子被拿掉（回填、帳本沒了）時照 drop 拿掉。選用的第四個參數 force＝true（回填之後推的快照）：等 block 的格子不在快照裡
--- 也拿掉（剛挖就填掉的那幾格；挖在快照之後的，它的 block 修訂號比快照新，到了再加回來）。回真的新增的那幾格，與有格子被拿掉的
--- 塊記過的最大修訂號（drop 重建後丟掉；比快照新＝已套用過較新的 block，呼叫端再要一份）
+-- 也拿掉（剛挖就填掉的那幾格；挖在快照之後的，它的 block 修訂號比快照新，到了再加回來）。回填快照只讓棟變小（沒有另起的新棟、
+-- 沒有新格子）時，少了格子的棟延後重建（同伺服器的延後批次：最後一份之後 GROW_QUIET、最晚第一份之後 GROW_MAX，calmTick；
+-- 每填一格就整棟重登錄，一次約 130–180 ms）。這段時間引擎的舊棟還含填掉的格子（那格已摘房間；chunk 重讀時引擎可能照 metaGrid
+-- 掛回、房間燈照舊矩形），只差明暗。有另起的新棟或新格子時排著的一起當下登錄；分法變了由 renumber 放掉。回真的新增的那幾格，
+-- 與有格子被拿掉的塊記過的最大修訂號（drop 重建後丟掉；比快照新＝已套用過較新的 block，呼叫端再要一份）
 function Basement.reset(tiles, ax, ay, ...)
     local force = ...
     local x0, y0, x1, y1 = range(ax, ay)
@@ -244,7 +260,8 @@ function Basement.reset(tiles, ax, ay, ...)
             if b.v then lost = math.max(lost or 0, b.v) end
         end
     end
-    if #gone > 0 then drop(gone) end
+    local reborn, cut = {}, {}
+    if #gone > 0 then reborn, cut = drop(gone) end
     for _, b in pairs(blocks) do
         local box = b.box
         if box[1] < x1 and box[3] >= x0 and box[2] < y1 and box[4] >= y0 then
@@ -253,7 +270,19 @@ function Basement.reset(tiles, ax, ay, ...)
             b.stale = true
         end
     end
-    return Basement.add(inside), lost
+    local added = Basement.add(inside)
+    if #reborn > 0 or #added > 0 then
+        calm.r = {}
+    elseif force == true and #gone > 0 then
+        local now = getTimestampMs()
+        for r in pairs(cut) do calm.r[r] = true end
+        calm.last = now
+        if not calm.hooked then
+            calm.hooked, calm.first = true, now
+            Events.OnTick.Add(calmTick)
+        end
+    end
+    return added, lost
 end
 
 -- 大區 (ax, ay) 周圍 3×3 範圍內的格子，照連通塊分：{ { { x, y }, ... }, ... }。包圍盒碰不到範圍的塊不逐格看
@@ -1076,7 +1105,7 @@ local function renumber(id, room, n)
     if samePart(b.room, room, b.tiles) then return false end
     b.room, b.rooms = room, n
     if not isServer() then
-        b.todo = true
+        b.todo, calm.r = true, {} -- 客戶端分法變了：延後中的棟一起當下重建
         for k in pairs(b.tiles) do
             local r = bof[k]
             if r and alive(r) then redo[r] = true end
@@ -1220,7 +1249,8 @@ end
 -- 加進來之後 GROW_QUIET 毫秒內沒有新的（挖一格 5 秒，Entry.duration），或第一批已經排了 GROW_MAX 毫秒（長的拖曳中途也
 -- 登錄），才把排著、還在集合裡又還沒登錄的格子一次登錄，同一批也重算新格與 Basement.dirty 標過的塊的分房
 -- （牆蓋到一半還沒圍起來時分法沒變，不重登錄）；按那一塊裡的開關或燈時那一塊先登錄（Basement.growNow）。出錯只記 log，
--- 沒登錄的格子下一次開服補上。客戶端不排：等伺服器那一批的 block（Basement.await、Basement.registerNear）
+-- 沒登錄的格子下一次開服補上。客戶端不排：等伺服器那一批的 block（Basement.await、Basement.registerNear）；回填快照另有
+-- 延後窗口（Basement.reset）
 Basement.GROW_QUIET, Basement.GROW_MAX = 10000, 60000
 local due, stale, dueFirst, dueLast, dueHooked = {}, {}, 0, 0, false
 local function flushGrow()
@@ -1294,16 +1324,25 @@ end
 -- （hangPick）一次登錄：同一次更新只叫一次引擎。只走塊、不走格子；沒有要登錄的塊不走玩家、不叫引擎。等超過的塊登錄後
 -- 不再等（之後的 dug 從頭等）。在最近一份快照範圍外的塊（stale）不收新格子：玩家走回去時每分鐘的檢查會先要那一區的
 -- 快照，先登錄手上舊的、快照帶來離開期間的變動再登錄一次，同一刻就叫兩次引擎；快照到了它就在範圍內，連同變動一次登錄。
--- 只因掛回被挑的塊不清 todo（stale 的新格子這次沒收）。回成不成功
+-- 只因掛回被挑的塊不清 todo（stale 的新格子這次沒收）。回填延後中的棟（Basement.reset）角上那一塊不登錄，ids 點名（伺服器推的
+-- block：按開關、分法變了、新格子）或要掛回的照登錄。回成不成功
 local hangPick -- 定義在 Basement.onChunk 之後
 Basement.WAIT_MS = Basement.GROW_MAX + 30000
 function Basement.registerNear(ids)
-    local now, list, todo, near, any = getTimestampMs(), {}, {}, nil, false
+    local now, list, todo, near, any, hold = getTimestampMs(), {}, {}, nil, false, nil
+    if calm.hooked and not calmOver(now) then
+        hold = {}
+        for r in pairs(calm.r) do
+            local id = redo[r] and cells[key(r.cx, r.cy)]
+            if id then hold[id] = true end
+        end
+    end
     local pick = hangPick()
     any = pick ~= nil
     pick = pick or {}
     for id, b in pairs(blocks) do
-        if b.todo and not b.stale and ((ids and ids[id]) or not b.wait or now - b.wait > Basement.WAIT_MS) then
+        if b.todo and not b.stale and ((ids and ids[id])
+            or not (hold and hold[id]) and (not b.wait or now - b.wait > Basement.WAIT_MS)) then
             near = near or nearIds(players(), Basement.NEAR)
             if near[id] then
                 pick[id], todo[id], any = true, true, true

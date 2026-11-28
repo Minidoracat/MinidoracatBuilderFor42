@@ -36002,6 +36002,172 @@ end)()
     B.Window.options, getNumActivePlayers, getClimateManager = real.opts, real.n, real.climate
 end)()
 
+-- ===== 多人客戶端回填延後登錄（fillmp：回填每格整棟重登錄，合併成和伺服器一樣的延後窗口） =====
+;(function()
+    print("多人客戶端回填延後登錄：角在、分房沒變的回填快照 GROW_QUIET 內不叫引擎、窗口到了叫一次、一直有新的 GROW_MAX 一到就叫；"
+        .. "按開關、分房變了、角不在立刻叫；延後中走遠、重進不留狀態")
+    local B = MinidoracatBuilder
+    local C, SB = B.Client, B.Basement
+    local E, undo, _, tk = HARNESS_ENGINE()
+    local real = { cli = isClient, srv = isServer, n = getNumActivePlayers, spec = getSpecificPlayer, send = sendClientCommand,
+        ticks = handlers.OnTick }
+    handlers.OnTick = {}
+    isClient, isServer = function() return true end, function() return false end
+    local px, py = 0, 0
+    getNumActivePlayers = function() return 1 end
+    getSpecificPlayer = function(n)
+        if n ~= 0 then return nil end
+        return { getX = function() return px end, getY = function() return py end, getZ = function() return 0 end }
+    end
+    sendClientCommand = function() end
+    -- 前面幾段換過 OnTick 表，Client 的 registerSoon 可能還掛在舊表上（soon 不是 nil，registerLater 不會再掛）：清掉
+    local function upval(fn, name)
+        for i = 1, 255 do
+            local n, val = debug.getupvalue(fn, i)
+            if n == nil or n == name then return n and i, val end
+        end
+    end
+    local _, regLater = upval(C.askEveryMinute, "registerLater")
+    debug.setupvalue(regLater, (upval(regLater, "soon")), nil)
+    local function fresh() -- 一份新的客戶端 Basement（Client 照 MinidoracatBuilder.Basement 叫）
+        B.Basement = nil
+        assert(loadfile(MEDIA .. "/shared/MinidoracatBuilder/Basement.lua"))()
+        B.Basement.recalcZ = function() end
+        return B.Basement
+    end
+    local BM = fresh()
+    local ax, ay = 203, 203
+    local X, Y = ax * BM.AREA + 20, ay * BM.AREA + 20
+    px, py = X + 1.5, Y + 0.5
+    local v = 1000000 -- 比前面各段留下的修訂號都大（Client 的 synced／part 是全檔共用）
+    local function snap(rooms, f) -- 一塊（rooms＝每間一組矩形）的整份快照；f＝回填之後推的
+        v = v + 1
+        C.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = v, b = { rooms }, f = f })
+    end
+    local function tick() fire("OnTick") end
+    local function gone(x) return E.tile[tk(x, Y)] == nil end -- 引擎（metaGrid）裡那格已經不在本 MOD 的棟裡
+
+    -- 30 格一間，登錄一次；之後連填兩格（隔 3 秒）、每分鐘檢查也照常跑
+    local a0 = E.applies
+    snap({ { X, Y, 30, 1 } })
+    tick()
+    local first = E.applies - a0
+    a0 = E.applies
+    snap({ { X, Y, 29, 1 } }, true)
+    tick()
+    nowMs = nowMs + 3000
+    snap({ { X, Y, 28, 1 } }, true)
+    tick()
+    C.askEveryMinute()
+    tick()
+    nowMs = nowMs + BM.GROW_QUIET - 1
+    tick()
+    local inQuiet, staleMid = E.applies - a0, not gone(X + 29)
+    nowMs = nowMs + 1
+    tick()
+    tick()
+    local atQuiet, shrunk = E.applies - a0, gone(X + 29) and gone(X + 28) and not gone(X + 27)
+    check(first == 1 and inQuiet == 0 and staleMid and atQuiet == 1 and shrunk and #handlers.OnTick == 0,
+        "回填延後：角在、分房沒變的回填快照連兩份＋每分鐘檢查，GROW_QUIET 內不叫 applyChanges（期間引擎的舊棟還含填掉的格子），"
+            .. "最後一份之後 GROW_QUIET 到了叫一次、棟縮小，之後不再掛 OnTick（" .. first .. "/" .. inQuiet .. "/" .. atQuiet
+            .. "/" .. tostring(staleMid) .. tostring(shrunk) .. "/" .. #handlers.OnTick .. "）")
+
+    -- 每 5 秒一份（比 GROW_QUIET 短）：第一份之後 GROW_MAX 一到就叫
+    local w, a1, before = 28, E.applies, nil
+    for k = 1, 13 do
+        nowMs = nowMs + 5000
+        w = w - 1
+        snap({ { X, Y, w, 1 } }, true)
+        tick()
+        if k == 12 then before = E.applies - a1 end
+    end
+    local atMax = E.applies - a1
+    check(before == 0 and atMax == 1 and gone(X + w),
+        "回填延後：一直有新的回填快照時，第一份之後 GROW_MAX 一到叫一次（" .. tostring(before) .. "/" .. atMax .. "）")
+
+    -- 按開關（伺服器推的 block 帶 l）：延後中那一塊當下登錄
+    nowMs = nowMs + 1000
+    w = w - 1
+    local a2 = E.applies
+    snap({ { X, Y, w, 1 } }, true)
+    tick()
+    local held2 = E.applies - a2
+    v = v + 1
+    C.onServerCommand("block", { v = v, r = { { X, Y, w, 1 } }, l = { 2 } })
+    tick()
+    local onPress = E.applies - a2
+    -- 分房變了（回填快照把一間分成兩間）：當下登錄
+    nowMs = nowMs + 1000
+    w = w - 1
+    local a3 = E.applies
+    snap({ { X, Y, w, 1 } }, true)
+    tick()
+    local held3 = E.applies - a3
+    w = w - 1
+    snap({ { X, Y, 5, 1 }, { X + 5, Y, w - 5, 1 } }, true)
+    tick()
+    local onSplit = E.applies - a3
+    -- 角那一格被填掉：當下登錄（另起新棟）
+    nowMs = nowMs + 1000
+    w = w - 1
+    local a4 = E.applies
+    snap({ { X, Y, 5, 1 }, { X + 5, Y, w - 5, 1 } }, true)
+    tick()
+    local held4 = E.applies - a4
+    snap({ { X + 1, Y, 4, 1 }, { X + 5, Y, w - 5, 1 } }, true)
+    tick()
+    local onCorner = E.applies - a4
+    check(held2 == 0 and onPress == 1 and held3 == 0 and onSplit == 1 and held4 == 0 and onCorner == 1,
+        "回填延後：延後中按開關（block 帶 l）、回填快照分房變了、角那一格被填掉，都立刻叫 applyChanges（" .. held2 .. onPress
+            .. "/" .. held3 .. onSplit .. "/" .. held4 .. onCorner .. "）")
+
+    -- 延後中走遠：窗口到了不登錄（不在身邊）、不留 OnTick；走回來每分鐘檢查照常登錄一次
+    nowMs = nowMs + 1000
+    w = w - 1
+    local cur = { { X + 1, Y, 4, 1 }, { X + 5, Y, w - 5, 1 } }
+    snap(cur, true)
+    tick()
+    local a5 = E.applies
+    px = X + 5000
+    nowMs = nowMs + BM.GROW_QUIET
+    tick()
+    local away, hooksAway = E.applies - a5, #handlers.OnTick
+    px = X + 1.5
+    C.askEveryMinute()
+    tick()
+    local back = E.applies - a5
+    check(away == 0 and hooksAway == 0 and back == 1,
+        "回填延後：延後中走遠，窗口到了不登錄也不留 OnTick；走回來每分鐘檢查登錄一次（" .. away .. "/" .. hooksAway .. "/" .. back
+            .. "）")
+
+    -- 延後中重進（連線時 ResetLua 重建事件與所有 Lua 狀態，ConnectToServerState.java:126）：新的一份收到快照就登錄，
+    -- 之後的回填快照照樣從頭延後
+    nowMs = nowMs + 1000
+    w = w - 1
+    cur = { { X + 1, Y, 4, 1 }, { X + 5, Y, w - 5, 1 } }
+    snap(cur, true)
+    tick()
+    handlers.OnTick = {}
+    BM = fresh()
+    local a6 = E.applies
+    snap(cur)
+    tick()
+    local re = E.applies - a6
+    w = w - 1
+    snap({ { X + 1, Y, 4, 1 }, { X + 5, Y, w - 5, 1 } }, true)
+    tick()
+    local reHeld = E.applies - a6
+    nowMs = nowMs + BM.GROW_QUIET
+    tick()
+    check(re == 1 and reHeld == 1 and E.applies - a6 == 2 and #handlers.OnTick == 0,
+        "回填延後：延後中重進，新的一份收到快照就登錄、之後的回填快照照樣延後（" .. re .. "/" .. reHeld .. "/" .. (E.applies - a6)
+            .. "）")
+
+    isClient, isServer, getNumActivePlayers, getSpecificPlayer, sendClientCommand = real.cli, real.srv, real.n, real.spec, real.send
+    handlers.OnTick, B.Basement = real.ticks, SB
+    undo()
+end)()
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")
