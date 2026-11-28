@@ -434,8 +434,9 @@ function UR.on(pn, idle, restart)
     if not s then return nil end
     if restart then s.was = false end
     local p = getSpecificPlayer(pn)
-    -- 手上拿著別的工具（搬家具這類游標會在 idle 窗口內讀 sprite 的 grid）、沒有 real 格、離掃描點太遠：這幀改畫虛影
-    if s.rn == 0 or not p or (idle and getCell():getDrag(pn) ~= nil) or math.floor(p:getZ()) ~= s.z
+    -- 手上拿著別的工具（搬家具這類游標會在 idle 窗口內讀 sprite 的 grid）、分割畫面（拿本工具時 RS.wanted 照換同層，但 grid
+    -- 掛在全場共用的 sprite 上、幾位玩家的換回順序沒驗）、沒有 real 格、離掃描點太遠：這幀改畫虛影
+    if s.rn == 0 or not p or getNumActivePlayers() > 1 or (idle and getCell():getDrag(pn) ~= nil) or math.floor(p:getZ()) ~= s.z
         or math.abs(math.floor(p:getX()) - s.x) > NEAR or math.abs(math.floor(p:getY()) - s.y) > NEAR then
         s.swapped = false
         if s.was then

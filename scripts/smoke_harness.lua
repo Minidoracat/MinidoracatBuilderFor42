@@ -36533,6 +36533,19 @@ end)()
     local cursorOn = on()
     RS.restore()
     check(cursorOn, "本工具的游標（不是 idle）：照換")
+    -- 分割畫面拿本工具：同層照換（RS.wanted 不是 idle 不看人數，使用者裁定過），真的屋頂退回虛影
+    drag = nil
+    getNumActivePlayers = function() return 2 end
+    tickRS()
+    rsFn("OnTick")()
+    gridSets, sqSets = 0, 0
+    B.Cursor.beforeWorldRender({ player = 0 })
+    local splitOn = hA.grid ~= nil or sqA.props.SpriteGridPos
+    renderedRS()
+    render()
+    getNumActivePlayers = function() return 1 end
+    check(not splitOn and gridSets == 0 and sqSets == 0 and names() == HSET,
+        "分割畫面拿本工具：真的屋頂不換、照畫虛影（" .. gridSets .. "/" .. sqSets .. "，" .. names() .. "）")
     drag = nil
     step()
     local function never(label)
