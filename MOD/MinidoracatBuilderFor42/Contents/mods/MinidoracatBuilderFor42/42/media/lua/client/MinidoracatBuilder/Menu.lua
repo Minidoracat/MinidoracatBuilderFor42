@@ -103,9 +103,9 @@ local function addOther(context, label, t)
     return opt
 end
 
--- 能原地換掉的那件（設計稿；和 Dismantle.replaceable 同一份條件）
+-- 能原地換掉的那件（設計稿；和 Dismantle.replaceable 同一份條件）。封頂看不見、只從樓下點得到，站樓下會以為在換腳下的地板：不列
 local function swappable(t)
-    return t.obj ~= nil and Dismantle.replaceableOld(t.kind, t.obj, t.plan)
+    return t.obj ~= nil and t.name ~= Entry.SEAL and Dismantle.replaceableOld(t.kind, t.obj, t.plan)
 end
 
 -- 「換成...」：打開建造視窗，只列和那件同一組、同材料的款式（Window.openReplace）

@@ -7,6 +7,7 @@
 -- 引擎會吞掉讀寫錯誤：檔案在卻打不開時 getFileReader 回 nil（和檔案不存在一樣），讀到一半出錯時 readLine 回 nil
 -- （和讀完一樣，MethodCaller.java:34-42），寫入走 PrintWriter 不丟錯。所以讀要看到最後一行 END 才算完整，
 -- 寫完要讀回來比對；沒讀完整就不寫，免得拿殘缺的清單蓋掉檔裡的最愛。
+require "MinidoracatBuilder/Entry" -- parse 換挖一格舊代號要 Entry；Favorites 比 Entry 先載（字母序）時沒有它就丟錯
 MinidoracatBuilder = MinidoracatBuilder or {}
 local Favorites = MinidoracatBuilder.Favorites or {}
 MinidoracatBuilder.Favorites = Favorites
