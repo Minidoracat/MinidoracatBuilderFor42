@@ -372,10 +372,17 @@ local function walkScrap(props, player, sq)
     return nil
 end
 
+-- obj 還在格子上時回那一格，不然 nil。引擎拿掉物件不清 square（removeFromSquare 只從清單拿掉，IsoObject.java:4580-4585；
+-- 只有 reset() 清，:2199），getSquare() 照樣有值：要看格上的物件清單還有沒有它
+local function onSquare(obj)
+    local sq = obj and obj:getSquare()
+    return sq and sq:getObjects():contains(obj) and sq or nil
+end
+
 -- 原版拆解（ISDisassembleMenu.disassemble 的做法，ISDisassembleMenu.lua:83-102）排進佇列；退什麼照原版。不能排回原因碼
 local function queueScrap(player, obj)
-    local sq = obj:getSquare()
-    if not (sq and sq:getObjects():contains(obj)) then return "GONE" end
+    local sq = onSquare(obj)
+    if not sq then return "GONE" end
     local props = ISMoveableSpriteProps.fromObject(obj)
     if not props or (props.isMultiSprite and not props:getSpriteGridInfo(sq, true)) then return "GONE" end
     local r = props:canScrapObject(player)
@@ -456,8 +463,7 @@ local function finish(b, ...)
     if Client.pendingUnbuild ~= b then return end
     Client.pendingUnbuild = nil
     for _, it in ipairs(b.scrapping) do
-        local sq = it.obj:getSquare()
-        if not (sq and sq:getObjects():contains(it.obj)) then
+        if not onSquare(it.obj) then
             settle(b, nil, nil)
             b.result[it] = true
         end
@@ -601,7 +607,7 @@ end
 local function entryNear(p, it)
     if not (it.kind == "stairs" and it.z == -1 and Entry.digStair(it.name)) then return nil end
     if p:getZ() >= 0 then return walkNear(p, nil, it.x, it.y, 0) or nil end
-    if not (it.obj and it.obj:getSquare()) then return nil end
+    if not onSquare(it.obj) then return nil end
     local own, bottom = {}, nil
     for _, o in ipairs(MinidoracatBuilder.Dismantle.plan(it.obj, "stairs").remove) do
         local t, s = o:getSprite():getType(), o:getSquare()
@@ -660,13 +666,13 @@ local function queueUnbuild(b)
 end
 
 -- 這一批拆完，有沒有哪一座入口樓梯那一帶（Dismantle.entryLeft 走得到的範圍）沒有別座走得出去的入口（同一批一起拆的
--- 不算）、裡面又沒人（有人時伺服器回 LAST_STAIR，預覽同一份，不必再問）。物件已經不在格子上的（別人剛拆掉）略過，
--- 伺服器回 GONE
+-- 不算）、裡面又沒人（有人時伺服器回 LAST_STAIR，預覽同一份，不必再問）。物件已經不在格子上的（別人剛拆掉，onSquare）
+-- 略過，伺服器回 GONE
 local function lastEntry(items)
     local D = MinidoracatBuilder.Dismantle
     local tops, empty = {}, {}
     for _, it in ipairs(items) do
-        if it.route ~= "scrap" and it.kind == "stairs" and it.obj and it.obj:getSquare() and Entry.digStair(it.name) then
+        if it.route ~= "scrap" and it.kind == "stairs" and onSquare(it.obj) and Entry.digStair(it.name) then
             local others, under, keys, top = D.entryLeft(D.plan(it.obj, "stairs"))
             if others then
                 tops[top] = true
@@ -682,19 +688,46 @@ local function lastEntry(items)
     return false
 end
 
+-- 「先問再做」的框都不擋畫面，開著時玩家可以去做別的事：按下去的那一刻要重查前提（知識庫 blueprint.md「答覆時重新確認現況」）。
+-- 開框時記 Client.mark(player)，回呼裡 Client.stale(player, mark) 是 true 就不做。算有新工作的：送過新的建造或拆除請求
+-- （lastNonce 變了；建造、拆除共用）、圖塊建造佇列變多、動作佇列裡有開框時沒有的動作（原版的動作也算）
+function Client.mark(player)
+    local acts, Q = {}, MinidoracatBuilder.Queue
+    for _, a in ipairs(ISTimedActionQueue.getTimedActionQueue(player).queue) do acts[a] = true end
+    return { nonce = lastNonce, busy = Q and Q.busy(player) or 0, acts = acts }
+end
+
+function Client.stale(player, mark)
+    local Q = MinidoracatBuilder.Queue
+    if lastNonce ~= mark.nonce or (Q and Q.busy(player) or 0) > mark.busy then return true end
+    for _, a in ipairs(ISTimedActionQueue.getTimedActionQueue(player).queue) do
+        if not mark.acts[a] then return true end
+    end
+    return false
+end
+
 -- 拆最後一座入口前的確認框（拆了就下不去；同「全部拔掉」的 danger 樣式、不擋操作、開在游標旁）。按確認才送；取消照整批
--- 被拒回 onDone（refused＝CANCELLED：一區拆除不跳總結、復原結束這一輪）。沒有框架回 nil，照送（有人在下面伺服器照擋）
+-- 被拒回 onDone（refused＝CANCELLED：一區拆除不跳總結、復原結束這一輪）。沒有框架回 nil，照送（有人在下面伺服器照擋）。
+-- 按確認時重查：開框後有新工作（Client.stale）照取消，不送、不取代新的；物件已經不在格子上的（別人拆了，可能換成同一張圖
+-- 的另一件，伺服器照座標與圖名會拆到它）拿掉，都不在了照取消
 local function confirmLast(player, items, onDone)
     local UI = MinidoracatUI and MinidoracatUI.v1
     if not (UI and UI.Dialog and UI.CAPABILITIES and UI.CAPABILITIES.dialog) then return nil end
     local pn = player:getPlayerNum()
+    local mark = Client.mark(player)
     return UI.Dialog.show({ title = getText("IGUI_MBLD_LastStair_Title"), text = getText("IGUI_MBLD_LastStair_Text"),
         confirmText = getText("IGUI_MBLD_LastStair_Ok"), cancelText = getText("UI_Cancel"), danger = true, opaque = true,
         theme = UI.Theme.create({ variant = "dark" }), modal = false,
         anchor = not JoypadState.players[pn + 1] and "mouse" or nil,
         onResult = function(ok)
-            if ok then
-                Client.dismantleMany(player, items, onDone, true)
+            local live = {}
+            if ok and not Client.stale(player, mark) then
+                for _, it in ipairs(items) do
+                    if not it.obj or onSquare(it.obj) then live[#live + 1] = it end
+                end
+            end
+            if #live > 0 then
+                Client.dismantleMany(player, live, onDone, true)
             elseif onDone then
                 onDone({ done = 0, total = #items, skipped = {}, refund = {}, stopped = false, refused = "CANCELLED", res = {} })
             end
