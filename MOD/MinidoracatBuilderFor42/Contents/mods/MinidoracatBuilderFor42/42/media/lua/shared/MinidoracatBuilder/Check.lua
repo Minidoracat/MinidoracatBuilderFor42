@@ -272,11 +272,14 @@ function Check.item(player, name, d, anchor, ...)
         end
     end
     local cell = getCell()
-    -- 封頂（Entry.SEAL）只補在房間上面：二樓以上、正下方那格有地板
+    -- 封頂（Entry.SEAL）只補在房間上面：二樓以上、正下方那格有地板。格上已經有地板（排程後別人鋪的樓板、地圖的樓板）
+    -- 就不放：那格已經蓋住，不准走下面的地板原地替換把樓板換成看不見的地板（PlanCheck.built 把這種格算蓋好）
     if name == Entry.SEAL then
         local c = cells[1]
         local below = c.z >= 1 and cell:getGridSquare(c.x, c.y, c.z - 1)
         if not (below and below:getFloor()) then return "BLOCKED", { x = c.x, y = c.y, z = c.z }, info end
+        local at = cell:getGridSquare(c.x, c.y, c.z)
+        if at and at:getFloor() then return "BLOCKED", { x = c.x, y = c.y, z = c.z }, info end
     end
     for _, c in ipairs(cells) do
         -- 兩層樓高的物件在上一層的那幾片：那裡要已經有樓層（格子存在而且上面有東西），不然放不下。先查再補格子，

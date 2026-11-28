@@ -215,6 +215,8 @@ local function built(id, x, y, z, d, w, sq)
         end
         return true, dx, dy, multi
     end
+    -- 封頂只要格上有地板就算蓋好：排程後同格鋪了別的樓板也是蓋住了（Check.item 不准封頂換掉它）
+    if id == Entry.SEAL then return sq ~= nil and sq:getFloor() ~= nil end
     local entry = Entry.resolve(id)
     local spr, offs, set
     if entry then
