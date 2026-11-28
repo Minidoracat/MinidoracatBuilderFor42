@@ -929,7 +929,7 @@
   "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "To ostatnie schody wejściowe tej piwnicy, a na dole ktoś jeszcze jest i zostałby uwięziony. Poczekaj, aż wszyscy wyjdą.",
   "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Ostatnie wejście, ktoś na dole",
   "IGUI_MBLD_LastStair_Title": "Rozmontować ostatnie schody wejściowe?",
-  "IGUI_MBLD_LastStair_Text": "To ostatnie schody wejściowe tej piwnicy. Bez nich nie da się zejść na dół, a otwór zostanie zasypany ziemią.",
+  "IGUI_MBLD_LastStair_Text": "To ostatnie schody wejściowe tej piwnicy. Bez nich nie da się zejść na dół, a otwór zostanie zasypany ziemią. Sprawdzani są tylko gracze, którzy są teraz online. Kto wylogował się w piwnicy, po powrocie zostanie w niej uwięziony.",
   "IGUI_MBLD_LastStair_Ok": "Rozmontuj",
   "IGUI_MBLD_Menu_Indoor": "Czy to się liczy jako wnętrze?",
   "IGUI_MBLD_Indoor_Closed": "Zamknięte ze wszystkich stron: tak",
@@ -980,5 +980,6 @@
   "IGUI_MBLD_Refuse_FILL_DENIED": "Ustawienia tego serwera nie pozwalają ci zasypywać piwnic.",
   "IGUI_MBLD_Refuse_FILL_STAND": "Nie ma gdzie stanąć: aby zasypać, stań na wykopanym polu obok, które nie jest zasypywane razem z nim (przy wejściu — na ziemi obok otworu).",
   "IGUI_MBLD_Menu_FillAll": "Zasyp całą piwnicę (pola: %1)",
-  "IGUI_MBLD_Menu_FillAll_tooltip": "Zasypuje od pola najdalej od wejścia; schody wejściowe na końcu. Każde pole musi być puste; jeśli któregoś nie da się zasypać, nic nie jest ruszane i pojawia się powód. Schody wejściowe zwracają materiały jak przy usuwaniu, a otwór zostaje zakryty ziemią."
+  "IGUI_MBLD_Menu_FillAll_tooltip": "Zasypuje od pola najdalej od wejścia; schody wejściowe na końcu. Każde pole musi być puste; jeśli któregoś nie da się zasypać, nic nie jest ruszane i pojawia się powód. Schody wejściowe zwracają materiały jak przy usuwaniu, a otwór zostaje zakryty ziemią.",
+  "IGUI_MBLD_Refuse_DIG_SHUT": "Przy dodatkowym wejściu pole przed końcem schodów musi prowadzić do reszty piwnicy. Teraz odcinają je ściany lub boki schodów, więc na dole nie da się wyjść. Najpierw połącz je z piwnicą albo postaw schody gdzie indziej."
 }

@@ -929,7 +929,7 @@
   "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "C'est le dernier escalier d'entrée de ce sous-sol et quelqu'un est encore en bas : il serait bloqué. Attendez que tout le monde soit remonté.",
   "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Dernière entrée, quelqu'un en bas",
   "IGUI_MBLD_LastStair_Title": "Démonter le dernier escalier d'entrée ?",
-  "IGUI_MBLD_LastStair_Text": "C'est le dernier escalier d'entrée de ce sous-sol. Une fois démonté, il n'y a plus moyen de descendre, et l'ouverture sera comblée avec de la terre.",
+  "IGUI_MBLD_LastStair_Text": "C'est le dernier escalier d'entrée de ce sous-sol. Une fois démonté, il n'y a plus moyen de descendre, et l'ouverture sera comblée avec de la terre. Seuls les joueurs connectés en ce moment sont vérifiés. Quelqu'un qui s'est déconnecté au sous-sol y sera enfermé à son retour.",
   "IGUI_MBLD_LastStair_Ok": "Démonter",
   "IGUI_MBLD_Menu_Indoor": "Est-ce que ça compte comme intérieur ?",
   "IGUI_MBLD_Indoor_Closed": "Fermé de tous côtés : oui",
@@ -980,5 +980,6 @@
   "IGUI_MBLD_Refuse_FILL_DENIED": "Les réglages de ce serveur ne vous permettent pas de reboucher les sous-sols.",
   "IGUI_MBLD_Refuse_FILL_STAND": "Nulle part où se placer : pour reboucher, tenez-vous sur une case creusée voisine qui n'est pas rebouchée en même temps (pour l'entrée, sur le sol à côté du trou).",
   "IGUI_MBLD_Menu_FillAll": "Reboucher tout le sous-sol (%1 cases)",
-  "IGUI_MBLD_Menu_FillAll_tooltip": "Rebouche depuis la case la plus éloignée de l'entrée ; l'escalier d'entrée passe en dernier. Chaque case doit être vide ; si une case ne peut pas être rebouchée, rien n'est touché et la raison est indiquée. L'escalier d'entrée rend les matériaux comme un démontage et le trou est comblé de terre."
+  "IGUI_MBLD_Menu_FillAll_tooltip": "Rebouche depuis la case la plus éloignée de l'entrée ; l'escalier d'entrée passe en dernier. Chaque case doit être vide ; si une case ne peut pas être rebouchée, rien n'est touché et la raison est indiquée. L'escalier d'entrée rend les matériaux comme un démontage et le trou est comblé de terre.",
+  "IGUI_MBLD_Refuse_DIG_SHUT": "Pour une entrée supplémentaire, la case devant le pied de l'escalier doit mener au reste du sous-sol. Des murs ou des côtés d'escalier la coupent, et en bas on ne pourrait pas sortir. Ouvrez-la d'abord vers le sous-sol, ou placez l'escalier ailleurs."
 }

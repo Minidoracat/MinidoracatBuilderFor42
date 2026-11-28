@@ -929,7 +929,7 @@
   "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "이 지하실의 마지막 입구 계단이고 아래에 아직 사람이 있습니다. 해체하면 나올 수 없습니다. 모두 올라온 뒤 해체하세요.",
   "IGUI_MBLD_UnbuildShort_LAST_STAIR": "마지막 입구, 아래에 사람 있음",
   "IGUI_MBLD_LastStair_Title": "마지막 입구 계단을 해체할까요?",
-  "IGUI_MBLD_LastStair_Text": "이 지하실의 마지막 입구 계단입니다. 해체하면 내려갈 길이 없어지고, 구멍은 흙으로 메워집니다.",
+  "IGUI_MBLD_LastStair_Text": "이 지하실의 마지막 입구 계단입니다. 해체하면 내려갈 길이 없어지고, 구멍은 흙으로 메워집니다. 지금 접속 중인 플레이어만 확인합니다. 지하실에서 접속을 끊은 사람은 돌아오면 그 안에 갇힙니다.",
   "IGUI_MBLD_LastStair_Ok": "해체",
   "IGUI_MBLD_Menu_Indoor": "여기는 실내인가요?",
   "IGUI_MBLD_Indoor_Closed": "사방이 막혀 있는지: 예",
@@ -980,5 +980,6 @@
   "IGUI_MBLD_Refuse_FILL_DENIED": "이 서버 설정에서는 지하실을 메울 수 없습니다.",
   "IGUI_MBLD_Refuse_FILL_STAND": "설 곳이 없습니다: 메우려면 옆의 이미 판 칸 중 함께 메워지지 않는 칸에 서야 합니다(입구는 구멍 옆 땅).",
   "IGUI_MBLD_Menu_FillAll": "지하실 전체 메우기(%1칸)",
-  "IGUI_MBLD_Menu_FillAll_tooltip": "입구에서 가장 먼 칸부터 메우고 입구 계단은 마지막입니다. 모든 칸이 비어 있어야 하며, 한 칸이라도 메울 수 없으면 아무것도 하지 않고 이유를 알려 줍니다. 입구 계단은 철거처럼 재료를 돌려주고 구멍은 흙바닥으로 막힙니다."
+  "IGUI_MBLD_Menu_FillAll_tooltip": "입구에서 가장 먼 칸부터 메우고 입구 계단은 마지막입니다. 모든 칸이 비어 있어야 하며, 한 칸이라도 메울 수 없으면 아무것도 하지 않고 이유를 알려 줍니다. 입구 계단은 철거처럼 재료를 돌려주고 구멍은 흙바닥으로 막힙니다.",
+  "IGUI_MBLD_Refuse_DIG_SHUT": "추가 입구는 계단 끝 앞 1칸이 지하실의 다른 곳과 이어져 있어야 합니다. 지금은 벽이나 계단 옆면에 막혀서 내려가도 나갈 수 없습니다. 먼저 그 칸을 지하실과 이어 주거나 다른 곳에 놓으세요."
 }

@@ -11387,7 +11387,9 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
         check(pre(one(3001, 3001)) == "DIG_DONE" and mixed == "DIG_ENTRY" and pre(one(3001, 2999)) == nil,
             "c6 DIG_DONE：已挖的格子；DIG_ENTRY：入口樓梯一部分已挖；旁邊的新格照常")
         realCell():getGridSquare(3003, 3001, Z).getFloor = function() return {} end -- 樓梯底前面那格挖好了
+        Basement.add({ { 3003, 3002 } }) -- 那格還要通到地下室別處（不然 DIG_SHUT）
         local again, _, skip = pre(entrance(3000, 3001), { 3000, 3001, 0 })
+        Basement.remove({ { 3003, 3002 } })
         check(again == nil and skip == true, "c6 加開：樓梯 3 格都在同一塊 → 過、skip")
         local edge, edgeAt = one(3100, 3100)
         local planned = {}
@@ -12198,7 +12200,8 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                 hsq.objects[1] = obj(hsq, "t_floor", false, { "solidfloor" })
             end
             ug(XA + 3, YA, nil, { floor = {} }) -- 樓梯底前面那格挖好了（有地板）
-            Basement.add({ { XA, YA }, { XA + 1, YA }, { XA + 2, YA }, { XA + 3, YA } })
+            -- 樓梯底前面那格要通到地下室別處（DIG_SHUT），所以再多挖一格 (XA+4)
+            Basement.add({ { XA, YA }, { XA + 1, YA }, { XA + 2, YA }, { XA + 3, YA }, { XA + 4, YA } })
             local q = player({ id = 7105, x = XA - 0.5, y = YA + 0.5 })
             local code, _, info = Check.item(q, E, 0, { XA, YA, 0 }, { preview = true })
             local digs = 0
@@ -12254,6 +12257,68 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
             for _, r in ipairs(exits) do exitOk = exitOk and r[1] == "DIG_ENTRY" and r[2].x == XA + 3 and r[2].y == YA end
             check(exitOk, "加開入口的樓梯底前面那格沒有格子、沒有地板、或隔著牆：DIG_ENTRY，指那一格（"
                 .. tostring(exits[1][1]) .. " " .. tostring(exits[2][1]) .. " " .. tostring(exits[3][1]) .. "）")
+            -- 樓梯底前面那格挖好、同一塊、那條邊沒牆，但只連到樓梯（室在樓梯側面那排、或隔著牆）：蓋好後室裡的人從樓梯側面
+            -- 上不去，拆最後一座時 Dismantle.entryLeft 也不算它 → DIG_SHUT，指那一格；連到室的照常能蓋、entryLeft 算 1 座
+            do
+                local XB, YB = XA + 20, YA
+                for x = XB - 2, XB + 5 do for y = YB - 1, YB + 2 do ug(x, y) ug(x, y, 0) end end
+                ug(XB - 1, YB, 0, { floor = {}, flags = { solidfloor = true } })
+                local holes = {}
+                for i = 0, 2 do
+                    holes[i] = ug(XB + i, YB, 0, { floor = {} })
+                    holes[i].objects[1] = obj(holes[i], "t_floor", false, { "solidfloor" })
+                end
+                ug(XB + 3, YB, nil, { floor = {} })
+                -- 室在樓梯南邊那排 (XB..XB+2, YB+1)，和樓梯只隔著樓梯側面
+                Basement.add({ { XB, YB }, { XB + 1, YB }, { XB + 2, YB }, { XB + 3, YB },
+                    { XB, YB + 1 }, { XB + 1, YB + 1 }, { XB + 2, YB + 1 } })
+                local qb = player({ id = 7109, x = XB - 0.5, y = YB + 0.5 })
+                local function try() return Check.item(qb, E, 0, { XB, YB, 0 }, { preview = true }) end
+                local undos = {}
+                local function extra(sq, set)
+                    local has0 = sq.has
+                    function sq:has(k)
+                        if set[k] ~= nil then return set[k] end
+                        return has0(self, k)
+                    end
+                    undos[#undos + 1] = function() sq.has = has0 end
+                end
+                local function undo()
+                    for i = #undos, 1, -1 do undos[i]() end
+                    undos = {}
+                end
+                -- 蓋好以後：三片樓梯（往西爬）、洞開著；從室裡 (XB+1, YB+1) 起算 entryLeft
+                local T3 = IsoObjectType
+                local function built()
+                    extra(at(XB, YB), { [T3.stairsTW] = true })
+                    extra(at(XB + 1, YB), { [T3.stairsMW] = true })
+                    extra(at(XB + 2, YB), { [T3.stairsBW] = true })
+                    for i = 0, 2 do extra(holes[i], { [IsoFlagType.solidfloor] = false }) end
+                    local start = at(XB + 1, YB + 1)
+                    local fake = { getSquare = function() return start end,
+                        getSprite = function() return { getType = function() return T3.stairsTN end,
+                            getName = function() return "carpentry_02_98" end } end }
+                    local keepOn = getOnlinePlayers
+                    getOnlinePlayers = function() return javaList({}) end
+                    local o = B.Dismantle.entryLeft({ remove = { fake } })
+                    getOnlinePlayers = keepOn
+                    undo()
+                    return o
+                end
+                local cShut, aShut = try()
+                local oShut = built()
+                Basement.add({ { XB + 3, YB + 1 } }) -- 前面那格往南通到室
+                local cOpen = try()
+                local oOpen = built()
+                extra(at(XB + 3, YB + 1), { [IsoFlagType.cutN] = true }) -- 中間隔著牆
+                local cWall = try()
+                undo()
+                check(cShut == "DIG_SHUT" and aShut and aShut.x == XB + 3 and aShut.y == YB and aShut.z == Z and oShut == 0
+                    and cOpen == nil and oOpen == 1 and cWall == "DIG_SHUT",
+                    "加開入口的樓梯底前面那格只連到樓梯（entryLeft 不算它）或隔著牆：DIG_SHUT，指那一格；通到室的照常能蓋、"
+                    .. "entryLeft 算 1 座（" .. tostring(cShut) .. " " .. tostring(oShut) .. " " .. tostring(cOpen) .. " "
+                    .. tostring(oOpen) .. " " .. tostring(cWall) .. "）")
+            end
             -- 入口的游標預覽（往南、往東）：洞 3 格畫泥土、能蓋時離落腳處越遠越暗（最暗那格仍 ≥ 0.4）；地下的樓梯不畫（虛影畫在
             -- z < 0 會落到畫面上錯的位置）；樓梯前方的室畫在正上方的地面、只有淡的地框；落腳處照常。被擋時整組只染紅、洞不乘
             -- 明暗（乘上去近乎全黑），指著樓梯那片時標在它上方的洞；規劃模式整片改紅也一樣；render 照每格的不透明度畫；
@@ -13076,6 +13141,13 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                 route = "builder", obj = gone } })
             local okItem, it = pcall(MinidoracatBuilder.Area.item, { obj = gone, kind = "stairs", route = "builder",
                 plan = { remove = {} }, name = "carpentry_02_98" })
+            -- 右鍵選單開著時那件被別人拆掉：Menu.onPick 不把空清單交給 dismantleMany
+            local realMany, picks = C.dismantleMany, 0
+            C.dismantleMany = function() picks = picks + 1 end
+            local okPick = pcall(MinidoracatBuilder.Menu.onPick, r.p, { obj = gone, kind = "stairs", route = "builder",
+                plan = { remove = {} }, name = "carpentry_02_98" })
+            C.dismantleMany = realMany
+            check(okPick and picks == 0, "右鍵選單開著時那件被別人拆掉：Menu.onPick 什麼都不送（dismantleMany 呼叫 " .. picks .. " 次）")
             MinidoracatUI, JoypadState, getNumActivePlayers, isServer = keepUI, keepJoy, keepN, keepSrv
             ISTimedActionQueue, ISWalkToTimedAction, luautils, AdjacentFreeTileFinder = keepQ, keepW, keepL, keepF
             buildUtil.getStairObjects, getOnlinePlayers = keepStairs, keepOn

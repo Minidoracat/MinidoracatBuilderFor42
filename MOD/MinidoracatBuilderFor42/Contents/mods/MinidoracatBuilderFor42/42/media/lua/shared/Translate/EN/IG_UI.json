@@ -929,7 +929,7 @@
   "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "This is the last entrance stair of this basement and someone is still down there. They would be trapped. Wait until everyone is out.",
   "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Last entrance, someone below",
   "IGUI_MBLD_LastStair_Title": "Dismantle the last entrance stair?",
-  "IGUI_MBLD_LastStair_Text": "This is the last entrance stair of this basement. Once it is gone there is no way down, and the opening will be filled with dirt.",
+  "IGUI_MBLD_LastStair_Text": "This is the last entrance stair of this basement. Once it is gone there is no way down, and the opening will be filled with dirt. Only players who are online right now are checked. Anyone who logged out in the basement will be trapped there when they return.",
   "IGUI_MBLD_LastStair_Ok": "Dismantle",
   "IGUI_MBLD_Menu_Indoor": "Does this count as indoors?",
   "IGUI_MBLD_Indoor_Closed": "Enclosed on all sides: yes",
@@ -980,5 +980,6 @@
   "IGUI_MBLD_Refuse_FILL_DENIED": "This server's settings don't let you fill basements.",
   "IGUI_MBLD_Refuse_FILL_STAND": "Nowhere to stand: to fill, stand on a dug tile next to it that isn't filled along with it (for the entrance, on the ground beside the hole).",
   "IGUI_MBLD_Menu_FillAll": "Fill Whole Basement (%1 tiles)",
-  "IGUI_MBLD_Menu_FillAll_tooltip": "Fills from the tile farthest from the entrance; the entrance stairs go last. Every tile must be empty; if any tile can't be filled, nothing is touched and the reason is shown. The entrance stairs refund materials like dismantling, and the hole is patched with dirt."
+  "IGUI_MBLD_Menu_FillAll_tooltip": "Fills from the tile farthest from the entrance; the entrance stairs go last. Every tile must be empty; if any tile can't be filled, nothing is touched and the reason is shown. The entrance stairs refund materials like dismantling, and the hole is patched with dirt.",
+  "IGUI_MBLD_Refuse_DIG_SHUT": "For an extra entrance, the tile in front of the stairs' foot must lead into the rest of the basement. Walls or the sides of stairs cut it off right now, so you could not get out at the bottom. Open it up to the basement first, or place the stairs elsewhere."
 }

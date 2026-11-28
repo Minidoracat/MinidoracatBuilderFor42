@@ -460,24 +460,14 @@ local function usableEntry(cell, x, y, west)
     return not walled(Place.flagsOf(cell:getGridSquare(x, y, 0)), not west)
 end
 
--- 拆本工具挖的地下室入口樓梯（Entry.digStair、在 z=-1）時：從頂片那格沿 Basement.has 的格子走得到、中間沒隔著實牆
--- （walled；沒載入的格子當走得過）、也不是從樓梯側面或頂片上坡那一邊上下樓梯（stairBlocks）的範圍裡，還有幾座別的、
--- 走得出去的入口（usableEntry，原版蓋的也算），與有沒有活著的玩家在這範圍裡（含下指令的人、樓梯上 z 是小數的）。
--- 隔牆另一邊的人拆了也不會更出不去，不算。
--- 回 others, under, keys（別座入口頂片的 Place.key 清單）, 這一座頂片的 Place.key；不是入口樓梯回 nil。最多 Basement.MAX 格
-function Dismantle.entryLeft(plan)
-    local top
-    for _, o in ipairs(plan.remove) do
-        local sq, spr = o:getSquare(), o:getSprite()
-        local t = spr and spr:getType()
-        if sq and sq:getZ() == -1 and (t == IsoObjectType.stairsTN or t == IsoObjectType.stairsTW)
-            and Entry.digStair(spr:getName()) then
-            top = sq
-        end
-    end
+-- 從 (sx, sy, -1) 照地下室入口的走法走得到的格子：沿 Basement.has 的格子、中間沒隔著實牆（walled；沒載入的格子當走得過）、
+-- 也不從樓梯側面或頂片上坡那一邊上下樓梯（stairBlocks）。shut＝{ [Place.key] = true }：當作走不進去的格子（加開入口時
+-- 還沒蓋的樓梯 3 格：蓋好後從底片前面那格走進去也只能走回來，Basement.pre）。回 seen（{ [Place.key] = true }，含起點）、
+-- cells（x, y 攤平，含起點）
+function Dismantle.reach(sx, sy, shut)
     local B = MinidoracatBuilder.Basement
-    if not (top and B) then return nil end
-    local cell, tx, ty, key = getCell(), top:getX(), top:getY(), Place.key
+    local cell, key = getCell(), Place.key
+    shut = shut or {}
     local flags = {}
     local function flagsAt(x, y)
         local k = key(x, y, -1)
@@ -527,23 +517,47 @@ function Dismantle.entryLeft(plan)
     local function pass(x, y, dx, dy)
         return open(x, y, dx, dy) and not stairBlocks(x, y, dx, dy) and not stairBlocks(x + dx, y + dy, -dx, -dy)
     end
-    local seen, queue, h, keys = { [key(tx, ty, -1)] = true }, { tx, ty }, 1, {}
+    local seen, queue, h = { [key(sx, sy, -1)] = true }, { sx, sy }, 1
     while h < #queue do
         local x, y = queue[h], queue[h + 1]
         h = h + 2
-        local sq = (x ~= tx or y ~= ty) and cell:getGridSquare(x, y, -1)
+        for _, d in ipairs(DIRS4) do
+            local nx, ny = x + d[1], y + d[2]
+            local k = key(nx, ny, -1)
+            if not seen[k] and not shut[k] and B.has(nx, ny, -1) and pass(x, y, d[1], d[2]) then
+                seen[k] = true
+                queue[#queue + 1], queue[#queue + 2] = nx, ny
+            end
+        end
+    end
+    return seen, queue
+end
+
+-- 拆本工具挖的地下室入口樓梯（Entry.digStair、在 z=-1）時：從頂片那格照入口的走法（Dismantle.reach）走得到的範圍裡，
+-- 還有幾座別的、走得出去的入口（usableEntry，原版蓋的也算），與有沒有活著的玩家在這範圍裡（含下指令的人、樓梯上 z 是
+-- 小數的）。隔牆另一邊的人拆了也不會更出不去，不算。
+-- 回 others, under, keys（別座入口頂片的 Place.key 清單）, 這一座頂片的 Place.key；不是入口樓梯回 nil。最多 Basement.MAX 格
+function Dismantle.entryLeft(plan)
+    local top
+    for _, o in ipairs(plan.remove) do
+        local sq, spr = o:getSquare(), o:getSprite()
+        local t = spr and spr:getType()
+        if sq and sq:getZ() == -1 and (t == IsoObjectType.stairsTN or t == IsoObjectType.stairsTW)
+            and Entry.digStair(spr:getName()) then
+            top = sq
+        end
+    end
+    if not (top and MinidoracatBuilder.Basement) then return nil end
+    local cell, tx, ty, key = getCell(), top:getX(), top:getY(), Place.key
+    local seen, cells = Dismantle.reach(tx, ty, nil)
+    local keys = {}
+    for i = 3, #cells, 2 do -- 1、2 是起點（這一座自己）
+        local x, y = cells[i], cells[i + 1]
+        local sq = cell:getGridSquare(x, y, -1)
         if sq then
             local west = sq:has(IsoObjectType.stairsTW)
             if (west or sq:has(IsoObjectType.stairsTN)) and usableEntry(cell, x, y, west) then
                 keys[#keys + 1] = key(x, y, -1)
-            end
-        end
-        for _, d in ipairs(DIRS4) do
-            local nx, ny = x + d[1], y + d[2]
-            local k = key(nx, ny, -1)
-            if not seen[k] and B.has(nx, ny, -1) and pass(x, y, d[1], d[2]) then
-                seen[k] = true
-                queue[#queue + 1], queue[#queue + 2] = nx, ny
             end
         end
     end
