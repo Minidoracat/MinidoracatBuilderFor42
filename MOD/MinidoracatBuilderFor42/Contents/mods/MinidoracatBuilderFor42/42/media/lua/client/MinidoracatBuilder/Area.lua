@@ -1,6 +1,6 @@
 -- 一區拆除（設計稿，使用者 2026-11-01 選「本工具拆的＋原版拆解的」）：右鍵「拆除一區...（建造工坊）」→
 -- 拖長方形（Cursor.startArea，只用滑鼠）→ 放開跳確認面板（照頁籤分種類勾選）→ 一張清單送出（Client.dismantleMany）→
--- 輪完或停下跳總結通知。範圍是玩家那一層，另收正上方那層的屋頂（從屋裡框地板拆得到頭上那片，同 Menu.targets）。
+-- 輪完或停下跳總結通知。範圍是玩家那一層，另收正上方那層的屋頂與封頂（從屋裡框地板拆得到頭上那片，同 Menu.targets）。
 -- 這裡的判斷只給畫面用：能不能拆、退什麼料由伺服器照清單一件一件重查（Server.dismantle）；原版拆解照原版動作自己查。
 require "MinidoracatBuilder/Entry"
 require "MinidoracatBuilder/Dismantle"
@@ -49,7 +49,8 @@ function Area.route(obj, ...)
 end
 
 -- sq 上本 MOD 蓋的每一件 → out：{ obj 或 overlay, kind, route, name＝sprite 名稱, plan（builder 才有） }。
--- 同一件（多格、樓梯三片）只收一次（seen）。roof＝true：正上方那層，只收本工具拆的屋頂。memo 見 Dismantle.classOf
+-- 同一件（多格、樓梯三片）只收一次（seen）。roof＝true：正上方那層，只收本工具拆的屋頂與封頂（Entry.SEAL；z >= 1，
+-- 地板分支只查 STAIRS_TOP／FLOOR_IN_USE，不看人）。memo 見 Dismantle.classOf
 function Area.scan(sq, seen, out, roof, ...)
     local memo = ...
     if not sq then return end
@@ -58,7 +59,8 @@ function Area.scan(sq, seen, out, roof, ...)
         local o = objects:get(i)
         if not seen[o] then
             local route, kind = Area.route(o, memo)
-            if route and (not roof or (route == "builder" and kind == "roof")) then
+            if route and (not roof or (route == "builder"
+                and (kind == "roof" or o:getSprite():getName() == Entry.SEAL))) then
                 local t = { obj = o, kind = kind, route = route, name = o:getSprite():getName() }
                 if route == "builder" then
                     t.plan = Dismantle.plan(o, kind)
@@ -216,7 +218,7 @@ local cache = { key = nil, stamp = nil, out = nil }
 -- 世界戳記：範圍（玩家那層與上一層）每格的物件數、每件容器裡的件數、每件掛的附加圖張數（地板的地面覆蓋、牆上的疊圖），
 -- 地板防護會看的格子有沒有人站著，加上玩家背包件數與建造作弊。
 -- 拆完、別人蓋了或拆了、容器放進拿出、工具進出背包都會變，預覽照它決定要不要重算。整區 3,200 格約幾毫秒，比重算便宜。
--- 有沒有人站著只看 Dismantle.check 地板分支會查的格子：玩家那一層（上一層 Area.scan 只收屋頂，不走地板分支）、z <= 0、
+-- 有沒有人站著只看 Dismantle.check 地板分支會查的格子：玩家那一層（上一層 Area.scan 只收屋頂與 z >= 1 的封頂，不看人）、z <= 0、
 -- 正下方那一層有格子。用和預覽同一個 me（沒開建造作弊＝玩家本人不算，作弊＝全算），所以「只有自己」和「只有別人」
 -- 分得出來；別處（含站在地下室時頭頂的地面）有人走動不重算。
 -- ponytail：同一格的東西原地換成別款（件數不變）認不出來，要等範圍變了才重算；放開時一律重新 collect、伺服器也一件一件重查
