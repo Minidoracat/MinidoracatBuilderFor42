@@ -2076,7 +2076,8 @@ end
 -- 補進 cells 與 sprites（只填一片會留下半截樓梯）。只准填本 MOD 挖的格子（集合裡的）、那一塊整塊載入（要算填了會不會切斷）、
 -- 填完還走得到入口的格子照樣走得到（從塊裡的入口——地下一層有樓梯頂片的格子，同 Dismantle.entryLeft——沿四鄰走；最後一座
 -- 入口只有整塊只剩這座樓梯時才填得掉）、格上沒有人與東西、只剩本 MOD 挖出來的（fillOk）、會跟著拆掉的土牆與柱上沒掛東西
--- （這格自己的土牆都會拆掉，fillOk 已經擋）、有拆除權限（安全屋同 Basement.opens）。回 code, extra 或 nil。順序就是回報的優先序。
+-- （這格自己的土牆都會拆掉，fillOk 已經擋）、有拆除權限（安全屋同 Basement.opens）。回 code, extra 或 nil。順序就是回報的優先序：
+-- 安全屋排在切斷之前（別人安全屋底下整片都不能動，先說切斷會讓人改填遠的格子、再被安全屋擋）。
 -- planned＝游標預覽同一次拖曳前面可填的格子（Cursor.preview 照格鍵記）：算成已經填掉。cells[1] 點在洞上的已經由
 -- Basement.fillHole 改成正下方那片（Check.item 量距離之前）
 function Basement.fillPre(player, list, sprites, preview, ...)
@@ -2104,6 +2105,11 @@ function Basement.fillPre(player, list, sprites, preview, ...)
             end
         end
     end
+    local Check = MinidoracatBuilder.Check
+    for _, f in ipairs(list) do
+        local code = Check.safehouse(player, { x = f.x, y = f.y, z = Z, sq = cell:getGridSquare(f.x, f.y, Z) }, preview, "dismantle")
+        if code then return code, at(f) end
+    end
     local fill = {}
     for _, f in ipairs(list) do fill[key(f.x, f.y)] = true end
     local function reach(skip)
@@ -2128,7 +2134,6 @@ function Basement.fillPre(player, list, sprites, preview, ...)
     for k in pairs(reach(none)) do
         if not fill[k] and not after[k] then return "FILL_CUT", at(c) end
     end
-    local Check = MinidoracatBuilder.Check
     for _, f in ipairs(list) do
         local sq = cell:getGridSquare(f.x, f.y, Z)
         if sq:isVehicleIntersecting() or Check.occupied(sq, preview and player or nil) then return "OCCUPIED", at(f) end
@@ -2146,8 +2151,6 @@ function Basement.fillPre(player, list, sprites, preview, ...)
             or fillHung(cell:getGridSquare(f.x + 1, f.y + 1, Z), false) then
             return "FILL_CLEAR", at(f)
         end
-        local code = Check.safehouse(player, { x = f.x, y = f.y, z = Z, sq = sq }, preview, "dismantle")
-        if code then return code, at(f) end
     end
     return nil
 end
