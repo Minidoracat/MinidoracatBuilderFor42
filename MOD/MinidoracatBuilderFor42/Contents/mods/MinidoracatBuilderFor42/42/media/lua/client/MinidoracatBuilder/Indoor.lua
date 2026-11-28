@@ -6,7 +6,7 @@
 -- getRoofedPercentage≥0.5），旁邊有地圖房子的房間定義時不建（P7b）；多人伺服器從不建，只有 25 片全蓋靠區域的 isPlayerRoom
 -- （IsoGridSquare.java:10007-10009）才算，沒蓋的格 isOutside＝true。所以多人分兩行：客戶端實際值，和照伺服器規則算的那行
 -- （區域 getRoofCnt＝getSquareSize，兩端區域數字一致，P7）；淋雨、體溫照伺服器。「再蓋 N 格」只寫全蓋保證的那個數。
--- 作物看 isOutside（SFarmingSystem.lua:144-166）。睡眠、心情有沒有看室內沒查全，不寫。
+-- 作物看 isOutside，房名含 greenhouse 的房間不套室內扣血（SFarmingSystem.lua:144-168,221）。睡眠、心情有沒有看室內沒查全，不寫。
 -- 框架缺或太舊時只跳通知（UI AGENTS 契約 3：不 error）。PlanMode、Window 晚綁定。
 require "MinidoracatBuilder/Entry"
 require "MinidoracatBuilder/Messages"
@@ -72,8 +72,16 @@ end
 
 local function mapRoom(s) return s ~= nil and s:getRoom() ~= nil and not s:isUserDefinedRoom() end
 
--- 查 sq 所在的區域。回 { x, y, z, under（地下）, enclosed, full（每格都蓋住）, inroom、outside（這格在客戶端的引擎實際值）,
--- mp、srvIn、srvOutside（多人：照伺服器規則算的這格）, kill（沙盒「室內作物死亡」）, size, roof（引擎的格數與蓋住格數）,
+-- 原版作物的溫室：這格的房間定義名稱含 greenhouse（SFarmingSystem.lua:162-168）
+local function greenhouse(s)
+    local room = s:getRoom()
+    local def = room and room:getRoomDef()
+    return def ~= nil and string.contains(string.lower(def:getName() or ""), "greenhouse")
+end
+
+-- 查 sq 所在的區域。回 { x, y, z, under（地下）, enclosed, inroom、outside（這格在客戶端的引擎實際值）,
+-- mp、srvIn、srvOutside（多人：照伺服器規則算的這格）, kill（沙盒「室內作物死亡」）, greenhouse（原版作物的溫室，多人只認
+-- 地圖房間：伺服器不替自建房建房間）, size, roof（引擎的格數與蓋住格數）,
 -- big（超過 MAX 格，不逐格查）, room、dry、open（同區各格：算室內／擋雨但不算室內／露天的格數，多人照伺服器規則；
 -- 客戶端沒有格子的位置不算）, joined（區域裡有地圖房子的格子）, missing＝{ { x, y }… } 沒蓋住的格子,
 -- fix＝{ { x, y, z + 1, 0 }… } 其中補得了封頂的, upper（上一層也是封閉區＝挑高，缺口在更上面）、nofloor（地上沒有地板）各幾格 }
@@ -87,7 +95,6 @@ function Indoor.check(sq)
     end
     local r = IsoRegions.getIsoWorldRegion(x, y, z)
     res.enclosed = r ~= nil and r:isEnclosed()
-    res.full = res.enclosed and r:isPlayerRoom()
     res.inroom, res.outside = sq:isInARoom(), sq:isOutside()
     local srvFull = res.enclosed and r:getRoofCnt() == r:getSquareSize()
     if isClient() then
@@ -97,6 +104,7 @@ function Indoor.check(sq)
     end
     local opt = getSandboxOptions():getOptionByName("KillInsideCrops")
     res.kill = opt ~= nil and opt:getValue() == true
+    res.greenhouse = (not res.mp or mapRoom(sq)) and greenhouse(sq)
     -- 沒圍起來的區域漏到外面（探針 P7 缺一片牆時 5,178 格），格數沒有意義，不逐格查
     if not res.enclosed then return res end
     res.size, res.roof = r:getSquareSize(), r:getRoofCnt()
@@ -185,7 +193,7 @@ function Indoor.lines(res)
         if res.mp and res.inroom ~= res.srvIn and left > 0 then
             add("note", "IGUI_MBLD_Indoor_Differ", tostring(left))
         elseif inroom then
-            -- 已算室內但沒蓋滿（單機過半就建房間）：只寫事實。多人伺服器已算、這邊還沒刷新：等一下再查
+            -- 已算室內但沒蓋滿（單機蓋住至少一半就建房間）：只寫事實。多人伺服器已算、這邊還沒刷新：等一下再查
             if left > 0 then
                 add("note", "IGUI_MBLD_Indoor_InPart", tostring(left))
             elseif res.mp and not res.inroom then
@@ -205,7 +213,9 @@ function Indoor.lines(res)
     if outside then
         add("note", "IGUI_MBLD_Indoor_Crop_Out")
     else
-        add(res.kill and "bad" or "note", res.kill and "IGUI_MBLD_Indoor_Crop_Die" or "IGUI_MBLD_Indoor_Crop_Ok", opt)
+        local die = res.kill and not res.greenhouse
+        add(die and "bad" or "note", die and "IGUI_MBLD_Indoor_Crop_Die"
+            or res.kill and "IGUI_MBLD_Indoor_Crop_House" or "IGUI_MBLD_Indoor_Crop_Ok", opt)
     end
     local n = #res.missing
     if n > 0 then
@@ -216,14 +226,26 @@ function Indoor.lines(res)
         if res.upper > 0 then add("note", "IGUI_MBLD_Indoor_Upper", tostring(res.upper)) end
         if #res.fix > 0 then add("note", "IGUI_MBLD_Indoor_FixHint") end
     end
-    -- 規則那一句單獨一個 key：多人是否也過半就建房間等探針 seal2，定稿只改這一句的 16 語
+    -- 規則那一句單獨一個 key：單機蓋住至少一半（getRoofedPercentage≥0.5）、多人全蓋，要改只改這一句的 16 語
     add("note", "IGUI_MBLD_Indoor_Rule")
     add("note", "IGUI_MBLD_Indoor_Note")
     return out
 end
 
+-- 藍圖同一格已排了別的地板片（照圖蓋缺料中斷後才來查之類）。c＝世界座標 { x, y, z }
+local function plannedFloor(plan, c)
+    for _, q in ipairs(B.Plan.at(plan, c[1] - plan.ox, c[2] - plan.oy, c[3] - plan.oz)) do
+        local item = plan.items[q.it]
+        local id = item and item.id
+        local e = type(id) == "string" and id ~= Entry.SEAL and id:sub(1, 7) ~= "recipe:" and Entry.resolve(id)
+        if e and e.kind == "floor" then return true end
+    end
+    return false
+end
+
 -- 補封頂：開規劃（沒開的話）、規劃樓層換到上一層（加進去的白框看得到），缺格整批加進藍圖。回 加了幾片，或 nil。
--- 先算藍圖放不放得下：放不下時規劃、樓層都不動（沒有藍圖時照新藍圖的原點算）
+-- 先算藍圖放不放得下：放不下時規劃、樓層都不動（沒有藍圖時照新藍圖的原點算）。藍圖同格已排了別的地板的不排：
+-- 那片蓋好就蓋住了，兩片都排的話照圖蓋會互相替換（Check.item 也不准封頂換掉已有的地板）
 function Indoor.fix(playerNum, res)
     local PM = B.PlanMode
     local player = getSpecificPlayer(playerNum)
@@ -232,16 +254,30 @@ function Indoor.fix(playerNum, res)
         return nil
     end
     if not (PM and PM.addMany) then return fail(ADD_WHY.OFF) end
+    -- 管理員關掉地板種類或 invisible_01 圖塊組：照圖蓋時伺服器照樣擋，這裡先說
+    local off = Entry.why(Entry.SEAL)
+    if off then
+        Messages.toast(player, Messages.refusal(off:sub(1, 8) == "DISABLED" and "DISABLED" or off), title(res.z))
+        return nil
+    end
     local plan = PM.plan()
     if not (plan and plan.ox) then
         plan = B.Plan.new("")
         plan.ox, plan.oy, plan.oz = res.x, res.y, res.z
     end
-    local over = PM.overflow(plan, res.fix, Entry.SEAL, 0)
+    local cells = {}
+    for _, c in ipairs(res.fix) do
+        if not plannedFloor(plan, c) then cells[#cells + 1] = c end
+    end
+    if #cells == 0 then
+        Messages.toast(player, getText("IGUI_MBLD_Indoor_InPlan"), title(res.z))
+        return 0
+    end
+    local over = PM.overflow(plan, cells, Entry.SEAL, 0)
     if over then return fail(ADD_WHY[over] or ADD_WHY.OFF) end
     if not PM.planning() and not PM.toggle(playerNum) then return fail(ADD_WHY.OFF) end
     PM.setLevel(res.z + 1)
-    local n, why = PM.addMany(playerNum, { { id = Entry.SEAL, cells = res.fix } })
+    local n, why = PM.addMany(playerNum, { { id = Entry.SEAL, cells = cells } })
     if not n then return fail(ADD_WHY[why] or ADD_WHY.OFF) end
     local say = n > 0 and getText("IGUI_MBLD_Indoor_Added", tostring(n)) or getText("IGUI_MBLD_Indoor_InPlan")
     Messages.toast(player, say, title(res.z))
@@ -276,6 +312,18 @@ local function padScroll(p)
     local ms = UIManager and UIManager.getMillisSinceLastRender and UIManager.getMillisSinceLastRender() or 33.3
     local y = (box:getYScroll() or 0) - (axis > 0 and 20 or -20) * ms / 33.3
     box:setYScroll(math.max(-room, math.min(0, y)))
+end
+
+-- 捲動區（框架 kind="scroll"）上下鍵：框架捲一行，捲到底（頂）還是當「已處理」（Focus.lua scrollBy 夾住後回 true），
+-- 手把沒有 Tab，十字鍵就走不到下面的按鈕（de6 960×540 實機）。到邊時這裡照框架說明「到邊就移到上／下一個目標」移過去
+local function boxKey(p, key)
+    local box, F = p.box, p.UI.Focus
+    local room = math.max(0, (box:getScrollHeight() or 0) - box.height)
+    if room <= 0 or not (F and F.step) then return false end -- 沒捲軸時框架自己會移
+    local y = box:getYScroll() or 0
+    if key == Keyboard.KEY_DOWN and y <= -room + 0.5 then return F.step(p.win, 1) end
+    if key == Keyboard.KEY_UP and y >= -0.5 then return F.step(p.win, -1) end
+    return false
 end
 
 function Panel.new(UI, playerNum, res, lines)
@@ -321,6 +369,7 @@ function Panel.new(UI, playerNum, res, lines)
     box:setHeight(view)
     win:addChild(box)
     self.box = box
+    box.onFocusKey = function(_, key) return boxKey(self, key) end
     local body = ISPanel:new(0, 0, box:contentWidth(), y)
     body:initialise()
     body.background = false

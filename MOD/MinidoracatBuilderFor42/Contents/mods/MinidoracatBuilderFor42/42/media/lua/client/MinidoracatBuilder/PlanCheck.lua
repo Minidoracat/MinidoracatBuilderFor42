@@ -215,6 +215,8 @@ local function built(id, x, y, z, d, w, sq)
         end
         return true, dx, dy, multi
     end
+    -- 封頂只要格上有地板就算蓋好：排程後同格鋪了別的樓板也是蓋住了（Check.item 不准封頂換掉它）
+    if id == Entry.SEAL then return sq ~= nil and sq:getFloor() ~= nil end
     local entry = Entry.resolve(id)
     local spr, offs, set
     if entry then
@@ -232,8 +234,11 @@ local function built(id, x, y, z, d, w, sq)
         end
         return true, 0, 0, #offs > 1
     end
-    -- 坡道一片代表整組：頭片在、中段或平台不在的殘組不算蓋好
-    if Entry.rampSet(spr) then return rampBuilt(cell, offs, x, y, z), 0, 0, true end
+    -- 坡道一片代表整組：頭片在、中段或平台不在的殘組不算蓋好。同車庫門，只在蓋好後回 multi（sweep 隔 STALE_MS 重查整組）
+    if Entry.rampSet(spr) then
+        local ok = rampBuilt(cell, offs, x, y, z)
+        return ok, 0, 0, ok
+    end
     return hasTile(sq, spr:getName())
 end
 

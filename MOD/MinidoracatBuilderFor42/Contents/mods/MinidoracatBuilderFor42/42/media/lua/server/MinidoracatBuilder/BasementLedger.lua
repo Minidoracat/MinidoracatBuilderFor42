@@ -264,6 +264,10 @@ local function orphans(player, new)
     return out
 end
 
+-- 修訂號：每推一次 block、每回填一次加 1，快照與 dug 帶當下的值；客戶端照它略過較舊的（指令不保序，PacketTypes.java:508）。
+-- 不存檔：客戶端連線時 Lua 整個重來（ConnectToServerState.java:126），伺服器重開後沒有客戶端留著舊的
+local rev = 0
+
 -- Server.complete 在 Place.build 成功後呼叫（cells＝Check.item 的格子，帶 role）；回 holes＝洞格地板的退料表清單、
 -- partial＝加進集合、補牆、開洞有一步出錯（玩家看得到的部分沒做完；給蓋的人一句提示）。
 -- 帳本寫成功之前不做拿不回來的事（開洞在後）；有一格寫不進去就把這次寫的拿掉並丟錯（Server.complete 撤回、不扣料）。
@@ -318,7 +322,7 @@ function BasementLedger.commit(player, cells, anchor)
         if #added == 0 then return end
         local flat = {}
         for _, t in ipairs(added) do flat[#flat + 1], flat[#flat + 2] = t[1], t[2] end
-        sendNear("dug", { t = flat }, added)
+        sendNear("dug", { t = flat, v = rev }, added) -- v：客戶端丟掉比已收齊的快照舊的（晚到、那幾格可能已經填掉）
     end)
     return holes, partial
 end
@@ -354,10 +358,6 @@ local function litCodes(rooms)
     end
     return out
 end
-
--- 修訂號：每推一次 block 加 1，快照帶當下的值；客戶端照它略過較舊的（指令不保序，PacketTypes.java:508）。不存檔：客戶端連線時
--- Lua 整個重來（ConnectToServerState.java:126），伺服器重開後沒有客戶端留著舊的
-local rev = 0
 
 -- 這位玩家所在大區與周圍一圈（3×3）的地下室，一塊一個房間清單 { { x, y, w, h, ... }, ... }（每間一組矩形），分段送（指令
 -- basements：{ ax, ay, i＝第幾段, n＝共幾段, v＝修訂號（每段一樣）, b＝這一段的塊, l＝每塊的房間燈（litCodes，和 b 平行） }；

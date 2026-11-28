@@ -179,8 +179,8 @@ function Queue.lastDig(player)
 end
 
 -- 收回剛挖的：上一組手拖挖開、現在還在地下室集合裡的格子，排成一組手拖的回填（離入口遠的先，Basement.fillOrder），
--- 照一般回填送（伺服器照樣驗：格上有東西、會切斷別處、沒有權限就停下並說原因）。排了就忘掉這一組，再按不會重送。
--- 回排進去的格數；沒有可收回的回 0
+-- 照一般回填送（伺服器照樣驗：格上有東西、會切斷別處、沒有權限就停下並說原因）。排進去了才忘掉這一組（再按不會重送）；
+-- 排不進去（Queue.push 當場送不出去，它已說原因）這一組留著，再按還收得回。回排進去的格數；沒有可收回的回 0
 function Queue.undoDig(player)
     local s = slots[player:getPlayerNum()]
     local dug = s and s.lastDig and s.dug or {}
@@ -188,10 +188,12 @@ function Queue.undoDig(player)
     for _, c in ipairs(dug) do
         if Basement.has(c[1], c[2], -1) then anchors[#anchors + 1] = { c[1], c[2], -1, 0 } end
     end
-    if s then s.lastDig, s.dug = nil, nil end
     anchors = Basement.fillOrder(anchors)
-    if not anchors[1] then return 0 end
-    Queue.push(player, Entry.DIG_FILL, anchors)
+    if not anchors[1] then
+        if s then s.lastDig, s.dug = nil, nil end
+        return 0
+    end
+    if Queue.push(player, Entry.DIG_FILL, anchors) and s then s.lastDig, s.dug = nil, nil end
     return #anchors
 end
 
@@ -426,11 +428,12 @@ function Queue.onResult(cmd, args)
         end
         if g.owner == "drag" then
             s.lastDig = dig
-            -- 挖開的地下一層格子照游標記的（Cursor:tryBuild 的 ps.dug；游標送的才有，加開入口時修剪掉的已挖格子不在裡面），
-            -- 收回剛挖的照它填
+            -- 挖開的地下一層格子照伺服器 placed 回報的（args.dug＝{ x1, y1, x2, y2, ... }，這次真的新挖的；加開入口時本來
+            -- 就挖開的樓梯格、修剪掉的室格不在裡面），收回剛挖的照它填
             if dig and not g.dug then g.dug = {} end
             s.dug = dig and g.dug or nil
-            for _, t in ipairs(dig and ps and ps.dug or {}) do g.dug[#g.dug + 1] = { t[1], t[2] } end
+            local got = dig and args.dug or {}
+            for k = 1, #got - 1, 2 do g.dug[#g.dug + 1] = { got[k], got[k + 1] } end
         end
         if B.Rules.DIG[g.name] and g.owner == "drag" then s.last = nil end
         if j.placed >= j.count then

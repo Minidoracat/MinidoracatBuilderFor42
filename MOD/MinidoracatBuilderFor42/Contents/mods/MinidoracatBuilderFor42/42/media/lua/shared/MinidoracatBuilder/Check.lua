@@ -186,6 +186,9 @@ end
 -- （Server.intent 的 o），伺服器只帶這一欄（沒有 preview，照樣補格子、不查摘要）。開著時不找原地替換：玩家要的是疊上去。
 -- opts.memo（配 preview）：游標一次拖曳共用的空表（Cursor.preview 每次拖曳一張），每格都一樣的結果（項目解析、朝向、佔地、
 -- 技能、單格的成本）只算一次。別次呼叫不帶它，照當下的設定重算。
+-- opts.whole（配 preview，只有回填）：右鍵回填整座那一批共用的空表（Menu.fillAll 每次點一張；錨點一定是 Basement.fillOrder
+-- 排好的整座）。往下傳給 Basement.fillPre：照遠的先填不會切斷，跳過 FILL_CUT 的連通判斷，整塊的載入檢查每塊只掃一次。
+-- 伺服器 complete 不帶、也不從請求讀：伺服器逐格照全部檢查重算。
 -- 伺服器（opts 為 nil 或只有 overlap）不查材料：Server.complete 自己 plan。
 function Check.item(player, name, d, anchor, ...)
     local opts = ...
@@ -247,7 +250,8 @@ function Check.item(player, name, d, anchor, ...)
     -- 不查走得到）。游標預覽（walk：Client.build 會先走過去）與建造作弊（同 Check.near）不查。
     -- 回填（Basement.fillPre）另一套：填的是入口樓梯的一片時整組補進 cells、sprites
     if name == Entry.DIG_FILL then
-        local code, extra = MinidoracatBuilder.Basement.fillPre(player, cells, sprites, preview, planned)
+        local code, extra = MinidoracatBuilder.Basement.fillPre(player, cells, sprites, preview, planned,
+            preview and opts.whole or nil)
         if code then return code, extra, info end
     elseif entry.kind == "dig" then
         local B = MinidoracatBuilder.Basement
@@ -272,11 +276,14 @@ function Check.item(player, name, d, anchor, ...)
         end
     end
     local cell = getCell()
-    -- 封頂（Entry.SEAL）只補在房間上面：二樓以上、正下方那格有地板
+    -- 封頂（Entry.SEAL）只補在房間上面：二樓以上、正下方那格有地板。格上已經有地板（排程後別人鋪的樓板、地圖的樓板）
+    -- 就不放：那格已經蓋住，不准走下面的地板原地替換把樓板換成看不見的地板（PlanCheck.built 把這種格算蓋好）
     if name == Entry.SEAL then
         local c = cells[1]
         local below = c.z >= 1 and cell:getGridSquare(c.x, c.y, c.z - 1)
         if not (below and below:getFloor()) then return "BLOCKED", { x = c.x, y = c.y, z = c.z }, info end
+        local at = cell:getGridSquare(c.x, c.y, c.z)
+        if at and at:getFloor() then return "BLOCKED", { x = c.x, y = c.y, z = c.z }, info end
     end
     for _, c in ipairs(cells) do
         -- 兩層樓高的物件在上一層的那幾片：那裡要已經有樓層（格子存在而且上面有東西），不然放不下。先查再補格子，
