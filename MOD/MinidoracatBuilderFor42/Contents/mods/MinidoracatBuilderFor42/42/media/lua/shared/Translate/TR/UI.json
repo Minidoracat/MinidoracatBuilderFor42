@@ -20,5 +20,8 @@
   "UI_optionscreen_binding_MinidoracatBuilder": "Minidoracat Build Anything",
   "UI_optionscreen_binding_MinidoracatBuilder_Toggle": "İnşa penceresini aç veya kapat",
   "UI_optionscreen_binding_MinidoracatBuilder_LayerUp": "İnşa imleci: bir üst kat",
-  "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "İnşa imleci: bu kat"
+  "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "İnşa imleci: bu kat",
+  "UI_MinidoracatBuilder_ShowRoofsAlways": "Katındaki çatıları hep göster",
+  "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "Elinde Build Anything aracı olsun ya da olmasın, bulunduğun kattaki saçaklar ve veranda çatıları saydamlaşmaz. Yalnızca kendi katın; uyurken ve bölünmüş ekranda oyunun normal hâli gibi. Tuş ayarlarından açıp kapatmak için bir tuş atayabilirsin.",
+  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Aç/kapat: katındaki çatıları hep göster"
 }

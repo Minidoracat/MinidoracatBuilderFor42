@@ -8,6 +8,18 @@
 -- 這台、那一幀）。OnPostRender、OnTickEvenPaused 是保底。
 -- 不能整段游標期間都換著：那時第一次踩上某棟房屋屋頂，屋頂修補找不到屋頂、不補地板，卻把房間記成已補過並存檔
 -- （IsoRoofFixer.java:86-104,297-300）。
+--
+-- 不拿建造工具也顯示（ModOptions「ShowRoofsAlways」，預設關；切換鍵 MinidoracatBuilder_ShowRoofs 預設不綁）：沒有游標時世界
+-- 繪製前唯一能跑 Lua 的是 OnTick（世界更新之後，IngameState.java:1562）；暫停時 states.update() 整個不跑、只發
+-- OnTickEvenPaused（GameWindow.java:354,362-368）。沒暫停時 OnTickEvenPaused 在世界更新之前（IngameState.java:1346），不在那裡換。
+-- 所以換上掛在 OnTick（frame）與「暫停才換」的 OnTickEvenPaused（paused）；換回是 OnPostRender（主要）、OnRenderTick（每幀都發，
+-- 遊戲內主選單面板建立時打開開關，MainScreen.lua:726,1765-1770；別的 MOD 關得掉，所以只當同一幀的保底）、下一幀的 tick()。
+-- 順序：Events.X.Add 一律加在最後、發事件時照清單順序（Lua/Event.java:25-70,98），換上的回呼排越後面，讀到替身的別人越少。
+-- frame、paused 每幀在 tick() 裡摘下再掛回、排到最後（本工具的目錄整理、框選掃描都是進遊戲後才動態掛的）；
+-- **不可以改成檔案載入時註冊**。剩下讀得到替身的：比這個檔早註冊的 OnPostRender、繪製中的處理器、一幀中途才掛上的
+-- OnTick 的第一次執行（本工具自己的四個入口各加一行 RS.restore 擋掉）。
+-- 沒等到 OnPostRender 就不再換（drawn）：睡著全黑、玩家 0 不存在、世界繪製丟例外、存檔縮圖等幀外繪製都不發 OnPostRender
+-- （IngameState.java:1195-1200,1288-1302,1391-1397），最多白換一幀；睡著與分割畫面直接不換。
 MinidoracatBuilder = MinidoracatBuilder or {}
 local B = MinidoracatBuilder
 local RS = B.RoofShow or {}
@@ -15,14 +27,17 @@ B.RoofShow = RS
 
 local T = IsoObjectType
 local SWAP = { [T.WestRoofB] = T.UNUSED9, [T.WestRoofM] = T.UNUSED10, [T.WestRoofT] = T.UNUSED24 }
--- 玩家同層半徑（格）、最多記幾種 sprite、重掃間隔（ms）
+-- 玩家同層半徑（格）、單次掃描最多記幾種 sprite、重掃間隔（ms）
 local R, MAX, EVERY = 20, 256, 500
 
--- per[pn]：該玩家看過的屋頂 sprite list[i] 與原型別 orig[i]（sprite 整個圖塊共用，換一次整片地圖同名的都換）、
--- 這次世界更新以來換過沒有 used、換著時在哪幾層 zs（收起後要重畫）
+-- per[pn]：該玩家附近的屋頂 sprite list[i] 與原型別 orig[i]（sprite 整個圖塊共用，換一次整片地圖同名的都換）、
+-- 這次世界更新以來換過沒有 used、換著時在哪幾層 zs（收起後要重畫）、上次掃描的時間與位置 at、x、y、z
 local per = {}
 local cur -- 現在換著的那份 per[pn]
 local block, hooked = false, false
+-- always：選項 ShowRoofsAlways（sync 讀進來）；live：不拿游標那四個回呼掛著沒有；drawn：上一次換了之後收到 OnPostRender 沒有；
+-- fresh：附近可能多了新款屋頂（選項剛開、載入了格子、自己蓋好、多人別人蓋好），站著不動也要重掃一次
+local always, live, drawn, fresh = false, false, true, false
 
 function RS.restore()
     local s = cur
@@ -31,14 +46,32 @@ function RS.restore()
     cur = nil
 end
 
-local function on()
+local function opt(id)
     local o = B.Window and B.Window.options
-    local t = o and o:getOption("ShowRoofs")
+    local t = o and o:getOption(id)
     return t ~= nil and t:getValue() == true
 end
 
+-- 現在該不該讓 pn 那一層的屋頂不淡出：設定值（含切換鍵）、存檔中、睡著、分割畫面都在這裡判。idle＝不是游標叫的
+-- （frame）。別的檔也可以叫（同一個開關與觸發條件）
+function RS.wanted(pn, idle)
+    if block then return false end
+    if not idle then return always or opt("ShowRoofs") end
+    if not always or getNumActivePlayers() > 1 then return false end -- 分割畫面照原版（換回的順序沒驗）
+    local p = getSpecificPlayer(pn)
+    return p ~= nil and not p:isAsleep()
+end
+
+-- 讀選項（進遊戲、套用選項）與按切換鍵時叫：只記值，真正的掛與摘在下一次 tick()
+function RS.sync()
+    always = opt("ShowRoofsAlways")
+    fresh = true
+end
+
+function RS.touch() fresh = true end
+
 local function scan(s, x, y, z)
-    if s.n >= MAX then s.list, s.orig, s.seen, s.n = {}, {}, {}, 0 end
+    local list, orig, seen, n = {}, {}, {}, 0 -- 每次換一份：清單只有這一次附近的，走遠了不累積
     local cell = getCell()
     for i = x - R, x + R do
         for j = y - R, y + R do
@@ -48,39 +81,43 @@ local function scan(s, x, y, z)
                 for k = 0, objs:size() - 1 do
                     local spr = objs:get(k):getSprite()
                     local t = spr and spr:getType()
-                    local o = t and SWAP[t] and t -- 換著的只在一幀繪製裡、cur 先設好，掃描時不會有自己留下的替身
-                    if o and not s.seen[spr] and s.n < MAX then
-                        s.n = s.n + 1
-                        s.list[s.n], s.orig[s.n], s.seen[spr] = spr, o, true
+                    local o = t and SWAP[t] and t -- 掃描前已換回（RS.before 開頭），不會收到自己留下的替身
+                    if o and not seen[spr] and n < MAX then
+                        n = n + 1
+                        list[n], orig[n], seen[spr] = spr, o, true
                     end
                 end
             end
         end
     end
+    s.list, s.orig, s.n = list, orig, n
 end
 
 -- 載入 chunk 時串流執行緒算格子型別（IsoChunk.java:2398-2467，WorldStreamer.java:480），可能正好在換著的那段；
 -- 主執行緒在尋路收進這個 chunk 前發 LoadGridsquare（IsoChunk.java:3834 早於 :3864），這時已換回，重算一次。
 -- 每載入一格叫一次，所以第一次換型別才掛；之後不拿掉：算好的 chunk 何時交付主執行緒（暫停、大量載入）沒有上限
 local function loaded(sq)
+    fresh = true -- 傳送、剛進場：區塊晚到，站著不動也要掃到
     if sq:has(T.UNUSED9) or sq:has(T.UNUSED10) or sq:has(T.UNUSED24) then sq:RecalcProperties() end
 end
 
-function RS.before(pn)
+-- 換上；有換上回 true。idle＝不拿游標（frame）。游標的四個呼叫點走 RS.before、只傳 pn：Kahlua 不補 nil，
+-- 不能讓它們少傳第二個參數
+local function before(pn, idle)
     RS.restore() -- 上一段繪製沒走到 DoBuilding（游標指在地圖外）或分割畫面的另一位玩家
-    if block or not on() then return end
+    if not RS.wanted(pn, idle) then return false end
     local p = getSpecificPlayer(pn)
-    if not p then return end
+    if not p then return false end
     local x, y, z = math.floor(p:getX()), math.floor(p:getY()), math.floor(p:getZ())
     local s = per[pn]
     if not s then
-        s = { list = {}, orig = {}, seen = {}, n = 0, at = 0, used = false }
+        s = { list = {}, orig = {}, n = 0, at = 0, used = false }
         per[pn] = s
     end
     local now = getTimestampMs()
-    -- 站著不動也定時重掃：附近新蓋的屋頂、收起再拿游標、選項關了再開都會收進來
-    if math.abs(now - s.at) >= EVERY then
-        s.at = now
+    -- 換層立刻掃；游標定時重掃（附近新蓋的、收起再拿、選項關了再開）；不拿游標時站著不動不掃，換了格或 fresh 才掃
+    if s.z ~= z or (math.abs(now - s.at) >= EVERY and (not idle or fresh or s.x ~= x or s.y ~= y)) then
+        s.at, s.x, s.y, s.z, fresh = now, x, y, z, false
         scan(s, x, y, z)
     end
     s.used = true
@@ -92,6 +129,24 @@ function RS.before(pn)
     end
     cur = s
     for i = 1, s.n do s.list[i]:setTileType(SWAP[s.orig[i]]) end
+    return true
+end
+
+function RS.before(pn) return before(pn, false) end
+
+-- 不拿游標（OnTick，世界更新之後、世界繪製之前）
+local function frame()
+    if drawn and before(0, true) then drawn = false end
+end
+
+-- 暫停時 OnTick 不發；沒暫停時這個事件在世界更新之前，不換
+local function paused()
+    if isGamePaused() then frame() end
+end
+
+local function rendered()
+    drawn = true
+    RS.restore()
 end
 
 -- chunk 層重畫時屋簷以不透明烤進快取（FBORenderCell.java:1257-1290；透明度 <1 的才每幀重算，:2936），收起游標後沒人再標髒。
@@ -115,6 +170,20 @@ end
 local function tick()
     RS.restore()
     block = false
+    if always ~= live then -- 選項關著時這四個事件沒有本模組的回呼
+        live = always
+        local f = always and "Add" or "Remove"
+        Events.OnTick[f](frame)
+        Events.OnTickEvenPaused[f](paused)
+        Events.OnRenderTick[f](RS.restore)
+        Events.OnObjectAdded[f](RS.touch) -- 多人時別人蓋的（單機不發，自己蓋的由 Queue.onResult 叫 touch）
+    end
+    if live then -- 排到最後
+        Events.OnTick.Remove(frame)
+        Events.OnTick.Add(frame)
+        Events.OnTickEvenPaused.Remove(paused)
+        Events.OnTickEvenPaused.Add(paused)
+    end
     for pn, s in pairs(per) do
         if s.used then
             s.used = false
@@ -130,6 +199,18 @@ local function saving()
     block = true
 end
 
+-- 切換鍵：等於在選項頁勾或取消（存檔），下一次 tick() 掛或摘
+function RS.toggle(pn)
+    local o = B.Window and B.Window.options
+    local t = o and o:getOption("ShowRoofsAlways")
+    if not t then return end
+    t:setValue(not t:getValue())
+    PZAPI.ModOptions:save()
+    RS.sync()
+    B.Messages.toast(getSpecificPlayer(pn), getText(always and "IGUI_MBLD_Roofs_Always" or "IGUI_MBLD_Roofs_Default"),
+        getText("IGUI_MBLD_Title"))
+end
+
 -- 建造游標類別在第一次用到時才從這張表複製（Cursor.lua 的 base），所以掛在這裡就好；規劃與配方的游標各自掛
 local C = B.Cursor or {}
 B.Cursor = C
@@ -137,7 +218,7 @@ function C.beforeWorldRender(self) RS.before(self.player) end
 
 Events.OnDoTileBuilding2.Add(RS.restore)
 Events.OnDoTileBuilding3.Add(RS.restore)
-Events.OnPostRender.Add(RS.restore)
+Events.OnPostRender.Add(rendered)
 Events.OnTickEvenPaused.Add(tick)
 Events.OnSave.Add(saving)
 

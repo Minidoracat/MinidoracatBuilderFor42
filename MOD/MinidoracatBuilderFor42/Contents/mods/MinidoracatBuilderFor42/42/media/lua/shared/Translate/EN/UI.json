@@ -20,5 +20,8 @@
   "UI_optionscreen_binding_MinidoracatBuilder": "Minidoracat Build Anything",
   "UI_optionscreen_binding_MinidoracatBuilder_Toggle": "Open or close the build window",
   "UI_optionscreen_binding_MinidoracatBuilder_LayerUp": "Build cursor: one level up",
-  "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "Build cursor: this level"
+  "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "Build cursor: this level",
+  "UI_MinidoracatBuilder_ShowRoofsAlways": "Always show roofs on your level",
+  "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "Whether or not you hold a Build Anything tool, eaves and porch roofs on your level stay solid instead of fading out. Only your own level; while you sleep and in split-screen they fade as usual. You can bind a key to toggle it in Key Bindings.",
+  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Toggle: always show roofs on your level"
 }

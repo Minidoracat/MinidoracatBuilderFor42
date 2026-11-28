@@ -20,5 +20,8 @@
   "UI_optionscreen_binding_MinidoracatBuilder": "Minidoracat Build Anything",
   "UI_optionscreen_binding_MinidoracatBuilder_Toggle": "Abrir ou fechar a janela de construção",
   "UI_optionscreen_binding_MinidoracatBuilder_LayerUp": "Cursor de construção: um andar acima",
-  "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "Cursor de construção: este andar"
+  "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "Cursor de construção: este andar",
+  "UI_MinidoracatBuilder_ShowRoofsAlways": "Mostrar sempre os telhados do seu andar",
+  "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "Com ou sem uma ferramenta do Build Anything na mão, os beirais e telhados de alpendre do seu andar não ficam transparentes. Só o seu andar; a dormir e em ecrã dividido, como no jogo base. Pode associar uma tecla para alternar nas definições de teclas.",
+  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Alternar: mostrar sempre os telhados do seu andar"
 }

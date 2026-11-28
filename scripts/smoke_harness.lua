@@ -26466,7 +26466,7 @@ end)()
     check(sB:getType() == T.UNUSED9, "同一段繪製再叫一次照樣是換著的")
     -- 換回要排在原版 DoTileBuilding（server 資料夾，較晚註冊）前面：它會補建游標格子、叫游標 render
     check(hooked("OnDoTileBuilding2", RS.restore) and hooked("OnDoTileBuilding3", RS.restore)
-        and hooked("OnPostRender", RS.restore), "換回掛在 DoBuilding（滑鼠、手把）與世界畫完（OnPostRender）")
+        and mine("OnPostRender") ~= nil, "換回掛在 DoBuilding（滑鼠、手把）與世界畫完（OnPostRender，先記下這一幀有畫再換回）")
     local seenInBuild
     local vanilla = function() seenInBuild = sB:getType() end
     Events.OnDoTileBuilding2.Add(vanilla)
@@ -35243,6 +35243,336 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     getSpecificPlayer, getNumActivePlayers, sb.WhoCanFill, sb.WhereCanBuild = keep[19], keep[20], keep[21], keep[22]
     C.pending = pend0
     undo()
+end)()
+
+-- ===== 不拿建造工具也顯示同層屋頂（RoofShow 的 ShowRoofsAlways） =====
+;(function()
+    print("不拿建造工具也顯示同層屋頂（RoofShow：OnTick 換上、OnPostRender／OnRenderTick／下一幀換回、暫停才換、排到最後、換格才掃、切換鍵、四個入口）")
+    local B = MinidoracatBuilder
+    require "MinidoracatBuilder/Rules"
+    require "MinidoracatBuilder/RoofShow"
+    require "MinidoracatBuilder/Capture"
+    require "MinidoracatBuilder/PlanGhost"
+    require "MinidoracatBuilder/Recipes"
+    local RS, Rules = B.RoofShow, B.Rules
+    local function roof(name, id, t)
+        local o = { type = t } -- 不帶 RoofGroup：分類只能靠型別
+        local s = sprite(name, id, o)
+        function s:setTileType(v) o.type = v end
+        return s
+    end
+    local A = { roof("rsa_01_0", 41100, T.WestRoofB), roof("rsa_01_1", 41101, T.WestRoofM), roof("rsa_01_2", 41102, T.WestRoofT),
+        roof("rsa_01_3", 41103, T.WestRoofB), roof("rsa_01_4", 41104, T.WestRoofM) }
+    local Bs = { roof("rsb_01_0", 41110, T.WestRoofB), roof("rsb_01_1", 41111, T.WestRoofM), roof("rsb_01_2", 41112, T.WestRoofT) }
+    local newS = roof("rsa_01_5", 41105, T.WestRoofT) -- 站著不動時才蓋好的新款
+    local function sq(list)
+        local objs = {}
+        for i, s in ipairs(list) do objs[i] = { getSprite = function() return s end } end
+        return { HasSlopedRoof = function() return true end, getObjects = function() return javaList(objs) end }
+    end
+    -- A 區（300,300 附近）與 B 區（400,300 附近）相隔 100 格：站在一區掃不到另一區（半徑 20）
+    local sqs = { ["301,300,0"] = sq({ A[1], A[2] }), ["303,302,0"] = sq({ A[3], A[4], A[5] }), ["401,300,0"] = sq(Bs) }
+    local real = { cell = getCell, spec = getSpecificPlayer, clock = getTimestampMs, opts = B.Window and B.Window.options,
+        fbo = FBORenderChunk, n = getNumActivePlayers, paused = isGamePaused, pzapi = PZAPI, msgs = B.Messages,
+        plan = B.PlanMode, iq = ISTimedActionQueue }
+    local px, py, pz, now, asleep, nPlayers, isPaused = 300, 300, 0, 900000, false, 1, false
+    local p = { getX = function() return px + 0.5 end, getY = function() return py + 0.5 end, getZ = function() return pz end,
+        isAsleep = function() return asleep end }
+    local p1 = { getX = function() return 600.5 end, getY = function() return 600.5 end, getZ = function() return 0 end,
+        isAsleep = function() return false end }
+    local scans, inval = 0, 0
+    local cellObj = {
+        getGridSquare = function(_, x, y, z)
+            if x == px - 20 and y == py - 20 and z == pz then scans = scans + 1 end -- 玩家 0 掃描範圍的第一格：一次掃描一次
+            return sqs[x .. "," .. y .. "," .. z]
+        end,
+        getChunkMap = function()
+            return { getWidthInTiles = function() return 8 end,
+                getChunk = function() return { invalidateRenderChunkLevel = function() inval = inval + 1 end } end }
+        end,
+    }
+    getCell = function() return cellObj end
+    getSpecificPlayer = function(pn) return (pn == 0 and p) or (pn == 1 and p1) or nil end
+    getTimestampMs = function() return now end
+    getNumActivePlayers = function() return nPlayers end
+    isGamePaused = function() return isPaused end
+    FBORenderChunk = { DIRTY_REDRAW = 7 }
+    local function box(v) return { v = v, getValue = function(t) return t.v end, setValue = function(t, x) t.v = x end } end
+    local showRoofs, always = box(false), box(false)
+    B.Window = B.Window or {}
+    B.Window.options = { getOption = function(_, id)
+        return (id == "ShowRoofs" and showRoofs) or (id == "ShowRoofsAlways" and always) or nil
+    end }
+    local saves, toasts = 0, {}
+    PZAPI = { ModOptions = { save = function() saves = saves + 1 end } }
+    B.Messages = setmetatable({ toast = function(_, text) toasts[#toasts + 1] = text end }, { __index = real.msgs })
+
+    local function isMine(f) return debug.getinfo(f, "S").source:find("RoofShow", 1, true) ~= nil end
+    local function mineList(name)
+        local t = {}
+        for _, f in ipairs(handlers[name] or {}) do if isMine(f) then t[#t + 1] = f end end
+        return t
+    end
+    local function mcount(name) return #mineList(name) end
+    local function counts() return mcount("OnTick") .. mcount("OnTickEvenPaused") .. mcount("OnRenderTick") .. mcount("OnObjectAdded") end
+    -- 照引擎派發（Lua/Event.java:52-63）：每次重讀長度、回呼把自己摘掉時索引退一格。只叫 RoofShow 的與 extra 裡的
+    local function run(name, extra)
+        local L, n = handlers[name] or {}, 1
+        while L[n] do
+            local f = L[n]
+            if isMine(f) or (extra and extra[f]) then f(0) end
+            local still = false
+            for _, g in ipairs(L) do if g == f then still = true break end end
+            if not still then n = n - 1 end
+            n = n + 1
+        end
+    end
+    local function frame(extra) run("OnTickEvenPaused") run("OnTick", extra) end -- 沒暫停的一幀到世界繪製前
+    local function render() run("OnPostRender") end
+    local SUB = { [T.UNUSED9] = true, [T.UNUSED10] = true, [T.UNUSED24] = true }
+    local function swapped(list) for _, s in ipairs(list) do if not SUB[s:getType()] then return false end end return true end
+    local function original(list) for _, s in ipairs(list) do if SUB[s:getType()] then return false end end return true end
+    local tickFn, saveFn = mineList("OnTickEvenPaused")[1], mineList("OnSave")[1]
+    local roofKind = Rules.classify(A[1])
+
+    -- 1. 新選項關（前面工坊淡化的情境用「每個選項都回 true」的假選項叫過 readOptions，這裡先讀進關著的）
+    RS.sync()
+    tickFn()
+    check(counts() == "0100", "新選項關：OnTick、OnRenderTick、OnObjectAdded 沒有本模組的回呼，OnTickEvenPaused 只有 tick（" .. counts() .. "）")
+    now = now + 600
+    run("OnTick")
+    check(RS.wanted(0, true) == false and original(A), "新選項關：OnTick 不換、不拿游標的 wanted 回 false")
+    showRoofs.v = true
+    check(RS.wanted(0, true) == false and RS.wanted(0, false) == true, "舊選項開、新選項關：游標路徑照舊、不拿游標不換")
+    showRoofs.v = false
+
+    -- 2. sync 關→開
+    always.v = true
+    RS.sync()
+    check(counts() == "0100", "sync 只記值：下一次 tick 才掛")
+    tickFn()
+    check(counts() == "1211", "下一次 tick：OnTick、OnTickEvenPaused、OnRenderTick、OnObjectAdded 各多 1 個（" .. counts() .. "）")
+    RS.sync() tickFn() RS.sync() tickFn() tickFn()
+    check(counts() == "1211", "再 sync、再跑幾次 tick 都不變多（" .. counts() .. "）")
+
+    -- 3. 換上與 OnPostRender 換回
+    frame()
+    check(swapped(A), "選項開著、沒拿游標：OnTick 把同層斜屋頂換成替身")
+    render()
+    check(original(A), "OnPostRender 換回")
+
+    -- 4. 睡著
+    asleep = true
+    frame()
+    check(original(A), "玩家睡著：不換")
+    asleep = false
+
+    -- 5. 沒等到 OnPostRender
+    frame()
+    run("OnRenderTick")
+    check(original(A), "OnRenderTick 換回（同一幀的保底）")
+    frame()
+    check(original(A), "上一次換上後沒等到 OnPostRender（全黑、繪製出錯）：下一幀不換")
+    render()
+    frame()
+    check(swapped(A), "收到 OnPostRender 之後的那一幀才再換")
+    run("OnTickEvenPaused")
+    check(original(A), "OnPostRender、OnRenderTick 都沒發：下一次 tick 換回")
+    run("OnTick")
+    check(original(A), "那之後的 OnTick 仍不換")
+    render()
+
+    -- 6. 暫停
+    isPaused = true
+    run("OnTickEvenPaused")
+    check(swapped(A), "暫停（OnTick 不發）：OnTickEvenPaused 的 paused 換上")
+    render()
+    isPaused = false
+    run("OnTickEvenPaused")
+    check(original(A), "沒暫停：OnTickEvenPaused 不換（它在世界更新之前）")
+
+    -- 7. 順序：選項開著之後才掛的處理器（框選掃描、目錄整理都是進遊戲後才動態掛）
+    local seen = {}
+    local r1 = function() seen.tick = A[1]:getType() end
+    Events.OnTick.Add(r1)
+    frame({ [r1] = true })
+    check(seen.tick == T.WestRoofB and swapped(A), "選項開著之後才掛的 OnTick 處理器讀到原型（frame 每幀排到最後）")
+    render()
+    Events.OnTick.Remove(r1)
+
+    -- 8. 暫停時目錄整理（OnTickEvenPaused 進遊戲後才掛）分到只靠型別歸類的屋頂圖
+    isPaused = true
+    local r2 = function() seen.paused = Rules.classify(A[1]) end
+    Events.OnTickEvenPaused.Add(r2)
+    run("OnTickEvenPaused", { [r2] = true })
+    check(roofKind ~= nil and seen.paused == roofKind and swapped(A),
+        "暫停時之後才掛的 OnTickEvenPaused 處理器（目錄整理）：只靠 WestRoofB 歸類的屋頂圖照樣歸屋頂（" .. tostring(seen.paused) .. "）")
+    render()
+    Events.OnTickEvenPaused.Remove(r2)
+    isPaused = false
+
+    -- 9. 框選：放開滑鼠那一幀才掛上的掃描第一次執行
+    frame()
+    local Cap = B.Capture
+    local realSquare, seenCap = Cap.square, nil
+    Cap.square = function() seenCap = A[1]:getType() end
+    Cap.step({ x = 301, y = 300, z = 0, x1 = 301, x2 = 301, y1 = 300, y2 = 300, z1 = 0, z0 = 0, res = {} })
+    Cap.square = realSquare
+    check(seenCap == T.WestRoofB, "替身換著時直接叫 Capture.step：進去後讀到原型")
+    render()
+
+    -- 10. 存檔
+    saveFn()
+    run("OnTick")
+    check(original(A), "存檔起到下一次世界更新前：OnTick 不換")
+    frame()
+    check(swapped(A), "下一次世界更新後照常換")
+    render()
+
+    -- 11. 重掃
+    RS.sync()
+    scans = 0
+    for _ = 1, 5 do now = now + 600 frame() render() end
+    check(scans == 1, "站著不動、每幀隔 600 ms 連 5 幀：只掃 1 次（套用選項那一次）（" .. scans .. "）")
+    scans = 0
+    px = 301 now = now + 600 frame() render()
+    check(scans == 1, "換了一格：再掃 1 次")
+    scans = 0
+    px = 302 now = now + 100 frame() render()
+    check(scans == 0, "換格但距上次不到 500 ms：不掃")
+    now = now + 600 frame() render()
+    check(scans == 1, "滿 500 ms：補掃")
+    px = 300 now = now + 600 frame() render()
+    scans = 0
+    local loadFn = mineList("LoadGridsquare")[1]
+    loadFn({ has = function() return false end, RecalcProperties = function() end })
+    now = now + 600 frame() render()
+    check(scans == 1, "載入了格子（傳送、剛進場）：站著不動也再掃 1 次")
+    scans = 0
+    RS.touch()
+    now = now + 600 frame() render()
+    check(scans == 1, "RS.touch：站著不動也再掃 1 次")
+    scans = 0
+    always.v = false RS.sync() always.v = true RS.sync()
+    now = now + 600 frame() render()
+    check(scans == 1, "選項關了再開（中間沒有 tick）：站在原地再掃 1 次")
+    scans = 0
+    pz = 1 now = now + 100 frame() render()
+    check(scans == 1, "換層：不滿 500 ms 也立刻掃")
+    pz = 0 now = now + 600 frame() render()
+    scans = 0
+    for _ = 1, 3 do
+        now = now + 500
+        B.Cursor.beforeWorldRender({ player = 0 })
+        RS.restore()
+    end
+    check(scans == 3, "游標路徑（不傳 idle）照舊：站著不動每 500 ms 掃（" .. scans .. "）")
+
+    -- 18. 自己蓋好（Queue.onResult placed）與多人別人蓋好（OnObjectAdded）
+    sqs["303,302,0"] = sq({ A[3], A[4], A[5], newS })
+    local Q, Cl, Cur = B.Queue, B.Client, B.Cursor
+    local keepQ = { build = Cl.build, get = Cur.get, pending = Cl.pending }
+    Cl.build = function(pl, _, cells)
+        Cl.pending = { n = 9100, cells = cells, player = pl }
+        return 9100
+    end
+    Cur.get = function() return nil end
+    ISTimedActionQueue = { isPlayerDoingAction = function() return false end, clear = function() end }
+    local P = { getPlayerNum = function() return 3 end, pressedMovement = function() return false end,
+        pressedCancelAction = function() return false end }
+    local _, qn = Q.push(P, "a_01_0", { { 1, 0, 0, 0 } })
+    Q.onResult("accepted", { n = qn })
+    scans = 0
+    now = now + 600 frame() render()
+    local before = scans
+    Q.onResult("placed", { n = qn, i = 1 })
+    now = now + 600 frame()
+    check(qn ~= nil and before == 0 and scans == 1 and newS:getType() == T.UNUSED24,
+        "自己蓋好一格（Queue.onResult placed）：站著不動也再掃、新款屋頂換上（" .. before .. "／" .. scans .. "）")
+    render()
+    Q.tick()
+    Cl.build, Cur.get, Cl.pending = keepQ.build, keepQ.get, keepQ.pending
+    sqs["303,302,0"] = sq({ A[3], A[4], A[5] })
+    scans = 0
+    run("OnObjectAdded")
+    now = now + 600 frame() render()
+    check(scans == 1, "多人別人蓋好（OnObjectAdded）：站著不動也再掃 1 次")
+
+    -- 12. 清單不累積
+    px = 400 now = now + 600 frame()
+    check(swapped(Bs) and original(A), "走到 B 區：換的是 B 區那 3 種，A 區那 5 種是原型（清單每次換一份）")
+    render()
+    px = 300 now = now + 600 frame()
+    check(swapped(A) and original(Bs), "走回 A 區：換回 A 區、B 區是原型")
+    render()
+
+    -- 13. 新選項開、舊選項關、拿游標
+    now = now + 500
+    B.Cursor.beforeWorldRender({ player = 0 })
+    check(swapped(A), "新選項開、舊選項關、拿著游標：beforeWorldRender 照樣換")
+    run("OnDoTileBuilding2")
+    check(original(A), "同一段繪製的 OnDoTileBuilding2 換回")
+
+    -- 14. 兩位本機玩家
+    nPlayers = 2
+    frame()
+    check(original(A), "分割畫面（兩位本機玩家）：不拿游標不換")
+    now = now + 500
+    B.Cursor.beforeWorldRender({ player = 0 })
+    check(swapped(A) and RS.wanted(1, false) == true, "分割畫面：游標路徑照玩家分開照換")
+    RS.restore()
+    render()
+    nPlayers = 1
+
+    -- 16. 本工具比 RoofShow 早註冊的 OnPostRender 入口
+    frame()
+    local seenPG
+    B.PlanMode = { plan = function() seenPG = A[1]:getType() return nil end }
+    B.PlanGhost.draw()
+    check(seenPG == T.WestRoofB, "替身換著時叫 PlanGhost.draw：進去後讀到原型")
+    render()
+    frame()
+    B.Queue.draw()
+    check(original(A), "替身換著時叫 Queue.draw：換回")
+    render()
+    local rows
+    for _, f in ipairs(handlers.OnPostRender or {}) do
+        if debug.getinfo(f, "S").source:find("Recipes.lua", 1, true) then rows = f end
+    end
+    frame()
+    if rows then rows() end
+    check(rows ~= nil and original(A), "替身換著時叫配方列的 OnPostRender（drawRows）：換回")
+    render()
+
+    -- 15. 切換鍵
+    toasts, saves = {}, 0
+    RS.toggle(0)
+    check(always.v == false and saves == 1 and toasts[1] == "IGUI_MBLD_Roofs_Default" and counts() == "1211",
+        "切換鍵：選項改關、存檔、跳「照原版」；下一次 tick 才摘")
+    tickFn()
+    check(counts() == "0100", "下一次 tick：四個回呼摘掉（" .. counts() .. "）")
+    RS.toggle(0)
+    tickFn()
+    check(always.v == true and saves == 2 and toasts[2] == "IGUI_MBLD_Roofs_Always" and counts() == "1211",
+        "再按一次：改開、跳「一直顯示」、下一次 tick 掛回")
+
+    -- 17. 關掉後下一次世界更新重畫
+    frame()
+    always.v = false
+    RS.sync()
+    render()
+    inval = 0
+    run("OnTickEvenPaused")
+    run("OnTickEvenPaused")
+    check(counts() == "0100" and original(A) and inval > 0, "關掉之後：摘掉回呼，下一次世界更新把換過的那一層標成重畫（" .. inval .. "）")
+    inval = 0
+    run("OnTickEvenPaused")
+    check(inval == 0, "只重畫一次")
+
+    for _, k in ipairs({ "301,300,0", "303,302,0", "401,300,0" }) do sqs[k] = nil end
+    getCell, getSpecificPlayer, getTimestampMs, B.Window.options, FBORenderChunk = real.cell, real.spec, real.clock, real.opts, real.fbo
+    getNumActivePlayers, isGamePaused, PZAPI, B.Messages, B.PlanMode = real.n, real.paused, real.pzapi, real.msgs, real.plan
+    ISTimedActionQueue = real.iq
 end)()
 
 print()

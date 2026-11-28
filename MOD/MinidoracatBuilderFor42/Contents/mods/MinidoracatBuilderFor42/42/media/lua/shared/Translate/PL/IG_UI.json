@@ -984,5 +984,7 @@
   "IGUI_MBLD_Menu_FillAll": "Zasyp całą piwnicę (pola: %1)",
   "IGUI_MBLD_Menu_FillAll_tooltip": "Zasypuje od pola najdalej od wejścia; schody wejściowe na końcu. Każde pole musi być puste; jeśli przed rozpoczęciem któregoś nie da się zasypać, nic nie jest ruszane i pojawia się powód. Po rozpoczęciu zasypuje pole po polu; jeśli po drodze któreś zostanie zablokowane, zatrzymuje się na nim, a już zasypane pola zostają zasypane. Schody wejściowe zwracają materiały jak przy usuwaniu, a otwór zostaje zakryty ziemią.",
   "IGUI_MBLD_Refuse_DIG_SHUT": "Przy dodatkowym wejściu pole przed końcem schodów musi prowadzić do reszty piwnicy. Teraz odcinają je ściany lub boki schodów, więc na dole nie da się wyjść. Najpierw połącz je z piwnicą albo postaw schody gdzie indziej.",
-  "IGUI_MBLD_OrphanFixed": "W pobliżu usunięto mod z kafelkami, którego używały drzwi lub zasłony (miejsca: %1). Drzwi zostały automatycznie zamienione na zwykłe drewniane, a zasłony leżą na ziemi jako prześcieradła."
+  "IGUI_MBLD_OrphanFixed": "W pobliżu usunięto mod z kafelkami, którego używały drzwi lub zasłony (miejsca: %1). Drzwi zostały automatycznie zamienione na zwykłe drewniane, a zasłony leżą na ziemi jako prześcieradła.",
+  "IGUI_MBLD_Roofs_Always": "Dachy na twoim piętrze: zawsze widoczne",
+  "IGUI_MBLD_Roofs_Default": "Dachy na twoim piętrze: jak w podstawowej grze"
 }

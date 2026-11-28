@@ -3754,6 +3754,7 @@ function W.readOptions()
     W.showDock = tick(W.options, "ShowDock")
     local op = W.options:getOption("WindowOpacity")
     W.alpha = op and OPACITY[op:getValue()] or 1
+    local R = B.RoofShow if R then R.sync() end
 end
 
 function W.applyOptions()
@@ -3805,6 +3806,8 @@ function W.initBinds()
         table.insert(keyBinding, { value = "MinidoracatBuilder_Next", key = Keyboard.KEY_N, shift = true })
         table.insert(keyBinding, { value = "MinidoracatBuilder_Undo", key = Keyboard.KEY_Z, ctrl = true })
     end
+    -- 切換「不拿建造工具也顯示同層屋頂」（RoofShow.toggle）：預設不綁
+    table.insert(keyBinding, { value = "MinidoracatBuilder_ShowRoofs", key = (Keyboard and Keyboard.KEY_NONE) or 0 })
 end
 
 function W.onKeyPressed(key)
@@ -3813,6 +3816,7 @@ function W.onKeyPressed(key)
     -- isKey 連修飾鍵、替代鍵一起比；沒綁時回 false（Core.java:2405-2408）。主選單、載入中也收得到按鍵（1.0.0 回報），那時
     -- 沒有玩家：不開視窗（材料、技能、佇列都照 getSpecificPlayer(W.playerNum) 算）
     if core:isKey(W.BIND, key) and getSpecificPlayer(0) then W.toggle(0) end
+    if core:isKey("MinidoracatBuilder_ShowRoofs", key) and getSpecificPlayer(0) then B.RoofShow.toggle(0) end
     -- 放置中的鍵只給玩家 0（鍵盤滑鼠；分割畫面的其他玩家用手把）。吸管鍵是按住的，由 Cursor:isValid 讀
     if not placing(0) then return end
     if core:isKey("MinidoracatBuilder_Overlap", key) then
@@ -3831,6 +3835,7 @@ if first then
         local o = PZAPI.ModOptions:create("MinidoracatBuilderFor42", "UI_MinidoracatBuilder_Options")
         o:addTickBox("ShowDock", "UI_MinidoracatBuilder_ShowDock", true, "UI_MinidoracatBuilder_ShowDock_tooltip")
         o:addTickBox("ShowRoofs", "UI_MinidoracatBuilder_ShowRoofs", false, "UI_MinidoracatBuilder_ShowRoofs_tooltip")
+        o:addTickBox("ShowRoofsAlways", "UI_MinidoracatBuilder_ShowRoofsAlways", false, "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip")
         local op = o:addComboBox("WindowOpacity", "UI_MinidoracatBuilder_Opacity")
         -- addItem 會 getText，getText 對回傳的字做 formatted；字面的 "100%" 格式不合法，引擎印錯誤時又把帶著這個字的訊息
         -- 拿去套格式，例外直接丟出來、整個檔停在這裡，不分開發模式（PZAPI/ModOptions.lua:132；Translator.java:509-531；

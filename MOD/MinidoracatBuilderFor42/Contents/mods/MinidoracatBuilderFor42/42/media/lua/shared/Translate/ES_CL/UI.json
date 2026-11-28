@@ -20,5 +20,8 @@
   "UI_optionscreen_binding_MinidoracatBuilder": "Minidoracat Build Anything",
   "UI_optionscreen_binding_MinidoracatBuilder_Toggle": "Abrir o cerrar la ventana de construcción",
   "UI_optionscreen_binding_MinidoracatBuilder_LayerUp": "Cursor de construcción: un nivel arriba",
-  "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "Cursor de construcción: este nivel"
+  "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "Cursor de construcción: este nivel",
+  "UI_MinidoracatBuilder_ShowRoofsAlways": "Mostrar siempre los techos de tu piso",
+  "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "Tengas o no una herramienta de Build Anything, los aleros y techos de porche de tu piso no se vuelven transparentes. Solo tu piso; al dormir y en pantalla dividida, como en el juego base. Puedes asignar una tecla para alternarlo en la configuración de teclas.",
+  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Alternar: mostrar siempre los techos de tu piso"
 }

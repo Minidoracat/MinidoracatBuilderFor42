@@ -984,5 +984,7 @@
   "IGUI_MBLD_Menu_FillAll": "Aterrar porão inteiro (%1 quadrados)",
   "IGUI_MBLD_Menu_FillAll_tooltip": "Aterra a partir do quadrado mais longe da entrada; a escada de entrada fica para o fim. Cada quadrado tem de estar vazio; se ao começar algum não puder ser aterrado, nada é mexido e o motivo é mostrado. Depois de começar, aterra quadrado a quadrado; se algum ficar bloqueado a meio, para aí e o que já foi aterrado fica aterrado. A escada de entrada devolve materiais como na desmontagem e o buraco é tapado com terra.",
   "IGUI_MBLD_Refuse_DIG_SHUT": "Para uma entrada extra, o quadrado à frente do pé da escada tem de dar para o resto do porão. Agora paredes ou lados de escada isolam-no, e lá em baixo não daria para sair. Abra-o primeiro para o porão ou ponha a escada noutro sítio.",
-  "IGUI_MBLD_OrphanFixed": "Por perto, foi removido o mod de tiles usado por portas ou cortinas em %1 sítio(s). As portas foram trocadas automaticamente por portas de madeira do jogo base e as cortinas caíram no chão como lençóis."
+  "IGUI_MBLD_OrphanFixed": "Por perto, foi removido o mod de tiles usado por portas ou cortinas em %1 sítio(s). As portas foram trocadas automaticamente por portas de madeira do jogo base e as cortinas caíram no chão como lençóis.",
+  "IGUI_MBLD_Roofs_Always": "Telhados do seu andar: sempre visíveis",
+  "IGUI_MBLD_Roofs_Default": "Telhados do seu andar: como no jogo base"
 }
