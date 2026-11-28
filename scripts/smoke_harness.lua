@@ -37117,6 +37117,23 @@ end)()
         RS.touch()
         now = now + 600 step() step()
     end
+    -- 附近沒有候選格（空地）走一格：不挖洞、不查洞格
+    do
+        px, py = 700, 700
+        now = now + 600 step()
+        px = 701
+        local gq, orig = 0, cellObj.getGridSquare
+        cellObj.getGridSquare = function(self, x, y, z)
+            if z > pz then gq = gq + 1 end
+            return orig(self, x, y, z)
+        end
+        step()
+        cellObj.getGridSquare = orig
+        check(gq == 0, "附近沒有候選格的空地走一格：不查洞格（" .. gq .. "）")
+        px, py = 304, 304
+        RS.touch()
+        now = now + 600 step() step()
+    end
     end
     -- 動態掛的處理器：第一次執行排在換上之後，讀 sprite 的 grid 前先換回（目錄整理照實跑一次）；UR.off 換回前自己比對 grid 不算
     local reads = 0

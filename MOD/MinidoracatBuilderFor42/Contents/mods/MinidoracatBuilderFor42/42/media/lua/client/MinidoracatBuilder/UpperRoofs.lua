@@ -374,7 +374,9 @@ end
 -- 照玩家現在站的格（hx, hy）挖洞，從候選格挑出這一份 real 格（引擎照畫的片標 e[8]）；掃描完、玩家換格、世界有異動通知
 -- （UR.touch）後的下一次換上時叫（洞跟人走）
 local function pick(s, hx, hy)
-    local h, hq = hole(hx, hy, s.z)
+    -- 附近沒有候選格：不挖洞、不查洞格（空地走動每換一格省一百多次 getGridSquare），清單、位置照常更新
+    local h, hq = {}, {}
+    if #s.cq > 0 then h, hq = hole(hx, hy, s.z) end
     -- 洞裡本來就有 SpriteGridPos 的格（多格家具）：格上出現的款這次不掛（掛了那格就整格照畫、遮住玩家），用到它的候選格不收。
     -- 直接問世界、不靠掃描的 ban：清單滿 400 片後上面的層不掃，洞格最遠偏移 24 格也超過半徑 R。叫的時候都還沒換上
     -- （scan 在 UR.draw 的 RS.restore 之後、UR.on 在寫入之前），格上的旗標都是本來的。
