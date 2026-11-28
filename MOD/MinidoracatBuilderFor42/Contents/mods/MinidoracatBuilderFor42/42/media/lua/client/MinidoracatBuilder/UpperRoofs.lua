@@ -257,7 +257,8 @@ local function visit(c, s, RS, i, j, zz)
             local spr = o:getSprite()
             local kind = RS.piece(spr)
             if kind and not o:isFascia() then
-                add(s, spr, i, j, zz, false, why, kind)
+                -- 清單滿了：這格只收到一半，realize 看不到沒收進來的片，整格不收 real
+                if not add(s, spr, i, j, zz, false, why, kind) then c.cut[i .. "," .. j .. "," .. zz] = true end
                 got = true
             end
         end
@@ -310,7 +311,7 @@ local function realize(s, c)
         e[9] = a and (a:getX() .. "," .. a:getY() .. "," .. a:getZ()) or (e[2] .. "," .. e[3] .. "," .. e[4])
         if e[6] == "building" and e[7] ~= "fascia" then
             local v = ok[e[9]]
-            if v == nil then v = e[4] - c.z <= 7 end
+            if v == nil then v = e[4] - c.z <= 7 and not c.cut[e[9]] end
             if v then v = e[1]:getSpriteGrid() == nil and not ban[e[1]] and not e[1]:getProperties():has("IsMoveAble") end
             ok[e[9]] = v
         end
@@ -387,7 +388,7 @@ local function scan(s, x, y, z)
     s.list, s.n, s.rn, s.cq, s.stale = {}, 0, 0, {}, nil -- 每次換一份
     local RS = B.RoofShow
     local c = { cell = getCell(), mg = getWorld():getMetaGrid(), x = x, y = y, z = z, all = z < 0, defs = {}, nd = 0,
-        orphan = false, memo = {}, seen = {}, col = {}, att = {}, gp = {} }
+        orphan = false, memo = {}, seen = {}, col = {}, att = {}, gp = {}, cut = {} }
     if not c.all then
         -- 玩家站的格子不在（例如正在掉下去）時引擎不收起建築（IsoCell.java:3808）
         if not c.cell:getGridSquare(x, y, z) then return end

@@ -36525,6 +36525,21 @@ end)()
     W[key(303, 303, 1)].objs = { obj(hB) }
     RS.touch()
     now = now + 600 step() step()
+    -- 清單 400 片的上限把一格切成兩半：收進來的是普通屋頂、被擋在外面的是能搬的那片，該格不收（掃描順序：303,303 → 304,302 → 301,301）
+    local many = {}
+    for i = 1, 398 do many[i] = obj(hB) end
+    sqB.objs, sqA.objs = many, { obj(hA), obj(mv) }
+    RS.touch()
+    now = now + 600 step()
+    local cutOn, cutN, cutB
+    step(function()
+        local _, n = UR.list(0)
+        cutOn, cutN, cutB = sqA.props.SpriteGridPos or hA.grid ~= nil, n, sqB.props.SpriteGridPos
+    end)
+    check(not cutOn and cutN == 400 and cutB, "清單滿 400 片時切到一半的格：不收（" .. cutN .. "）；收完整的格照收")
+    sqB.objs, sqA.objs = { obj(hB) }, { obj(hA) }
+    RS.touch()
+    now = now + 600 step() step()
     -- 動態掛的處理器：第一次執行排在換上之後，讀 sprite 的 grid 前先換回（目錄整理照實跑一次）；UR.off 換回前自己比對 grid 不算
     local reads = 0
     local function spy(s)
