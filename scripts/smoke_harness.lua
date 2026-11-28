@@ -36520,6 +36520,20 @@ end)()
     end
     pipe:close()
     check(seenH >= 20 and #bad == 0, "動態掛的 OnTick 處理器（" .. seenH .. " 個）：第一行先換回，或寫明不必（" .. table.concat(bad, " ") .. "）")
+    -- 換著的時候切回半透明（套用選項、按切換鍵）：當下就換回，這一幀照畫整片虛影（不留「這幀換了」的跳過）
+    step()
+    tickRS()
+    rsFn("OnTick")()
+    local midSwap = on()
+    upper.v = 2
+    RS.sync()
+    local midClean = clean()
+    renderedRS()
+    render()
+    check(midSwap and midClean and names() == HSET, "換著時切回半透明：當下換回、這一幀照畫整片虛影（" .. names() .. "）")
+    upper.v = 3
+    RS.sync()
+    now = now + 600 step() step()
     -- 切回半透明：烤過的格子重畫一次，之後 0 次
     step()
     dirt = {}

@@ -642,11 +642,12 @@ function UR.sync()
     local was = mode
     mode = t and UR.MODES[t:getValue()] or "off"
     local on = mode ~= "off" and (ticked("ShowRoofs") or ticked("ShowRoofsAlways"))
-    -- 離開「真的屋頂」：繪製快取裡烤著屋頂的格子重畫一次
+    -- 離開「真的屋頂」：換著的當下就換回（UR.draw 不再跳過這一幀換上的片），繪製快取裡烤著屋頂的格子重畫一次
     if was == "real" and (mode ~= "real" or not on) then
+        UR.off()
         for _, s in pairs(per) do
             if s.was then dirty(s.dq) end
-            s.was, s.dq, s.dsig, s.rn = false, nil, nil, 0
+            s.was, s.dq, s.dsig, s.rn, s.cq, s.swapped, s.pend = false, nil, nil, 0, nil, false, false
         end
         grids = {}
     end
