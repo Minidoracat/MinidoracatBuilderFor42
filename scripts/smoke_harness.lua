@@ -34992,8 +34992,8 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         "右鍵回填整座：7 格的預覽都帶同一張 whole 給 fillPre；游標拖一片、伺服器完成都不帶（" .. table.concat({ nW,
         tostring(sameW), tostring(dragW), tostring(srvW) }, " ") .. "）")
 
-    -- 成本：右鍵回填整座 400 格（Basement.MAX）的預覽，每格 fillPre 走兩次整塊 BFS（格數平方）。只量、不設門檻（桌面 Lua，
-    -- 遊戲裡的 Kahlua 另外換算，數字寫在 temp/impl-1128/fill.md「多模型審查第 1 輪」）
+    -- 成本：右鍵回填整座 400 格（Basement.MAX）的預覽。門檻 20 ms＝桌面 Lua 量到 7 ms（帶 whole：不判切斷、整塊載入每塊掃一次）
+    -- 的約 3 倍；沒有 whole 時是 669～706 ms（每格兩次整塊 BFS，格數平方）。遊戲裡的 Kahlua 另外量（temp/impl-1128/fill.md 第 9 節）
     local big, have = {}, 0
     for _ in pairs(Basement.tilesAt(X1, Y1 + 3, Z)) do have = have + 1 end
     for gx = X1 - 9, X1 + 10 do
@@ -35014,18 +35014,105 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     Menu.fillAll(hasShovel, tilesB)
     t400 = os.clock() - t400
     Q.push = keep[24]
-    -- 對照：同一座照 fillOrder 逐格預覽，帶 whole 與不帶（逐格查連通）每格的拒絕碼要一樣（沒有牆、一座入口的版面）
-    local ordB = {}
-    for _, t in pairs(tilesB) do ordB[#ordB + 1] = { t[1], t[2], -1, 0 } end
-    ordB = Basement.fillOrder(ordB)
-    local withW, noW = Cur.preview(hasShovel, FILL, 0, ordB, nil, nil, {}), Cur.preview(hasShovel, FILL, 0, ordB, nil)
-    local diffB = 0
-    for i = 1, #ordB do if withW[i].code ~= noW[i].code then diffB = diffB + 1 end end
+    -- 對照：同一座照 fillOrder 逐格預覽（planned 累加），帶 whole（不判切斷）與不帶（逐格查連通）每格的拒絕碼要一樣；不一樣就是
+    -- fillOrder 的順序或 whole 的前提錯了。回 錨點數、不一樣的格子（x,y:帶/不帶）、不帶時各拒絕碼的格數
+    local function sameCodes(pl, tiles)
+        local ord = {}
+        for _, t in pairs(tiles) do ord[#ord + 1] = { t[1], t[2], -1, 0 } end
+        ord = Basement.fillOrder(ord)
+        local withW, noW = Cur.preview(pl, FILL, 0, ord, nil, nil, {}), Cur.preview(pl, FILL, 0, ord, nil)
+        local diff, seen, tally = {}, {}, {}
+        for i, a in ipairs(ord) do
+            local c1, c2 = tostring(withW[i].code), tostring(noW[i].code)
+            if c1 ~= c2 then diff[#diff + 1] = a[1] .. "," .. a[2] .. ":" .. c1 .. "/" .. c2 end
+            seen[c2] = (seen[c2] or 0) + 1
+        end
+        for c, n in pairs(seen) do tally[#tally + 1] = c .. "=" .. n end
+        table.sort(tally)
+        return #ord, table.concat(diff, " "), table.concat(tally, ",")
+    end
+    local nOrdB, diffB, tallyB = sameCodes(hasShovel, tilesB)
     Basement.remove(big)
     print(string.format("  cost400: %d tiles, %d anchors, preview %.1f ms (desktop Lua)", nB, pushedB, t400 * 1000))
-    check(nB == 400 and pushedB == 397 + 1 and t400 < 0.03,
-        "右鍵回填整座 400 格：整座排進去、預覽低於 30 ms（" .. nB .. " " .. pushedB .. " " .. t400 * 1000 .. "）")
-    check(#ordB == 398 and diffB == 0, "右鍵回填整座：帶 whole 與逐格查連通每格的拒絕碼一樣（" .. #ordB .. " " .. diffB .. "）")
+    check(nB == 400 and pushedB == 397 + 1 and t400 < 0.02,
+        "右鍵回填整座 400 格：整座排進去、預覽低於 20 ms（" .. nB .. " " .. pushedB .. " " .. t400 * 1000 .. "）")
+    check(nOrdB == 398 and diffB == "" and tallyB == "nil=398",
+        "右鍵回填整座（沒有牆、一座入口）：帶 whole 與逐格查連通每格的拒絕碼一樣、整座填得完（" .. nOrdB .. " [" .. diffB .. "] "
+        .. tallyB .. "）")
+    -- 另外三種版面（各自挖入口，再用 Basement.add 補走廊連成一塊；實牆照 Place.flagsOf 的 cutW）：
+    -- (1) 實牆隔成兩間、各一座入口；(2) 三座入口、走廊上一道有門口的牆；(3) 兩座入口、其中一座平台被擋（走不出去，Dismantle.isEntry 不算）
+    local function entrance(id, x0, y0)
+        local pl = site(x0, y0)
+        local dg = digger(id, x0, y0, pl)
+        getOnlinePlayers = function() return javaList({ dg }) end
+        nowMs = nowMs + 6000
+        build(dg, id + 1, S, { x0, y0, 0, 0 })
+        return pl
+    end
+    local function wallW(x, y)
+        local sq = at(x, y)
+        local has0 = sq.has
+        function sq:has(k)
+            if k == IsoFlagType.cutW then return true end
+            return has0(self, k)
+        end
+    end
+    local function hall(x1, x2, y0)
+        local t = {}
+        for gx = x1, x2 do t[#t + 1], t[#t + 2] = { gx, y0 + 3 }, { gx, y0 + 4 } end
+        Basement.add(t)
+    end
+    local function looker(id, x, y)
+        local pl = player({ id = id, x = x + 0.5, y = y + 0.5, z = Z })
+        local sh = pl.inv:add(item("Base.Shovel", { DIG_GRAVE = true }))
+        function sh:damageCheck() return false end
+        return pl
+    end
+    local function count(t)
+        local n = 0
+        for _ in pairs(t or {}) do n = n + 1 end
+        return n
+    end
+    local XW, YW = 44100, 44000
+    entrance(9810, XW, YW)
+    entrance(9812, XW + 7, YW)
+    hall(XW + 2, XW + 5, YW)
+    wallW(XW + 4, YW + 3)
+    wallW(XW + 4, YW + 4)
+    local tW = Basement.tilesAt(XW, YW + 3, Z)
+    local lW = looker(9814, XW, YW + 3)
+    local cutW1 = code(lW, XW, YW) -- 守護：牆真的隔開（這間只靠這座入口），不然下面的對照等於沒牆
+    local nW1, dW1, cW1 = sameCodes(lW, tW)
+    local XM, YM = 44200, 44000
+    entrance(9820, XM, YM)
+    entrance(9822, XM + 7, YM)
+    entrance(9824, XM + 14, YM)
+    hall(XM + 2, XM + 5, YM)
+    hall(XM + 9, XM + 12, YM)
+    wallW(XM + 4, YM + 3)
+    local tM = Basement.tilesAt(XM, YM + 3, Z)
+    local lM = looker(9826, XM, YM + 3)
+    local openM = code(lM, XM, YM) -- 守護：門口走得過，這座的室別的入口走得到
+    local nM1, dM1, cM1 = sameCodes(lM, tM)
+    local XP, YP = 44300, 44000
+    entrance(9830, XP, YP)
+    local platP = entrance(9832, XP + 7, YP)
+    hall(XP + 2, XP + 5, YP)
+    function platP:isSolid() return true end
+    local tP = Basement.tilesAt(XP, YP + 3, Z)
+    local blocked = not B.Dismantle.isEntry(getCell(), XP + 7, YP)
+    local lP = looker(9834, XP, YP + 3)
+    local cutP = code(lP, XP, YP) -- 守護：平台被擋的那座不算入口，填另一座會切斷
+    local nP1, dP1, cP1 = sameCodes(lP, tP)
+    check(cutW1 == "FILL_CUT" and count(tW) == 26 and nW1 == 22 and dW1 == "" and cW1 == "nil=22",
+        "右鍵回填整座（實牆隔兩間、各一座入口）：帶與不帶 whole 每格拒絕碼一樣、整座填得完；單填一座入口 FILL_CUT（" .. cutW1 .. " "
+        .. count(tW) .. " " .. nW1 .. " [" .. dW1 .. "] " .. cW1 .. "）")
+    check(openM == "nil" and count(tM) == 43 and nM1 == 37 and dM1 == "" and cM1 == "nil=37",
+        "右鍵回填整座（三座入口、走廊有門口的牆）：帶與不帶 whole 每格拒絕碼一樣、整座填得完；單填一座入口放行（" .. openM .. " "
+        .. count(tM) .. " " .. nM1 .. " [" .. dM1 .. "] " .. cM1 .. "）")
+    check(blocked and cutP == "FILL_CUT" and count(tP) == 26 and nP1 == 22 and dP1 == "" and cP1 == "nil=22",
+        "右鍵回填整座（一座入口平台被擋、走不出去）：帶與不帶 whole 每格拒絕碼一樣、整座填得完；單填另一座入口 FILL_CUT（"
+        .. tostring(blocked) .. " " .. cutP .. " " .. count(tP) .. " " .. nP1 .. " [" .. dP1 .. "] " .. cP1 .. "）")
 
     -- 拖曳文字：回填照實際填的格數寫，入口樓梯一組（一個錨點）算 3 格（多模型審查第 1 輪 c-ui S2）
     local realText, said = getText, {}
