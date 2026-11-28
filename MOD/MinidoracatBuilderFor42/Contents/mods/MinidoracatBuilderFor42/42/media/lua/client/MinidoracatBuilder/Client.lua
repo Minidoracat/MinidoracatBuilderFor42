@@ -201,17 +201,19 @@ end
 -- 站位動作（MinidoracatBuilderStandAction）開始前：地板、屋頂要等前一格回了 placed（b.last）；前一格建造動作的 perform
 -- 當場就開始下一個動作，complete（真正蓋）在後（IsoGameCharacter 的動作迴圈）。地板還要等前一格的地板出現在客戶端
 -- （站位靠它；多人要等同步）；挖這一格還要等前一格進了客戶端的地下室集合（standBeside 只站已挖的格子；多人靠 dug）。
--- 其他種類不靠前一格、請求換掉了都不等。拆除那一筆：前一件是地板就等它的結果；拆好的一樓以下再等補的泥土同步到
--- （它才又是站得住的格子，unbuildStand 才不會誤判 NO_ROOM）
+-- 其他種類不靠前一格、請求換掉了都不等。拆除那一筆：動作佇列裡排在前面那一件（b.after；斜面格上的地板留到最後排、
+-- 不算）是地板就等它的結果；拆好的一樓以下再等舊地板從客戶端的格子上拿掉、補的泥土同步到（它才又是站得住的格子，
+-- unbuildStand 才不會誤判 NO_ROOM；dismantled 可能比移除的同步先到）
 function Client.standReady(n, i)
     local u = Client.pendingUnbuild
     if u and u.n == n then
-        local prev = u.list[i - 1]
+        local j = u.after[i]
+        local prev = j and u.list[j]
         if not (prev and prev.kind == "floor") then return true end
-        if not u.res[i - 1] then return false end
+        if not u.res[j] then return false end
         if u.result[prev] ~= true or prev.z > 0 then return true end
         local psq = getCell():getGridSquare(prev.x, prev.y, prev.z)
-        return psq ~= nil and psq:has(IsoFlagType.solidfloor)
+        return psq ~= nil and psq:has(IsoFlagType.solidfloor) and not (prev.obj and psq:getObjects():contains(prev.obj))
     end
     local b = Client.pending
     if not (b and b.n == n) or not DEFER[b.kind] then return true end
@@ -428,18 +430,22 @@ local function unbuildSkip(b, i, it, wide)
     local skip = { cell:getGridSquare(it.x, it.y, it.z) }
     for _, o in ipairs(it.own or {}) do skip[#skip + 1] = o end
     for j, o in ipairs(b.list) do
-        -- 拆好的二樓以上地板客戶端可能還沒同步到拿掉，一律不站；一樓以下拆好會補泥土，照常可站
-        if j ~= i and o.kind == "floor" and ((wide and not b.res[j]) or (b.result[o] == true and o.z > 0)) then
+        -- 二樓以上的地板：拆好的客戶端可能還沒同步到拿掉；排在前面、還沒回結果的（多人延遲超過站位動作的 WAIT_MS）伺服器
+        -- 可能已經拆了：兩輪都不站。一樓以下拆好會補泥土，照常可站
+        if j ~= i and o.kind == "floor" and ((wide and not b.res[j])
+            or (o.z > 0 and (b.result[o] == true or (j < i and not b.res[j])))) then
             skip[#skip + 1] = cell:getGridSquare(o.x, o.y, o.z)
         end
     end
-    -- 別人、殭屍、動物站著的鄰格不挑（AdjacentFreeTileFinder 不看格上有沒有人，AdjacentFreeTileFinder.java:184-196）：
-    -- 站不上去（unbuild-mp 實機：A 拆完 (2,6) 再拆 (4,6)，最近的鄰格是 B 站的 (3,6)，拆到一半停下、A 停在 B 那格）
+    -- 別人、殭屍、動物站著的鄰格不挑（原版找站位只看牆、canStand，不看格上有沒有人，AdjacentFreeTileFinder.lua:43-76、
+    -- IsoGridSquare.java:11836-11842）：站不上去（unbuild-mp 實機：A 拆完 (2,6) 再拆 (4,6)，最近的鄰格是 B 站的 (3,6)，
+    -- 拆到一半停下、A 停在 B 那格）。自己站的那格有別人也照算能站（已經站在那裡；不然原地拆也被擋）
     local z = it.z > math.floor(b.player:getZ()) and it.z - 1 or it.z
+    local here = b.player:getCurrentSquare()
     for dy = -1, 1 do
         for dx = -1, 1 do
             local s = cell:getGridSquare(it.x + dx, it.y + dy, z)
-            local m = s and s:getMovingObjects()
+            local m = s ~= here and s and s:getMovingObjects()
             for k = 0, (m and m:size() or 0) - 1 do
                 if m:get(k) ~= b.player then
                     skip[#skip + 1] = s
@@ -540,18 +546,28 @@ local function queueFill(b, ponds, slope)
     end
 end
 
--- 入口樓梯（z=-1 的 Entry.digStair）人在地面時站在洞口旁的地面拆（上下差一層，Check.near 構得到）：照一般找站位只看同一層
--- （AdjacentFreeTileFinder），會走下樓梯、站進地下室，拆最後一座時伺服器把自己算成塊裡有人回 LAST_STAIR。
--- 洞口沒地板、原版找站位本來就不挑。回 true＝已排走路或已在旁邊；nil＝不是這種、或地面找不到站位（照一般走）
+-- 入口樓梯（z=-1 的 Entry.digStair）：人在地面時站在洞口旁的地面拆（上下差一層，Check.near 構得到）：照一般找站位只看同一層
+-- （AdjacentFreeTileFinder），會走下樓梯、站進地下室，拆最後一座時伺服器把自己算成塊裡有人回 LAST_STAIR。洞口沒地板、
+-- 原版找站位本來就不挑。人在地下（含樓梯上 z 是小數的）照蓋樓梯站底片前面（同 walkTo），不站三片上：伺服器看樓梯上
+-- 有人回 OCCUPIED（Dismantle.check）。回 true＝已排走路或已在旁邊；nil＝不是這種、或找不到站位（照一般走）
 local function entryNear(p, it)
-    if not (it.kind == "stairs" and it.z == -1 and p:getZ() >= 0 and Entry.digStair(it.name)) then return nil end
-    return walkNear(p, nil, it.x, it.y, 0) or nil
+    if not (it.kind == "stairs" and it.z == -1 and Entry.digStair(it.name)) then return nil end
+    if p:getZ() >= 0 then return walkNear(p, nil, it.x, it.y, 0) or nil end
+    if not (it.obj and it.obj:getSquare()) then return nil end
+    local own, bottom = {}, nil
+    for _, o in ipairs(MinidoracatBuilder.Dismantle.plan(it.obj, "stairs").remove) do
+        local t, s = o:getSprite():getType(), o:getSquare()
+        own[#own + 1] = s
+        if t == IsoObjectType.stairsBN or t == IsoObjectType.stairsBW then bottom = s end
+    end
+    if not bottom then return nil end
+    return walkNear(p, nil, bottom:getX(), bottom:getY(), -1, own) or nil
 end
 
 -- 伺服器收下才走過去、照 items 的順序排動作（同 Client.build）。旁邊沒空位、原版拆解現在不能拆的那一件跳過，照排下一件。
 -- 建造作弊時本工具拆的不走過去（同 queue；原版 ISDestroyCursor.lua:24），原版拆解的照原版走（它看搬運作弊，不看建造作弊）。
 -- 水面超過一格、斜面格上的地板（舊版照地板蓋的坡道片，一片也算）留到最後一起排（queueFill）。本工具拆的地板這時不排走路、
--- 只排站位動作，輪到時才找站位（unbuildStand），拆除動作由它排
+-- 只排站位動作，輪到時才找站位（unbuildStand），拆除動作由它排。b.after[i]＝動作佇列裡排在第 i 件前面的那一件（standReady）
 local function queueUnbuild(b)
     b.queued = true
     local walk = not Materials.cheat(b.player)
@@ -564,8 +580,13 @@ local function queueUnbuild(b)
         end
     end
     local batch = #late > 1 or (#late == 1 and slope[late[1]] == true)
+    local prev
     for _, it in ipairs(b.items) do
         local code
+        if it.route ~= "scrap" and not (batch and (slope[it] or it.kind == "water")) then
+            b.after[b.index[it]] = prev
+            prev = b.index[it]
+        end
         if batch and (slope[it] or (it.kind == "water" and it.route ~= "scrap")) then
             code = nil -- 留給 queueFill
         elseif it.route == "scrap" then
@@ -590,15 +611,25 @@ local function queueUnbuild(b)
     if b.got >= #b.list and #b.scrapping == 0 then finish(b) end
 end
 
--- 這一批裡有沒有地下室最後一座入口樓梯（Dismantle.entryLeft：塊裡沒有別座）、塊裡又沒人（有人時伺服器回 LAST_STAIR，
--- 預覽同一份，不必再問）
+-- 這一批拆完，有沒有哪一座入口樓梯那一帶（Dismantle.entryLeft 走得到的範圍）沒有別座走得出去的入口（同一批一起拆的
+-- 不算）、裡面又沒人（有人時伺服器回 LAST_STAIR，預覽同一份，不必再問）。物件已經不在格子上的（別人剛拆掉）略過，
+-- 伺服器回 GONE
 local function lastEntry(items)
     local D = MinidoracatBuilder.Dismantle
+    local tops, empty = {}, {}
     for _, it in ipairs(items) do
-        if it.route ~= "scrap" and it.kind == "stairs" and it.obj and Entry.digStair(it.name) then
-            local others, under = D.entryLeft(D.plan(it.obj, "stairs"))
-            if others == 0 and not under then return true end
+        if it.route ~= "scrap" and it.kind == "stairs" and it.obj and it.obj:getSquare() and Entry.digStair(it.name) then
+            local others, under, keys, top = D.entryLeft(D.plan(it.obj, "stairs"))
+            if others then
+                tops[top] = true
+                if not under then empty[#empty + 1] = keys end
+            end
         end
+    end
+    for _, keys in ipairs(empty) do
+        local left = false
+        for _, k in ipairs(keys) do left = left or not tops[k] end
+        if not left then return true end
     end
     return false
 end
@@ -645,7 +676,8 @@ function Client.dismantleMany(player, items, ...)
         end
     end
     local b = { n = n, list = list, index = index, items = items, player = player, done = 0, skipped = {}, refund = {},
-        total = #items, left = #items, got = 0, res = {}, result = {}, scrapping = {}, onDone = onDone, at = getTimestampMs() }
+        total = #items, left = #items, got = 0, res = {}, result = {}, after = {}, scrapping = {}, onDone = onDone,
+        at = getTimestampMs() }
     -- 拆除照「停下」處理：圖塊建造排著的全部取消（選單、一區拆除放開前已寫出會取消幾格，Cursor.cancels）
     local Q = MinidoracatBuilder.Queue
     if Q then Q.cancel(player) end
