@@ -35789,8 +35789,24 @@ end)()
     mk(303, 303, 1, { slope = true, objs = { obj(hB) } })
     W[key(302, 302, 0)].objs, W[key(302, 302, 0)].slope = { obj(same) }, true
     local fasc = roof("urf_01_0", 42103, T.normal)
+    function fasc:getName() return "roofs_urf_01_0" end -- 原版封板也是 roofs_ 圖塊：被藏格上的封板只走封板那條（調暗、不重複收）
     W[key(301, 302, 0)].objs = { { getSprite = function() return fasc end, isFascia = function() return true end,
         getFasciaAttachedSquare = function() return roofH1 end } }
+    -- 平屋頂（roofs_、當地板）與山牆板（roofs_、不當地板）各一片；同層判定只認斜片，這兩片只有樓上的屋頂收；牆不收
+    local function piece(name, id, flags)
+        local s = sprite(name, id, { type = T.normal, flags = flags })
+        function s:RenderGhostTileColor(x, y, z, r, g, b, a) drawn[#drawn + 1] = { name, x, y, z, r, a } end
+        return s
+    end
+    mk(302, 301, 1, { objs = { obj(piece("roofs_ur_01_0", 42104, { "solidfloor" })) } })
+    mk(304, 302, 1, { objs = { obj(piece("roofs_ur_01_1", 42105)) } })
+    mk(302, 303, 1, { objs = { obj(piece("walls_ur_01_0", 42106)) } })
+    local HSET = "roofs_ur_01_0 roofs_ur_01_1 urf_01_0 urh_01_0 urh_01_1"
+    local function whys(want)
+        local list, n = UR.list(0)
+        for i = 1, n do if list[i][6] ~= want then return false end end
+        return n > 0
+    end
     -- G：旁邊另一棟，屋頂 321,301,1
     for x = 320, 322 do for y = 300, 302 do mk(x, y, 0, { bld = G }) ASSOC[x .. "," .. y] = defG end end
     local gA = roof("urg_01_0", 42110)
@@ -35875,7 +35891,9 @@ end)()
     -- 3. 站在 H 屋裡：只畫 H 樓上的屋頂與依附在它上面的封板，不畫 G、不畫同層
     now = now + 600
     render()
-    check(names() == "urf_01_0 urh_01_0 urh_01_1", "站在屋裡：畫 H 的兩片屋頂與封板，不畫旁邊 G 的、不畫同層的（" .. names() .. "）")
+    check(names() == HSET, "站在屋裡：畫 H 的斜屋頂、平屋頂、山牆板與封板，不畫牆、旁邊 G 的、同層的（" .. names() .. "）")
+    check(UR.count(0, "slope") == 2 and UR.count(0, "flat") == 1 and UR.count(0, "other") == 1 and UR.count(0, "fascia") == 1
+        and whys("building"), "清單每片記類別（斜 2、平 1、其他 1、封板 1）與原因（被收起的建築）")
     local okA = true
     for _, d in ipairs(drawn) do
         if d[6] ~= 0.5 then okA = false end
@@ -35886,7 +35904,7 @@ end)()
     check(drawn[1][4] <= drawn[#drawn][4] and drawn[1][1] == "urf_01_0", "由下往上畫（封板在 z0 先畫）")
     amb = 0
     render()
-    local okN = #drawn == 3
+    local okN = #drawn == 5
     for _, d in ipairs(drawn) do
         local want = d[1] == "urf_01_0" and 0.18 or 0.3
         if math.abs(d[5] - want) > 1e-6 then okN = false end
@@ -35912,12 +35930,13 @@ end)()
     scans = 0
     removed({})
     now = now + 600 render()
-    check(scans == 1 and names() == "urf_01_0 urh_01_0", "拆掉一片（OnTileRemoved）：站著不動也重掃、不再畫（" .. names() .. "）")
+    check(scans == 1 and names() == "roofs_ur_01_0 roofs_ur_01_1 urf_01_0 urh_01_0",
+        "拆掉一片（OnTileRemoved）：站著不動也重掃、不再畫（" .. names() .. "）")
     W[key(303, 303, 1)].objs = { obj(hB) }
     scans = 0
     RS.touch()
     now = now + 600 render()
-    check(scans == 1 and names() == "urf_01_0 urh_01_0 urh_01_1", "蓋好（RS.touch ← Queue.onResult）：重掃、新的那片畫出來")
+    check(scans == 1 and names() == HSET, "蓋好（RS.touch ← Queue.onResult）：重掃、新的那片畫出來")
     scans = 0
     local _, added = mine("OnObjectAdded")
     added({})
@@ -35934,25 +35953,25 @@ end)()
     -- 7. 站在 H 的後面（往右下斜上的掃描線碰到 H 的二樓）：H 一定被 collapse，畫 H
     px, py = 296, 296
     now = now + 600 render()
-    check(names() == "urf_01_0 urh_01_0 urh_01_1", "站在 H 後面被擋住：畫 H（" .. names() .. "）")
+    check(names() == HSET, "站在 H 後面被擋住：畫 H（" .. names() .. "）")
 
     -- 8. 地下室：上面每一層都藏，H、G 都畫
     px, py, pz = 304, 304, -1
     now = now + 100 render()
-    check(names() == "urf_01_0 urg_01_0 urh_01_0 urh_01_1 urh_01_2",
+    check(names() == "roofs_ur_01_0 roofs_ur_01_1 urf_01_0 urg_01_0 urh_01_0 urh_01_1 urh_01_2" and whys("basement"),
         "地下室：換層立刻掃，上面每層（含一樓）的屋頂都畫（" .. names() .. "）")
     mk(304, 304, -2)
     W[key(304, 304, -1)] = nil
     pz = -2
     now = now + 100 render()
-    check(names() == "urf_01_0 urg_01_0 urh_01_0 urh_01_1 urh_01_2",
+    check(names() == "roofs_ur_01_0 roofs_ur_01_1 urf_01_0 urg_01_0 urh_01_0 urh_01_1 urh_01_2",
         "地下二樓（上面那層附近一格都沒有）：照樣往上看到一樓與二樓的屋頂（" .. names() .. "）")
     pz = 0
 
     -- 9. 孤立結構：掃描線碰到玩家蓋的地板，畫孤立結構上的屋頂；不靠著孤立結構的那片不畫
     px, py = 350, 350
     now = now + 600 render()
-    check(names() == "uro_01_0", "站在玩家蓋的結構下：畫結構上的屋頂、不畫不相干的那片（" .. names() .. "）")
+    check(names() == "uro_01_0" and whys("orphan"), "站在玩家蓋的結構下：畫結構上的屋頂（原因：孤立結構）、不畫不相干的那片（" .. names() .. "）")
 
     -- 10. 觸發跟同層屋頂共用：只開「建造時顯示」時，拿游標那一幀才畫
     px, py = 304, 304
@@ -35963,7 +35982,7 @@ end)()
     check(#drawn == 0, "只開建造時顯示、不拿游標：不畫")
     B.Cursor.beforeWorldRender({ player = 0 })
     render()
-    check(names() == "urf_01_0 urh_01_0 urh_01_1", "拿著游標那一幀（RS.held）：畫（" .. names() .. "）")
+    check(names() == HSET, "拿著游標那一幀（RS.held）：畫（" .. names() .. "）")
     scans = 0
     now = now + 600
     B.Cursor.beforeWorldRender({ player = 0 })

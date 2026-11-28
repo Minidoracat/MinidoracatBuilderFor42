@@ -13,8 +13,8 @@
 -- - 同一組掃描線碰到孤立結構（玩家蓋的地板、整棟空的 roofHide 建築）時全域旗標一定是開的（IsoCell.java:3838），孤立結構格與
 --   它的八個鄰格、z 高於玩家就藏（FBORenderCutaways.java:820-832、1795-1866）。
 -- 漏掉的（引擎有藏、這裡不畫）：只在左或右濾鏡裡的建築、玩家以外的關注點（爬窗、看得到的同棟格）、從窗戶探頭的那一棟。
--- 屋頂片：斜屋頂（RS.slope，和同層屋頂同一個判定）與依附在被藏格的屋簷封板（isFascia＋getFasciaAttachedSquare，
--- 引擎藏封板的判定 FBORenderCell.java:4560-4563）。平屋頂（當地板用的屋頂圖）不畫。
+-- 屋頂片（RS.piece，和同層屋頂同一份判定）：斜屋頂片、原版屋頂圖塊（roofs_）的平屋頂與山牆板等，加上依附在被藏格的屋簷封板
+-- （isFascia＋getFasciaAttachedSquare，引擎藏封板的判定 FBORenderCell.java:4560-4563）。
 -- 清單照 RoofShow 的節奏重掃：換層立刻、換格或有 touch 滿 500 ms、拿游標時每 500 ms；每幀只走清單。
 require "MinidoracatBuilder/PlanLibrary"
 MinidoracatBuilder = MinidoracatBuilder or {}
@@ -87,24 +87,25 @@ local function orphan(c, sq)
     return res
 end
 
--- 引擎這一幀一定藏起來的格子（見檔頭）
+-- 引擎這一幀一定藏起來的格子（見檔頭）：回原因 "basement"（玩家 z < 0）、"building"（被收起的建築）、"orphan"（孤立結構），
+-- 沒藏回 nil
 local function hidden(c, sq)
-    if not sq or sq:getZ() <= c.z then return false end
-    if c.all then return true end
+    if not sq or sq:getZ() <= c.z then return nil end
+    if c.all then return "basement" end
     local x, y = sq:getX(), sq:getY()
     if c.nd > 0 then
         local d = c.mg:getAssociatedBuildingAt(x, y)
-        if d and c.defs[d] then return true end
+        if d and c.defs[d] then return "building" end
     end
-    if not c.orphan then return false end
-    if orphan(c, sq) then return true end
+    if not c.orphan then return nil end
+    if orphan(c, sq) then return "orphan" end
     local z = sq:getZ()
     for i = x - 1, x + 1 do
         for j = y - 1, y + 1 do
-            if (i ~= x or j ~= y) and orphan(c, c.cell:getGridSquare(i, j, z)) then return true end
+            if (i ~= x or j ~= y) and orphan(c, c.cell:getGridSquare(i, j, z)) then return "orphan" end
         end
     end
-    return false
+    return nil
 end
 
 -- GetBuildingFloorsProjectedOnSquare（IsoGridOcclusionData.java:117-160）照抄：從 (x, y, z) 起每升一層往右下斜走 3 格，
@@ -141,10 +142,11 @@ local function project(c, x, y, z)
     return found
 end
 
-local function add(s, spr, x, y, z, dim)
+-- 清單一片 = { sprite, x, y, z, 調暗（封板）, 原因（hidden 回的）, 類別（RS.piece 回的，或 "fascia"） }
+local function add(s, spr, x, y, z, dim, why, kind)
     if s.n >= MAX then return end
     s.n = s.n + 1
-    s.list[s.n] = { spr, x, y, z, dim }
+    s.list[s.n] = { spr, x, y, z, dim, why, kind }
 end
 
 -- 依附在被藏格的屋簷封板：封板在依附格的下一層、旁邊一格（IsoObject.java:6633-6700）
@@ -158,9 +160,8 @@ local function fascia(c, s, x, y, z)
                 local objs = sq:getObjects()
                 for k = 0, objs:size() - 1 do
                     local o = objs:get(k)
-                    if o:getSprite() and o:isFascia() and hidden(c, o:getFasciaAttachedSquare()) then
-                        add(s, o:getSprite(), i, j, z, true)
-                    end
+                    local why = o:getSprite() and o:isFascia() and hidden(c, o:getFasciaAttachedSquare())
+                    if why then add(s, o:getSprite(), i, j, z, true, why, "fascia") end
                 end
             end
         end
@@ -192,13 +193,19 @@ local function scan(s, x, y, z)
                 local sq = c.cell:getGridSquare(i, j, zz)
                 if sq then
                     any = true
-                    if sq:HasSlopedRoof() and hidden(c, sq) then
-                        local objs = sq:getObjects()
+                    local why = hidden(c, sq)
+                    if why then
+                        local objs, got = sq:getObjects(), false
                         for k = 0, objs:size() - 1 do
-                            local spr = objs:get(k):getSprite()
-                            if RS.slope(spr) then add(s, spr, i, j, zz, false) end
+                            local o = objs:get(k)
+                            local spr = o:getSprite()
+                            local kind = not o:isFascia() and RS.piece(spr)
+                            if kind then
+                                add(s, spr, i, j, zz, false, why, kind)
+                                got = true
+                            end
                         end
-                        fascia(c, s, i, j, zz - 1)
+                        if got then fascia(c, s, i, j, zz - 1) end
                     end
                 end
             end
@@ -274,10 +281,22 @@ end
 
 function UR.mode() return mode end
 
--- 給檢查用：pn 這一份清單的片數
-function UR.count(pn)
+-- 給檢查用：pn 這一份清單的片數；給 kind（RS.piece 的類別或 "fascia"）只數那一類
+function UR.count(pn, kind)
     local s = per[pn]
-    return s and s.n or 0
+    if not s then return 0 end
+    if not kind then return s.n end
+    local n = 0
+    for i = 1, s.n do
+        if s.list[i][7] == kind then n = n + 1 end
+    end
+    return n
+end
+
+-- pn 這一份清單（每片見 add）與片數；唯讀
+function UR.list(pn)
+    local s = per[pn]
+    return s and s.list or {}, s and s.n or 0
 end
 
 return UR

@@ -47,6 +47,22 @@ function RS.slope(spr)
     return t and SWAP[t] and t or nil
 end
 
+-- 屋頂片（樓上的屋頂畫的範圍）："slope" 斜屋頂片（RS.slope）；原版屋頂圖塊（roofs_ 開頭）裡當地板用的 "flat" 平屋頂、
+-- 其餘的 "other"（山牆板、屋脊飾片）；都不是回 nil。同層替身只換 "slope" 那一類。名稱判定照圖塊名記下來，不重算
+local KIND = {}
+function RS.piece(spr)
+    if not spr then return nil end
+    if RS.slope(spr) then return "slope" end
+    local n = spr:getName()
+    if not n then return nil end
+    local k = KIND[n]
+    if k == nil then
+        k = n:sub(1, 6) == "roofs_" and (spr:getProperties():has(IsoFlagType.solidfloor) and "flat" or "other") or false
+        KIND[n] = k
+    end
+    return k or nil
+end
+
 function RS.restore()
     local s = cur
     if not s then return end
