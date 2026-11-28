@@ -371,7 +371,8 @@ local function realize(s, c, old)
     s.cq = cq
 end
 
--- 照玩家現在站的格（hx, hy）挖洞，從候選格挑出這一份 real 格（引擎照畫的片標 e[8]）；掃描完、玩家換格時叫（洞跟人走）
+-- 照玩家現在站的格（hx, hy）挖洞，從候選格挑出這一份 real 格（引擎照畫的片標 e[8]）；掃描完、玩家換格、世界有異動通知
+-- （UR.touch）後的下一次換上時叫（洞跟人走）
 local function pick(s, hx, hy)
     local h, hq = hole(hx, hy, s.z)
     -- 洞裡本來就有 SpriteGridPos 的格（多格家具）：格上出現的款這次不掛（掛了那格就整格照畫、遮住玩家），用到它的候選格不收。
@@ -433,7 +434,7 @@ local function pick(s, hx, hy)
         local e = s.list[i]
         e[8] = keys[e[9]] == true
     end
-    s.hx, s.hy = hx, hy
+    s.hx, s.hy, s.repick = hx, hy, false
     s.rs, s.rg, s.rq, s.rc, s.rk, s.zs, s.rn, s.sig, s.rf, s.rsz = rs, rg, rq, rc, rk, zs, #rq, table.concat(rk, " "), rf, rsz
 end
 
@@ -564,9 +565,9 @@ function UR.on(pn, idle, restart)
         or math.abs(math.floor(p:getX()) - s.x) > NEAR or math.abs(math.floor(p:getY()) - s.y) > NEAR
     local taken = false
     if not ghost then
-        -- 玩家換格（還沒到重掃）：洞照現在的位置重挑
+        -- 玩家換格（還沒到重掃）、或世界有異動通知（洞格可能剛載入、剛放了多格家具）：洞與排除名單照現在重挑（不重掃）
         local hx, hy = math.floor(p:getX()), math.floor(p:getY())
-        if s.cq and (s.hx ~= hx or s.hy ~= hy) then pick(s, hx, hy) end
+        if s.cq and (s.repick or s.hx ~= hx or s.hy ~= hy) then pick(s, hx, hy) end
         -- 掃描之後才冒出別人的 grid：這幀不換（不覆寫），下一次重掃就不收
         for i = 1, (s.rn or 0) > 0 and #s.rs or 0 do
             if s.rs[i]:getSpriteGrid() ~= nil then taken = true break end
@@ -740,8 +741,12 @@ end
 local function draw() UR.draw() end
 
 -- 附近的屋頂可能變了：自己蓋好（RS.touch ← Queue.onResult）、拆掉（OnTileRemoved，IsoGridSquare.java:5770）、多人別人蓋好
--- （OnObjectAdded）、載入了格子（RoofShow 的 LoadGridsquare 回呼叫 RS.touch）
-function UR.touch() fresh = true end
+-- （OnObjectAdded）、載入了格子（RoofShow 的 LoadGridsquare 回呼叫 RS.touch）。重掃要等 EVERY 到期；洞格的排除名單在下一次
+-- 換上前就重挑（s.repick）
+function UR.touch()
+    fresh = true
+    for _, s in pairs(per) do s.repick = true end
+end
 
 -- 讀選項時（RS.sync：進遊戲、套用選項、按切換鍵）叫
 function UR.sync()

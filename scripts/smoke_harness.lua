@@ -37104,6 +37104,19 @@ end)()
         RS.touch()
         now = now + 600 step() step()
     end
+    -- 玩家不動、兩次掃描之間洞格才有 SpriteGridPos（chunk 剛載入、別人放了多格家具）：異動通知之後的第一次換上就不掛那款
+    do
+        local sqZ = mk(328, 328, 7, { objs = { obj(hA) } })
+        sqZ.props.SpriteGridPos = true
+        RS.touch() -- 沒到重掃（now 沒前進）
+        local zPaint, zA
+        step(function() zPaint, zA = paints(sqZ), hA.grid ~= nil end)
+        check(not zPaint and not zA and clean(),
+            "玩家不動、兩次掃描之間洞格冒出 SpriteGridPos：異動通知後第一次換上就不掛那款、那格不整格照畫")
+        W[key(328, 328, 7)] = nil
+        RS.touch()
+        now = now + 600 step() step()
+    end
     end
     -- 動態掛的處理器：第一次執行排在換上之後，讀 sprite 的 grid 前先換回（目錄整理照實跑一次）；UR.off 換回前自己比對 grid 不算
     local reads = 0
