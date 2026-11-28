@@ -453,11 +453,17 @@ function UR.on(pn, idle, restart)
         if s.rs[i]:getSpriteGrid() ~= nil then taken = true break end
     end
     if taken then fresh = true end
-    -- 手上拿著別的工具（搬家具這類游標會在 idle 窗口內讀 sprite 的 grid）、分割畫面（拿本工具時 RS.wanted 照換同層，但 grid
-    -- 掛在全場共用的 sprite 上、幾位玩家的換回順序沒驗）、沒有 real 格、離掃描點太遠：這幀改畫虛影
-    if s.rn == 0 or not p or taken or getNumActivePlayers() > 1 or (idle and getCell():getDrag(pn) ~= nil)
-        or math.floor(p:getZ()) ~= s.z
-        or math.abs(math.floor(p:getX()) - s.x) > NEAR or math.abs(math.floor(p:getY()) - s.y) > NEAR then
+    -- 分割畫面（拿本工具時 RS.wanted 照換同層，但 grid 掛在全場共用的 sprite 上、幾位玩家的換回順序沒驗）、沒有 real 格、
+    -- 離掃描點太遠：這幀改畫虛影
+    local ghost = s.rn == 0 or not p or taken or getNumActivePlayers() > 1 or math.floor(p:getZ()) ~= s.z
+        or math.abs(math.floor(p:getX()) - s.x) > NEAR or math.abs(math.floor(p:getY()) - s.y) > NEAR
+    -- 手上拿著工具（搬家具這類游標會在 idle 窗口內讀 sprite 的 grid）：idle 窗口不換，但先不標髒——拿的是本工具時游標那條
+    -- （RS.before）這一幀就換上；拿別的游標、這幀沒換上的，UR.draw 再標髒
+    if not ghost and idle and getCell():getDrag(pn) ~= nil then
+        s.swapped, s.pend = false, true
+        return nil
+    end
+    if ghost then
         s.swapped = false
         if s.was then
             dirty(s.dq) -- 快取裡烤著屋頂：重畫一次
@@ -548,6 +554,14 @@ function UR.draw()
     if not s then
         s = { list = {}, n = 0, at = 0 }
         per[pn] = s
+    end
+    -- idle 窗口因為拿著游標延後、這一幀游標那條也沒換上（別的游標）：快取裡烤著屋頂，重畫一次
+    if s.pend then
+        s.pend = false
+        if not s.swapped and s.was then
+            dirty(s.dq)
+            s.was, s.dq, s.dsig = false, nil, nil
+        end
     end
     -- 這一幀「真的屋頂」換了：引擎已經照畫 real 片，不再疊虛影。
     -- shortcut: 這一幀剛重掃、real 格變了時照新清單跳過，少畫或疊畫一幀；看得出閃再改成記住換上時的清單

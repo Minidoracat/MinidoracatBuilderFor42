@@ -36306,6 +36306,19 @@ end)()
     local cursorOn = on()
     RS.restore()
     check(cursorOn, "本工具的游標（不是 idle）：照換")
+    -- 拿本工具時 idle 窗口（OnTick）也看得到 drag（本工具的游標）：只延後、不標髒，游標那條照換；連拿幾幀快取不重烤
+    local heldOn, d0 = true, 0
+    for i = 1, 5 do
+        if i == 3 then d0 = UR.dirtied() end
+        tickRS()
+        rsFn("OnTick")()
+        B.Cursor.beforeWorldRender({ player = 0 })
+        heldOn = heldOn and on()
+        renderedRS()
+        render()
+    end
+    check(heldOn and UR.dirtied() == d0,
+        "拿本工具連續幾幀：idle 窗口只延後、游標那條照換，快取不重烤（暖身後標髒 " .. (UR.dirtied() - d0) .. " 格）")
     -- 分割畫面拿本工具：同層照換（RS.wanted 不是 idle 不看人數，使用者裁定過），真的屋頂退回虛影
     drag = nil
     getNumActivePlayers = function() return 2 end
