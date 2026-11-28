@@ -42,6 +42,7 @@ local mode, live, fresh = "off", false, false
 -- obj = 這次真的關掉 doRender 的天花板片, s = 哪一份, q = idle 換上那一幀標髒的格 }；UR.off 換回
 local swap
 local grids = {} -- sprite → 它的假 grid（離開「真的屋頂」才清）
+local gens = 0 -- 候選格內容的代數（realize：要藏的天花板片換了實例就換一個）
 
 local function getOpt(id)
     local o = B.Window and B.Window.options
@@ -300,7 +301,7 @@ end
 -- 格上不是屋頂片的地板（solidfloor：下一層的天花板 ceilings_*）在 Floor 層也照畫（FBORenderCell.java:2259-2271），洞旁邊
 -- 露成黑板（realroof-4 拿掉 68 片 ceilings_01_0 後黑板消失），記進 rf，換上時暫時 setDoRender(false)：getDoRender 為 false
 -- 的物件不分層、不畫（FBORenderCell.java:1696-1697）；doRender 不存檔（IsoObject.java 只有 reset 設回 true）
-local function realize(s, c)
+local function realize(s, c, old)
     -- 本來就有 SpriteGridPos 的被藏格上出現的款不能掛（掛了那格就整格照畫）；別人的 grid、能搬的也不能
     local ban, ok = {}, {}
     for sq in pairs(c.gp) do
@@ -322,8 +323,8 @@ local function realize(s, c)
             ok[e[9]] = v
         end
     end
-    -- 每個候選格一筆：格子、格上的屋頂 sprite、天花板片（rf）、物件數（UR.off 比對用）、內容鍵 ck（物件數＋各 sprite 的 ID：
-    -- 座標沒變、內容變了（多一片天花板、換一款屋頂）也要重烤）
+    -- 每個候選格一筆：格子、格上的屋頂 sprite、天花板片（rf）、物件數（UR.off 比對用）、內容鍵 ck（物件數＋各 sprite 的 ID
+    -- ＋代數 g：座標沒變、內容變了（多一片天花板、換一款屋頂）也要重烤）
     local cq, at, RS = {}, {}, B.RoofShow
     for i = 1, s.n do
         local e = s.list[i]
@@ -338,6 +339,10 @@ local function realize(s, c)
             if r then r.spr[#r.spr + 1] = e[1] end
         end
     end
+    -- 上一份同一格（old＝上次掃描的候選格）：格子、要藏的天花板片實例都一樣才沿用代數。同款天花板拆掉重蓋（數量、ID、順序
+    -- 都一樣）時 ID 串不變，快取裡烤的是舊片那一份、新片沒關，換代數讓 changed 標髒那格
+    local prev = {}
+    for i = 1, old and #old or 0 do prev[old[i].k] = old[i] end
     for i = 1, #cq do
         local r = cq[i]
         local objs = r.sq:getObjects()
@@ -349,6 +354,18 @@ local function realize(s, c)
             ck[#ck + 1] = spr and spr:getID() or "-"
             if spr and not RS.piece(spr) and spr:getProperties():has(IsoFlagType.solidfloor) then r.rf[#r.rf + 1] = o end
         end
+        local p = prev[r.k]
+        local same = p and p.sq == r.sq and #p.rf == #r.rf
+        for j = 1, same and #r.rf or 0 do
+            if p.rf[j] ~= r.rf[j] then same = false break end
+        end
+        if same then
+            r.g = p.g
+        else
+            gens = gens + 1
+            r.g = gens
+        end
+        ck[#ck + 1] = "g" .. r.g
         r.ck = table.concat(ck, ",")
     end
     s.cq = cq
@@ -409,6 +426,7 @@ local function pick(s, hx, hy)
 end
 
 local function scan(s, x, y, z)
+    local old = s.cq
     s.list, s.n, s.rn, s.cq, s.stale = {}, 0, 0, {}, nil -- 每次換一份
     local RS = B.RoofShow
     local c = { cell = getCell(), mg = getWorld():getMetaGrid(), x = x, y = y, z = z, all = z < 0, defs = {}, nd = 0,
@@ -459,7 +477,7 @@ local function scan(s, x, y, z)
     -- 由下往上、由後往前畫，前面的蓋住後面的（家族規則不用 table.sort：Kahlua 的是遞迴快排）
     B.PlanLibrary.sort(s.list, order)
     if mode == "real" then
-        realize(s, c)
+        realize(s, c, old)
         pick(s, x, y)
     end
 end
@@ -509,7 +527,8 @@ function UR.on(pn, idle, restart)
     if not s then return nil end
     -- restart：停著時 UR.draw 不重掃，chunk 卸載再載入後 realize 記的格子、天花板片可能是回收的舊物件
     -- （IsoChunk.doReuseGridsquares，IsoChunk.java:3351-3381）。候選格跟現在 getGridSquare 拿到的不是同一個物件、或天花板片
-    -- 已經不在那一格，這幀就不寫、畫虛影，UR.draw 立刻重掃
+    -- 已經不在那一格的物件清單裡（removeFromSquare 不清 square，IsoObject.java:4580-4585；getObjectIndex 查清單，:4873-4875），
+    -- 這幀就不寫、畫虛影，UR.draw 立刻重掃
     if restart then
         s.was = false
         local cell = getCell()
@@ -517,7 +536,8 @@ function UR.on(pn, idle, restart)
             local r = s.cq[i]
             local ok = cell:getGridSquare(r.x, r.y, r.z) == r.sq
             for j = 1, ok and #r.rf or 0 do
-                if r.rf[j]:getSquare() ~= r.sq then ok = false break end
+                local o = r.rf[j]
+                if o:getSquare() ~= r.sq or o:getObjectIndex() < 0 then ok = false break end
             end
             if not ok then
                 s.stale = true

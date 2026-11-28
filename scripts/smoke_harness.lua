@@ -36534,6 +36534,12 @@ end)()
         o.dr, o.sets = dr, 0
         function o:getDoRender() return self.dr end
         function o:getSquare() return self.sq end
+        function o:getObjectIndex()
+            for i, x in ipairs(self.sq and self.sq.objs or {}) do
+                if x == self then return i - 1 end
+            end
+            return -1
+        end
         function o:setDoRender(v)
             self.sets = self.sets + 1
             self.dr = v
@@ -36743,6 +36749,28 @@ end)()
     sqA.objs = { obj(hA) }
     RS.touch()
     now = now + 600 step() step()
+    do
+        -- 同款天花板拆掉重蓋（數量、ID、順序都一樣，只換了實例）：快取裡烤的是舊片那一份，新片那一幀照畫，那格要重烤
+        local c1 = ceil("ceilings_ur_01_4", 42144, true)
+        c1.sq = sqA
+        sqA.objs = { obj(hA), c1 }
+        RS.touch()
+        now = now + 600 step() step()
+        local c2 = ceil("ceilings_ur_01_4", 42144, true)
+        c2.sq = sqA
+        sqA.objs = { obj(hA), c2 }
+        RS.touch()
+        now = now + 600 step()
+        dirt = {}
+        local hid2
+        step(function() hid2 = c2.dr == false end)
+        local instDirt = table.concat(dirt, " ")
+        check(instDirt == "301,301,1" and hid2 and c1.dr == true,
+            "同款天花板換了實例（數量、ID、順序都一樣）：重掃後只標那一格、藏新片（" .. instDirt .. "）")
+        sqA.objs = { obj(hA) }
+        RS.touch()
+        now = now + 600 step() step()
+    end
     -- 不換的情況
     drag, dirt = {}, {}
     local idleOn
@@ -36809,6 +36837,26 @@ end)()
     W[key(303, 303, 1)] = sqB
     RS.touch()
     now = now + 600 step() step()
+    do
+        -- 停過再開時天花板片已經拆掉（removeFromSquare 不清 square，IsoObject.java:4580-4585）：不在那格的物件清單裡就是舊參照
+        local cR = ceil("ceilings_ur_01_5", 42145, true)
+        cR.sq = sqA
+        sqA.objs = { obj(hA), cR }
+        RS.touch()
+        now = now + 600 step() step()
+        asleep = true
+        step() step()
+        asleep = false
+        sqA.objs = { obj(hA) }
+        cR.sets = 0
+        local rOn
+        step(function() rOn = sqA.props.SpriteGridPos end)
+        local rNames = names()
+        check(not rOn and cR.sets == 0 and rNames == HSET,
+            "停過再開時天花板片已經拆掉（square 沒清）：重開那一幀不寫、不碰舊片、畫虛影並重掃（" .. rNames .. "）")
+        RS.touch()
+        now = now + 600 step() step()
+    end
     local function never(label)
         local was = false
         gridSets, sqSets = 0, 0
