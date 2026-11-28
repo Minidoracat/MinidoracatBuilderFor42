@@ -27,5 +27,6 @@
   "UI_MinidoracatBuilder_UpperRoofs": "楼上的屋顶",
   "UI_MinidoracatBuilder_UpperRoofs_Off": "不显示",
   "UI_MinidoracatBuilder_UpperRoofs_Ghost": "半透明",
-  "UI_MinidoracatBuilder_UpperRoofs_tooltip": "站在屋里、地下室或玩家建的结构下面时，原版会把楼上整层藏起来。选「半透明」会把楼上的屋顶画成淡淡的轮廓，看得出房子的形状。要先开上面两个屋顶选项之一才有作用，时机也跟着它（拿着建造工具时，或一直）。只画屋顶，不画楼上的墙和地板。"
+  "UI_MinidoracatBuilder_UpperRoofs_Real": "真的屋顶",
+  "UI_MinidoracatBuilder_UpperRoofs_tooltip": "站在屋里、地下室或玩家建的结构下面时，原版会把楼上整层藏起来。选「半透明」会把楼上的屋顶画成淡淡的轮廓，看得出房子的形状。要先开上面两个屋顶选项之一才有作用，时机也跟着它（拿着建造工具时，或一直）。只画屋顶，不画楼上的墙和地板。 选「真的屋顶」会让游戏把楼上的屋顶照平常的样子画出来：不透明、跟着光线明暗。屋顶底下的东西会被盖住，例如僵尸；挡在你前面的那几格屋顶维持半透明，看得到自己。在地下室、还没围成房间的结构下面，或手上拿着别的工具（例如搬家具）时，会自动改画半透明。"
 }

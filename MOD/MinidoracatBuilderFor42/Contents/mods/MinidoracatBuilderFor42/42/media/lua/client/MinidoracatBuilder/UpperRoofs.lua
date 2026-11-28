@@ -23,17 +23,22 @@ local B = MinidoracatBuilder
 local UR = B.UpperRoofs or {}
 B.UpperRoofs = UR
 
--- 下拉第幾項（getValue 回 1 起算的序號）→ 模式。只往後加（之後的「真的屋頂」接第三項），存過的序號才不會錯位
-UR.MODES = { "off", "ghost" }
+-- 下拉第幾項（getValue 回 1 起算的序號）→ 模式。只往後加，存過的序號才不會錯位
+UR.MODES = { "off", "ghost", "real" }
 
--- 半徑（格）、往上最多看到第幾層（IsoCell.maxHeight，IsoCell.java:121）、清單上限、重掃間隔（ms）
-local R, MAXH, MAX, EVERY = 20, 32, 400, 500
+-- 半徑（格）、往上最多看到第幾層（IsoCell.maxHeight，IsoCell.java:121）、清單上限、重掃間隔（ms）、
+-- 「真的屋頂」玩家離上次掃描點幾格內才換（傳送、跑太遠先停，等重掃；格子回收要走出約 30 格才會）
+local R, MAXH, MAX, EVERY, NEAR = 20, 32, 400, 500, 8
 -- 透明度、屋簷封板（原圖偏白）的亮度倍數、最暗時的亮度
 local ALPHA, FASCIA, NIGHT = 0.5, 0.6, 0.3
 
--- per[pn]：list[i] = 清單一片（見 add）、n、上次掃描的時間與位置 at、x、y、z
+-- per[pn]：list[i] = 清單一片（見 add）、n、上次掃描的時間與位置 at、x、y、z；「真的屋頂」另有 rs／rg（要掛 grid 的 sprite 與它的
+-- grid）、rq／rc（real 格與它們的座標 x, y, z, …）、rn（real 格數）、zs（real 格的層）、sig（座標串）、rf（real 格上的天花板片）、
+-- was（上一次 UR.on 有沒有換）、dq／dsig（已經標髒、烤進繪製快取的那組格）、swapped（這一幀換了，UR.draw 不畫 real 片）
 local per = {}
 local mode, live, fresh = "off", false, false
+local swap -- 換著的那一次：{ spr = sprite 陣列, sq = 這次真的 set 了 SpriteGridPos 的格, obj = 這次真的關掉 doRender 的天花板片 }；UR.off 換回
+local grids = {} -- sprite → 它的假 grid（離開「真的屋頂」才清）
 
 local function getOpt(id)
     local o = B.Window and B.Window.options
@@ -195,11 +200,13 @@ local function inFront(c, x, y, z, right)
     return found
 end
 
--- 清單一片 = { sprite, x, y, z, 調暗（封板）, 原因（hidden 回的）, 類別（RS.piece 回的，或 "fascia"） }
+-- 清單一片 = { sprite, x, y, z, 調暗（封板）, 原因（hidden 回的）, 類別（RS.piece 回的，或 "fascia"）,
+-- 「真的屋頂」時引擎照畫（real 格上的片、依附 real 格的封板；掃描結尾 realize 填） }。回這一片，滿了回 nil
 local function add(s, spr, x, y, z, dim, why, kind)
-    if s.n >= MAX then return end
+    if s.n >= MAX then return nil end
     s.n = s.n + 1
     s.list[s.n] = { spr, x, y, z, dim, why, kind }
+    return s.list[s.n]
 end
 
 -- 依附在被藏格的屋簷封板：封板在依附格的下一層、旁邊一格（IsoObject.java:6633-6700）
@@ -214,7 +221,8 @@ local function fascia(c, s, x, y, z)
                     local o = objs:get(k)
                     local a = o:getSprite() and o:isFascia() and o:getFasciaAttachedSquare()
                     local why = a and hidden(c, a, a:getX(), a:getY(), a:getZ())
-                    if why then add(s, o:getSprite(), i, j, z, true, why, "fascia") end
+                    local e = why and add(s, o:getSprite(), i, j, z, true, why, "fascia")
+                    if e then c.att[e] = a end
                 end
             end
         end
@@ -251,11 +259,96 @@ local function visit(c, s, RS, i, j, zz)
     return true
 end
 
+-- 「真的屋頂」玩家看得到自己：引擎算哪些建築擋住玩家用的那幾條線（IsoGridOcclusionData.java:85-114：玩家格往右下的四條
+-- 共用線，加左、右各三條；每升一層往右下斜走 3 格，同 project）經過的樓上格不收 real，照畫虛影。左右兩邊都算（引擎只取
+-- 一邊判哪棟收起；角色的圖左右各佔半格）；再往左上多兩格（-1、-2）：角色約兩格高，頭和上身疊在玩家格左上那兩格的畫面
+-- 位置（實機 G2：只有遮擋線時二樓的玩家只露出腿）。玩家格的偏移 x, y 成對排
+local HOLE = { -2, -2, -1, -1, -2, -1, -1, 0, -1, -2, 0, -1 }
+for a = 0, 3 do HOLE[#HOLE + 1], HOLE[#HOLE + 2] = a, a end
+for i = 1, #LEFT do HOLE[#HOLE + 1] = LEFT[i] end
+for i = 1, #RIGHT do HOLE[#HOLE + 1] = RIGHT[i] end
+local function hole(c)
+    local h = {}
+    for d = 1, 7 do
+        for i = 1, #HOLE, 2 do
+            h[(c.x + HOLE[i] + 3 * d) .. "," .. (c.y + HOLE[i + 1] + 3 * d) .. "," .. (c.z + d)] = true
+        end
+    end
+    return h
+end
+
+-- 「真的屋頂」的 real 格：被收起的建築（"building"）裡有屋頂片（斜屋頂、平屋頂、山牆板等，封板除外）的格子。引擎只要格子
+-- 有 SpriteGridPos、格上第一個多層 grid 的物件 z − 它在 grid 的層 ≤ 玩家 z，就整格照畫（FBORenderCutaways.java:801-813），
+-- 但 MinusFloor 層的物件沒有多層 grid 的不畫（FBORenderCell.java:2463-2484；Floor 層不分照畫），所以格上每一片屋頂片都掛：
+-- sprite 放在 8 層 grid 的第 7 層（第 0 層空著：getAnchorSprite 只看第 0 層），只收比玩家高 7 層以內的。格上有一片掛不了
+-- （本來就有 grid 的多格物件、能搬的：搬動游標讀 grid 判多格）或在玩家的洞（hole）裡，整格不收。依附 real 格的封板引擎
+-- 一起畫（FBORenderCell.java:4560-4563）。引擎照畫的片標 e[8]。
+-- 格上不是屋頂片的地板（solidfloor：下一層的天花板 ceilings_*）在 Floor 層也照畫（FBORenderCell.java:2259-2271），洞旁邊
+-- 露成黑板（realroof-4 拿掉 68 片 ceilings_01_0 後黑板消失），記進 rf，換上時暫時 setDoRender(false)：getDoRender 為 false
+-- 的物件不分層、不畫（FBORenderCell.java:1696-1697）；doRender 不存檔（IsoObject.java 只有 reset 設回 true）
+local function realize(s, c)
+    local h, cells = hole(c), {}
+    for i = 1, s.n do
+        local e = s.list[i]
+        if e[6] == "building" and e[7] ~= "fascia" then
+            local k = e[2] .. "," .. e[3] .. "," .. e[4]
+            local ok = cells[k]
+            if ok == nil then ok = e[4] - c.z <= 7 and not h[k] end
+            if ok then ok = e[1]:getSpriteGrid() == nil and not e[1]:getProperties():has("IsMoveAble") end
+            cells[k] = ok
+        end
+    end
+    local rs, rg, rq, rc, zs, keys, seen = {}, {}, {}, {}, {}, {}, {}
+    for i = 1, s.n do
+        local e = s.list[i]
+        local k = e[7] ~= "fascia" and (e[2] .. "," .. e[3] .. "," .. e[4])
+        if k and cells[k] then
+            if keys[k] == nil then
+                local sq = c.cell:getGridSquare(e[2], e[3], e[4])
+                keys[k] = sq ~= nil
+                if sq then
+                    rq[#rq + 1] = sq
+                    rc[#rc + 1], rc[#rc + 2], rc[#rc + 3] = e[2], e[3], e[4]
+                    zs[e[4]] = true
+                end
+            end
+            local spr = e[1]
+            if keys[k] and not seen[spr] then
+                seen[spr] = true
+                local g = grids[spr]
+                if not g then
+                    g = IsoSpriteGrid.new(1, 1, 8)
+                    g:setSprite(0, 0, 7, spr)
+                    grids[spr] = g
+                end
+                rs[#rs + 1], rg[#rg + 1] = spr, g
+            end
+        end
+    end
+    if #rq == 0 then return end
+    for i = 1, s.n do
+        local e = s.list[i]
+        local a = c.att[e]
+        local k = a and (a:getX() .. "," .. a:getY() .. "," .. a:getZ()) or (e[2] .. "," .. e[3] .. "," .. e[4])
+        e[8] = keys[k] == true
+    end
+    local rf, RS = {}, B.RoofShow
+    for i = 1, #rq do
+        local objs = rq[i]:getObjects()
+        for j = 0, objs:size() - 1 do
+            local o = objs:get(j)
+            local spr = o:getSprite()
+            if spr and not RS.piece(spr) and spr:getProperties():has(IsoFlagType.solidfloor) then rf[#rf + 1] = o end
+        end
+    end
+    s.rs, s.rg, s.rq, s.rc, s.zs, s.rn, s.sig, s.rf = rs, rg, rq, rc, zs, #rq, table.concat(rc, ","), rf
+end
+
 local function scan(s, x, y, z)
-    s.list, s.n = {}, 0 -- 每次換一份
+    s.list, s.n, s.rn = {}, 0, 0 -- 每次換一份
     local RS = B.RoofShow
-    local c = { cell = getCell(), mg = getWorld():getMetaGrid(), z = z, all = z < 0, defs = {}, nd = 0, orphan = false,
-        memo = {}, seen = {}, col = {} }
+    local c = { cell = getCell(), mg = getWorld():getMetaGrid(), x = x, y = y, z = z, all = z < 0, defs = {}, nd = 0,
+        orphan = false, memo = {}, seen = {}, col = {}, att = {} }
     if not c.all then
         -- 玩家站的格子不在（例如正在掉下去）時引擎不收起建築（IsoCell.java:3808）
         if not c.cell:getGridSquare(x, y, z) then return end
@@ -301,6 +394,93 @@ local function scan(s, x, y, z)
     end
     -- 由下往上、由後往前畫，前面的蓋住後面的（家族規則不用 table.sort：Kahlua 的是遞迴快排）
     B.PlanLibrary.sort(s.list, order)
+    if mode == "real" then realize(s, c) end
+end
+
+local dirtied = 0 -- 標髒過幾格（給檢查用：UR.dirtied）
+local function dirty(q)
+    if not q then return end
+    local cell = getCell()
+    for i = 1, #q, 3 do
+        local sq = cell:getGridSquare(q[i], q[i + 1], q[i + 2])
+        if sq then
+            sq:invalidateRenderChunkLevel(FBORenderChunk.DIRTY_REDRAW)
+            dirtied = dirtied + 1
+        end
+    end
+end
+
+-- real 格變了（重掃、玩家的洞跟著走）：只標髒進出 real 的格，兩次都在的烤出來一樣不重烤
+local function changed(a, b)
+    local ka, kb, q = {}, {}, {}
+    for i = 1, #a, 3 do ka[a[i] .. "," .. a[i + 1] .. "," .. a[i + 2]] = true end
+    for i = 1, #b, 3 do
+        local k = b[i] .. "," .. b[i + 1] .. "," .. b[i + 2]
+        kb[k] = true
+        if not ka[k] then q[#q + 1], q[#q + 2], q[#q + 3] = b[i], b[i + 1], b[i + 2] end
+    end
+    for i = 1, #a, 3 do
+        if not kb[a[i] .. "," .. a[i + 1] .. "," .. a[i + 2]] then q[#q + 1], q[#q + 2], q[#q + 3] = a[i], a[i + 1], a[i + 2] end
+    end
+    dirty(q)
+end
+
+-- RS.before 換上同層屋頂時叫（同一個時機、同一個換回 RS.restore → UR.off）。「真的屋頂」：real 格的屋頂片 sprite 暫時掛
+-- 8 層的 grid、格子 set SpriteGridPos，引擎就整格照畫（見 realize）。restart＝RoofShow 的層剛 flush 過。
+-- 有換回 real 格的層（set，併進 RoofShow 停的時候要 flush 的層），沒換回 nil
+function UR.on(pn, idle, restart)
+    if mode ~= "real" then return nil end
+    local s = per[pn]
+    if not s then return nil end
+    if restart then s.was = false end
+    local p = getSpecificPlayer(pn)
+    -- 手上拿著別的工具（搬家具這類游標會在 idle 窗口內讀 sprite 的 grid）、沒有 real 格、離掃描點太遠：這幀改畫虛影
+    if s.rn == 0 or not p or (idle and getCell():getDrag(pn) ~= nil) or math.floor(p:getZ()) ~= s.z
+        or math.abs(math.floor(p:getX()) - s.x) > NEAR or math.abs(math.floor(p:getY()) - s.y) > NEAR then
+        s.swapped = false
+        if s.was then
+            dirty(s.dq) -- 快取裡烤著屋頂：重畫一次
+            s.was, s.dq, s.dsig = false, nil, nil
+        end
+        return nil
+    end
+    -- 繪製快取（FBORenderChunk）只在格子髒了才重烤：換上的第一幀標全部，real 格變了的那一幀標進出的
+    if not s.was then
+        dirty(s.rc)
+        s.dq, s.dsig = s.rc, s.sig
+    elseif s.dsig ~= s.sig then
+        changed(s.dq, s.rc)
+        s.dq, s.dsig = s.rc, s.sig
+    end
+    s.was, s.swapped = true, true
+    local set, hid = {}, {}
+    swap = { spr = s.rs, sq = set, obj = hid } -- 先記：中途出錯 UR.off 也換得乾淨
+    for i = 1, #s.rs do s.rs[i]:setSpriteGrid(s.rg[i]) end
+    for i = 1, #s.rq do
+        local sq = s.rq[i]
+        if not sq:has("SpriteGridPos") then -- 本來就有的（多格家具）不碰
+            sq:set("SpriteGridPos")
+            set[#set + 1] = sq
+        end
+    end
+    for i = 1, #s.rf do
+        local o = s.rf[i]
+        if o:getDoRender() then -- 本來就不畫的不碰
+            o:setDoRender(false)
+            hid[#hid + 1] = o
+        end
+    end
+    return s.zs
+end
+
+-- 換回 UR.on 換上的；可重複叫
+function UR.off()
+    local w = swap
+    if not w then return end
+    for i = 1, #w.spr do w.spr[i]:setSpriteGrid(nil) end
+    for i = 1, #w.sq do w.sq[i]:unset("SpriteGridPos") end
+    for i = 1, #w.obj do w.obj[i]:setDoRender(true) end
+    swap = nil
 end
 
 -- 白天 1、夜裡往 NIGHT 降（ClimateManager.getAmbient，ClimateManager.java:518）；不用格子的 getLightInfo（實機整片變黑）
@@ -328,6 +508,10 @@ function UR.draw()
         s = { list = {}, n = 0, at = 0 }
         per[pn] = s
     end
+    -- 這一幀「真的屋頂」換了：引擎已經照畫 real 片，不再疊虛影。
+    -- shortcut: 這一幀剛重掃、real 格變了時照新清單跳過，少畫或疊畫一幀；看得出閃再改成記住換上時的清單
+    local skip = s.swapped
+    s.swapped = false
     local now = getTimestampMs()
     if s.z ~= z or (math.abs(now - s.at) >= EVERY and (not idle or fresh or s.x ~= x or s.y ~= y)) then
         s.at, s.x, s.y, s.z, fresh = now, x, y, z, false
@@ -338,8 +522,10 @@ function UR.draw()
     local f = v * FASCIA
     for i = 1, s.n do
         local e = s.list[i]
-        local c = e[5] and f or v
-        e[1]:RenderGhostTileColor(e[2], e[3], e[4], c, c, c, ALPHA)
+        if not (skip and e[8]) then
+            local c = e[5] and f or v
+            e[1]:RenderGhostTileColor(e[2], e[3], e[4], c, c, c, ALPHA)
+        end
     end
 end
 
@@ -352,8 +538,17 @@ function UR.touch() fresh = true end
 -- 讀選項時（RS.sync：進遊戲、套用選項、按切換鍵）叫
 function UR.sync()
     local t = getOpt("UpperRoofs")
+    local was = mode
     mode = t and UR.MODES[t:getValue()] or "off"
     local on = mode ~= "off" and (ticked("ShowRoofs") or ticked("ShowRoofsAlways"))
+    -- 離開「真的屋頂」：繪製快取裡烤著屋頂的格子重畫一次
+    if was == "real" and (mode ~= "real" or not on) then
+        for _, s in pairs(per) do
+            if s.was then dirty(s.dq) end
+            s.was, s.dq, s.dsig, s.rn = false, nil, nil, 0
+        end
+        grids = {}
+    end
     fresh = true
     if on ~= live then
         live = on
@@ -384,5 +579,8 @@ function UR.list(pn)
     local s = per[pn]
     return s and s.list or {}, s and s.n or 0
 end
+
+-- 給檢查用：開機以來標髒過幾格（「真的屋頂」換上、real 格變了、換回時讓繪製快取重烤的格數）
+function UR.dirtied() return dirtied end
 
 return UR

@@ -921,6 +921,7 @@ end
 L.WAIT_TICKS = 600
 local waitTicks = 0
 local function waitNotices()
+    local R = B.RoofShow if R then R.restore() end -- 動態掛的 OnTick 第一次排在 RoofShow 換上之後；notices 會 Entry.resolve
     waitTicks = waitTicks + 1
     local PM = B.PlanMode
     local ready = PM ~= nil and PM.plan ~= nil and PM.plan() ~= nil

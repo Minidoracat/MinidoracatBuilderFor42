@@ -64,9 +64,11 @@ function RS.piece(spr)
     return k or nil
 end
 
+-- 換回；樓上的屋頂（UpperRoofs「真的屋頂」）的假 grid 跟著同一個時機換回
 function RS.restore()
     local s = cur
     if not s then return end
+    local U = B.UpperRoofs if U then U.off() end
     for i = 1, s.n do s.list[i]:setTileType(s.orig[i]) end
     cur = nil
 end
@@ -148,6 +150,7 @@ local function before(pn, idle)
         s.at, s.x, s.y, s.z, fresh = now, x, y, z, false
         scan(s, x, y, z)
     end
+    local restart = s.zs == nil -- 上一次換的層已經 flush 過（或第一次）：樓上的屋頂要當成重新開始、重標髒
     s.used = true
     s.zs = s.zs or {}
     s.zs[z] = true
@@ -156,6 +159,10 @@ local function before(pn, idle)
         Events.LoadGridsquare.Add(loaded)
     end
     cur = s
+    -- 樓上的屋頂「真的屋頂」同一個時機換上；它換過的層併進來，停的時候 flush 一起重畫
+    local U = B.UpperRoofs
+    local zs = U and U.on(pn, idle, restart)
+    if zs then for k in pairs(zs) do s.zs[k] = true end end
     for i = 1, s.n do s.list[i]:setTileType(SWAP[s.orig[i]]) end
     return true
 end

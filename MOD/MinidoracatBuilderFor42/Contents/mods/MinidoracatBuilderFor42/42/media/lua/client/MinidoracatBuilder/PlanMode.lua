@@ -1255,6 +1255,7 @@ local function resume(saved)
     S.back = nil
     if not back then return end
     local function go()
+        local R = B.RoofShow if R then R.restore() end -- 動態掛的 OnTick 排在 RoofShow 換上之後；toggle 會 Entry.resolve
         Events.OnTick.Remove(go)
         -- 這一 tick 之間換了張、收起、又拿起來或拿了別的游標：不做
         if S.plan ~= plan or S.mode ~= "fixed" or S.drag or getCell():getDrag(pn) then return end
