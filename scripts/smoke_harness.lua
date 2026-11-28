@@ -35034,7 +35034,7 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         C.pending = { n = nonce, cells = cells, player = pl }
         return nonce
     end
-    local dugN, undone, undone2, kept3, after, raced = -1, -1, -1, nil, nil, -1
+    local dugN, undone, undone2, kept3, after, raced = -1, -1, -1, nil, nil, -1 -- raced：競態那場「受理:dug:收回排的錨點數」
     if sentA then
         local realGet = Cur.get
         Cur.get = function() return nil end
@@ -35053,7 +35053,8 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         Q.undoDig(p2)
         after = Q.lastDig(p2)
         Q.push = keep[24]
-        -- 競態：第二個場地，游標預覽時這裡還沒有地下室（新開入口），送出前樓梯 3 格與前面 4 格被挖好、登進同一塊
+        -- 競態：第二個場地，游標預覽與伺服器受理（Server.intent）時這裡還沒有地下室（新開入口），受理之後、完工（Server.complete）
+        -- 之前樓梯 3 格與前面 4 格被挖好、登進同一塊：完工時伺服器改判加開入口，placed 不帶 dug，收回剛挖的不排任何格子
         local X3, Y3 = 44060, 44000
         local plat3 = site(X3, Y3)
         local p3 = digger(9605, X3, Y3, plat3)
@@ -35069,36 +35070,39 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         cur3.kx, cur3.ky, cur3.kz = X3, Y3, 0
         cur3:tryBuild(X3, Y3, 0)
         Cur.send, Cur.get = keep[18], function() return nil end
-        local pre3 = {}
-        for i = 0, 6 do
-            ug(X3, Y3 + i, Z, { floor = {} })
-            pre3[#pre3 + 1] = { X3, Y3 + i }
-        end
-        Basement.add(pre3)
-        local paR
+        local paR, accepted3
         if sentA3 then
             n = Cur.send(p3, S, sentA3, sentP3)
             Q.onResult("accepted", { n = n })
             nowMs = nowMs + 6000
-            local okR, _, aR = build(p3, 9698, S, { X3, Y3, 0, 0 })
+            sent = {}
+            Server.intent(p3, { n = 9698, e = S, c = { X3, Y3, 0, 0 }, v = Entry.digest() })
+            accepted3 = not (sent[1] and sent[1].cmd == "refused")
+            local pre3 = {}
+            for i = 0, 6 do
+                ug(X3, Y3 + i, Z, { floor = {} })
+                pre3[#pre3 + 1] = { X3, Y3 + i }
+            end
+            Basement.add(pre3)
+            sent = {}
+            Server.complete(p3, 9698, 1)
             for _, m in ipairs(sent) do if m.cmd == "placed" then paR = m.args end end
-            if not paR then raced = "refused:" .. tostring(okR) .. ":" .. tostring(aR and aR.code) end
         end
         if paR then
+            local queued = 0
             Q.onResult("placed", { n = n, i = 1, dug = paR.dug })
-            Q.push = function(_, _, anchors) raced = #anchors return 1 end
+            Q.push = function(_, _, anchors) queued = #anchors return 1 end
             if Q.lastDig(p3) then Q.undoDig(p3) end
-            if raced == -1 then raced = paR.dug and #paR.dug or 0 end
-        elseif raced == -1 then
-            raced = "noPlaced:" .. tostring(sentA3 ~= nil)
+            raced = (accepted3 and "accepted" or "refused") .. ":" .. (paR.dug == nil and "nodug" or "dug" .. #paR.dug) .. ":" .. queued
+        else
+            raced = "noPlaced:" .. tostring(sentA3 ~= nil) .. ":" .. tostring(sent[1] and sent[1].args and sent[1].args.code)
         end
         Q.push, Cur.get = keep[24], realGet
     end
-    check(dugN == 18 and undone == 7 and kept3 and undone2 == 7 and not after and raced == 0,
+    check(dugN == 18 and undone == 7 and kept3 and undone2 == 7 and not after and raced == "accepted:nodug:0",
         "回填 F-3：伺服器 placed 回報新挖的地下 9 格，「收回剛挖的」排 7 個錨點（室 6＋樓梯一組 1）；排不進去時這批留著、"
-        .. "排進去才忘掉；預覽新入口、完工時伺服器改判加開入口（真的 complete 回的 placed 沒帶 dug）不填任何格子（"
-        .. table.concat({ dugN, undone, tostring(kept3),
-        undone2, tostring(after), raced }, " ") .. "）")
+        .. "排進去才忘掉；受理時是新入口、完工前場地被挖好，完工時伺服器改判加開入口（placed 沒帶 dug）不填任何格子（"
+        .. table.concat({ dugN, undone, tostring(kept3), undone2, tostring(after), tostring(raced) }, " ") .. "）")
     -- placed 的 dug 照快照同一套驗（審查第 2 輪 S1）：非整數座標、奇數長度、不是表的整份不收、記一行 log、不丟錯，
     -- 收回剛挖的沒有可填的；合格的照收
     do
@@ -35167,9 +35171,10 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         "右鍵回填整座：7 格的預覽都帶同一張 whole 給 fillPre；游標拖一片、伺服器完成都不帶（" .. table.concat({ nW,
         tostring(sameW), tostring(dragW), tostring(srvW) }, " ") .. "）")
     -- 選單開著時塊變了（審查第 2 輪 S3）：小塊 S（2 格）開選單，接著接上大塊 L（4 格）合成一塊；點下時重查，格子不同就請他
-    -- 重開選單、不預覽不排（✗ 照開選單時的表帶 whole 預覽，略過切斷的預檢）。重開後的那份照常走預覽
+    -- 重開選單、不預覽不排（✗ 照開選單時的表帶 whole 預覽，略過切斷的預檢）。重開後的那份照常排，送出的錨點就是整塊 7 格。
+    -- 格數相同但換了格（填掉一格、另挖一格）也算變了（Codex 複審：只比格數會放行）
     do
-        local XS, staleToast, stalePush, freshToast = X1 + 25, nil, false, nil
+        local XS, staleToast, stalePush, freshToast, freshSent = X1 + 25, nil, false, nil, nil
         local sCells, lCells = {}, {}
         for i = 0, 1 do ug(XS, Y1 + i); sCells[#sCells + 1] = { XS, Y1 + i } end
         for i = 3, 6 do ug(XS, Y1 + i); lCells[#lCells + 1] = { XS, Y1 + i } end
@@ -35181,21 +35186,46 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         B.Messages.toast = function(_, s) staleToast = tostring(s) end
         Q.push = function() stalePush = true return 1 end
         Menu.fillAll(hasShovel, atS)
-        local stalePushed, freshPush = stalePush, false
+        local stalePushed = stalePush
         local atNow = Menu.fillTarget(XS, Y1, Z)
         B.Messages.toast = function(_, s) freshToast = tostring(s) end
-        Q.push = function() freshPush = true return 1 end
+        Q.push = function(_, _, anchors) freshSent = anchors return 1 end
         Menu.fillAll(hasShovel, atNow)
-        Q.push, B.Messages.toast = keep[24], realToast
         local all = { { XS, Y1 + 2 } }
         for _, c in ipairs(sCells) do all[#all + 1] = c end
         for _, c in ipairs(lCells) do all[#all + 1] = c end
+        local want, sentKeys = {}, {}
+        for _, c in ipairs(all) do want[c[1] .. "," .. c[2]] = true end
+        local exact = freshSent ~= nil and #freshSent == 7
+        for _, a in ipairs(freshSent or {}) do
+            local k = a[1] .. "," .. a[2]
+            exact = exact and want[k] and not sentKeys[k] and a[3] == Z
+            sentKeys[k] = true
+        end
+        -- 等數換格：3 格的塊開選單，填掉尾端一格、旁邊另挖一格（還是 3 格、同一塊）
+        local XE, swapToast, swapPush = X1 + 30, nil, false
+        local eCells = {}
+        for i = 0, 2 do ug(XE, Y1 + i); eCells[#eCells + 1] = { XE, Y1 + i } end
+        Basement.add(eCells)
+        local atE = Menu.fillTarget(XE, Y1, Z)
+        Basement.remove({ { XE, Y1 + 2 } })
+        ug(XE + 1, Y1)
+        Basement.add({ { XE + 1, Y1 } })
+        local atE2 = Menu.fillTarget(XE, Y1, Z)
+        B.Messages.toast = function(_, s) swapToast = tostring(s) end
+        Q.push = function() swapPush = true return 1 end
+        Menu.fillAll(hasShovel, atE)
+        Q.push, B.Messages.toast = keep[24], realToast
         Basement.remove(all)
+        Basement.remove({ { XE, Y1 }, { XE, Y1 + 1 }, { XE + 1, Y1 } })
         check(atS and atS.n == 2 and atNow and atNow.n == 7 and staleToast == "IGUI_MBLD_Menu_FillAll_Changed"
-            and not stalePushed and (freshPush or freshToast ~= nil) and freshToast ~= "IGUI_MBLD_Menu_FillAll_Changed",
-            "右鍵回填整座：選單開著時小塊併進大塊，點下時說請重開選單、不排；重開的照常（" .. table.concat({
+            and not stalePushed and exact and freshToast == nil,
+            "右鍵回填整座：選單開著時小塊併進大塊，點下時說請重開選單、不排；重開的照常排整塊 7 格（" .. table.concat({
             tostring(atS and atS.n), tostring(atNow and atNow.n), tostring(staleToast), tostring(stalePushed),
-            tostring(freshPush), tostring(freshToast) }, " ") .. "）")
+            tostring(freshSent and #freshSent), tostring(exact), tostring(freshToast) }, " ") .. "）")
+        check(atE and atE.n == 3 and atE2 and atE2.n == 3 and swapToast == "IGUI_MBLD_Menu_FillAll_Changed" and not swapPush,
+            "右鍵回填整座：選單開著時格數不變但換了格，點下時也說請重開選單、不排（" .. table.concat({
+            tostring(atE and atE.n), tostring(atE2 and atE2.n), tostring(swapToast), tostring(swapPush) }, " ") .. "）")
     end
 
     -- 成本：右鍵回填整座 400 格（Basement.MAX）的預覽。門檻 20 ms＝桌面 Lua 量到 7 ms（帶 whole：不判切斷、整塊載入每塊掃一次）
