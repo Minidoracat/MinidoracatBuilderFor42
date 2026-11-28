@@ -77,7 +77,7 @@ local ICON, PAD = 16, 6
 local AT_CELL = { BLOCKED = true, NOT_LOADED = true, SAFEHOUSE = true, PERM_DENIED = true, OUTSIDE_SAFEHOUSE = true,
     UNREACHABLE = true, SAME_TILE = true, VEHICLE = true, OCCUPIED = true, STACK_FULL = true, NOT_SURFACE = true,
     NOT_NATURAL = true, NO_UPPER = true, SQUARE_FULL = true, NOT_EMPTY = true, ATTACHED = true, DIG_ROOM = true,
-    DIG_CLEAR = true, DIG_STAND = true, DIG_DONE = true, DIG_ENTRY = true, DIG_HUNG = true, FILL_NONE = true,
+    DIG_CLEAR = true, DIG_STAND = true, DIG_DONE = true, DIG_ENTRY = true, DIG_SHUT = true, DIG_HUNG = true, FILL_NONE = true,
     FILL_CLEAR = true, FILL_CUT = true, PART_UNLOADED = true }
 local SHORT = { NO_MATERIAL = true, NO_TOOL = true }
 

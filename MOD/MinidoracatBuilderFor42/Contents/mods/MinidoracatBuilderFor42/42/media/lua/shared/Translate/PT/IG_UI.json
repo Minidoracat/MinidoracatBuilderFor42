@@ -980,5 +980,6 @@
   "IGUI_MBLD_Refuse_FILL_DENIED": "As definições deste servidor não deixam aterrar porões.",
   "IGUI_MBLD_Refuse_FILL_STAND": "Não há onde ficar: para aterrar, fique num quadrado cavado ao lado que não seja aterrado junto (para a entrada, no chão ao lado do buraco).",
   "IGUI_MBLD_Menu_FillAll": "Aterrar porão inteiro (%1 quadrados)",
-  "IGUI_MBLD_Menu_FillAll_tooltip": "Aterra a partir do quadrado mais longe da entrada; a escada de entrada fica para o fim. Cada quadrado tem de estar vazio; se algum não puder ser aterrado, nada é mexido e o motivo é mostrado. A escada de entrada devolve materiais como na desmontagem e o buraco é tapado com terra."
+  "IGUI_MBLD_Menu_FillAll_tooltip": "Aterra a partir do quadrado mais longe da entrada; a escada de entrada fica para o fim. Cada quadrado tem de estar vazio; se algum não puder ser aterrado, nada é mexido e o motivo é mostrado. A escada de entrada devolve materiais como na desmontagem e o buraco é tapado com terra.",
+  "IGUI_MBLD_Refuse_DIG_SHUT": "Para uma entrada extra, o quadrado à frente do pé da escada tem de dar para o resto do porão. Agora paredes ou lados de escada isolam-no, e lá em baixo não daria para sair. Abra-o primeiro para o porão ou ponha a escada noutro sítio."
 }
