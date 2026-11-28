@@ -36038,6 +36038,17 @@ end)()
     now = now + 600 render()
     check(names() == "uro_01_8" and whys("orphan"), "孤立結構在玩家上一層右下一格：畫（" .. names() .. "）")
     check(corner == 1, "有孤立結構：整個半徑都看（" .. corner .. "）")
+    -- 有孤立結構時沒有屋頂片的格不問藏不藏（perf4 孤立結構旁重掃約 8.5 ms）；同一張非屋頂圖塊一次掃描只判一次
+    local bare, askB = mk(480, 465, 1), 0
+    function bare:getBuilding() askB = askB + 1 return nil end
+    local grass, nameN = piece("blends_grass_ur_01_0", 42140), 0
+    local gName = grass.getName
+    function grass:getName() nameN = nameN + 1 return gName(self) end
+    for _, c in ipairs({ { 470, 470 }, { 470, 471 }, { 471, 470 } }) do mk(c[1], c[2], 1, { objs = { obj(grass) } }) end
+    UR.touch()
+    now = now + 600 render()
+    check(names() == "uro_01_8" and askB == 0, "有孤立結構：沒有屋頂片的格不問是不是孤立結構（" .. names() .. "／" .. askB .. "）")
+    check(nameN == 1, "同一張非屋頂圖塊在一次掃描裡只判一次（" .. nameN .. "）")
 
     -- 9g. 左濾鏡碰到建築就不算右濾鏡（FBORenderCutaways.java:621-626）：只在右邊掃描線上的那棟，左邊沒有建築時才畫
     local defR, defL = bdef("R", 521, 520, 521, 520), bdef("L", 520, 521, 520, 521)
