@@ -13023,8 +13023,8 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                     tostring(oExit), tostring(oSide), tostring(oWall), tostring(oDoor), tostring(oFar) }, ",")
                 .. " pre=" .. tostring(preFull) .. "/" .. tostring(preMid) .. "/" .. tostring(preFurn) .. "/" .. tostring(preWall) .. "）")
 
-            -- 拆與回填同一套連通判斷（Dismantle.reach）：西座也是本 MOD 挖的（樓梯片在格上、格子在集合裡），中間隔著實牆、
-            -- 這間有人：拆這座回 LAST_STAIR，回填這座也回 FILL_CUT，樓梯、洞、集合、帳本都不動
+            -- 拆與回填同一套判斷（Dismantle.trapCheck）：西座也是本 MOD 挖的（樓梯片在格上、格子在集合裡），中間隔著實牆、
+            -- 這間有人：拆這座、回填這座都回 LAST_STAIR；沒人時回填照切斷判斷回 FILL_CUT。樓梯、洞、集合、帳本都不動
             ;(function()
                 local names = { "carpentry_02_90", "carpentry_02_89", "carpentry_02_88" }
                 for i = 0, 2 do
@@ -13054,17 +13054,25 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                 local preD = B.Dismantle.check(r.p, "stairs", plan, true)
                 -- 伺服器回填入口只靠 fillPre 判（Server.fillStairs 不查 Dismantle.check）：preview＝false 照伺服器那一份
                 local n0 = Ledger.stats().n
-                -- pcall：沒回 FILL_CUT 時會往下查格上物件（這裡的假物件不齊會丟錯），照記成失敗
-                local _, fillCode = pcall(Basement.fillPre, r.p, { { x = x, y = Y0, z = Z, spr = Entry.DIG_FILL, role = "fill" } },
-                    { Entry.DIG_FILL }, false)
+                -- pcall：沒被擋下時會往下查格上物件（這裡的假物件不齊會丟錯），照記成失敗
+                local function fillHere()
+                    local _, c = pcall(Basement.fillPre, r.p, { { x = x, y = Y0, z = Z, spr = Entry.DIG_FILL, role = "fill" } },
+                        { Entry.DIG_FILL }, false)
+                    return c
+                end
+                local fillCode = fillHere()
+                getOnlinePlayers = function() return javaList({}) end
+                local emptyCode = fillHere()
                 local left, open, kept, same = stairsLeft(x), holesOpen(r.hs), Basement.has(x, Y0, Z), Ledger.stats().n == n0
                 undo(base)
                 getOnlinePlayers, buildUtil.getStairObjects = keepOn, keepStairs
                 for i = 0, 2 do table.remove(W.sq[i].objects) end
                 Basement.remove(westTiles)
-                check(#addedW == 3 and preD == "LAST_STAIR" and fillCode == "FILL_CUT" and left == 3 and open and kept and same,
-                    "E5 隔牆兩間各一座入口、這間有人：拆這座 LAST_STAIR、回填這座（伺服器那一份）也 FILL_CUT，樓梯、洞、集合、帳本都不動（拆="
-                    .. tostring(preD) .. " 填=" .. tostring(fillCode) .. " left=" .. left .. "）")
+                check(#addedW == 3 and preD == "LAST_STAIR" and fillCode == "LAST_STAIR" and emptyCode == "FILL_CUT" and left == 3
+                    and open and kept and same,
+                    "E5 隔牆兩間各一座入口、這間有人：拆這座、回填這座（伺服器那一份）都 LAST_STAIR；沒人時回填 FILL_CUT；樓梯、洞、"
+                    .. "集合、帳本都不動（拆=" .. tostring(preD) .. " 填=" .. tostring(fillCode) .. " 沒人=" .. tostring(emptyCode)
+                    .. " left=" .. left .. "）")
             end)()
 
             -- 樓梯上有人（別座在、不是最後一座）：預覽不算自己、伺服器回 OCCUPIED，樓梯、洞都不動
@@ -33436,10 +33444,11 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
     end
     local cutNo = tostring(Check.item(q, FILL, 0, { X0, Y0 + 3, Z, 0 }, { preview = true, planned = plan }))
     local cutYes = tostring(Check.item(q, FILL, 0, { X0, Y0 + 3, Z, 0 }, { preview = true, planned = {} }))
+    -- 點洞照樓梯填：q 在塊裡、這座是唯一入口，和拆這座同一個結論 LAST_STAIR（Dismantle.trapCheck 排在切斷之前）
     local hole = tostring(Check.item(q, FILL, 0, { X0, Y0 + 1, 0, 0 }))
     local nT = 0
     for _ in pairs(Basement.tilesAt(X0, Y0 + 1, 0) or {}) do nT = nT + 1 end
-    check(got == "-1,4 1,3 0,3 0,0 3,0" and cutNo == "nil" and cutYes == "FILL_CUT" and hole == "FILL_CUT" and nT == 8
+    check(got == "-1,4 1,3 0,3 0,0 3,0" and cutNo == "nil" and cutYes == "FILL_CUT" and hole == "LAST_STAIR" and nT == 8
         and Basement.tilesAt(X0 + 3, Y0, 0) == nil,
         "回填順序與預覽：遠的先、樓梯一組一個錨點排最後、不在集合的最尾；planned 前面的算已填；點洞照樓梯填；tilesAt 找整座（"
         .. got .. " " .. cutNo .. " " .. cutYes .. " " .. hole .. " " .. nT .. "）")
@@ -35140,6 +35149,51 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     check(blocked and cutP == "FILL_CUT" and count(tP) == 26 and nP1 == 22 and dP1 == "" and cP1 == "nil=22",
         "右鍵回填整座（一座入口平台被擋、走不出去）：帶與不帶 whole 每格拒絕碼一樣、整座填得完；單填另一座入口 FILL_CUT（"
         .. tostring(blocked) .. " " .. cutP .. " " .. count(tP) .. " " .. nP1 .. " [" .. dP1 .. "] " .. cP1 .. "）")
+
+    -- I1（審查第 2 輪）：唯一一座入口的平台被擋（Dismantle.isEntry 不算），塊裡有活著的線上玩家：回填這座和拆這座給同一個
+    -- 結論（Dismantle.trapCheck），伺服器拒絕 LAST_STAIR、世界與帳本都不動；回填整座（whole）不略過；同版面沒人照舊填得掉
+    local XL, YL = 44400, 44000
+    local platL = site(XL, YL)
+    local filler = digger(9840, XL, YL, platL) -- 填的人站在地面的平台上（不在塊裡）
+    getOnlinePlayers = function() return javaList({ filler }) end
+    nowMs = nowMs + 6000
+    build(filler, 9841, S, { XL, YL, 0, 0 })
+    function platL:isSolid() return true end
+    local blockedL = not B.Dismantle.isEntry(getCell(), XL, YL)
+    local inside = looker(9842, XL + 1, YL + 4)
+    local topL
+    for _, o in ipairs(at(XL, YL).objects) do
+        if Entry.digStair(o:getSprite():getName()) then topL = o end
+    end
+    getOnlinePlayers = function() return javaList({ inside }) end
+    local planL = topL and B.Dismantle.plan(topL, "stairs")
+    for _, o in ipairs(planL and planL.remove or {}) do -- 假物件沒有這個方法（E5 的 entryParts 同樣補）
+        function o:isObjectNoContainerOrEmpty() return true end
+    end
+    local unL = planL and tostring(B.Dismantle.check(filler, "stairs", planL, true))
+    local BLd = B.BasementLedger
+    local function snapL()
+        local s = { count(Basement.tilesAt(XL, YL + 3, Z)), BLd.stats().n }
+        for i = 0, 2 do
+            s[#s + 1] = tostring(Entry.digStairOn(at(XL, YL + i)) ~= nil) .. #at(XL, YL + i, 0).objects
+        end
+        return table.concat(s, ",")
+    end
+    local before = snapL()
+    local preL = code(filler, XL, YL)
+    local wholeL = tostring(Check.item(filler, FILL, 0, { XL, YL, Z, 0 }, { preview = true, walk = true, whole = {} }))
+    local srvL = fill(filler, XL, YL)
+    local afterL = snapL()
+    getOnlinePlayers = function() return javaList({}) end
+    local emptyL = fill(filler, XL, YL)
+    check(blockedL and unL == "LAST_STAIR" and preL == "LAST_STAIR" and wholeL == "LAST_STAIR" and srvL == "LAST_STAIR"
+        and before == afterL and emptyL == "OK" and not Basement.has(XL, YL, Z),
+        "回填唯一入口（平台被擋、塊裡有人）：拆與填都回 LAST_STAIR（預覽、回填整座、伺服器），樓梯、洞、集合、帳本都不動；"
+        .. "沒人時照舊填得掉（" .. table.concat({ tostring(blockedL), tostring(unL), preL, wholeL, srvL, before, afterL, emptyL },
+        " ") .. "）")
+    local said = B.Messages.refusal("LAST_STAIR")
+    check(said == getText("IGUI_MBLD_UnbuildRefuse_LAST_STAIR"),
+        "回填被 LAST_STAIR 擋下：建造那條路的拒絕句用拆除那句（等大家上來），不落到 Refuse_Other（" .. tostring(said) .. "）")
 
     -- 拖曳文字：回填照實際填的格數寫，入口樓梯一組（一個錨點）算 3 格（多模型審查第 1 輪 c-ui S2）
     local realText, said = getText, {}

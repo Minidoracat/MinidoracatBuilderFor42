@@ -188,7 +188,8 @@ end
 -- 技能、單格的成本；回填的整塊載入、塊裡的入口、格與格走不走得過，Basement.fillPre 的 memo.fill）只算一次。別次呼叫不帶它，
 -- 照當下的設定重算。
 -- opts.whole（配 preview，只有回填）：右鍵回填整座那一批共用的空表（Menu.fillAll 每次點一張；錨點一定是 Basement.fillOrder
--- 排好的整座）。往下傳給 Basement.fillPre：照遠的先填不會切斷，跳過 FILL_CUT 的連通判斷，整塊的載入檢查每塊只掃一次。
+-- 排好的整座）。往下傳給 Basement.fillPre：照遠的先填不會切斷，跳過 FILL_CUT 的連通判斷（入口會不會關住人照查），整塊的
+-- 載入檢查每塊只掃一次。
 -- 伺服器 complete 不帶、也不從請求讀：伺服器逐格照全部檢查重算。
 -- 伺服器（opts 為 nil 或只有 overlap）不查材料：Server.complete 自己 plan。
 function Check.item(player, name, d, anchor, ...)
