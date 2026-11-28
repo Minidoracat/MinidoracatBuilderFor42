@@ -1871,7 +1871,8 @@ local function fillOk(o)
     if dirtOf(o) or Basement.isPost(o) then return true end
     local spr = o:getSprite()
     local name = spr and spr:getName()
-    if MinidoracatBuilder.Entry.digStair(name) then return true end
+    -- 樓梯片照圖認之外還要有本 MOD 的記號：同圖的原版木樓梯拆除不收（Dismantle.plan 的 foreign），會拆到一半留下來
+    if MinidoracatBuilder.Entry.digStair(name) then return o:hasModData() and o:getModData().builderEntry ~= nil end
     local p = o:getProperties()
     return name == Place.DIRT and p ~= nil and p:has(F.solidfloor) and not instanceof(o, "IsoThumpable")
 end

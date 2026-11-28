@@ -32588,6 +32588,119 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     Menu.targets, Menu.tiles, Menu.planBoxes = keep.targets, keep.tiles, keep.boxes
 end)()
 
+print("回填入口：樓梯有一片不是本 MOD 挖的不填（FILL_CLEAR，不再 INTERNAL）、預覽畫出整座樓梯（2026-11-28 FillE2E）")
+;(function()
+    local B = MinidoracatBuilder
+    local Basement, Cur = B.Basement, B.Cursor
+    local Z, FILL, S, D = -1, Entry.DIG_FILL, Entry.DIG_S, B.Basement.DIRT
+    local E, undo, ug = HARNESS_ENGINE()
+    local keep = { isServer, isClient, getOnlinePlayers, instanceof, sb.KindDig, ItemTag.DIG_GRAVE, HARNESS_ROLL, spriteMap,
+        spriteOrder, IsoThumpable.new, buildUtil.getStairObjects, handlers.OnTick, getCore, Core, Cur.preview }
+    handlers.OnTick = {}
+    local yes, no = function() return true end, function() return false end
+    isServer, isClient = yes, no
+    sb.KindDig, ItemTag.DIG_GRAVE, HARNESS_ROLL = true, "DIG_GRAVE", "max"
+    local realInst, realThump = instanceof, IsoThumpable.new
+    instanceof = function(o, cls)
+        if cls == "IsoThumpable" then return type(o) == "table" and o.thump == true end
+        if cls == "IsoLightSwitch" then return false end
+        return realInst(o, cls)
+    end
+    IsoThumpable.new = function(...)
+        local o = realThump(...)
+        o.thump = true
+        function o:getAttachedAnimSprite() return nil end
+        function o:isStairsObject() return self.set.setIsStairs == true end
+        return o
+    end
+    buildUtil.getStairObjects = function(o) -- 同上一段：沿樓梯方向前後兩格內的樓梯片
+        local sq, out = o:getSquare(), {}
+        for d = -2, 2 do
+            local s = getCell():getGridSquare(sq:getX(), sq:getY() + d, sq:getZ())
+            for _, x in ipairs(s and s.objects or {}) do
+                if x.isStairsObject and x:isStairsObject() then out[#out + 1] = x end
+            end
+        end
+        return out
+    end
+    world({ sprite(D.W, 0, { flags = { "WallW" } }), sprite(D.N, 0, { flags = { "WallN" } }), sprite(D.NW, 0, { flags = { "WallNW" } }),
+        sprite(S, 5101, { flags = { "cutW", "solid" } }), sprite(Entry.DIG_CELL, 5103, { flags = { "solidfloor", "attachedFloor" } }),
+        sprite(FILL, 5112, {}), sprite("carpentry_02_96", 5104, { type = T.stairsBN, flags = { "EntityScript" } }),
+        sprite("carpentry_02_97", 5105, { type = T.stairsMN, flags = { "EntityScript" } }),
+        sprite("carpentry_02_98", 5106, { type = T.stairsTN, flags = { "EntityScript" } }),
+        sprite(Entry.STAIR_FLOOR, 5110, { flags = { "solidfloor" } }), sprite(B.Place.DIRT, 5111, { flags = { "solidfloor" } }) })
+    local X0, Y0 = 43000, 43000
+    for gx = X0 - 3, X0 + 3 do
+        for gy = Y0 - 2, Y0 + 7 do
+            local sq = ug(gx, gy)
+            local add = sq.addFloor
+            sq.addFloor = function(self, name)
+                local f = add(self, name)
+                f.getAttachedAnimSprite, f.hasModData, f.isFloor = function() return nil end, no, yes
+                return f
+            end
+        end
+    end
+    local plat = ug(X0, Y0 - 1, 0, { floor = {}, flags = { solidfloor = true } })
+    function plat:AddWorldInventoryItem() end
+    for i = 0, 2 do ug(X0, Y0 + i, 0) end
+    local p = player({ id = 9401, x = X0 + 0.5, y = Y0 - 0.5, here = plat })
+    local shovel = p.inv:add(item("Base.Shovel", { DIG_GRAVE = true }))
+    function shovel:damageCheck() return false end
+    p.inv:add(item("Base.Hammer", { HAMMER = true }))
+    getOnlinePlayers = function() return javaList({ p }) end
+    local ok0, _, a0 = build(p, 9411, S, { X0, Y0, 0, 0 })
+    give(p, not ok0 and a0.code == "NO_MATERIAL" and a0.need or {})
+    local dug = build(p, 9412, S, { X0, Y0, 0, 0 })
+    local q = player({ id = 9402, x = X0 + 0.5, y = Y0 + 3.5, z = Z })
+    local qs = q.inv:add(item("Base.Shovel", { DIG_GRAVE = true }))
+    function qs:damageCheck() return false end
+    getOnlinePlayers = function() return javaList({ q }) end
+    local nid, rooms = 9420, true
+    local function fill(pl, x, y)
+        nid = nid + 1
+        nowMs = nowMs + 6000
+        local ok, _, a = build(pl, nid, FILL, { x, y, Z, 0 })
+        return ok and "OK" or tostring(a and a.code)
+    end
+    for _, t in ipairs({ { -1, 4 }, { 1, 4 }, { 0, 4 }, { -1, 3 }, { 1, 3 }, { 0, 3 } }) do
+        rooms = rooms and fill(q, X0 + t[1], Y0 + t[2]) == "OK"
+    end
+    -- 預覽：點中間那片時 Check.item 補了另外兩片（info.cells 3 格），三片都要畫，不只被點的那片
+    local color = { getR = function() return 0.1 end, getG = function() return 0.9 end, getB = function() return 0.1 end }
+    getCore = function() return { getGoodHighlitedColor = function() return color end,
+        getBadHighlitedColor = function() return color end } end
+    Core = { getTileScale = function() return 1 end }
+    local eF = Entry.resolve(FILL)
+    local info = { cells = {} }
+    for i, y in ipairs({ Y0 + 1, Y0, Y0 + 2 }) do info.cells[i] = { x = X0, y = y, z = Z } end
+    Cur.preview = function() return { { a = { X0, Y0 + 1, Z, 0 }, cells = info.cells, info = info } }, 1, 0 end
+    local cur = setmetatable({ character = q, name = eF.name, entry = eF, d = 0, canDrag = false, offsBy = {},
+        colors = { warning = color }, texts = function() end }, { __index = Cur })
+    cur:refresh(X0, Y0 + 1, Z, X0, Y0 + 1)
+    local drawn = {}
+    for i = 1, cur.g.n do drawn[#drawn + 1] = (cur.g.x[i] - X0) .. "," .. (cur.g.y[i] - Y0) end
+    table.sort(drawn)
+    drawn = table.concat(drawn, " ")
+    Cur.preview = keep[15]
+    -- 中間那片換成不是本 MOD 挖的（原版木樓梯同一張圖、沒有記號）：不填、說格上有東西，不是拆到一半回 INTERNAL
+    local mid
+    for _, o in ipairs(getCell():getGridSquare(X0, Y0 + 1, Z).objects) do
+        if Entry.digStair(o:getSprite():getName()) then mid = o end
+    end
+    mid:getModData().builderEntry = nil
+    local preCode = tostring(Check.item(q, FILL, 0, { X0, Y0 + 1, Z, 0 }))
+    local sent0 = fill(q, X0, Y0 + 1)
+    local kept = Basement.has(X0, Y0, Z) and Basement.has(X0, Y0 + 1, Z) and Basement.has(X0, Y0 + 2, Z)
+    check(preCode == "FILL_CLEAR" and sent0 == "FILL_CLEAR" and kept,
+        "回填入口：有一片不是本 MOD 挖的時預覽與伺服器都回 FILL_CLEAR、三格不動（" .. preCode .. " " .. sent0 .. " "
+        .. tostring(kept) .. "）")
+    isServer, isClient, getOnlinePlayers, instanceof = keep[1], keep[2], keep[3], keep[4]
+    sb.KindDig, ItemTag.DIG_GRAVE, HARNESS_ROLL, spriteMap, spriteOrder = keep[5], keep[6], keep[7], keep[8], keep[9]
+    IsoThumpable.new, buildUtil.getStairObjects, handlers.OnTick, getCore, Core = keep[10], keep[11], keep[12], keep[13], keep[14]
+    undo()
+end)()
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")
