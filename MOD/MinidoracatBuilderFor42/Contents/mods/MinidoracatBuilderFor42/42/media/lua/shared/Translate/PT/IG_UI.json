@@ -920,6 +920,7 @@
   "IGUI_MBLD_Refuse_DIG_HUNG": "Há algo preso nesta parede de terra (um quadro, um interruptor, uma decoração de parede ou tinta). Tire-o ou remova-o antes de cavar por aqui.",
   "IGUI_MBLD_Roof_NoSet": "Este conjunto não forma um telhado inteiro, mas pode colocá-lo peça a peça. Depois, clique com o botão direito em «Isto conta como interior?» para tapar as falhas.",
   "IGUI_MBLD_Roof_Added": "Telhado adicionado ao projeto: %1 peças. Ponha os materiais numa caixa de materiais e carregue em Construir pelo projeto. Desfazer remove tudo.",
+  "IGUI_MBLD_Roof_InPlan": "Esse telhado já está no projeto; construa pelo projeto para colocá-lo",
   "IGUI_MBLD_Start_Title": "Como começar",
   "IGUI_MBLD_Start_1": "Escolha um tipo à esquerda e depois um tile ao centro.",
   "IGUI_MBLD_Start_2": "Aqui aparecem os materiais e as ferramentas. Carregue em Construir.",

@@ -440,11 +440,16 @@ local function walled(f, north)
     return math.floor(f / 2) % 2 == 1 and math.floor(f / 8) % 2 == 0
 end
 
--- (x, y, -1) 的樓梯頂片是不是走得出去的入口：中、底片都在（往北爬 (x, y+1)、(x, y+2)；往西爬 (x+1, y)、(x+2, y)），
--- 三片正上方 z=0 都沒地板（洞開著），平台那格有地板，頂片上方那格朝平台的那條邊沒有實牆。有一格沒載入就不算
+-- (x, y, -1) 是不是走得出去的入口：有樓梯頂片（往北爬 TN、往西爬 TW，原版蓋的也算），中、底片都在（往北爬 (x, y+1)、(x, y+2)；
+-- 往西爬 (x+1, y)、(x+2, y)），三片正上方 z=0 都沒地板（洞開著），平台那格站得上去（同建造時 Basement.checkCell 的
+-- platform：有地板、不是 solid／solidtrans，家具擋著也不算），頂片上方那格朝平台的那條邊沒有實牆。有一格沒載入就不算
 local STAIR_PARTS = { [false] = { IsoObjectType.stairsMN, IsoObjectType.stairsBN },
     [true] = { IsoObjectType.stairsMW, IsoObjectType.stairsBW } }
-local function usableEntry(cell, x, y, west)
+function Dismantle.isEntry(cell, x, y)
+    local top = cell:getGridSquare(x, y, -1)
+    if not top then return false end
+    local west = top:has(IsoObjectType.stairsTW)
+    if not (west or top:has(IsoObjectType.stairsTN)) then return false end
     local dx, dy = west and 1 or 0, west and 0 or 1
     local parts = STAIR_PARTS[west]
     for i = 1, 2 do
@@ -456,15 +461,15 @@ local function usableEntry(cell, x, y, west)
         if not sq or sq:has(IsoFlagType.solidfloor) then return false end
     end
     local land = cell:getGridSquare(x - dx, y - dy, 0)
-    if not (land and land:has(IsoFlagType.solidfloor)) then return false end
+    if not (land and MinidoracatBuilder.Basement.checkCell(land, "platform", nil)) then return false end
     return not walled(Place.flagsOf(cell:getGridSquare(x, y, 0)), not west)
 end
 
--- 從 (sx, sy, -1) 照地下室入口的走法走得到的格子：沿 Basement.has 的格子、中間沒隔著實牆（walled；沒載入的格子當走得過）、
--- 也不從樓梯側面或頂片上坡那一邊上下樓梯（stairBlocks）。shut＝{ [Place.key] = true }：當作走不進去的格子（加開入口時
--- 還沒蓋的樓梯 3 格：蓋好後從底片前面那格走進去也只能走回來，Basement.pre）。回 seen（{ [Place.key] = true }，含起點）、
--- cells（x, y 攤平，含起點）
-function Dismantle.reach(sx, sy, shut)
+-- 從 starts（{ x1, y1, x2, y2, ... }，z=-1）照地下室入口的走法走得到的格子：沿 Basement.has 的格子、中間沒隔著實牆（walled；
+-- 沒載入的格子當走得過）、也不從樓梯側面或頂片上坡那一邊上下樓梯（stairBlocks）。shut＝{ [Place.key] = true }：當作走不進去的
+-- 格子（加開入口時還沒蓋的樓梯 3 格，Basement.pre；回填時要填掉的格子，Basement.fillPre）。回 seen（{ [Place.key] = 離最近起點
+-- 的步數 }，起點是 0）、cells（x, y 攤平，起點在前）。拆入口（entryLeft）、加開入口、回填（fillPre、fillOrder）共用這一套
+function Dismantle.reach(starts, shut)
     local B = MinidoracatBuilder.Basement
     local cell, key = getCell(), Place.key
     shut = shut or {}
@@ -517,15 +522,23 @@ function Dismantle.reach(sx, sy, shut)
     local function pass(x, y, dx, dy)
         return open(x, y, dx, dy) and not stairBlocks(x, y, dx, dy) and not stairBlocks(x + dx, y + dy, -dx, -dy)
     end
-    local seen, queue, h = { [key(sx, sy, -1)] = true }, { sx, sy }, 1
+    local seen, queue, h = {}, {}, 1
+    for i = 1, #starts, 2 do
+        local k = key(starts[i], starts[i + 1], -1)
+        if not seen[k] then
+            seen[k] = 0
+            queue[#queue + 1], queue[#queue + 2] = starts[i], starts[i + 1]
+        end
+    end
     while h < #queue do
         local x, y = queue[h], queue[h + 1]
         h = h + 2
+        local step = seen[key(x, y, -1)] + 1
         for _, d in ipairs(DIRS4) do
             local nx, ny = x + d[1], y + d[2]
             local k = key(nx, ny, -1)
             if not seen[k] and not shut[k] and B.has(nx, ny, -1) and pass(x, y, d[1], d[2]) then
-                seen[k] = true
+                seen[k] = step
                 queue[#queue + 1], queue[#queue + 2] = nx, ny
             end
         end
@@ -534,7 +547,7 @@ function Dismantle.reach(sx, sy, shut)
 end
 
 -- 拆本工具挖的地下室入口樓梯（Entry.digStair、在 z=-1）時：從頂片那格照入口的走法（Dismantle.reach）走得到的範圍裡，
--- 還有幾座別的、走得出去的入口（usableEntry，原版蓋的也算），與有沒有活著的玩家在這範圍裡（含下指令的人、樓梯上 z 是
+-- 還有幾座別的、走得出去的入口（Dismantle.isEntry，原版蓋的也算），與有沒有活著的玩家在這範圍裡（含下指令的人、樓梯上 z 是
 -- 小數的）。隔牆另一邊的人拆了也不會更出不去，不算。
 -- 回 others, under, keys（別座入口頂片的 Place.key 清單）, 這一座頂片的 Place.key；不是入口樓梯回 nil。最多 Basement.MAX 格
 function Dismantle.entryLeft(plan)
@@ -549,17 +562,11 @@ function Dismantle.entryLeft(plan)
     end
     if not (top and MinidoracatBuilder.Basement) then return nil end
     local cell, tx, ty, key = getCell(), top:getX(), top:getY(), Place.key
-    local seen, cells = Dismantle.reach(tx, ty, nil)
+    local seen, cells = Dismantle.reach({ tx, ty }, nil)
     local keys = {}
     for i = 3, #cells, 2 do -- 1、2 是起點（這一座自己）
         local x, y = cells[i], cells[i + 1]
-        local sq = cell:getGridSquare(x, y, -1)
-        if sq then
-            local west = sq:has(IsoObjectType.stairsTW)
-            if (west or sq:has(IsoObjectType.stairsTN)) and usableEntry(cell, x, y, west) then
-                keys[#keys + 1] = key(x, y, -1)
-            end
-        end
+        if Dismantle.isEntry(cell, x, y) then keys[#keys + 1] = key(x, y, -1) end
     end
     local under = false
     for _, p in ipairs(people()) do

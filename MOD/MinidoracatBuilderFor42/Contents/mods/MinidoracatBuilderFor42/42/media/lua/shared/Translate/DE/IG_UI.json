@@ -920,6 +920,7 @@
   "IGUI_MBLD_Refuse_DIG_HUNG": "An dieser Erdwand hängt etwas (ein Bild, ein Schalter, eine Wanddeko oder Farbe). Erst abnehmen oder entfernen, dann hier durchgraben.",
   "IGUI_MBLD_Roof_NoSet": "Dieses Set ergibt kein ganzes Dach, du kannst es aber Stück für Stück setzen. Danach per Rechtsklick „Zählt das hier als drinnen?“ die Lücken schließen.",
   "IGUI_MBLD_Roof_Added": "Dach zum Bauplan hinzugefügt: %1 Teile. Leg das Material in eine Materialkiste und drück „Nach Plan bauen“. „Zurück“ entfernt alles wieder.",
+  "IGUI_MBLD_Roof_InPlan": "Dieses Dach ist schon im Bauplan; bau nach Plan, um es zu errichten",
   "IGUI_MBLD_Start_Title": "So geht's",
   "IGUI_MBLD_Start_1": "Links eine Art wählen, in der Mitte eine Kachel.",
   "IGUI_MBLD_Start_2": "Hier stehen Material und Werkzeug. Drück „Bauen“.",

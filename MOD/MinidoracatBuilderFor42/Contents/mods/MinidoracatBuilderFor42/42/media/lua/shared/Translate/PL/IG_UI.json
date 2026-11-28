@@ -920,6 +920,7 @@
   "IGUI_MBLD_Refuse_DIG_HUNG": "Na tej ziemnej ścianie coś wisi (obraz, włącznik, dekoracja ścienna lub farba). Zdejmij to lub usuń, zanim zaczniesz tu kopać.",
   "IGUI_MBLD_Roof_NoSet": "Z tego zestawu nie da się ułożyć całego dachu, ale możesz kłaść go kawałek po kawałku. Potem kliknij prawym „Czy to się liczy jako wnętrze?”, żeby zakryć luki.",
   "IGUI_MBLD_Roof_Added": "Dach dodany do projektu: %1 elementów. Włóż materiały do skrzyni z materiałami i naciśnij „Buduj według projektu”. Cofnięcie usuwa go w całości.",
+  "IGUI_MBLD_Roof_InPlan": "Ten dach jest już w projekcie; buduj według projektu, żeby go postawić",
   "IGUI_MBLD_Start_Title": "Jak zacząć",
   "IGUI_MBLD_Start_1": "Po lewej wybierz rodzaj, w środku kafelek.",
   "IGUI_MBLD_Start_2": "Tutaj pojawią się materiały i narzędzia. Naciśnij „Wybuduj”.",

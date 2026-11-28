@@ -920,6 +920,7 @@
   "IGUI_MBLD_Refuse_DIG_HUNG": "Bu toprak duvarda asılı bir şey var (tablo, anahtar, duvar süsü ya da boya). Buradan kazmadan önce indir ya da kaldır.",
   "IGUI_MBLD_Roof_NoSet": "Bu set tam bir çatı oluşturmaz ama parça parça koyabilirsin. Sonra sağ tıklayıp \"Burası iç mekân sayılır mı?\" ile boşlukları kapat.",
   "IGUI_MBLD_Roof_Added": "Çatı plana eklendi: %1 parça. Malzemeleri bir malzeme sandığına koy ve Plana göre inşa et'e bas. Geri alma hepsini kaldırır.",
+  "IGUI_MBLD_Roof_InPlan": "Bu çatı zaten planda; kurmak için plana göre inşa et",
   "IGUI_MBLD_Start_Title": "Nasıl başlanır",
   "IGUI_MBLD_Start_1": "Solda bir tür, ortada bir tile seç.",
   "IGUI_MBLD_Start_2": "Malzemeler ve aletler burada listelenir. İnşa Et'e bas.",

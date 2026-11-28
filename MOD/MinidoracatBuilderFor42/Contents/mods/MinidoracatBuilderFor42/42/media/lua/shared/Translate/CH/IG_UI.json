@@ -920,6 +920,7 @@
   "IGUI_MBLD_Refuse_DIG_HUNG": "這面土牆上掛著東西（畫、開關、牆面裝飾或漆）。先拿下來或拆掉，再往這邊挖。",
   "IGUI_MBLD_Roof_NoSet": "這一組排不成整棟的屋頂，可以一片一片放。放完右鍵「這裡算室內嗎？」補封頂。",
   "IGUI_MBLD_Roof_Added": "屋頂已加進藍圖，共 %1 片。把材料放進材料箱，按「照圖蓋」。按復原鍵可以整個收回。",
+  "IGUI_MBLD_Roof_InPlan": "這個屋頂已經在藍圖裡了，照圖蓋就會蓋起來",
   "IGUI_MBLD_Start_Title": "怎麼開始",
   "IGUI_MBLD_Start_1": "左邊挑種類，中間挑一個圖塊。",
   "IGUI_MBLD_Start_2": "這裡會列出材料和工具。按「建造」。",

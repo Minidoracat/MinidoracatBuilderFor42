@@ -142,10 +142,12 @@ local function range(ax, ay)
     return (ax - 1) * A, (ay - 1) * A, (ax + 2) * A, (ay + 2) * A
 end
 
--- 拿掉的格子 (x, y) 摘房間：引擎重登錄只替新矩形裡、已載入的格子掛房間，不摘舊的（客戶端與單機 BuildingRoomsEditor.updateSquares；
--- 專用伺服器連掛都是 hang 自己掛），舊格會一直指著已清掉的舊房間（探針 P3、P5：專用伺服器按那格的開關 NPE，客戶端那格算室內）。
--- 沒載入的不用摘：讀進時沒有本 MOD 的房間會掛到它（onChunk 只掛 bof 的格子）；房號已經是 -1 的也不用（getRoom 照它回 null，
--- IsoGridSquare.java:9220-9222）
+-- 拿掉的格子 (x, y) 摘房間。專用伺服器連掛都是 hang 自己掛，不摘的話舊格一直指著已清掉的舊房間（探針 P3、P5：按那格的開關
+-- NPE）。客戶端與單機的引擎登錄（BuildingRoomsEditor.updateSquares，BuildingRoomsEditor.java:369-374,413-436）會照 metaGrid
+-- 重設每個已載入的格子，但要等延後批次重建那一棟，這段時間那格還算室內（P3），所以當下摘。角那格被拿掉、或整棟填光的棟沒有
+-- 重建，舊棟留在 metaGrid（殘棟，到這一場結束），之後任何一次登錄的 updateSquares 都會把那格掛回殘棟：讀碼找不到後果（進不去、
+-- 放不了開關、不生殭屍；原地重挖時新棟優先），列已知限制（basement-rooms.md）。沒載入的不用摘：讀進時沒有本 MOD 的房間會掛到它
+-- （onChunk 只掛 bof 的格子）；房號已經是 -1 的也不用（getRoom 照它回 null，IsoGridSquare.java:9220-9222）
 local function unhang(x, y)
     local cell = getCell()
     local sq = cell and cell:getGridSquare(x, y, Z)
@@ -155,14 +157,18 @@ local function unhang(x, y)
     sq:RecalcProperties()
 end
 
--- 從集合拿掉 gone（鍵的陣列，都在集合裡）：連通塊整份重算（房號照舊分）；拿掉的格子摘房間、不再算開關格、從它登錄進的那一棟
--- 移除、不再算登錄過（之後又挖回來要重新登錄），那一棟下一次登錄整棟重建；角那一格被拿掉的棟換不回原本的角（重建會換 metaID），
--- 剩下的格子全部當成沒登錄過、照新格子另起新棟（探針 P3：單機、多人都換成新棟，原地重挖也不撞殘棟）。沒有格子被拿掉的塊
--- 留著修訂號 v（客戶端：已套用較新 block 的塊不被較舊的快照蓋回）。回這樣清掉的格子
+-- 從集合拿掉 gone（鍵的陣列，都在集合裡）：有格子被拿掉的塊（hit）拆掉、剩下的格子重算連通塊（房號照舊分），別的塊不動（連同
+-- 修訂號 v：客戶端已套用較新 block 的塊不被較舊的快照蓋回；全服的塊整份重建的話，伺服器每填一格的成本跟著全服格數長）；
+-- 拿掉的格子摘房間、不再算開關格、從它登錄進的那一棟移除、不再算登錄過（之後又挖回來要重新登錄），那一棟下一次登錄整棟
+-- 重建；角那一格被拿掉的棟換不回原本的角（重建會換 metaID），剩下的格子全部當成沒登錄過、照新格子另起新棟（探針 P3：單機、
+-- 多人都換成新棟，原地重挖也不撞殘棟）。回這樣清掉的格子
 local function drop(gone)
     local was, dead, reborn, hit = {}, {}, {}, {}
-    for k, id in pairs(cells) do was[k] = id .. ":" .. blocks[id].room[k] end
     for _, k in ipairs(gone) do hit[cells[k]] = true end
+    for id in pairs(hit) do
+        local b = blocks[id]
+        for k in pairs(b.tiles) do was[k] = id .. ":" .. b.room[k] end
+    end
     for _, k in ipairs(gone) do
         local t = blocks[cells[k]].tiles[k]
         dead[k], swTiles[k], roomLit[k] = true, nil, nil
@@ -170,12 +176,15 @@ local function drop(gone)
         local r = bof[k]
         if r then r.tiles[k], bof[k], redo[r] = nil, nil, true end
     end
+    -- 塊是連通塊（Basement.add 遇到相鄰的就併），被打到的塊剩下的格子不會和別的塊相鄰，重加時只會併成自己的新塊
     local rest = {}
-    for k, id in pairs(cells) do
-        if not dead[k] then rest[#rest + 1] = blocks[id].tiles[k] end
+    for id in pairs(hit) do
+        for k, t in pairs(blocks[id].tiles) do
+            cells[k] = nil
+            if not dead[k] then rest[#rest + 1] = t end
+        end
+        blocks[id] = nil
     end
-    local oldCells, oldBlocks = cells, blocks
-    cells, blocks = {}, {}
     Basement.add(rest)
     for r in pairs(redo) do
         if not cells[key(r.cx, r.cy)] then
@@ -185,16 +194,16 @@ local function drop(gone)
             end
         end
     end
-    for _, b in pairs(blocks) do
-        local map, n, from = {}, 0, nil
+    local newIds = {}
+    for _, t in ipairs(rest) do newIds[cells[key(t[1], t[2])]] = true end
+    for id in pairs(newIds) do
+        local b, map, n = blocks[id], {}, 0
         for k in pairs(b.tiles) do
             local w = was[k]
             if not map[w] then n, map[w] = n + 1, n + 1 end
             b.room[k] = map[w]
-            from = from == nil and oldCells[k] or (from == oldCells[k] and from or false)
         end
         b.rooms = n
-        if from and not hit[from] then b.v = oldBlocks[from].v end
     end
     return reborn
 end
@@ -1994,7 +2003,7 @@ function Basement.pre(player, entry, cells, anchor, planned, preview)
         for _, c in ipairs(cells) do
             if STAIR[c.role] then shut[Place.key(c.x, c.y, Z)] = true end
         end
-        local _, reached = MinidoracatBuilder.Dismantle.reach(fx, fy, shut)
+        local _, reached = MinidoracatBuilder.Dismantle.reach({ fx, fy }, shut)
         if #reached <= 2 then return "DIG_SHUT", { x = fx, y = fy, z = Z } end
     end
     local grid = getWorld():getMetaGrid()
@@ -2095,9 +2104,12 @@ end
 
 -- 回填（Entry.DIG_FILL）：Check.item 補格子之前跑。cells＝{ 這一格 }；這格有入口樓梯的片時，整組另外兩格（角色 fill，圖同這一格）
 -- 補進 cells 與 sprites（只填一片會留下半截樓梯）。只准填本 MOD 挖的格子（集合裡的）、那一塊整塊載入（要算填了會不會切斷）、
--- 填完還走得到入口的格子照樣走得到（從塊裡的入口——地下一層有樓梯頂片的格子，同 Dismantle.entryLeft——沿四鄰走；最後一座
--- 入口只有整塊只剩這座樓梯時才填得掉）、格上沒有人與東西、只剩本 MOD 挖出來的（fillOk）、會跟著拆掉的土牆與柱上沒掛東西
--- （這格自己的土牆都會拆掉，fillOk 已經擋）、有拆除權限（安全屋同 Basement.opens）。回 code, extra 或 nil。順序就是回報的優先序：
+-- 填完還走得到入口的格子照樣走得到（從塊裡走得出去的入口 Dismantle.isEntry 照入口的走法 Dismantle.reach 走：不跨實牆、不走
+-- 樓梯側面，同拆入口的 Dismantle.entryLeft，拆會回 LAST_STAIR 的入口填也回 FILL_CUT；最後一座入口只有它走得到的範圍只剩
+-- 這座樓梯時才填得掉）、格上沒有人與東西、只剩本 MOD 挖出來的（fillOk）、會跟著拆掉的土牆與柱上沒掛東西
+-- （這格自己的土牆都會拆掉，fillOk 已經擋）、有拆除權限（安全屋只查要填的格子本身，和 Basement.opens 查已挖鄰格不同：回填後
+-- fixAround 改到的東、南、東南鄰格的土牆與柱其實是被填格自己的邊與角（牆記在格子的北、西邊），只封不開，不必查鄰格權限）。
+-- 回 code, extra 或 nil。順序就是回報的優先序：
 -- 安全屋排在切斷之前（別人安全屋底下整片都不能動，先說切斷會讓人改填遠的格子、再被安全屋擋）。
 -- planned＝游標預覽同一次拖曳前面可填的格子（Cursor.preview 照格鍵記）：算成已經填掉。cells[1] 點在洞上的已經由
 -- Basement.fillHole 改成正下方那片（Check.item 量距離之前）
@@ -2131,25 +2143,17 @@ function Basement.fillPre(player, list, sprites, preview, ...)
         local code = Check.safehouse(player, { x = f.x, y = f.y, z = Z, sq = cell:getGridSquare(f.x, f.y, Z) }, preview, "dismantle")
         if code then return code, at(f) end
     end
+    local D = MinidoracatBuilder.Dismantle
     local fill = {}
     for _, f in ipairs(list) do fill[key(f.x, f.y)] = true end
     local function reach(skip)
-        local seen, queue, i = {}, {}, 1
+        local starts, shut = {}, {}
+        for k in pairs(gone) do shut[k] = true end
+        for k in pairs(skip) do shut[k] = true end
         for k, t in pairs(b.tiles) do
-            local o = not skip[k] and not gone[k] and Entry.digStairOn(cell:getGridSquare(t[1], t[2], Z))
-            local ty = o and o:getSprite():getType()
-            if ty == T.stairsTN or ty == T.stairsTW then seen[k], queue[#queue + 1] = true, t end
+            if not shut[k] and D.isEntry(cell, t[1], t[2]) then starts[#starts + 1], starts[#starts + 2] = t[1], t[2] end
         end
-        while queue[i] do
-            local q = queue[i]
-            i = i + 1
-            for _, d in ipairs(DIRS) do
-                local k = key(q[1] + d[1], q[2] + d[2])
-                local t = b.tiles[k]
-                if t and not seen[k] and not skip[k] and not gone[k] then seen[k], queue[#queue + 1] = true, t end
-            end
-        end
-        return seen
+        return (D.reach(starts, shut))
     end
     local after = reach(fill)
     for k in pairs(reach(none)) do
@@ -2178,29 +2182,19 @@ end
 
 -- 回填的順序（游標拖一片、右鍵回填整座、收回剛挖的共用）：離入口遠的先填（先填近的會切斷遠的，fillPre 回 FILL_CUT），
 -- 走不到入口的最先，入口樓梯最後；同一組樓梯只留一個錨點（fillPre 整組一起填），有頂片就留頂片（填入口的站位照頂片旁的平台找，
--- Client 的 fillStand；留中、底片時入口兩旁貼著別的東西就找不到）。步數沿四鄰從塊裡的樓梯頂片算（同
--- fillPre 的 reach）。不在集合裡的照原順序放最後（預覽標 FILL_NONE）。錨點 { x, y, z, ... } 的 z 是 0（點在洞上）照正下方
+-- Client 的 fillStand；留中、底片時入口兩旁貼著別的東西就找不到）。步數照 fillPre 同一套走法（Dismantle.reach，從塊裡走得出去的
+-- 入口 Dismantle.isEntry 出發，不跨實牆）算。不在集合裡的照原順序放最後（預覽標 FILL_NONE）。錨點 { x, y, z, ... } 的 z 是 0（點在洞上）照正下方
 -- 那格算。回新陣列，錨點本身不複製。照步數分桶排，同一桶照原順序（不用 table.sort：Kahlua 的是遞迴快排，大陣列會溢位）
 function Basement.fillOrder(list)
-    local cell, Entry = getCell(), MinidoracatBuilder.Entry
+    local cell, Entry, D = getCell(), MinidoracatBuilder.Entry, MinidoracatBuilder.Dismantle
     local steps, groups, bucket, out, top = {}, {}, {}, {}, -2
     local function stepsOf(b)
         if steps[b] then return steps[b] end
-        local d, queue, i = {}, {}, 1
-        for k, t in pairs(b.tiles) do
-            local o = Entry.digStairOn(cell:getGridSquare(t[1], t[2], Z))
-            local ty = o and o:getSprite():getType()
-            if ty == T.stairsTN or ty == T.stairsTW then d[k], queue[#queue + 1] = 0, t end
+        local starts = {}
+        for _, t in pairs(b.tiles) do
+            if D.isEntry(cell, t[1], t[2]) then starts[#starts + 1], starts[#starts + 2] = t[1], t[2] end
         end
-        while queue[i] do
-            local q = queue[i]
-            i = i + 1
-            for _, dir in ipairs(DIRS) do
-                local k = key(q[1] + dir[1], q[2] + dir[2])
-                local t = b.tiles[k]
-                if t and not d[k] then d[k], queue[#queue + 1] = d[key(q[1], q[2])] + 1, t end
-            end
-        end
+        local d = D.reach(starts, nil) -- 鍵 Place.key(x, y, -1) 就是這裡的 key(x, y)
         steps[b] = d
         return d
     end
