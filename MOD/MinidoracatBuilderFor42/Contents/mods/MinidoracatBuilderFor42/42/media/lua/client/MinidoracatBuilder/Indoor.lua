@@ -278,6 +278,18 @@ local function padScroll(p)
     box:setYScroll(math.max(-room, math.min(0, y)))
 end
 
+-- 捲動區（框架 kind="scroll"）上下鍵：框架捲一行，捲到底（頂）還是當「已處理」（Focus.lua scrollBy 夾住後回 true），
+-- 手把沒有 Tab，十字鍵就走不到下面的按鈕（de6 960×540 實機）。到邊時這裡照框架說明「到邊就移到上／下一個目標」移過去
+local function boxKey(p, key)
+    local box, F = p.box, p.UI.Focus
+    local room = math.max(0, (box:getScrollHeight() or 0) - box.height)
+    if room <= 0 or not (F and F.step) then return false end -- 沒捲軸時框架自己會移
+    local y = box:getYScroll() or 0
+    if key == Keyboard.KEY_DOWN and y <= -room + 0.5 then return F.step(p.win, 1) end
+    if key == Keyboard.KEY_UP and y >= -0.5 then return F.step(p.win, -1) end
+    return false
+end
+
 function Panel.new(UI, playerNum, res, lines)
     local theme = UI.Theme.create({ variant = "dark" })
     local c = theme.colors
@@ -321,6 +333,7 @@ function Panel.new(UI, playerNum, res, lines)
     box:setHeight(view)
     win:addChild(box)
     self.box = box
+    box.onFocusKey = function(_, key) return boxKey(self, key) end
     local body = ISPanel:new(0, 0, box:contentWidth(), y)
     body:initialise()
     body.background = false
