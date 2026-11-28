@@ -785,9 +785,10 @@ Events.OnTick.Add(Client.tickUnbuild)
 
 -- ---------------------------------------------------------------- 地下室同步（伺服器 BasementLedger）
 -- dug＝{ t = { x1, y1, x2, y2, ... } }：剛挖好的格子。basements＝大區 (ax, ay) 周圍 3×3 範圍內全部連通塊的快照，
--- 分 n 段送：每段 { ax, ay, i, n, v, b = { 塊, ... } }，一塊是房間清單 { { x, y, w, h, x, y, w, h, ... }, ... }（每間一組矩形；
--- 一塊不拆開；一段最多 SEG_RECTS 個長方形；沒有地下室時送一段、b 是空表）。block＝{ v, r = 房間清單 }：伺服器那一批之後一塊
--- 的整份現況。v＝伺服器的修訂號（每推一次 block 加 1，快照帶當下的值）：指令不保序（PacketTypes.java:508），較舊的照它略過。
+-- 分 n 段送：每段 { ax, ay, i, n, v, b = { 塊, ... }, l = { 塊的房間燈, ... } }，一塊是房間清單 { { x, y, w, h, x, y, w, h, ... }, ... }（每間一組矩形；
+-- 一塊不拆開；一段最多 SEG_RECTS 個長方形；沒有地下室時送一段、b 是空表）。block＝{ v, r = 房間清單, l = 房間燈 }：伺服器那一批之後一塊
+-- 的整份現況。房間燈＝每間一個 0（沒記過）、1（關）、2（開），和房間清單平行；沒帶（舊版伺服器）當全部沒記過。
+-- v＝伺服器的修訂號（每推一次 block 加 1，快照帶當下的值）：指令不保序（PacketTypes.java:508），較舊的照它略過。
 -- 座標都在地下一層。收到的數字逐個驗（整數、範圍；一塊最多 Basement.MAX 格），有一個不合整則丟掉
 local COORD_MAX = 99999 -- Place.key 每軸只留 5 位數
 local SEG_RECTS, SEG_MAX, V_MAX = 500, 1000, 2147483647
@@ -836,16 +837,31 @@ local function blockRooms(blk, x0, y0, x1, y1, rects)
     end
     return rooms, rects
 end
+-- 一塊的房間燈 l（和 rooms 平行；nil＝沒帶）掛成 rooms.lit（{ [i]＝true／false }，沒記過的不放）；回 rooms，壞資料回 nil
+local function withLit(l, rooms)
+    local lit = {}
+    if l ~= nil then
+        if type(l) ~= "table" or #l ~= #rooms then return nil end
+        for i = 1, #rooms do
+            if not int(l[i], 0, 2) then return nil end
+            if l[i] > 0 then lit[i] = l[i] == 2 end
+        end
+    end
+    rooms.lit = lit
+    return rooms
+end
 -- 一段快照的塊加進 out（每塊一份房間清單）；回 out，或 nil（壞資料）
 local function areaTiles(args, out)
     local BM = MinidoracatBuilder.Basement
-    local A, ax, ay, list = BM.AREA, args.ax, args.ay, args.b
-    if not (int(ax, 0, COORD_MAX / A) and int(ay, 0, COORD_MAX / A) and type(list) == "table") then return nil end
+    local A, ax, ay, list, ls = BM.AREA, args.ax, args.ay, args.b, args.l
+    if not (int(ax, 0, COORD_MAX / A) and int(ay, 0, COORD_MAX / A) and type(list) == "table")
+        or (ls ~= nil and type(ls) ~= "table") then return nil end
     local x0, y0, x1, y1 = (ax - 1) * A, (ay - 1) * A, (ax + 2) * A - 1, (ay + 2) * A - 1
     local rects = 0
-    for _, blk in ipairs(list) do
+    for j, blk in ipairs(list) do
         local rooms
         rooms, rects = blockRooms(blk, x0, y0, x1, y1, rects)
+        rooms = rooms and withLit(ls and (ls[j] or false), rooms) -- 帶了 l 就每塊都要有
         if not rooms then return nil end
         out[#out + 1] = rooms
     end
@@ -892,6 +908,7 @@ end
 -- 修訂號比較小的那一段丟掉，否則丟掉收到一半的、改收新的。重複的段丟掉；壞資料連收到一半的一起丟（EveryOneMinute 會再要）。
 -- 收齊了才換掉那一區（Basement.reset 留著還在等 block 的格子）、照本機的塊套用分房、排登錄身邊的塊（registerLater），並記成
 -- 已收到。回 true＝收齊了
+local relight -- 定義在 litRoom 之後
 local function onSegment(args)
     local i, n, v = args.i, args.n, args.v
     if not (int(n, 1, SEG_MAX) and int(i, 1, n) and int(v, 0, V_MAX)) then
@@ -920,7 +937,10 @@ local function onSegment(args)
     end
     BM.reset(tiles, done.ax, done.ay, done.f) -- f：回填之後推的，還在等 block 的格子不在快照裡也拿掉
     for s = 1, done.n do
-        for _, rooms in ipairs(done.seg[s]) do BM.setRooms(rooms, done.v) end
+        for _, rooms in ipairs(done.seg[s]) do
+            local _, changed = BM.setRooms(rooms, done.v)
+            relight(changed)
+        end
     end
     registerLater(nil)
     synced = { ax = done.ax, ay = done.ay, v = done.v }
@@ -928,10 +948,11 @@ local function onSegment(args)
 end
 
 -- block：已同步範圍內的格子（範圍外的略過）還沒有的先加進集合，照本機的塊套用伺服器分好的房間（Basement.setRooms 照 v 略過
--- 較舊的），換過房號的塊排登錄（身邊的，registerLater）；壞資料丟掉。回 true＝有範圍內的格子
+-- 較舊的），換過房號的塊排登錄（身邊的，registerLater）、房間燈 L 變了的那幾間照 L 切（relight）；壞資料丟掉。回 true＝有範圍內的格子
 local function onBlock(args)
     local BM = MinidoracatBuilder.Basement
     local rooms = int(args.v, 0, V_MAX) and blockRooms(args.r, 0, 0, COORD_MAX, COORD_MAX, 0)
+    rooms = rooms and withLit(args.l, rooms)
     if not rooms then return print(LOG .. "block: bad data, dropped") end
     local tiles = {}
     for i, room in ipairs(rooms) do
@@ -944,7 +965,9 @@ local function onBlock(args)
     -- 比已收到的快照舊（回填之後推的快照先到）：裡面可能有已經填掉的格子，丟掉
     if #tiles == 0 or (synced and args.v <= synced.v) then return false end
     BM.add(tiles)
-    registerLater(BM.setRooms(rooms, args.v))
+    local ids, changed = BM.setRooms(rooms, args.v)
+    registerLater(ids)
+    relight(changed)
     return true
 end
 
@@ -1089,16 +1112,62 @@ end)
 --     看起來沒反應（builder-rooms-1029g）。switchLight 會把房間裡其他燈與開關的 activated 一起改掉（:517-523），同一幀照原值
 --     還原（同伺服器 Circuits 的 apply）。地圖房屋的房間燈由伺服器同步，客戶端自己切會和伺服器不一致；沒有房間時切了也看不到
 --     （開關的光源不畫，:790-794）。招牌不算開關（Rules.switchProps），不補。
+-- 房間燈沒有 setter（RoomDef.java:28）：借 handle（切房間燈的牆上開關；燈的 switchLight 不改房間燈）switchLight(on)，
+-- 再把房間清單裡每個開關與燈、handle 自己的值同一幀還原（handle 不在清單裡也一樣）。回那個房間
+local function litRoom(room, on, handle)
+    local list, was, mine = room:getLightSwitches(), {}, handle:isActivated()
+    for i = 0, list:size() - 1 do was[i] = list:get(i):isActivated() end
+    handle:switchLight(on)
+    for i = 0, list:size() - 1 do
+        local o = list:get(i)
+        if o:isActivated() ~= was[i] then o:setActivated(was[i]) end
+    end
+    if handle:isActivated() ~= mine then handle:setActivated(mine) end
+    return room
+end
+-- 房間清單裡第一個牆上開關（Rules.switchProps；重登錄後清單裡也有燈，BuildingRoomsEditor.java:397-401）；沒有回 nil
+local function roomHandle(room)
+    local list = room:getLightSwitches()
+    for i = 0, list:size() - 1 do
+        local o = list:get(i)
+        local spr = o:getSprite()
+        if spr and MinidoracatBuilder.Rules.switchProps(spr:getProperties()) then return o end
+    end
+end
+-- 伺服器送來的房間燈 L 變了的那幾間（Basement.setRooms 回的格子清單）：每間掃到第一個已載入、掛著本 MOD 地下室房間的格子，
+-- 照 L 切房間燈（另一位玩家切了燈、這裡同一間的開關沒載入；chunk 先到、快照後到）。沒記過 L（清掉）的不動。
+-- 舊 IsoRoom 的 def 已清掉時會丟 NPE（同 onApplied）：只記 log
+relight = function(changed)
+    local BM, cell = MinidoracatBuilder.Basement, getCell()
+    for _, list in ipairs(changed or {}) do
+        for _, t in ipairs(list) do
+            local sq = cell:getGridSquare(t[1], t[2], -1)
+            local room = sq and sq:getRoom()
+            if room and not sq:isUserDefinedRoom() and room:getName() == BM.ROOM then
+                local L, h = BM.litAt(t[1], t[2]), roomHandle(room)
+                if L ~= nil and h then
+                    local fine, e = pcall(litRoom, room, L, h)
+                    if not fine then print(LOG .. "relight failed: " .. tostring(e)) end
+                end
+                break
+            end
+        end
+    end
+end
 -- 自建房間的開關照自己的狀態切房間燈，房間裡其他燈與開關的 activated 同一幀還原。回那個房間（不在自建房間回 nil）。
--- 本 MOD 的地下室（房間名 Basement.ROOM，不是自建房間）同樣補切，但只補開著的：同一間沒接燈的開關由伺服器一起切，
--- 關著的那個照自己切會把同一間其他開著的開關的燈熄掉
+-- 本 MOD 的地下室（房間名 Basement.ROOM，不是自建房間）照那一間的房間燈 L（Basement.litAt：伺服器送來的／單機帳本）切，
+-- 開關的值不動；沒記過 L 的只補開著的：同一間沒接燈的開關由伺服器一起切，關著的那個照自己切會把同一間其他開著的開關的燈熄掉
 local function lightRoom(obj)
     local sq = obj:getSquare()
     local room = sq and sq:getRoom()
     if not room then return nil end
     local under = not sq:isUserDefinedRoom() and room:getName() == MinidoracatBuilder.Basement.ROOM
     if not (under or sq:isUserDefinedRoom()) then return nil end
-    if under and not obj:isActivated() then return room end
+    if under then
+        local L = MinidoracatBuilder.Basement.litAt(sq:getX(), sq:getY())
+        if L ~= nil then return litRoom(room, L, obj) end
+        if not obj:isActivated() then return room end
+    end
     local list, others, was = room:getLightSwitches(), {}, {}
     for i = 0, list:size() - 1 do
         local o = list:get(i)
@@ -1140,20 +1209,28 @@ local function watchNow()
         end
     end
 end
--- 地下室登錄好（Basement 換掉房間）的同一個呼叫裡就補切，不等下一秒（rooms＝登錄好、有格子載入的每一間 IsoRoom）：先照登記的
--- 本工具開關，再每間找第一個開著的牆上開關（別的 MOD 的也算；招牌、燈不算）切一次房間燈。新登錄的房間是暗的，沒登記的開關不補就一直暗
-MinidoracatBuilder.Basement.onApplied = function(rooms)
+-- 地下室登錄好（Basement 換掉房間）的同一個呼叫裡就補切，不等下一秒（rooms＝登錄好、有格子載入的每一間 IsoRoom，at[i]＝
+-- 那一間載入的一格 { x, y }）：先照登記的本工具開關，再每間照房間燈 L 切；沒記過 L 的找第一個開著的牆上開關（別的 MOD 的也算；
+-- 招牌、燈不算）切一次房間燈。新登錄的房間是暗的，沒登記的開關不補就一直暗
+MinidoracatBuilder.Basement.onApplied = function(rooms, at)
     -- 舊 IsoRoom 的 def 已清掉時 lightRoom 會丟 NPE（IsoLightSwitch.java:520）：只記 log，不擋下面每間的補切
     local fine, e = pcall(watchNow)
     if not fine then print(LOG .. "watchNow failed: " .. tostring(e)) end
-    for _, room in ipairs(rooms) do
-        local list = room:getLightSwitches()
-        for i = 0, list:size() - 1 do
-            local o = list:get(i)
-            local spr = o:isActivated() and o:getSprite()
-            if spr and MinidoracatBuilder.Rules.switchProps(spr:getProperties()) then
-                lightRoom(o)
-                break
+    for i, room in ipairs(rooms) do
+        local t = at and at[i]
+        local L = t and MinidoracatBuilder.Basement.litAt(t[1], t[2])
+        local h = L ~= nil and roomHandle(room)
+        if h then
+            litRoom(room, L, h)
+        else
+            local list = room:getLightSwitches()
+            for j = 0, list:size() - 1 do
+                local o = list:get(j)
+                local spr = o:isActivated() and o:getSprite()
+                if spr and MinidoracatBuilder.Rules.switchProps(spr:getProperties()) then
+                    lightRoom(o)
+                    break
+                end
             end
         end
     end

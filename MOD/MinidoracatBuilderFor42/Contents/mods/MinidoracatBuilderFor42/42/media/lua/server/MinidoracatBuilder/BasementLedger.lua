@@ -339,29 +339,46 @@ local function roomRects(rooms)
     return out, n
 end
 
+-- 一塊的房間（同上）→ 每間的房間燈 L：0 沒記過、1 關、2 開（和房間清單平行；Basement.lits 每塊只掃一次）
+local function litCodes(rooms)
+    local out, cache = {}, {}
+    for i, list in ipairs(rooms) do
+        local t, L = list[1], nil
+        local id, r = nil, nil
+        if t then id, r = Basement.roomOf(t[1], t[2], Z) end
+        if id then
+            cache[id] = cache[id] or Basement.lits(id)
+            L = cache[id][r]
+        end
+        out[i] = L == nil and 0 or (L and 2 or 1)
+    end
+    return out
+end
+
 -- 修訂號：每推一次 block 加 1，快照帶當下的值；客戶端照它略過較舊的（指令不保序，PacketTypes.java:508）。不存檔：客戶端連線時
 -- Lua 整個重來（ConnectToServerState.java:126），伺服器重開後沒有客戶端留著舊的
 local rev = 0
 
 -- 這位玩家所在大區與周圍一圈（3×3）的地下室，一塊一個房間清單 { { x, y, w, h, ... }, ... }（每間一組矩形），分段送（指令
--- basements：{ ax, ay, i＝第幾段, n＝共幾段, v＝修訂號（每段一樣）, b＝這一段的塊 }；沒有地下室也送一段空的 i＝1、n＝1、
--- b＝{}）。位置只用連線玩家自己的座標。選用的第二個參數 filled＝true（回填之後推的）：每段多帶 f＝true，客戶端連還在等 block
+-- basements：{ ax, ay, i＝第幾段, n＝共幾段, v＝修訂號（每段一樣）, b＝這一段的塊, l＝每塊的房間燈（litCodes，和 b 平行） }；
+-- 沒有地下室也送一段空的 i＝1、n＝1、b＝{}、l＝{}）。位置只用連線玩家自己的座標。選用的第二個參數 filled＝true（回填之後推的）：每段多帶 f＝true，客戶端連還在等 block
 -- 的格子一起照快照換（Basement.reset 的 force）
 function BasementLedger.send(player, ...)
     local filled = ... == true or nil
     local ax, ay = areaOf(player:getX(), player:getY())
-    local segs, cur, count = {}, {}, 0
+    local segs, lsegs, cur, lcur, count = {}, {}, {}, {}, 0
     for _, list in ipairs(Basement.area(ax, ay)) do
-        local rooms, n = roomRects(Basement.byRoom(list))
+        local byRoom = Basement.byRoom(list)
+        local rooms, n = roomRects(byRoom)
         if count > 0 and count + n > SEGMENT then
-            segs[#segs + 1], cur, count = cur, {}, 0
+            segs[#segs + 1], lsegs[#lsegs + 1], cur, lcur, count = cur, lcur, {}, {}, 0
         end
-        cur[#cur + 1], count = rooms, count + n
+        cur[#cur + 1], lcur[#lcur + 1], count = rooms, litCodes(byRoom), count + n
     end
-    segs[#segs + 1] = cur
+    segs[#segs + 1], lsegs[#lsegs + 1] = cur, lcur
     local Server = MinidoracatBuilder.Server
     for i, b in ipairs(segs) do
-        Server.send(player, "basements", { ax = ax, ay = ay, i = i, n = #segs, v = rev, b = b, f = filled })
+        Server.send(player, "basements", { ax = ax, ay = ay, i = i, n = #segs, v = rev, b = b, l = lsegs[i], f = filled })
     end
 end
 
@@ -407,8 +424,8 @@ function BasementLedger.fill(player, cells, unstair)
     return refund
 end
 
--- 一塊有新格子或分房變了、伺服器那一批登錄之後（Basement.growLater／patrol）：修訂號加 1，整塊推給附近的玩家（指令 block：
--- { v＝修訂號, r = { 每間一組矩形 } }）。單機的集合與登錄是同一份，不送
+-- 一塊有新格子、分房或房間燈變了、伺服器那一批登錄之後（Basement.growLater／patrol／setLit）：修訂號加 1，整塊推給附近的玩家（指令 block：
+-- { v＝修訂號, r = { 每間一組矩形 }, l = 每間的房間燈（litCodes） }）。單機的集合與登錄是同一份，不送
 function BasementLedger.sendBlock(rooms)
     if not isServer() then return end
     local all = {}
@@ -416,7 +433,7 @@ function BasementLedger.sendBlock(rooms)
         for _, t in ipairs(list) do all[#all + 1] = t end
     end
     rev = rev + 1
-    sendNear("block", { v = rev, r = (roomRects(rooms)) }, all)
+    sendNear("block", { v = rev, r = (roomRects(rooms)), l = litCodes(rooms) }, all)
 end
 
 Events.EveryTenMinutes.Add(function() Basement.patrol() end)

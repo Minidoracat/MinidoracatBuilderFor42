@@ -623,11 +623,11 @@ end
 -- sws[i]＝第 i 棟的開關格（伺服器 hang 摘掉）。
 -- 回 ok：ok[i]＝第 i 棟登錄好了（套用後角那一格是新的本 MOD 名稱房間、每一間的第一格都查得到本 MOD 名稱的房間；引擎沒建出來、
 -- 角上是別的房間、原地重登錄時舊的那間還在都不算。查的是 metaGrid，矩形裡的格子都查得到，不看格子有沒有掛房間）。
--- 客戶端與單機有一棟登錄好了就呼叫 Basement.onApplied(rooms)（rooms＝這次登錄好的每一間裡第一個已載入、掛著它的格子的
--- IsoRoom，整間都沒載入的不傳；新登錄的房間燈是暗的，BRERoom.java:9-15，由它照開關補）。不對 RoomDef 取 getIsoRoom：
+-- 客戶端與單機有一棟登錄好了就呼叫 Basement.onApplied(rooms, at)（rooms＝這次登錄好的每一間裡第一個已載入、掛著它的格子的
+-- IsoRoom，整間都沒載入的不傳；at[i]＝rooms[i] 那一格 { x, y }；新登錄的房間燈是暗的，BRERoom.java:9-15，由它照開關補）。不對 RoomDef 取 getIsoRoom：
 -- 那會替沒載入的房間建 IsoRoom，擴建時舊的被 clear 卻留在 IsoCell.roomList（IsoRoom.java:672-693）
 local function apply(plans, sws)
-    local ok, applied = {}, {}
+    local ok, applied, at = {}, {}, {}
     if not (BuildingRoomsEditor and BuildingRoomsEditor.getInstance) then
         print(LOG .. "BuildingRoomsEditor is missing; the game update may have changed it")
         return ok
@@ -687,14 +687,14 @@ local function apply(plans, sws)
                 if server then
                     hang(cell, d, rects, sws[i])
                 else -- 逐矩形掃到第一個已載入、掛著這一間的格子（不只看第一格：跨塊時可能只載入另一端）
-                    local room
+                    local room, rx, ry
                     for _, r in ipairs(rects) do
                         for x = r[1], r[1] + r[3] - 1 do
                             for y = r[2], r[2] + r[4] - 1 do
                                 local sq = cell:getGridSquare(x, y, Z)
                                 local got = sq and sq:getRoom()
                                 if got and got:getRoomDef() == d then
-                                    room = got
+                                    room, rx, ry = got, x, y
                                     break
                                 end
                             end
@@ -702,7 +702,10 @@ local function apply(plans, sws)
                         end
                         if room then break end
                     end
-                    if room then applied[#applied + 1] = room end
+                    if room then
+                        applied[#applied + 1] = room
+                        at[#applied] = { rx, ry }
+                    end
                 end
             end
         else
@@ -710,7 +713,7 @@ local function apply(plans, sws)
         end
     end
     if not server and Basement.onApplied and #applied > 0 then
-        local fine, e = pcall(Basement.onApplied, applied)
+        local fine, e = pcall(Basement.onApplied, applied, at)
         if not fine then print(LOG .. "onApplied failed: " .. tostring(e)) end
     end
     return ok
@@ -1643,9 +1646,11 @@ end
 -- 客戶端：伺服器分好的一塊房間（{ { { x, y }, ... }, ... }，每間一組格子；不在集合裡的格子不收）與修訂號 v。格子照本機的塊
 -- 分開套用（同步範圍會把一塊裁成幾個本機塊）：本機塊沒記過修訂號、或 v 比它記的大，才換房號、記下 v（較舊與重複的略過）。
 -- 分法有變時那一塊登錄過的每一棟標成要重建。訊息裡的格子不再等 block：那一塊等的格子都到了就不再等，還有沒到的從現在起
--- 再等。回換過房號的本機塊 { [編號]＝true }（呼叫端交給 registerNear）
+-- 再等。多人客戶端另照 rooms.lit（{ [i]＝true／false }，沒有＝沒記過；伺服器送的 l）記房間燈 L（同樣照 v 略過較舊的）。
+-- 回換過房號的本機塊 { [編號]＝true }（呼叫端交給 registerNear）與 L 變了的那幾間（rooms[i] 那份格子清單的陣列）
 function Basement.setRooms(rooms, v)
     local at, out, now = {}, {}, getTimestampMs()
+    local lit, flip, changed = isClient() and (rooms.lit or {}), {}, {}
     for i, list in ipairs(rooms) do
         for _, t in ipairs(list) do
             local k = key(t[1], t[2])
@@ -1661,7 +1666,10 @@ function Basement.setRooms(rooms, v)
         if not (b.v and b.v >= v) then
             local room = {}
             for k, r in pairs(b.room) do room[k] = r end
-            for k, i in pairs(got) do room[k] = b.rooms + i end
+            for k, i in pairs(got) do
+                room[k] = b.rooms + i
+                if lit and roomLit[k] ~= lit[i] then roomLit[k], flip[i] = lit[i], true end
+            end
             renumber(id, room, b.rooms + #rooms)
             b.v, out[id] = v, true
         end
@@ -1672,7 +1680,8 @@ function Basement.setRooms(rooms, v)
             if left then b.wait = now else b.fresh, b.wait = nil, nil end
         end
     end
-    return out
+    for i in pairs(flip) do changed[#changed + 1] = rooms[i] end
+    return out, changed
 end
 
 -- 這格所在的塊、房號（同一塊而且同一個房號才是同一間）、塊的格數；不在集合裡回 nil

@@ -32845,17 +32845,27 @@ print("房間燈 L 進地下室帳本（N4＋#7＋#10）：帳本值、記憶體
         and Basement.litAt(43216, Y3) == false and val(43203, Y3).l == true and qa[43201]:getRoom() ~= nil,
         "H3 單機按開關：同一間都切、開關格記 L（開關格照樣在房間裡）；兩間各記各的（" .. tostring(V3.on)
             .. tostring(Basement.litAt(43216, Y3)) .. "）")
-    -- 讀檔：這一場的 RoomDef 是新建的（暗），兩塊都先讀進再依序 LoadChunk；原版的 V3 沒有 builderOn 也照 L
+    -- 讀檔：這一場的 RoomDef 是新建的（暗），兩塊都先讀進再依序 LoadChunk；原版的 V3 沒有 builderOn 也照 L。B 間另有接了燈的
+    -- W4（記號開著，狀態歸線路）：照記號設回、不照 L；房間燈照 L（Client 的 lightRoom 借開關切，開關的值不動）
     V3.md = nil
+    local W4 = wallSwitch(qb[43216])
+    keepAll(W4)
+    W4:getModData().builderOn = true
     local defA, defB = E.tile[tk(43201, Y3)], E.tile[tk(43217, Y3)]
     defA.lightsActive, defB.lightsActive = false, true
-    E.reload({ qa[43201], qa[43203], qb[43217] })
-    local dark = not U3.on and not V3.on and U4.on
+    E.reload({ qa[43201], qa[43203], qb[43217], qb[43216] })
+    local dark = not U3.on and not V3.on and U4.on and W4.on
+    W4.on = false
+    local realWired3 = Basement.wired
+    Basement.wired = function(o) return o == W4 end
     fire("LoadChunk", qa[43201]:getChunk())
     fire("LoadChunk", qb[43217]:getChunk())
-    check(dark and U3.on and V3.on and not U4.on,
-        "H3 單機讀檔（#10）：兩塊都先讀進再 LoadChunk，開關照各自那一間的 L 設回，原版沒記號的也是（" .. tostring(dark)
-            .. tostring(V3.on) .. tostring(U4.on) .. "）")
+    Basement.wired = realWired3
+    check(dark and U3.on and V3.on and not U4.on and W4.on and defA.lightsActive == true and defB.lightsActive == false
+        and Basement.litAt(43200, Y3) == true and Basement.litAt(43216, Y3) == false,
+        "H3 單機讀檔（#10）：兩塊都先讀進再 LoadChunk，開關照各自那一間的 L 設回，原版沒記號的也是；接了燈的照記號；"
+            .. "房間燈照 L、L 沒被改寫（" .. tostring(dark) .. tostring(V3.on) .. tostring(U4.on) .. tostring(W4.on)
+            .. tostring(defA.lightsActive) .. tostring(defB.lightsActive) .. "）")
     -- #7：U3 的值過時（關）、L 開：按一次就關燈；按原版的 V3 也照 L
     U3.on = false
     local r7 = press(sp, U3)
@@ -32871,6 +32881,87 @@ print("房間燈 L 進地下室帳本（N4＋#7＋#10）：帳本值、記憶體
     check(N3.on == true and val(43202, Y3).l == true,
         "H3 新裝的開關照房間燈 L、那格記 L（" .. tostring(N3.on) .. tostring(val(43202, Y3).l) .. "）")
     E.hangLoaded = nil
+
+    -- H4 伺服器送 l：L 變了推的 block 與快照都帶每間的房間燈（0 沒記過、1 關、2 開，和房間清單平行）
+    setMode(true, false, p)
+    sent = {}
+    Basement.setLit(43101, Y2, true, nil)
+    Ledger.send(p)
+    local blk, snap
+    for _, m in ipairs(sent) do
+        if m.cmd == "block" then blk = m.args elseif m.cmd == "basements" then snap = snap or m.args end
+    end
+    local function hasCode(l, c)
+        for _, x in ipairs(l or {}) do if x == c then return true end end
+        return false
+    end
+    local snapOk = snap and type(snap.l) == "table" and #snap.l == #snap.b
+    for j = 1, snapOk and #snap.b or 0 do snapOk = snapOk and type(snap.l[j]) == "table" and #snap.l[j] == #snap.b[j] end
+    check(blk and type(blk.l) == "table" and #blk.l == #blk.r and hasCode(blk.l, 2) and snapOk,
+        "H4 伺服器：L 變了推的 block 帶 l（每間一個、開＝2），快照每塊也帶 l（" .. tostring(blk and blk.l and #blk.l)
+            .. tostring(snapOk) .. "）")
+
+    -- H4 多人客戶端：一列 46000..46003 一間（同步範圍在這一區），引擎照 metaGrid 掛已載入的格子
+    local Y4, CL = 46000, B.Client
+    local cp = player({ id = 4303, x = 46001.5, y = Y4 + 0.5, z = Z })
+    setMode(false, true, cp)
+    local keepZ4 = Basement.recalcZ
+    E.hangLoaded, Basement.recalcZ = true, function() end -- 畫面高度範圍與這裡無關（假世界沒有 chunkMap）
+    local qc = {}
+    for x = 46000, 46004 do qc[x] = cell(x, Y4) end
+    local A4 = Basement.AREA
+    local ax, ay = math.floor(46000 / A4), math.floor(Y4 / A4)
+    local R1 = { { 46000, Y4, 4, 1 } }
+    local function blockMsg(v, l, r) return { v = v, r = r or R1, l = l } end
+    -- 客戶端的登錄排在 Client 的 OnTick（registerSoon）；這一段換掉了 OnTick 表，直接叫它做的事
+    local function reg() Basement.registerNear(nil) end
+    CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 100, b = { R1 }, l = { { 1 } } })
+    reg()
+    local snapL = Basement.litAt(46001, Y4)
+    local C1 = wallSwitch(qc[46001], false)
+    keepAll(C1)
+    local def4 = E.tile[tk(46001, Y4)]
+    local applies0 = E.applies
+    CL.onServerCommand("block", blockMsg(101, { 2 }))
+    reg()
+    check(snapL == false and def4 ~= nil and Basement.litAt(46001, Y4) == true and def4.lightsActive == true
+        and C1.on == false and E.applies == applies0,
+        "H4 快照與 block 帶 l 後 litAt 照它；分法沒變只有 l 變：房間燈跟著切、不重登錄、開關的值不動（" .. tostring(snapL)
+            .. tostring(def4 and def4.lightsActive) .. tostring(C1.on) .. (E.applies - applies0) .. "）")
+    -- 修訂號較舊的不套；壞的 l 整則丟（值不在 0..2、不是整數、個數不合、不是表）
+    CL.onServerCommand("block", blockMsg(100, { 1 }))
+    local bad = true
+    for i, l in ipairs({ { 5 }, { 1.5 }, { 1, 1 }, "x", { "1" } }) do
+        CL.onServerCommand("block", blockMsg(101 + i, l))
+        bad = bad and Basement.litAt(46001, Y4) == true
+    end
+    CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 110, b = { R1 }, l = { { 7 } } })
+    check(Basement.litAt(46001, Y4) == true and bad and def4.lightsActive == true,
+        "H4 修訂號較舊的不套、壞的 l 整則丟（block 與快照）（" .. tostring(bad) .. "）")
+    -- 客戶端讀進：開關照伺服器的值切房間燈（引擎的 load，手動模擬）之後 LoadChunk 照 L 切回，開關的值不動
+    C1.on = false
+    C1:switchLight(false)
+    C1.on = true
+    fire("LoadChunk", qc[46001]:getChunk())
+    check(def4.lightsActive == true and C1.on == true,
+        "H4 客戶端讀進後 LoadChunk 照 L 切房間燈，開關的值不動（" .. tostring(def4.lightsActive) .. tostring(C1.on) .. "）")
+    -- 擴建（多一格、重登錄）照 L（關），不照第一個開著的開關
+    CL.onServerCommand("block", blockMsg(120, { 1 }, { { 46000, Y4, 5, 1 } }))
+    reg()
+    local def5 = E.tile[tk(46001, Y4)]
+    check(E.applies > applies0 and def5 ~= nil and def5.lightsActive == false and C1.on == true,
+        "H4 擴建重登錄照 L（關），不照開著的開關（" .. tostring(def5 and def5.lightsActive) .. tostring(C1.on) .. "）")
+    -- 沒帶 l（舊版伺服器）：當沒記過，房間燈與開關不動
+    CL.onServerCommand("block", blockMsg(121, nil, { { 46000, Y4, 5, 1 } }))
+    reg()
+    check(Basement.litAt(46001, Y4) == nil and def5.lightsActive == false and C1.on == true,
+        "H4 沒帶 l：當沒記過、不切（" .. tostring(Basement.litAt(46001, Y4)) .. "）")
+    -- 快照拿掉的格子 L 清掉
+    CL.onServerCommand("block", blockMsg(122, { 2 }, { { 46000, Y4, 5, 1 } }))
+    CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 130, b = {}, l = {} })
+    check(not Basement.has(46001, Y4, Z) and Basement.litAt(46001, Y4) == nil,
+        "H4 快照拿掉的格子 L 清掉（" .. tostring(Basement.litAt(46001, Y4)) .. "）")
+    E.hangLoaded, Basement.recalcZ = nil, keepZ4
 
     for _, o in ipairs(gone) do o.gone = true end
     Store.open = realOpen
