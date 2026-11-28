@@ -1324,7 +1324,8 @@ function Basement.onChunk(chunk)
         local swTile = server and swTiles[k]
         if r or swTile then
             local sq = chunk:getGridSquare(lx, ly, Z)
-            if sq and not sq:getRoom() and not swTile then
+            local bare = sq and not sq:getRoom() and not swTile
+            if bare then
                 if server then
                     grid = grid or getWorld():getMetaGrid()
                     local def = grid:getRoomAt(x0 + lx, y0 + ly, Z)
@@ -1344,7 +1345,10 @@ function Basement.onChunk(chunk)
                     if not ps[c] then ps[c] = { x0 + 4, y0 + 4 } end
                     found = true
                 end
-            elseif sq and (swTile or not server) then
+            end
+            -- 單機沒掛房間的格子（等重掛）也照校正：引擎讀檔沒蓋它的值（沒有房間），磁碟上是卸載那時的舊值，onApplied 只切房間燈、
+            -- 不改開關的值。多人客戶端沒掛房間的不交給 onSwitches（切不到房間燈）
+            if sq and (swTile or (not server and (single or not bare))) then
                 -- 牆上開關照那一間的房間燈 L（帳本）：伺服器把沒接燈的設成 L（chunk 沒載入時沒跟到的；之後才送給客戶端，
                 -- ServerMap.java:944-966）；單機沒接燈的設成 L，接了燈的與 L 沒記過的照記號 builderOn；多人客戶端不改值。
                 -- 單機與客戶端有改的、L 記過的交給 onSwitches 切房間燈。伺服器的開關格上已經沒有牆上開關就不再算開關格
@@ -1534,21 +1538,27 @@ local function pushLit(id)
 end
 
 -- 伺服器與單機：(x, y) 那一間的房間燈切成 on。mark＝這一格是牆上開關那格，也記下來（伺服器上同時記成開關格）；同一間記過的
--- 每一格都寫 on，記憶體與帳本都寫（帳本寫不進只記 log，這一場照記憶體）。回 L 有沒有變；伺服器上變了就推 block
+-- 每一格都寫 on，記憶體與帳本都寫（帳本寫不進只記 log，這一場照記憶體）。記憶體已經是 on 的格不再寫帳本：一次按切到同一間
+-- 幾個開關時（Circuits 的 apply 每個都叫）只有第一次真的寫。回 L 有沒有變；伺服器上變了就推 block
 function Basement.setLit(x, y, on, mark)
     local k = key(x, y)
     local id = cells[k]
     if isClient() or not id or type(on) ~= "boolean" then return false end
     if mark and isServer() and not swTiles[k] then Basement.setSwitchTile(x, y, true) end
     local b, was = blocks[id], Basement.litAt(x, y)
-    if mark and roomLit[k] == nil then roomLit[k] = on end
+    local fresh = mark and roomLit[k] == nil
+    if fresh then roomLit[k] = on end
     local r, saved, any = b.room[k], Basement.saved, false
     for kk, t in pairs(b.tiles) do
-        if roomLit[kk] ~= nil and b.room[kk] == r then
-            roomLit[kk], any = on, true
-            local fine, done = true, true
-            if saved then fine, done = pcall(saved.lit, t[1], t[2], on) end
-            if not (fine and done) then print(LOG .. "light not recorded at " .. t[1] .. "," .. t[2] .. " " .. tostring(done)) end
+        local l = roomLit[kk]
+        if l ~= nil and b.room[kk] == r then
+            any = true
+            if l ~= on or (fresh and kk == k) then
+                roomLit[kk] = on
+                local fine, done = true, true
+                if saved then fine, done = pcall(saved.lit, t[1], t[2], on) end
+                if not (fine and done) then print(LOG .. "light not recorded at " .. t[1] .. "," .. t[2] .. " " .. tostring(done)) end
+            end
         end
     end
     local changed = any and was ~= on
@@ -1672,6 +1682,11 @@ function Basement.setRooms(rooms, v)
             end
             renumber(id, room, b.rooms + #rooms)
             b.v, out[id] = v, true
+        elseif lit and b.v == v then
+            -- 同一版（換大區時新快照多涵蓋了這一塊的格子）：分房照舊，L 是同一份真值，新到的格子照樣補上
+            for k, i in pairs(got) do
+                if roomLit[k] ~= lit[i] then roomLit[k], flip[i] = lit[i], true end
+            end
         end
         if b.fresh then
             for k in pairs(got) do b.fresh[k] = nil end

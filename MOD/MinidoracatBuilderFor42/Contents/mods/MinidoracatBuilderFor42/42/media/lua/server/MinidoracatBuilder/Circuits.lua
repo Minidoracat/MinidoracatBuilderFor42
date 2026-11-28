@@ -1075,6 +1075,7 @@ if ISToggleLightAction and not B.toggleComplete then
     ISToggleLightAction.complete = function(self)
         local o = self.object
         local got, was = pcall(function() return o:isActivated() end)
+        if not got then was = nil end -- 讀不到才當不知道（不能寫 got and was or nil：was＝false 會變 nil）
         local ok, r = pcall(MinidoracatBuilder.Circuits.onToggle, self)
         if ok and r ~= nil then return r end
         if not ok then
@@ -1083,7 +1084,7 @@ if ISToggleLightAction and not B.toggleComplete then
         end
         local done = MinidoracatBuilder.toggleComplete(self)
         if done then
-            local fine, e = pcall(MinidoracatBuilder.Circuits.vanillaToggled, o, got and was or nil)
+            local fine, e = pcall(MinidoracatBuilder.Circuits.vanillaToggled, o, was)
             if not fine then print(LOG .. "circuit remember failed: " .. tostring(e)) end
         end
         return done
