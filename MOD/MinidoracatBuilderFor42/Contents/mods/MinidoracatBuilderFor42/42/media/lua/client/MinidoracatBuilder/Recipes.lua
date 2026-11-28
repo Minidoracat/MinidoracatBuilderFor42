@@ -398,6 +398,7 @@ local advance, endRow -- 拖一排的下一格、一排結束（下面「拖一�
 -- check／silent／onDone（照圖蓋送的，Recipes.runCells） }
 local rows = {}
 local function follow()
+    local R = MinidoracatBuilder.RoofShow if R then R.restore() end -- 動態掛的 OnTick 第一次排在 RoofShow 換上之後；下一格要驗格子
     local keep, t = {}, getTimestampMs()
     for _, a in ipairs(live) do
         local held = getCell():getDrag(a.pn) == a.cursor

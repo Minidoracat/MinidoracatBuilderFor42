@@ -227,8 +227,12 @@ function Catalog.start()
     job = { stage = 1, list = list, named = named, i = 0, n = list:size(), j = 0, modNames = {},
         t0 = now(), ticks = 0, busy = 0, maxMs = 0, keep = keep, seal = MinidoracatBuilder.Entry.SEAL }
     Catalog.state = "running"
-    -- 經模組表呼叫 step：E2E 量測可以換成包一層自訂事件的版本
-    tickFn = function() Catalog.step(BUDGET_MS) end
+    -- 經模組表呼叫 step：E2E 量測可以換成包一層自訂事件的版本。動態掛的第一次執行排在 RoofShow 換上之後：先換回
+    -- （掃描讀 sprite 的 grid，樓上的屋頂「真的屋頂」換著假 grid）
+    tickFn = function()
+        local R = MinidoracatBuilder.RoofShow if R then R.restore() end
+        Catalog.step(BUDGET_MS)
+    end
     Events.OnTickEvenPaused.Add(tickFn)
 end
 

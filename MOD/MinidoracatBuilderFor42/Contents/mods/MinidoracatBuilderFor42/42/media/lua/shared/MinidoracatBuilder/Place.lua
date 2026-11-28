@@ -2142,6 +2142,7 @@ Events.OnObjectAdded.Add(function(obj) MinidoracatBuilder.Place.onAdded(obj) end
 --   圖塊包拿掉後的空圖門、窗簾：只在伺服器排隊，下一個 OnTickEvenPaused 換成原版門、窗簾拆掉（下面「空圖門」一段）。
 local relinkQueue, relinking = {}, false
 local function relinkTick()
+    local R = MinidoracatBuilder.RoofShow if R then R.restore() end -- 讀檔時掛的 OnTick 第一次排在 RoofShow 換上之後；relink 改物件
     local Overlays = MinidoracatBuilder.Overlays
     if not (Overlays and Overlays.instance) then return end
     local list = relinkQueue

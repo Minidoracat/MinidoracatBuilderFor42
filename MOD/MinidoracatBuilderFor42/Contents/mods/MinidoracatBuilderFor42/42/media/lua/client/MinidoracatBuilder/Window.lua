@@ -3840,6 +3840,7 @@ if first then
         local ur = o:addComboBox("UpperRoofs", "UI_MinidoracatBuilder_UpperRoofs")
         ur:addItem("UI_MinidoracatBuilder_UpperRoofs_Off", false)
         ur:addItem("UI_MinidoracatBuilder_UpperRoofs_Ghost", true)
+        ur:addItem("UI_MinidoracatBuilder_UpperRoofs_Real", false)
         o:addDescription("UI_MinidoracatBuilder_UpperRoofs_tooltip")
         local op = o:addComboBox("WindowOpacity", "UI_MinidoracatBuilder_Opacity")
         -- addItem 會 getText，getText 對回傳的字做 formatted；字面的 "100%" 格式不合法，引擎印錯誤時又把帶著這個字的訊息

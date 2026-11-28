@@ -35750,10 +35750,16 @@ end)()
     local real = { cell = getCell, world = getWorld, spec = getSpecificPlayer, player = getPlayer, clock = getTimestampMs,
         opts = B.Window and B.Window.options, n = getNumActivePlayers, climate = getClimateManager }
     local drawn = {}
-    local function roof(name, id, t)
-        local o = { type = t or T.WestRoofB }
+    -- 「真的屋頂」：setSpriteGrid（非 nil）與 sq:set 的次數、標髒的格
+    local gridSets, sqSets, dirt = 0, 0, {}
+    local function roof(name, id, t, keys)
+        local o = { type = t or T.WestRoofB, keys = keys }
         local s = sprite(name, id, o)
         function s:setTileType(v) o.type = v end
+        function s:setSpriteGrid(g)
+            if g then gridSets = gridSets + 1 end
+            self.grid = g
+        end
         function s:RenderGhostTileColor(x, y, z, r, g, b, a) drawn[#drawn + 1] = { name, x, y, z, r, a } end
         return s
     end
@@ -35761,7 +35767,7 @@ end)()
     local function key(x, y, z) return x .. "," .. y .. "," .. z end
     local function mk(x, y, z, o)
         o = o or {}
-        local s = { objs = o.objs or {}, slope = o.slope }
+        local s = { objs = o.objs or {}, slope = o.slope, props = {} }
         function s:getX() return x end
         function s:getY() return y end
         function s:getZ() return z end
@@ -35772,7 +35778,10 @@ end)()
         function s:getStairPillar() return nil end
         function s:HasStairsBelow() return false end
         function s:hasFloorAtTopOfStairs() return o.top == true end
-        function s:has() return false end
+        function s:has(k) return type(k) == "string" and self.props[k] == true end
+        function s:set(k) sqSets = sqSets + 1 self.props[k] = true end
+        function s:unset(k) self.props[k] = nil end
+        function s:invalidateRenderChunkLevel() dirt[#dirt + 1] = key(x, y, z) end
         function s:HasSlopedRoof() return self.slope == true end
         function s:getObjects() return javaList(self.objs) end
         W[key(x, y, z)] = s
@@ -36093,6 +36102,243 @@ end)()
     check(hooks() == "000", "兩個屋頂選項都關：回呼全摘（" .. hooks() .. "）")
     tickRS()
 
+    -- 12. 「真的屋頂」：樓上斜屋頂片暫時掛 8 層 grid、格子 set SpriteGridPos，引擎整格照畫；換回零殘留、不換的情況改畫虛影
+    local realGrid, realFbo = IsoSpriteGrid, FBORenderChunk
+    IsoSpriteGrid = { new = function(w, h, levels)
+        local g = { levels = levels, at = {} }
+        function g:setSprite(x, y, z, spr) self.at[x .. "," .. y .. "," .. z] = spr end
+        function g:getSprite(x, y, z) return self.at[x .. "," .. y .. "," .. z] end
+        function g:getLevels() return self.levels end
+        function g:getAnchorSprite() return self.at["0,0,0"] end
+        return g
+    end }
+    FBORenderChunk = { DIRTY_REDRAW = 1024 }
+    local drag, asleep = nil, false
+    cellObj.getDrag = function() return drag end
+    p.isAsleep = function() return asleep end
+    local function rsFn(ev)
+        for _, f in ipairs(handlers[ev] or {}) do
+            if debug.getinfo(f, "S").source:find("RoofShow", 1, true) then return f end
+        end
+    end
+    local renderedRS, savingRS = rsFn("OnPostRender"), rsFn("OnSave")
+    -- 一幀：tick（換回、排到最後、停了就 flush）→ OnTick 的 frame 換上 → 引擎畫世界（look）→ OnPostRender（換回、畫虛影）
+    local function step(look)
+        tickRS()
+        rsFn("OnTick")()
+        if look then look() end
+        renderedRS()
+        render()
+    end
+    local sqA, sqB, sqF = W[key(301, 301, 1)], W[key(303, 303, 1)], W[key(302, 301, 1)]
+    local function on() return hA.grid ~= nil and hB.grid ~= nil and sqA.props.SpriteGridPos and sqB.props.SpriteGridPos end
+    local function clean()
+        return hA.grid == nil and hB.grid == nil and not sqA.props.SpriteGridPos and not sqB.props.SpriteGridPos
+            and not sqF.props.SpriteGridPos
+    end
+    px, py, pz = 304, 304, 0
+    always.v, upper.v = true, 2
+    RS.sync()
+    check(UR.MODES[3] == "real", "下拉第 3 項真的屋頂（只往後加）")
+    gridSets, sqSets = 0, 0
+    for _ = 1, 3 do now = now + 600 step() end
+    check(gridSets == 0 and sqSets == 0 and names() == HSET,
+        "半透明：setSpriteGrid、sq:set 0 次，照畫虛影（" .. gridSets .. "/" .. sqSets .. "）")
+    upper.v = 3
+    RS.sync()
+    now = now + 600 step() -- 這一幀才照「真的屋頂」重掃
+    dirt = {}
+    local layout, during = false, false
+    step(function()
+        during = on()
+        local g = hA.grid
+        layout = g ~= nil and g:getLevels() == 8 and g:getSprite(0, 0, 7) == hA and g:getAnchorSprite() == nil
+    end)
+    check(during and not sqF.props.SpriteGridPos, "換上：real 格兩片斜屋頂掛 grid、兩格 set SpriteGridPos；只有平屋頂的格不動")
+    check(layout, "grid 8 層、sprite 在第 7 層、第 0 層空著（getAnchorSprite 回 nil）")
+    check(names() == "roofs_ur_01_0 roofs_ur_01_1", "換了那一幀：real 格上的片與依附的封板不畫虛影，其他照畫（" .. names() .. "）")
+    check(clean(), "OnPostRender 之後：grid 全回 nil、SpriteGridPos 全清")
+    table.sort(dirt)
+    check(table.concat(dirt, " ") == "301,301,1 303,303,1", "換上第一幀：兩個 real 格各標髒一次（" .. table.concat(dirt, " ") .. "）")
+    dirt, gridSets = {}, 0
+    for _ = 1, 5 do step() end
+    check(#dirt == 0 and gridSets == 10, "站著 5 幀：每幀照換（" .. gridSets .. "）、不再標髒（" .. #dirt .. "）")
+    check(pcall(RS.restore) and pcall(RS.restore) and clean(), "換回連叫兩次不出錯")
+    -- UR.draw 開頭的 RS.restore：換著時直接叫 draw（不經 RoofShow 的 OnPostRender），重掃前先換回，real 格照收
+    tickRS()
+    rsFn("OnTick")()
+    RS.touch()
+    now = now + 600 render()
+    local rnKept = on()
+    check(clean() and not rnKept, "換著時直接叫 UR.draw：開頭先換回（grid、SpriteGridPos 全清）再重掃")
+    step()
+    local rnOn
+    step(function() rnOn = on() end)
+    check(rnOn, "那次重掃照收 real 格（不會把自己 set 的 SpriteGridPos 當成本來就有的）")
+    -- 換上中途出錯：已經掛上的照樣換回
+    local setB = hB.setSpriteGrid
+    hB.setSpriteGrid = function(self, g) if g then error("boom") end return setB(self, g) end
+    tickRS()
+    local okBoom = pcall(rsFn("OnTick"))
+    local half = hA.grid ~= nil
+    RS.restore()
+    hB.setSpriteGrid = setB
+    check(not okBoom and half and clean(), "換上中途出錯：已經掛上的 grid 換回時照清")
+    renderedRS()
+    -- real 格變了：舊的與新的都標髒
+    W[key(303, 303, 1)].objs = {}
+    RS.touch()
+    now = now + 600 step()
+    dirt = {}
+    step()
+    table.sort(dirt)
+    check(table.concat(dirt, " ") == "301,301,1 301,301,1 303,303,1", "real 格少了一格：舊的兩格與新的一格都標髒（" .. table.concat(dirt, " ") .. "）")
+    W[key(303, 303, 1)].objs = { obj(hB) }
+    RS.touch()
+    now = now + 600 step() step()
+    -- 不換的情況
+    drag, dirt = {}, {}
+    local idleOn
+    step(function() idleOn = hA.grid ~= nil end)
+    check(not idleOn and #dirt == 2 and names() == HSET,
+        "手上拿著別的游標、不拿本工具：不換、整片畫虛影，烤過的兩格標髒一次（" .. #dirt .. "）")
+    dirt = {}
+    step()
+    check(#dirt == 0, "繼續拿著：不再標髒")
+    B.Cursor.beforeWorldRender({ player = 0 })
+    local cursorOn = on()
+    RS.restore()
+    check(cursorOn, "本工具的游標（不是 idle）：照換")
+    drag = nil
+    step()
+    local function never(label)
+        local was = false
+        gridSets, sqSets = 0, 0
+        step(function() was = hA.grid ~= nil or sqA.props.SpriteGridPos end)
+        step(function() was = was or hA.grid ~= nil or sqA.props.SpriteGridPos end)
+        check(not was and gridSets == 0 and sqSets == 0, label .. "：不換（" .. gridSets .. "/" .. sqSets .. "）")
+    end
+    px = 304 + 9
+    never("離上次掃描點超過 8 格（傳送、還沒重掃）")
+    px, pz = 304, -2
+    never("地下室")
+    px, py, pz = 350, 350, 0
+    now = now + 600
+    never("玩家蓋的結構下（孤立結構）")
+    px, py = 304, 304
+    now = now + 600 step()
+    asleep = true
+    never("睡著")
+    asleep = false
+    getNumActivePlayers = function() return 2 end
+    never("分割畫面")
+    getNumActivePlayers = function() return 1 end
+    step()
+    tickRS()
+    savingRS()
+    rsFn("OnTick")()
+    check(clean(), "存檔畫縮圖（OnSave）之後：不換")
+    renderedRS()
+    step()
+    check(sqA.props.SpriteGridPos == nil, "存檔之後下一次 tick：照常（換回乾淨）")
+    -- 本來就有 SpriteGridPos 的格（多格家具）：不 set、也不清掉
+    sqB.props.SpriteGridPos = true
+    local keptB
+    step(function() keptB = sqB.props.SpriteGridPos end)
+    check(keptB and sqB.props.SpriteGridPos == true and not sqA.props.SpriteGridPos, "本來就有 SpriteGridPos 的格：換回後照樣留著")
+    sqB.props.SpriteGridPos = nil
+    -- 本來就有 grid 的、能搬的斜屋頂片不收
+    local legit = IsoSpriteGrid.new(2, 1, 1)
+    hA.grid = legit
+    RS.touch()
+    now = now + 600 render() -- 只重掃不換（sprite 的 grid 是載入時就有的，不會在兩次掃描之間冒出來）
+    local aOn
+    step(function() aOn = sqA.props.SpriteGridPos end)
+    check(not aOn and hA.grid == legit, "本來就有 grid 的斜屋頂片：不收、它的 grid 不動")
+    hA.grid = nil
+    local mv = roof("urm_01_0", 42130, nil, { IsMoveAble = "" })
+    W[key(303, 303, 1)].objs = { obj(mv) }
+    RS.touch()
+    now = now + 600 step()
+    local bOn
+    step(function() bOn = sqB.props.SpriteGridPos or mv.grid ~= nil end)
+    check(not bOn and sqA.props.SpriteGridPos == nil, "能搬的（IsMoveAble）斜屋頂片：不收")
+    W[key(303, 303, 1)].objs = { obj(hB) }
+    RS.touch()
+    now = now + 600 step() step()
+    -- 動態掛的處理器：第一次執行排在換上之後，讀 sprite 的 grid 前先換回（目錄整理照實跑一次）
+    local reads = 0
+    local function spy(s)
+        local g = s.getSpriteGrid
+        s.getSpriteGrid = function(self)
+            if self.grid and self.grid.levels == 8 then reads = reads + 1 end
+            return g(self)
+        end
+        return g
+    end
+    world({ hA, hB })
+    B.Catalog.state = nil
+    B.Catalog.start()
+    local catTick = handlers.OnTickEvenPaused[#handlers.OnTickEvenPaused]
+    local gA, gB = spy(hA), spy(hB)
+    tickRS()
+    rsFn("OnTick")()
+    local catOn = on()
+    catTick()
+    hA.getSpriteGrid, hB.getSpriteGrid = gA, gB
+    RS.restore()
+    renderedRS()
+    check(catOn and reads == 0, "換著時才掛上的目錄整理：先換回才讀 sprite 的 grid（讀到假 grid " .. reads .. " 次）")
+    for _ = 1, 50 do if B.Catalog.step() then break end end
+    -- 動態掛的 OnTick／OnTickEvenPaused：處理器第一行先 RoofShow.restore；不讀 sprite、不動地上格子的列在這裡寫理由
+    local NO_RESTORE = {
+        ["Admin.lua:poll"] = "沙盒選項輪詢", ["Client.lua:registerSoon"] = "登錄地下室房間",
+        ["Client.lua:rescueTick"] = "只看格子站不站得住", ["Client.lua:watchTick"] = "燈開關的屬性",
+        ["Menu.lua:tick"] = "視窗拉到最上層", ["RoofShow.lua:frame"] = "換上的就是它", ["RoofShow.lua:paused"] = "換上的就是它",
+        ["Capture.lua:onTick"] = "Capture.step 開頭就換回", ["Ledger.lua:settleLoaded"] = "伺服器帳本補登",
+        ["Basement.lua:flush"] = "地下室（z < 0）的土牆", ["Basement.lua:flushGrow"] = "登錄地下室房間",
+        ["Place.lua:flush"] = "推區域位元、補門的耐久", ["Place.lua:recheck"] = "比對區域位元",
+        ["Place.lua:fixTick"] = "空圖門換原版門（OnTickEvenPaused，暫停時沒有載入）",
+    }
+    local bad, seenH = {}, 0
+    local win = package.config:sub(1, 1) == "\\"
+    local pipe = io.popen(win and ('dir /s /b "' .. MEDIA:gsub("/", "\\") .. '\\*.lua"') or ("find '" .. MEDIA .. "' -name '*.lua'"))
+    for path in pipe:lines() do
+        local fh = assert(io.open(path, "rb"))
+        local lines = {}
+        for l in fh:lines() do lines[#lines + 1] = l end
+        fh:close()
+        local file = path:match("([^/\\]+)$")
+        for i, l in ipairs(lines) do
+            local name = not l:find("^Events") and l:match("Events%.OnTick%a*%.Add%(([%a_][%w_]*)%)")
+            if name then
+                seenH = seenH + 1
+                local def
+                for j = i - 1, 1, -1 do
+                    if lines[j]:find("function%s+" .. name .. "%(") or lines[j]:find(name .. "%s*=%s*function%(") then def = j break end
+                end
+                local body = def and lines[def + 1] or ""
+                if not (NO_RESTORE[file .. ":" .. name] or body:find("restore()", 1, true)) then
+                    bad[#bad + 1] = file .. ":" .. i .. " " .. name
+                end
+            end
+        end
+    end
+    pipe:close()
+    check(seenH >= 20 and #bad == 0, "動態掛的 OnTick 處理器（" .. seenH .. " 個）：第一行先換回，或寫明不必（" .. table.concat(bad, " ") .. "）")
+    -- 切回半透明：烤過的格子重畫一次，之後 0 次
+    step()
+    dirt = {}
+    upper.v = 2
+    RS.sync()
+    local backN = #dirt
+    gridSets, sqSets, dirt = 0, 0, {}
+    step() step()
+    check(backN == 2 and #dirt == 0 and gridSets == 0 and sqSets == 0, "切回半透明：烤過的兩格標髒一次（" .. backN .. "），之後不換不標")
+    always.v = false
+    RS.sync()
+    tickRS()
+    IsoSpriteGrid, FBORenderChunk = realGrid, realFbo
     getCell, getWorld, getSpecificPlayer, getPlayer, getTimestampMs = real.cell, real.world, real.spec, real.player, real.clock
     B.Window.options, getNumActivePlayers, getClimateManager = real.opts, real.n, real.climate
 end)()
