@@ -1,5 +1,6 @@
 -- 本 MOD 挖的地下室的格子帳本（只在伺服器）：一格一筆，鍵＝Store.pos、
--- 值＝{ r＝房號 }（同一塊裡號碼一樣又連在一起的格子是同一間，Basement.saved）或空表（沒記房號；只有一間的塊不記），同樣的值
+-- 值＝{ r＝房號?, l＝房間燈? }：r 同一塊裡號碼一樣又連在一起的格子是同一間（Basement.saved），沒有＝沒記房號（只有一間的塊不記）；
+-- l＝那一間最後一次被切的房間燈（只記在牆上開關那格，Basement.setLit；不是 boolean 當沒記）。同樣的值
 -- 整本共用一個對照表項。算不算室內、哪裡是外邊以這裡為準；鍵只由伺服器寫（Server.complete → commit），
 -- 不收客戶端指令。開服載入進 Basement 的集合、當下登錄進引擎；挖了就延後一起登錄、推給附近的玩家。
 -- 存檔在 Store（gos_MinidoracatBuilderBasements_<n>.bin，跟世界一起存檔、一起回溯）。
@@ -31,13 +32,25 @@ local function roomOf(v)
     local r = v.r
     return type(r) == "number" and r >= 1 and r == math.floor(r) and r or nil
 end
-local function sig(v)
-    local r = roomOf(v)
-    return r and "b" .. r or "b"
+local function litOf(v)
+    local l = v.l
+    if type(l) == "boolean" then return l end
+    return nil
 end
-local ROOM = {} -- 房號 → 值（共用，記進去之後不改）
+local function sig(v)
+    local l = litOf(v)
+    return "b" .. (roomOf(v) or "") .. (l == nil and "" or l and "+" or "-")
+end
+local VAL = {} -- 簽名 → 值（共用，記進去之後不改）
+local function val(r, l)
+    local v = { r = r, l = l }
+    local s = sig(v)
+    VAL[s] = VAL[s] or v
+    return VAL[s]
+end
 
--- 開服分房與分房變了之後寫回（Basement.splitAll、refresh）用的房號讀寫。只換帳本裡已經有的格子（鍵只由 commit 加）
+-- 開服分房與分房變了之後寫回（Basement.splitAll、refresh）用的房號讀寫，與房間燈（Basement.setLit、clearLit）。只換帳本裡
+-- 已經有的格子（鍵只由 commit 加）；換房號保留那格的 l、設 l 保留房號
 local function savedRooms()
     return {
         get = function(x, y)
@@ -47,9 +60,16 @@ local function savedRooms()
         end,
         put = function(x, y, r)
             local k = Store.pos(x, y, Z)
-            if not (k and S:get(k)) then return true end
-            ROOM[r] = ROOM[r] or { r = r }
-            return S:put(k, ROOM[r])
+            local v = k and S:get(k)
+            if not v then return true end
+            return S:put(k, val(r, litOf(v)))
+        end,
+        lit = function(x, y, l)
+            local k = Store.pos(x, y, Z)
+            local v = k and S:get(k)
+            if not v then return false end
+            if litOf(v) == l then return true end
+            return S:put(k, val(roomOf(v), l))
         end,
     }
 end
@@ -89,12 +109,17 @@ function BasementLedger:initSystem()
     self.system:setObjectSyncKeys({})
     S = Store.open(NAME, { id = "basements", label = "basement", valid = valid, sig = sig })
     Basement.saved = savedRooms()
-    local tiles = {}
-    S:each(function(k)
+    local tiles, lit = {}, {}
+    S:each(function(k, v)
         local x, y, z, edge = Store.unpos(k)
-        if z == Z and edge == 0 then tiles[#tiles + 1] = { x, y } end
+        if z == Z and edge == 0 then
+            tiles[#tiles + 1] = { x, y }
+            local l = litOf(v)
+            if l ~= nil then lit[#lit + 1] = { x, y, l } end
+        end
     end)
     Basement.add(tiles)
+    Basement.loadLit(lit)
     S:summary()
     BasementLedger.instance = self
     started = false

@@ -40,9 +40,13 @@ local OTHER = { N = "W", W = "N" }
 -- 兩邊的棟都留著。unhung[棟]＝{ [鍵]＝{ x, y } }，客戶端與單機：沒有 .lotheader 的地圖格重新讀進後有格子沒掛房間
 -- （Basement.onChunk 記那塊 chunk 的中心），或一間的第一個開關（Basement.relight 記開關那格），等有本機玩家走近其中一點
 -- 才整棟重登錄（Basement.rehang、registerNear），或它角上那一塊本來就要登錄時順便重建；不放進 redo：單機的巡查、延後批次
--- 在任何距離都會重建 redo。swTiles[鍵]＝專用伺服器上裝了牆上開關的格子（不放進引擎房間，Basement.setSwitchTile）
--- Basement.saved＝伺服器與單機的帳本記的房號（BasementLedger 設：get(x, y)＝房號或 nil、put(x, y, 房號)＝記成了沒）；客戶端是 nil
+-- 在任何距離都會重建 redo。swTiles[鍵]＝專用伺服器上裝了牆上開關的格子（不放進引擎房間，Basement.setSwitchTile）。
+-- roomLit[鍵]＝房間燈 L（那一間最後一次被切的房間開關值，Basement.setLit）：伺服器與單機只記在牆上開關那格（帳本 l 的鏡像，
+-- 伺服器上 swTiles 包含這些格），多人客戶端是伺服器送來的那一間每格都有（setRooms）
+-- Basement.saved＝伺服器與單機的帳本記的房號（BasementLedger 設：get(x, y)＝房號或 nil、put(x, y, 房號)＝記成了沒、
+-- lit(x, y, L 或 nil)＝記成了沒，格子不在帳本回 false）；客戶端是 nil
 local cells, blocks, bof, redo, unhung, swTiles, lastId = {}, {}, {}, {}, {}, {}, 0
+local roomLit = {}
 local anyCell = false -- 這一份加過格子沒有（Basement.any）：沒有地下室的存檔不讀格子、不排登錄
 
 local function inRange(x, y)
@@ -154,7 +158,7 @@ local function drop(gone)
     for k, id in pairs(cells) do was[k] = id .. ":" .. blocks[id].room[k] end
     for _, k in ipairs(gone) do
         local t = blocks[cells[k]].tiles[k]
-        dead[k], swTiles[k] = true, nil
+        dead[k], swTiles[k], roomLit[k] = true, nil, nil
         unhang(t[1], t[2])
         local r = bof[k]
         if r then r.tiles[k], bof[k], redo[r] = nil, nil, true end
@@ -802,7 +806,10 @@ local function serverRoom(ts, r, cell)
         local k = key(t[1], t[2])
         if swTiles[k] then
             local sq = cell:getGridSquare(t[1], t[2], Z)
-            if sq and not wallSwitchOn(sq) then swTiles[k] = nil end
+            if sq and not wallSwitchOn(sq) then
+                swTiles[k] = nil
+                Basement.clearLit(t[1], t[2])
+            end
         end
         if swTiles[k] then
             sw[#sw + 1] = t
@@ -1444,6 +1451,89 @@ function Basement.setSwitchTile(x, y, on)
         due[k] = blocks[cells[k]].tiles[k]
     end
     later()
+end
+
+-- 房間燈 L（roomLit）。帳本開服載入（BasementLedger.initSystem）：list＝{ { x, y, L }, ... }；伺服器上這些格是開關格
+-- （不走 setSwitchTile：這時還沒登錄、沒有格子）
+function Basement.loadLit(list)
+    local server = isServer()
+    for _, t in ipairs(list) do
+        local k = key(t[1], t[2])
+        if cells[k] then
+            roomLit[k] = t[3]
+            if server then swTiles[k] = true end
+        end
+    end
+end
+
+-- 塊 id 每間的 L：{ [房號]＝true／false }，沒記過的間沒有。同一間有一格開就算開
+function Basement.lits(id)
+    local b, out = blocks[id], {}
+    if not b then return out end
+    for k in pairs(b.tiles) do
+        local l = roomLit[k]
+        if l ~= nil then
+            local r = b.room[k]
+            out[r] = out[r] or l
+        end
+    end
+    return out
+end
+
+-- (x, y) 所在那一間的 L；沒記過、不在集合裡回 nil
+function Basement.litAt(x, y)
+    local k = key(x, y)
+    local id = cells[k]
+    if not id then return nil end
+    if isClient() then return roomLit[k] end
+    return Basement.lits(id)[blocks[id].room[k]]
+end
+
+-- 伺服器：那一間的 L 變了，整塊推給附近的玩家（同 refresh）
+local function pushLit(id)
+    local L = isServer() and MinidoracatBuilder.BasementLedger
+    if not L then return end
+    local all = {}
+    for _, t in pairs(blocks[id].tiles) do all[#all + 1] = t end
+    L.sendBlock(Basement.byRoom(all))
+end
+
+-- 伺服器與單機：(x, y) 那一間的房間燈切成 on。mark＝這一格是牆上開關那格，也記下來（伺服器上同時記成開關格）；同一間記過的
+-- 每一格都寫 on，記憶體與帳本都寫（帳本寫不進只記 log，這一場照記憶體）。回 L 有沒有變；伺服器上變了就推 block
+function Basement.setLit(x, y, on, mark)
+    local k = key(x, y)
+    local id = cells[k]
+    if isClient() or not id or type(on) ~= "boolean" then return false end
+    if mark and isServer() and not swTiles[k] then Basement.setSwitchTile(x, y, true) end
+    local b, was = blocks[id], Basement.litAt(x, y)
+    if mark and roomLit[k] == nil then roomLit[k] = on end
+    local r, saved, any = b.room[k], Basement.saved, false
+    for kk, t in pairs(b.tiles) do
+        if roomLit[kk] ~= nil and b.room[kk] == r then
+            roomLit[kk], any = on, true
+            local fine, done = true, true
+            if saved then fine, done = pcall(saved.lit, t[1], t[2], on) end
+            if not (fine and done) then print(LOG .. "basement light not recorded at " .. t[1] .. "," .. t[2] .. " " .. tostring(done)) end
+        end
+    end
+    local changed = any and was ~= on
+    if changed then pushLit(id) end
+    return changed
+end
+
+-- (x, y) 不再是記 L 的格子（最後一個牆上開關拆掉、開關格上已經沒有開關）：記憶體與帳本都清掉，房號留著
+function Basement.clearLit(x, y)
+    local k = key(x, y)
+    local id = cells[k]
+    if roomLit[k] == nil or isClient() then return end
+    local was = Basement.litAt(x, y)
+    roomLit[k] = nil
+    local saved = Basement.saved
+    if saved then
+        local fine, done = pcall(saved.lit, x, y, nil)
+        if not (fine and done) then print(LOG .. "basement light not cleared at " .. x .. "," .. y .. " " .. tostring(done)) end
+    end
+    if id and Basement.litAt(x, y) ~= was then pushLit(id) end
 end
 
 -- 伺服器與單機：(x, y, z) 那格或它北、西兩條邊上的東西變了（Place.repush、Place.onAboutToBeRemoved），它所在的塊排進

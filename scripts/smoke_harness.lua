@@ -32588,6 +32588,124 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     Menu.targets, Menu.tiles, Menu.planBoxes = keep.targets, keep.tiles, keep.boxes
 end)()
 
+print("房間燈 L 進地下室帳本（N4＋#7＋#10）：帳本值、記憶體、伺服器與單機的開關、多人客戶端")
+;(function()
+    local B = MinidoracatBuilder
+    local Basement, Ledger, Store, Circuits = B.Basement, B.BasementLedger, B.Store, B.Circuits
+    local Z, NAME = -1, "MinidoracatBuilderBasements"
+    local E, undo, ug, tk = HARNESS_ENGINE()
+    local keep = { isServer, isClient, getOnlinePlayers, instanceof, getNumActivePlayers, getSpecificPlayer }
+    local ticks = handlers.OnTick
+    handlers.OnTick = {}
+    local here = {}
+    local function setMode(server, client, ...)
+        isServer = function() return server end
+        isClient = function() return client end
+        here = { ... }
+    end
+    getOnlinePlayers = function() return javaList(here) end
+    getNumActivePlayers = function() return #here end
+    getSpecificPlayer = function(n) return here[n + 1] end
+    setMode(true, false)
+    local realInst = instanceof
+    instanceof = function(o, cls)
+        if cls == "IsoLightSwitch" then return type(o) == "table" and o.light == true end
+        return realInst(o, cls)
+    end
+    local function cell(x, y, f)
+        local sq = ug(x, y, nil, f and { flags = f } or nil)
+        function sq:isUserDefinedRoom() return false end
+        return sq
+    end
+    local function extend(o)
+        function o:setActivated(v) self.on = v end
+        function o:syncIsoObject() self.synced = (self.synced or 0) + 1 end
+        function o:getObjectIndex() return self.gone and -1 or 0 end
+        function o:hasLightBulb() return true end
+        function o:getKeyId() return self.keyId or -1 end
+        function o:setKeyId(v) self.keyId = v end
+        function o:getSpriteGridObjectsIncludingSelf() return javaList({ self }) end
+        function o:isConnectedSpriteGridObject() return false end
+        function o:addLightSourceFromSprite() end
+        function o:setRenderYOffset() end
+        function o:setMovedThumpable() end
+        function o:setExplored() end
+        function o:getContainerCount() return 0 end
+        return o
+    end
+    local function wallSwitch(sq, on) -- 原版建的牆上開關（不經本工具，不記開關格）
+        local o = extend(E.switch(sq))
+        if on ~= nil then o.on = on end
+        return o
+    end
+    local function val(x, y) return HARNESS_LEDGER(NAME, Store.pos(x, y, Z)) end
+    -- 拿這一場的帳本（S）：包 Store.open，重開服時記下
+    local realOpen, S = Store.open, nil
+    Store.open = function(name, o)
+        local s = realOpen(name, o)
+        if name == NAME then S = s end
+        return s
+    end
+    HARNESS_REOPEN(Ledger)
+
+    -- H1 帳本：一列 43000..43004（T1..T5，一間）、另一塊 43010。T1 {}、T2 {r=1}、T3 {r=1}、T4 開、T5 關；43010 的 l 是壞值
+    local Y1 = 43000
+    local sq1 = {}
+    for x = 43000, 43004 do sq1[x] = cell(x, Y1) end
+    cell(43010, Y1)
+    local raw = { [43000] = {}, [43001] = { r = 1 }, [43002] = { r = 1 }, [43003] = { r = 1, l = true },
+        [43004] = { r = 1, l = false } }
+    for x, v in pairs(raw) do S:put(Store.pos(x, Y1, Z), v) end
+    S:put(Store.pos(43010, Y1, Z), { l = "x" })
+    local T4, T5 = wallSwitch(sq1[43003], true), wallSwitch(sq1[43004], false)
+    HARNESS_REOPEN(Ledger)
+    Store.open = realOpen
+    local v2, v4, v5 = val(43001, Y1), val(43003, Y1), val(43004, Y1)
+    check(Basement.has(43000, Y1, Z) and Basement.has(43010, Y1, Z) and Basement.litAt(43000, Y1) == true
+        and Basement.litAt(43002, Y1) == true and Basement.litAt(43010, Y1) == nil and v4 and v4.l == true and v5
+        and v5.l == false and v2 and v2.l == nil and v2 ~= v4 and v4 ~= v5 and v2 ~= v5,
+        "H1 帳本：{}、{r} 照讀，l 是壞值的當沒記；開關、關、沒記三種值分得開；同一間有一格開就算開（"
+            .. tostring(Basement.litAt(43000, Y1)) .. tostring(Basement.litAt(43010, Y1)) .. "）")
+    check(sq1[43003]:getRoom() == nil and sq1[43004]:getRoom() == nil and sq1[43001]:getRoom() ~= nil and T4.on and not T5.on,
+        "H1 重開服：帳本記了 l 的格子當開關格，登錄後不掛房間；其他格照掛（"
+            .. tostring(sq1[43003]:getRoom()) .. tostring(sq1[43001]:getRoom()) .. "）")
+    local saved = Basement.saved
+    local okP = saved.put(43003, Y1, 7)
+    local p4 = val(43003, Y1)
+    saved.put(43003, Y1, 1)
+    local okL1 = saved.lit(43002, Y1, true)
+    local l3 = val(43002, Y1)
+    local okL2 = saved.lit(43002, Y1, nil)
+    local c3 = val(43002, Y1)
+    check(okP and p4.r == 7 and p4.l == true and okL1 and l3.r == 1 and l3.l == true and okL2 and c3.r == 1 and c3.l == nil
+        and saved.lit(44000, 44000, true) == false,
+        "H1 saved.put 換房號後 l 還在；saved.lit 設與清都保留房號；不在帳本的格子回 false")
+    -- 帳本記不進：記憶體照記、只記 log，這一場照記憶體
+    S.put = function() return false end
+    local realPrint, logs = print, {}
+    print = function(s) logs[#logs + 1] = tostring(s) end
+    local chg = Basement.setLit(43003, Y1, false)
+    print = realPrint
+    S.put = nil
+    local logged = false
+    for _, s in ipairs(logs) do logged = logged or s:find("basement light not recorded", 1, true) ~= nil end
+    check(chg == true and Basement.litAt(43000, Y1) == false and val(43003, Y1).l == true and logged,
+        "H1 帳本記不進時記憶體照記（L 變關）、只記 log（" .. tostring(chg) .. tostring(logged) .. "）")
+    local chg2, same = Basement.setLit(43003, Y1, true), Basement.setLit(43004, Y1, true)
+    check(chg2 == true and same == false and val(43003, Y1).l == true and val(43004, Y1).l == true
+        and Basement.litAt(43001, Y1) == true,
+        "H1 setLit：同一間記過的格全部寫、回 L 有沒有變（" .. tostring(chg2) .. tostring(same) .. "）")
+    Basement.clearLit(43004, Y1)
+    check(val(43004, Y1).l == nil and val(43004, Y1).r == 1 and Basement.litAt(43000, Y1) == true,
+        "H1 clearLit：那格的 l 清掉、房號留著，同一間別格的 L 照舊")
+
+    for _, o in ipairs({ T4, T5 }) do o.gone = true end
+    isServer, isClient, getOnlinePlayers, instanceof, getNumActivePlayers, getSpecificPlayer =
+        keep[1], keep[2], keep[3], keep[4], keep[5], keep[6]
+    handlers.OnTick = ticks
+    undo()
+end)()
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")
