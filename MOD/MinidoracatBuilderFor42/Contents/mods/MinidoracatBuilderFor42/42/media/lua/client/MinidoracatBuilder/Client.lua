@@ -88,10 +88,11 @@ end
 -- 樓梯照原版走到底片旁邊（ISBuildIsoEntity.lua:16-24）。挖這一格照格邊種類：站在已挖的那一側（四個正交鄰格裡
 -- 已挖的，standBeside；隔著土牆動手），沒挖的鄰格沒有地板站不了；不在地下一層（地面點下去）不找站位、回 true：
 -- 交給伺服器回 DIG_LEVEL 說該在哪一層挖，找站位會先失敗、誤報 DIG_STAND（第 1 格 queue、第 2 格起 Client.stand 都走這裡）
-local standBeside
+local standBeside, fillStand
 local function walkTo(player, kind, spr, c)
     local north = Entry.edgeNorth(kind, spr)
     if north ~= nil then return walkNear(player, north, c[1], c[2], c[3]) end
+    if kind == "dig" and spr:getName() == Entry.DIG_FILL then return fillStand(player, c[1], c[2]) end
     if kind == "dig" and spr:getName() == Entry.DIG_CELL then
         if c[3] ~= -1 then return true end
         return standBeside(player, c[1], c[2], c[3], true)
@@ -220,6 +221,8 @@ function Client.standReady(n, i)
     if (b.last or 0) < i - 1 then return false end
     if b.kind ~= "floor" and b.kind ~= "dig" then return true end
     local p = b.cells[i - 1]
+    -- 回填：前一格填掉了（離開客戶端的地下室集合）才找站位，fillStand 不挑它
+    if b.e == Entry.DIG_FILL then return p ~= nil and not MinidoracatBuilder.Basement.has(p[1], p[2], -1) end
     local sq = p and getCell():getGridSquare(p[1], p[2], p[3])
     if not (sq ~= nil and sq:has(IsoFlagType.solidfloor)) then return false end
     return b.e ~= Entry.DIG_CELL or MinidoracatBuilder.Basement.has(p[1], p[2], p[3])
@@ -248,6 +251,36 @@ standBeside = function(player, x, y, z, dug)
     return true
 end
 
+-- 回填：伺服器連玩家自己都算佔用（Basement.fillPre），站到不會一起填掉的格子：地下一層四個正交、已挖、站得住的鄰格，
+-- 填的是入口樓梯時不站同一組（其他兩片）的樓梯；填樓梯時也可以站在洞旁邊的地面（洞沒有地板，isFree 不收）。挑最近的
+-- （隔一層的多算幾步）；已經站在其中一格就不走。回 true（不必走或排了走路）或 false（沒有能站的格子）
+local DIRS4 = { { 0, -1 }, { -1, 0 }, { 1, 0 }, { 0, 1 } }
+fillStand = function(player, x, y)
+    local cell, BM = getCell(), MinidoracatBuilder.Basement
+    local stair = Entry.digStairOn(cell:getGridSquare(x, y, -1)) ~= nil
+    local here, best, far = player:getCurrentSquare(), nil, math.huge
+    local function try(sq)
+        if not (sq and sq:isFree(false)) then return false end
+        if sq == here then return true end
+        local d = math.abs(sq:getX() + 0.5 - player:getX()) + math.abs(sq:getY() + 0.5 - player:getY())
+            + math.abs(sq:getZ() - player:getZ()) * 4
+        if d < far then best, far = sq, d end
+        return false
+    end
+    for _, d in ipairs(DIRS4) do
+        local sq = BM.has(x + d[1], y + d[2], -1) and cell:getGridSquare(x + d[1], y + d[2], -1)
+        if sq and not (stair and Entry.digStairOn(sq)) and try(sq) then return true end
+    end
+    for dy = -1, stair and 1 or -2 do
+        for dx = -1, 1 do
+            if (dx ~= 0 or dy ~= 0) and try(cell:getGridSquare(x + dx, y + dy, 0)) then return true end
+        end
+    end
+    if not best then return false end
+    ISTimedActionQueue.add(ISWalkToTimedAction:new(player, best))
+    return true
+end
+
 -- 輪到第 i 格才找站位、排走路（站位動作開著 beginAddingActions，走路插在它後面）。找不到站位但伺服器的距離檢查原地就過
 -- （屋頂站位算在下一層，前面蓋好的屋頂片不會變出站位），原地蓋。挖這一格不原地挖：伺服器要站在已挖的鄰格（回 DIG_STAND）。
 -- 都不行時記 noRoom、回 false。n 是還沒輪完的拆除那一筆時，改照拆除的規則（unbuildStand）
@@ -261,7 +294,8 @@ function Client.stand(n, i)
     local r = walkTo(b.player, b.kind, Entry.face(b.entry, c[4]), c)
     if r == nil then r = standBeside(b.player, c[1], c[2], c[3], false) end
     if r then return true end
-    if b.e ~= Entry.DIG_CELL and Check.near(b.player, { { x = c[1], y = c[2], z = c[3] } }, false, true) == nil then
+    if b.e ~= Entry.DIG_CELL and b.e ~= Entry.DIG_FILL
+        and Check.near(b.player, { { x = c[1], y = c[2], z = c[3] } }, false, true) == nil then
         return true
     end
     print(LOG .. "no free square next to " .. c[1] .. "," .. c[2] .. "," .. c[3] .. "; stopped at " .. i)

@@ -20,7 +20,8 @@ local IDLE_MS = 1500    -- 收下後動作佇列空了這麼久還沒蓋完，�
 local QR, QG, QB = 0.45, 0.75, 1 -- 排著與正在蓋的格子外框（藍）；游標預覽用原版的可蓋綠／不可蓋紅，排隊的要分得出來
 
 -- playerNum → { player, list＝{ 筆, ... }（第一筆有 n＝已送出、正在跑；沒有 n＝前一筆剛做完、等動作佇列空了才送）,
--- last＝上一組手拖的蓋好的片, undo＝正在跑的復原 }。
+-- last＝上一組手拖的蓋好的片, undo＝正在跑的復原, lastDig＝上一組手拖的是挖掘（不含回填）, dug＝那一組挖開的地下一層格子
+-- { { x, y }, ... }（照挖好的順序，Queue.undoDig 收回） }。
 -- 筆＝{ group, slot, anchors, parts, base（組裡前面有幾格）, count, placed, n, req（送出時的 Client.pending）, accepted,
 -- at, idleAt }；組＝{ id, owner, onDone, name, entry, overlap, count, placed, built, done }
 local slots = {}
@@ -171,10 +172,27 @@ function Queue.last(player)
     return l
 end
 
--- 上一組手拖的是挖掘：挖開的地拆不回去，不進 Queue.last；「拆掉剛蓋的」照這個說為什麼沒東西可拆
+-- 上一組手拖的是挖掘：挖開的地拆不回去，不進 Queue.last，改用回填收回（Queue.undoDig）
 function Queue.lastDig(player)
     local s = slots[player:getPlayerNum()]
     return s ~= nil and s.lastDig == true
+end
+
+-- 收回剛挖的：上一組手拖挖開、現在還在地下室集合裡的格子，排成一組手拖的回填（離入口遠的先，Basement.fillOrder），
+-- 照一般回填送（伺服器照樣驗：格上有東西、會切斷別處、沒有權限就停下並說原因）。排了就忘掉這一組，再按不會重送。
+-- 回排進去的格數；沒有可收回的回 0
+function Queue.undoDig(player)
+    local s = slots[player:getPlayerNum()]
+    local dug = s and s.lastDig and s.dug or {}
+    local Basement, anchors = B.Basement, {}
+    for _, c in ipairs(dug) do
+        if Basement.has(c[1], c[2], -1) then anchors[#anchors + 1] = { c[1], c[2], -1, 0 } end
+    end
+    if s then s.lastDig, s.dug = nil, nil end
+    anchors = Basement.fillOrder(anchors)
+    if not anchors[1] then return 0 end
+    Queue.push(player, Entry.DIG_FILL, anchors)
+    return #anchors
 end
 
 -- 那一格上這張圖的物件；沒有回 nil
@@ -398,15 +416,24 @@ function Queue.onResult(cmd, args)
     elseif cmd == "placed" then
         j.placed, g.placed = j.placed + 1, g.placed + 1
         local a = args.i and j.anchors[args.i]
+        local ps = args.i and j.parts and j.parts[args.i]
         if args.i and j.parts then j.parts[args.i] = nil end
-        local dig = g.owner == "drag" and B.Rules.DIG[g.name] or nil
-        local p = a and g.owner == "drag" and not dig and piece(g, a)
+        local dig = g.owner == "drag" and B.Rules.DIG[g.name] and g.name ~= Entry.DIG_FILL or nil
+        local p = a and g.owner == "drag" and not B.Rules.DIG[g.name] and piece(g, a)
         if p then
             g.built[#g.built + 1] = p
             s.last = g.built
         end
-        if g.owner == "drag" then s.lastDig = dig end
-        if dig then s.last = nil end
+        if g.owner == "drag" then
+            s.lastDig = dig
+            -- 挖開的地下一層格子照排隊虛影記（游標送的才有；加開入口時修剪掉的已挖格子不在裡面），收回剛挖的照它填
+            if dig and not g.dug then g.dug = {} end
+            s.dug = dig and g.dug or nil
+            for _, part in ipairs(dig and ps or {}) do
+                if part[3] == -1 then g.dug[#g.dug + 1] = { part[1], part[2] } end
+            end
+        end
+        if B.Rules.DIG[g.name] and g.owner == "drag" then s.last = nil end
         if j.placed >= j.count then
             if s.list[1] == j then table.remove(s.list, 1) end
             -- 下一筆等角色的動作佇列空了才送（Queue.tick）：MP 這時這一格的動作常還在佇列裡
@@ -427,13 +454,14 @@ local function halt(s, g, noRoom, ...)
     stopAll(s, g, { noRoom = noRoom })
     if g.owner ~= "drag" then return end
     local p = s.player
-    local dig = B.Rules.DIG[g.name] ~= nil
-    local interrupted = dig and "IGUI_MBLD_InterruptedDig" or "IGUI_MBLD_Interrupted"
+    local verb = g.name == Entry.DIG_FILL and "Fill" or B.Rules.DIG[g.name] and "Dig" or ""
+    local interrupted = "IGUI_MBLD_Interrupted" .. verb
     local title = g.placed > 0 and getText(interrupted) or nil
     if noRoom then
-        tell(p, g.name == Entry.DIG_CELL and "DIG_STAND" or "NO_ROOM", { i = noRoom, n = g.count }, title)
+        local code = g.name == Entry.DIG_CELL and "DIG_STAND" or g.name == Entry.DIG_FILL and "FILL_STAND" or "NO_ROOM"
+        tell(p, code, { i = noRoom, n = g.count }, title)
     elseif g.placed > 0 or byUser then
-        Messages.toast(p, getText(dig and "IGUI_MBLD_StoppedDig" or "IGUI_MBLD_Stopped", tostring(g.placed), tostring(g.count)),
+        Messages.toast(p, getText("IGUI_MBLD_Stopped" .. verb, tostring(g.placed), tostring(g.count)),
             title or getText(interrupted))
     else
         tell(p, "WALK")

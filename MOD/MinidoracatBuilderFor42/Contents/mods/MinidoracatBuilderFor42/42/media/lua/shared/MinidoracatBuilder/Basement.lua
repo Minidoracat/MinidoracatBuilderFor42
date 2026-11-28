@@ -1897,15 +1897,21 @@ end
 -- 補進 cells 與 sprites（只填一片會留下半截樓梯）。只准填本 MOD 挖的格子（集合裡的）、那一塊整塊載入（要算填了會不會切斷）、
 -- 填完還走得到入口的格子照樣走得到（從塊裡的入口——地下一層有樓梯頂片的格子，同 Dismantle.entryLeft——沿四鄰走；最後一座
 -- 入口只有整塊只剩這座樓梯時才填得掉）、格上沒有人與東西、只剩本 MOD 挖出來的（fillOk）、會跟著拆掉的土牆與柱上沒掛東西
--- （這格自己的土牆都會拆掉，fillOk 已經擋）、有拆除權限（安全屋同 Basement.opens）。回 code, extra 或 nil。順序就是回報的優先序
-function Basement.fillPre(player, list, sprites, preview)
+-- （這格自己的土牆都會拆掉，fillOk 已經擋）、有拆除權限（安全屋同 Basement.opens）。回 code, extra 或 nil。順序就是回報的優先序。
+-- 地面點在入口的洞上（游標只能往上換層，站在平台上填入口就是點洞）照正下方那片樓梯填（cells[1].z 改成 -1）。
+-- planned＝游標預覽同一次拖曳前面可填的格子（Cursor.preview 照格鍵記）：算成已經填掉
+function Basement.fillPre(player, list, sprites, preview, ...)
+    local planned = ...
     local c, cell = list[1], getCell()
-    if c.z ~= Z or not has(c.x, c.y, Z) then return "FILL_NONE", at(c) end
+    local Entry = MinidoracatBuilder.Entry
+    if c.z == 0 and Entry.digStairOn(cell:getGridSquare(c.x, c.y, Z)) then c.z = Z end
+    local none = {}
+    local gone = planned or none -- 格鍵 key(x, y) 就是 Place.key(x, y, -1)，和 planned 同一種鍵
+    if c.z ~= Z or not has(c.x, c.y, Z) or gone[key(c.x, c.y)] then return "FILL_NONE", at(c) end
     local b = blocks[cells[key(c.x, c.y)]]
     for _, t in pairs(b.tiles) do
         if not cell:getGridSquare(t[1], t[2], Z) then return "PART_UNLOADED", at(c) end
     end
-    local Entry = MinidoracatBuilder.Entry
     local piece = Entry.digStairOn(cell:getGridSquare(c.x, c.y, Z))
     local s = piece and STEP[piece:getSprite():getType()]
     if s then
@@ -1922,7 +1928,7 @@ function Basement.fillPre(player, list, sprites, preview)
     local function reach(skip)
         local seen, queue, i = {}, {}, 1
         for k, t in pairs(b.tiles) do
-            local o = not skip[k] and Entry.digStairOn(cell:getGridSquare(t[1], t[2], Z))
+            local o = not skip[k] and not gone[k] and Entry.digStairOn(cell:getGridSquare(t[1], t[2], Z))
             local ty = o and o:getSprite():getType()
             if ty == T.stairsTN or ty == T.stairsTW then seen[k], queue[#queue + 1] = true, t end
         end
@@ -1932,13 +1938,13 @@ function Basement.fillPre(player, list, sprites, preview)
             for _, d in ipairs(DIRS) do
                 local k = key(q[1] + d[1], q[2] + d[2])
                 local t = b.tiles[k]
-                if t and not seen[k] and not skip[k] then seen[k], queue[#queue + 1] = true, t end
+                if t and not seen[k] and not skip[k] and not gone[k] then seen[k], queue[#queue + 1] = true, t end
             end
         end
         return seen
     end
     local after = reach(fill)
-    for k in pairs(reach({})) do
+    for k in pairs(reach(none)) do
         if not fill[k] and not after[k] then return "FILL_CUT", at(c) end
     end
     local Check = MinidoracatBuilder.Check
@@ -1963,6 +1969,69 @@ function Basement.fillPre(player, list, sprites, preview)
         if code then return code, at(f) end
     end
     return nil
+end
+
+-- 回填的順序（游標拖一片、右鍵回填整座、收回剛挖的共用）：離入口遠的先填（先填近的會切斷遠的，fillPre 回 FILL_CUT），
+-- 走不到入口的最先，入口樓梯最後；同一組樓梯只留第一個錨點（fillPre 整組一起填）。步數沿四鄰從塊裡的樓梯頂片算（同
+-- fillPre 的 reach）。不在集合裡的照原順序放最後（預覽標 FILL_NONE）。錨點 { x, y, z, ... } 的 z 是 0（點在洞上）照正下方
+-- 那格算。回新陣列，錨點本身不複製。照步數分桶排，同一桶照原順序（不用 table.sort：Kahlua 的是遞迴快排，大陣列會溢位）
+function Basement.fillOrder(list)
+    local cell, Entry = getCell(), MinidoracatBuilder.Entry
+    local steps, groups, bucket, out, top = {}, {}, {}, {}, -2
+    local function stepsOf(b)
+        if steps[b] then return steps[b] end
+        local d, queue, i = {}, {}, 1
+        for k, t in pairs(b.tiles) do
+            local o = Entry.digStairOn(cell:getGridSquare(t[1], t[2], Z))
+            local ty = o and o:getSprite():getType()
+            if ty == T.stairsTN or ty == T.stairsTW then d[k], queue[#queue + 1] = 0, t end
+        end
+        while queue[i] do
+            local q = queue[i]
+            i = i + 1
+            for _, dir in ipairs(DIRS) do
+                local k = key(q[1] + dir[1], q[2] + dir[2])
+                local t = b.tiles[k]
+                if t and not d[k] then d[k], queue[#queue + 1] = d[key(q[1], q[2])] + 1, t end
+            end
+        end
+        steps[b] = d
+        return d
+    end
+    local CUT = -3 -- 走不到入口的（已經被切斷）：放最前面
+    for _, a in ipairs(list) do
+        local k = key(a[1], a[2])
+        local id = (a[3] == Z or a[3] == 0) and cells[k]
+        local r = -2
+        if id then
+            local piece = Entry.digStairOn(cell:getGridSquare(a[1], a[2], Z))
+            local s = piece and STEP[piece:getSprite():getType()]
+            if s then
+                local g = key(a[1] - s[1] * s[3], a[2] - s[2] * s[3])
+                r = not groups[g] and -1 or nil
+                groups[g] = true
+            else
+                r = stepsOf(blocks[id])[k] or CUT
+            end
+        end
+        if r then
+            bucket[r] = bucket[r] or {}
+            bucket[r][#bucket[r] + 1] = a
+            if r > top then top = r end
+        end
+    end
+    for _, a in ipairs(bucket[CUT] or {}) do out[#out + 1] = a end
+    for r = top, -2, -1 do
+        for _, a in ipairs(bucket[r] or {}) do out[#out + 1] = a end
+    end
+    return out
+end
+
+-- (x, y, z) 那一座的格子 { [鍵]＝{ x, y } }：z＝-1 是集合裡的格子，z＝0 是入口的洞（正下方有樓梯片）。都不是回 nil（右鍵回填整座）
+function Basement.tilesAt(x, y, z)
+    if z == 0 and not MinidoracatBuilder.Entry.digStairOn(getCell():getGridSquare(x, y, Z)) then return nil end
+    local id = (z == Z or z == 0) and cells[key(x, y)]
+    return id and blocks[id].tiles or nil
 end
 
 -- 洞那格上可以跟著拆或留著的：地板（不是水面）、草與可移除的植物、格邊的牆與牆上的掛件。開洞會拆的那幾種（openHole）

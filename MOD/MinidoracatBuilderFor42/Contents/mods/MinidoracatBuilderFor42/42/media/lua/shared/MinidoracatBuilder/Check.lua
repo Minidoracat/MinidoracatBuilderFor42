@@ -244,7 +244,7 @@ function Check.item(player, name, d, anchor, ...)
     -- 不查走得到）。游標預覽（walk：Client.build 會先走過去）與建造作弊（同 Check.near）不查。
     -- 回填（Basement.fillPre）另一套：填的是入口樓梯的一片時整組補進 cells、sprites
     if name == Entry.DIG_FILL then
-        local code, extra = MinidoracatBuilder.Basement.fillPre(player, cells, sprites, preview)
+        local code, extra = MinidoracatBuilder.Basement.fillPre(player, cells, sprites, preview, planned)
         if code then return code, extra, info end
     elseif entry.kind == "dig" then
         local B = MinidoracatBuilder.Basement

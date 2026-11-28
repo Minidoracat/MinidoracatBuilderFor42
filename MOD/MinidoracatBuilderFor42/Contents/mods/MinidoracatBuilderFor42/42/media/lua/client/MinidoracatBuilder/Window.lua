@@ -1699,8 +1699,10 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
     end
     -- 拆除方式放在材料前面：只能砸、不退料的照樣能蓋，不捲動就要看得到（設計稿）
     local refund = Cost.refund and Cost.refund(e.kind, e.spr)
-    if refund == "none" then -- 挖掉的地不能填回，另寫一句（砸也砸不回去）
-        y = warnLines(v, ops, getText(e.kind == "dig" and "IGUI_MBLD_Refund_dig" or "IGUI_MBLD_Refund_none"), y, dw)
+    if refund == "none" then -- 挖掉的地要用回填填回，另寫一句（砸也砸不回去）；回填本身不寫拆除方式
+        if e.name ~= Entry.DIG_FILL then
+            y = warnLines(v, ops, getText(e.kind == "dig" and "IGUI_MBLD_Refund_dig" or "IGUI_MBLD_Refund_none"), y, dw)
+        end
         -- 裝了 Basement Building 時兩邊都挖不了（Basement.pre 回 DIG_BD）：放之前就在詳情說
         if e.kind == "dig" and B.Basement and B.Basement.bd() then
             y = warnLines(v, ops, getText("IGUI_MBLD_Refuse_DIG_BD"), y, dw)
@@ -1708,7 +1710,8 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
         -- 地下室三項的種類說明接在這裡（入口那段約 5 行，放最後預設大小要捲才看得到；使用者 2026-11-27 選）
         if e.kind == "dig" then
             y = y + 4
-            local note = getText(e.name == Entry.DIG_CELL and "IGUI_MBLD_Note_digCell" or "IGUI_MBLD_Note_digEntry")
+            local note = getText(e.name == Entry.DIG_CELL and "IGUI_MBLD_Note_digCell"
+                or e.name == Entry.DIG_FILL and "IGUI_MBLD_Note_digFill" or "IGUI_MBLD_Note_digEntry")
             for _, line in ipairs(Text.wrap(note, dw, v.font)) do
                 text(ops, line, 0, y, c.textMuted, v.font)
                 y = y + lh
@@ -1829,7 +1832,7 @@ local function detailRow(v, ops, e, total, missing, tools)
     local y = math.floor((dh - 2 * fh - 4) / 2)
     -- 只能砸、不退料的在名稱那行右邊標出來（窄版沒有完整詳情）
     local nameW = dw - x
-    if Cost.refund and Cost.refund(e.kind, e.spr) == "none" then
+    if Cost.refund and Cost.refund(e.kind, e.spr) == "none" and e.name ~= Entry.DIG_FILL then
         local s = getText(e.kind == "dig" and "IGUI_MBLD_RefundShort_dig" or "IGUI_MBLD_RefundShort_none")
         add(ops, { t = "textR", s = s, x = dw, y = y, c = c.warning, f = v.font })
         nameW = nameW - getTextManager():MeasureStringX(v.font, s) - GAP
@@ -2885,14 +2888,14 @@ function W.nextRecent(playerNum)
     end
 end
 
--- 拆掉剛蓋的（按鍵與視窗按鈕）：最後一次送出的那一批（Queue.undoLast，退料照拆除）；沒有就說一聲（上一批是挖掘時說挖開的拆不回去）
+-- 拆掉剛蓋的（按鍵與視窗按鈕）：最後一次送出的那一批（Queue.undoLast，退料照拆除）；上一批是挖掘時把挖開的回填
+-- （Queue.undoDig）；都沒有就說一聲
 function W.undoLast(playerNum)
     local Q, p = B.Queue, getSpecificPlayer(playerNum or W.playerNum or 0)
     if not (Q and p) then return 0 end
-    local n = Q.last(p) and Q.undoLast(p) or 0
-    if n == 0 then
-        Messages.toast(p, getText(Q.lastDig(p) and "IGUI_MBLD_Refund_dig" or "IGUI_MBLD_Undo_None"), getText("IGUI_MBLD_Title"))
-    end
+    local n = 0
+    if Q.last(p) then n = Q.undoLast(p) elseif Q.lastDig(p) then n = Q.undoDig(p) end
+    if n == 0 then Messages.toast(p, getText("IGUI_MBLD_Undo_None"), getText("IGUI_MBLD_Title")) end
     if W.v then W.syncEntry(W.v) end
     return n
 end

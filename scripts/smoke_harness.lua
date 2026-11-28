@@ -19460,14 +19460,18 @@ end)()
     getSpecificPlayer = function() return PL end
     Q.last = function() return nil end
     Q.undoLast = function() undos = undos + 1 return 3 end
-    local realLastDig = Q.lastDig
+    local realLastDig, realUndoDig, fills = Q.lastDig, Q.undoDig, 0
     Q.lastDig = function() return false end
     check(W.undoLast(0) == 0 and undos == 0 and toasts[#toasts] == "IGUI_MBLD_Undo_None",
         "拆掉剛蓋的：沒有剛蓋的就說一聲，不送拆除請求")
     Q.lastDig = function() return true end
-    check(W.undoLast(0) == 0 and undos == 0 and toasts[#toasts] == "IGUI_MBLD_Refund_dig",
-        "拆掉剛蓋的：上一批是挖掘（不進紀錄）：說挖開的地不能填回，不說沒有剛蓋的")
-    Q.lastDig = realLastDig
+    Q.undoDig = function() fills = fills + 1 return 4 end
+    local nToasts = #toasts
+    check(W.undoLast(0) == 4 and undos == 0 and fills == 1 and #toasts == nToasts,
+        "拆掉剛蓋的：上一批是挖掘（不進紀錄）：照 Queue.undoDig 把那一批填回，不說沒有剛蓋的")
+    Q.undoDig = function() fills = fills + 1 return 0 end
+    check(W.undoLast(0) == 0 and toasts[#toasts] == "IGUI_MBLD_Undo_None", "拆掉剛蓋的：挖的那一批已經不在集合裡：說沒有")
+    Q.lastDig, Q.undoDig = realLastDig, realUndoDig
     Q.last = function() return { n = 1 } end
     check(W.undoLast(0) == 3 and undos == 1, "拆掉剛蓋的：有就照 Queue.undoLast 拆最後一批")
 
@@ -32114,6 +32118,27 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
         "回填拒絕：不是挖的格子 FILL_NONE、填了會切斷 FILL_CUT、那一塊有格子沒載入 PART_UNLOADED、格上有人 OCCUPIED、"
         .. "格上有物品 FILL_CLEAR、南鄰格會拆掉的土牆上掛著東西 FILL_CLEAR；清掉就過（" .. none .. " " .. cut .. " " .. unloaded
         .. " " .. occupied .. " " .. clear .. " " .. hung .. " " .. okNow .. "）")
+
+    -- 拖一片／回填整座的順序：遠的先、樓梯一組只留第一個錨點且排最後（點在洞上的 z=0 也算同一組）、不在集合裡的在最尾；
+    -- 同一次拖曳前面的格子算已填（planned）就不報切斷；點在洞上（z=0）照樓梯填；tilesAt 從格子或洞找整座
+    local ord = Basement.fillOrder({ { X0, Y0 + 3, Z }, { X0 + 3, Y0, Z }, { X0, Y0 + 1, Z }, { X0 - 1, Y0 + 4, Z },
+        { X0, Y0 + 2, 0 }, { X0 + 1, Y0 + 3, Z }, { X0, Y0, Z } })
+    local got = {}
+    for i, a in ipairs(ord) do got[i] = (a[1] - X0) .. "," .. (a[2] - Y0) end
+    got = table.concat(got, " ")
+    local plan = {}
+    for _, c in ipairs({ { X0 - 1, Y0 + 4 }, { X0, Y0 + 4 }, { X0 - 1, Y0 + 3 }, { X0 + 1, Y0 + 3 } }) do
+        plan[B.Place.key(c[1], c[2], Z)] = true
+    end
+    local cutNo = tostring(Check.item(q, FILL, 0, { X0, Y0 + 3, Z, 0 }, { preview = true, planned = plan }))
+    local cutYes = tostring(Check.item(q, FILL, 0, { X0, Y0 + 3, Z, 0 }, { preview = true, planned = {} }))
+    local hole = tostring(Check.item(q, FILL, 0, { X0, Y0 + 1, 0, 0 }))
+    local nT = 0
+    for _ in pairs(Basement.tilesAt(X0, Y0 + 1, 0) or {}) do nT = nT + 1 end
+    check(got == "-1,4 1,3 0,3 0,1 3,0" and cutNo == "nil" and cutYes == "FILL_CUT" and hole == "FILL_CUT" and nT == 8
+        and Basement.tilesAt(X0 + 3, Y0, 0) == nil,
+        "回填順序與預覽：遠的先、樓梯一組一個錨點排最後、不在集合的最尾；planned 前面的算已填；點洞照樓梯填；tilesAt 找整座（"
+        .. got .. " " .. cutNo .. " " .. cutYes .. " " .. hole .. " " .. nT .. "）")
 
     -- 室填光，最後填入口：拆樓梯出錯 → INTERNAL、帳本與集合不動、不磨鏟子
     local order = { { X0 - 1, Y0 + 4 }, { X0 + 1, Y0 + 3 }, { X0 - 1, Y0 + 3 }, { X0, Y0 + 4 }, { X0, Y0 + 3 } }

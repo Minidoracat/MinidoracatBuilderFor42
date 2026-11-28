@@ -285,6 +285,29 @@ function Menu.root(context)
     return sub
 end
 
+-- 回填整座：點了才逐格預覽（Cursor.preview：同游標拖一片的順序與檢查，Basement.fillOrder 由遠到近、入口最後），有一格不能填
+-- 就說第一個原因、整座不送；都能填就排成手拖的一組（Queue.push 照 MaxCellsPerDrag 分批，伺服器逐格照現況重驗）
+function Menu.fillAll(player, tiles)
+    local B, anchors = MinidoracatBuilder, {}
+    for _, t in pairs(tiles) do anchors[#anchors + 1] = { t[1], t[2], -1, 0 } end
+    anchors = B.Basement.fillOrder(anchors)
+    for _, r in ipairs(B.Cursor.preview(player, Entry.DIG_FILL, 0, anchors, nil)) do
+        if r.code then return Messages.toast(player, Messages.refusal(r.code, r.extra)) end
+    end
+    B.Queue.push(player, Entry.DIG_FILL, anchors)
+end
+
+-- 點在地下室的格子（或入口的洞）上、回填沒關（Entry.resolve：WhoCanFill 不是「沒有人」）就加「回填整座（N 格）」
+local function addFillAll(context, player, sq)
+    local tiles = Entry.resolve(Entry.DIG_FILL) and MinidoracatBuilder.Basement.tilesAt(sq:getX(), sq:getY(), sq:getZ())
+    if not tiles then return end
+    local n = 0
+    for _ in pairs(tiles) do n = n + 1 end
+    local opt = context:addOption(getText("IGUI_MBLD_Menu_FillAll", tostring(n)), player, Menu.fillAll, tiles)
+    opt.toolTip = ISWorldObjectContextMenu.addToolTip()
+    opt.toolTip.description = getText("IGUI_MBLD_Menu_FillAll_tooltip")
+end
+
 -- 拆除：一件直接列「拆除：名稱」，好幾件時展開成子選單、每件寫名稱（不歸本工具拆的排在後面、變灰）。
 -- 有本 MOD 蓋的東西時另加「拆除一區...」（手把不開：長方形游標只用滑鼠）與能原地換的「換成...」。挑圖塊：一律子選單。
 -- 點到格子就加「這裡算室內嗎？」（Indoor.open，空地上也列：自建房子不算室內時從這裡查、補封頂）
@@ -300,7 +323,10 @@ function Menu.fill(playerNum, context, worldobjects, test)
     if test then return ISWorldObjectContextMenu.setTest() end -- 手把：有選項就回報（ISWorldObjectContextMenu.lua:122-125）
     context = Menu.root(context) -- 以下全部加進父項目；原本的子選單變成第二層
     addBoxes(context, playerNum, boxes)
-    if isq then context:addOption(getText("IGUI_MBLD_Menu_Indoor"), playerNum, MinidoracatBuilder.Indoor.open, isq) end
+    if isq then
+        context:addOption(getText("IGUI_MBLD_Menu_Indoor"), playerNum, MinidoracatBuilder.Indoor.open, isq)
+        addFillAll(context, player, isq)
+    end
     if n == 0 and #tiles == 0 then return end
     local left, lines = unbuildLeft(player), {}
     if left > 0 then lines[1] = getText("IGUI_MBLD_Menu_CancelsUnbuild", tostring(left)) end

@@ -20,6 +20,9 @@ local Entry, USE = MinidoracatBuilder.Entry, MinidoracatBuilder.Materials.USE
 -- DIG_CLEAR（入口開洞的地方有東西）、DIG_DONE（這格已經挖開）、DIG_ENTRY（加開入口的樓梯與樓梯腳前面那格沒挖好，
 -- 或新入口貼著已挖的地方）、DIG_HUNG（要挖穿的土牆上掛著東西），Check.item 的 DIG_STAND（挖一格沒站在已挖的
 -- 正交鄰格上；客戶端找不到這種站位時 Queue 也報它）、DIG_PATCH（挖掘開著但土牆圖塊沒載入，Basement.patched）。
+-- 回填（Basement.fillPre）的 FILL_NONE（不是本 MOD 挖的）、FILL_CLEAR（格上或會拆掉的土牆上有東西）、FILL_CUT（填了有
+-- 地方走不到入口）、PART_UNLOADED（這座有一部分沒載入）、伺服器的 FILL_DENIED（沙盒 WhoCanFill 不給），客戶端的
+-- FILL_STAND（找不到不會一起填掉的站位）。
 -- 不在表裡的碼退回 IGUI_MBLD_Refuse_Other 並附上碼，玩家回報時看得到。
 Messages.CODES = { OFF = true, NOT_ALLOWED = true, STATE = true, STALE = true, RATE_LIMITED = true,
     BAD_REQUEST = true, NO_INTENT = true, UNKNOWN = true, UNSUPPORTED = true, DISABLED = true, BAD_FACE = true,
@@ -29,7 +32,8 @@ Messages.CODES = { OFF = true, NOT_ALLOWED = true, STATE = true, STALE = true, R
     NO_FACE = true, NOT_EMPTY = true, ATTACHED = true, NOT_OURS = true, SKILL = true, SQUARE_FULL = true, NOT_NATURAL = true,
     NO_UPPER = true, STAND_OUTSIDE = true, DOOR_WIDE = true, COVER = true, DARK = true, DIG_BD = true, DIG_LEVEL = true,
     DIG_ROOM = true, DIG_EDGE = true, DIG_FULL = true, DIG_CLEAR = true, DIG_DONE = true, DIG_ENTRY = true, DIG_STAND = true,
-    DIG_PATCH = true, DIG_HUNG = true }
+    DIG_PATCH = true, DIG_HUNG = true, FILL_NONE = true, FILL_CLEAR = true, FILL_CUT = true, PART_UNLOADED = true,
+    FILL_DENIED = true, FILL_STAND = true }
 
 -- 耗材鍵（Cost 的 uses）→ 名稱：tag:base:concrete 照標籤收（黏土漿、混凝土的桶子都算），寫通稱；其他是 fullType
 function Messages.useName(key)
