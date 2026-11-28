@@ -35077,7 +35077,9 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
             nowMs = nowMs + 6000
             sent = {}
             Server.intent(p3, { n = 9698, e = S, c = { X3, Y3, 0, 0 }, v = Entry.digest() })
-            accepted3 = not (sent[1] and sent[1].cmd == "refused")
+            for _, m in ipairs(sent) do -- 明確收到這個 nonce 的 accepted，不只看沒被拒
+                if m.cmd == "accepted" and m.args and m.args.n == 9698 then accepted3 = true end
+            end
             local pre3 = {}
             for i = 0, 6 do
                 ug(X3, Y3 + i, Z, { floor = {} })
@@ -35453,6 +35455,44 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         local cutP2 = fill(lP2, XP, YP + 3)
         check(cutP2 == "FILL_CUT" and Basement.has(XP, YP + 3, Z),
             "回填（一座可用、一座被擋，同一區）：切掉通往可用那座的通道 FILL_CUT（" .. cutP2 .. "）")
+
+        -- D1（Codex 複審 C1）：第二組起點只收三片齊全的樓梯，缺中、底片的殘梯不算
+        local function strip(x, y) -- 這格的樓梯中片、底片當作不在
+            local sq = at(x, y)
+            local has0 = sq.has
+            function sq:has(k)
+                if k == IsoObjectType.stairsMN or k == IsoObjectType.stairsBN or k == IsoObjectType.stairsMW
+                    or k == IsoObjectType.stairsBW then return false end
+                return has0(self, k)
+            end
+        end
+        -- (a) 一座完整但平台被擋、一座只剩頂片，單格寬的通道隔在兩側，另一位玩家在殘梯那側：填通道 FILL_CUT
+        local XR, YR = 44600, 44000
+        local platR = entrance(9860, XR, YR)
+        entrance(9862, XR + 7, YR)
+        Basement.add({ { XR + 2, YR + 3 }, { XR + 3, YR + 3 }, { XR + 4, YR + 3 }, { XR + 5, YR + 3 } })
+        function platR:isSolid() return true end
+        strip(XR + 7, YR + 1)
+        strip(XR + 7, YR + 2)
+        local stairR = tostring(B.Dismantle.isStair(getCell(), XR, YR) ~= nil) .. ","
+            .. tostring(B.Dismantle.isStair(getCell(), XR + 7, YR) ~= nil) .. ","
+            .. tostring(B.Dismantle.isEntry(getCell(), XR, YR))
+        getOnlinePlayers = function() return javaList({ looker(9864, XR + 7, YR + 4) }) end
+        local ledR = BLd.stats().n
+        local cutR = fill(looker(9865, XR + 2, YR + 3), XR + 3, YR + 3)
+        check(stairR == "true,false,false" and cutR == "FILL_CUT" and Basement.has(XR + 3, YR + 3, Z)
+            and BLd.stats().n == ledR,
+            "回填（完整但被擋的樓梯與殘梯分在通道兩側、殘梯那側有人）：填通道 FILL_CUT、世界與帳本不動（" .. stairR .. " "
+            .. cutR .. "）")
+        -- (b) 整區只剩殘梯、沒有人：普通格照填（不為不存在的樓梯擋）
+        local XS, YS = 44800, 44000
+        entrance(9866, XS, YS)
+        strip(XS, YS + 1)
+        strip(XS, YS + 2)
+        getOnlinePlayers = function() return javaList({}) end
+        local okS = fill(looker(9868, XS - 1, YS + 4), XS, YS + 3)
+        check(okS == "OK" and not Basement.has(XS, YS + 3, Z),
+            "回填（整區只剩缺片的殘梯、沒人）：普通格照填，不為殘梯回 FILL_CUT（" .. okS .. "）")
     end
 
     -- 拖曳文字：回填照實際填的格數寫，入口樓梯一組（一個錨點）算 3 格（多模型審查第 1 輪 c-ui S2）

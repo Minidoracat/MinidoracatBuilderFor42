@@ -2156,7 +2156,7 @@ end
 -- 補進 cells 與 sprites（只填一片會留下半截樓梯）。只准填本 MOD 挖的格子（集合裡的）、那一塊整塊載入（要算填了會不會切斷）、
 -- 要填的是入口樓梯時和拆這座同一套（Dismantle.trapCheck：它通到的範圍裡沒有別座走得出去的入口、又有活著的玩家，回 LAST_STAIR；
 -- 平台被擋、走不出去的那座也算，whole 也查）、填完還走得到樓梯的格子照樣走得到（兩組起點各查一次：塊裡走得出去的入口
--- Dismantle.isEntry，與塊裡全部樓梯頂片；照入口的走法 Dismantle.reach 走：不跨實牆、不走樓梯側面；一區最後一座樓梯只有它走得到
+-- Dismantle.isEntry，與塊裡三片齊全的樓梯 Dismantle.isStair；照入口的走法 Dismantle.reach 走：不跨實牆、不走樓梯側面；一區最後一座樓梯只有它走得到
 -- 的範圍只剩這座樓梯時才填得掉，不然 FILL_CUT）、格上沒有人與東西、只剩本 MOD 挖出來的（fillOk）、會跟著拆掉的土牆與柱上沒掛東西
 -- （這格自己的土牆都會拆掉，fillOk 已經擋）、有拆除權限（安全屋只查要填的格子本身，和 Basement.opens 查已挖鄰格不同：回填後
 -- fixAround 改到的東、南、東南鄰格的土牆與柱其實是被填格自己的邊與角（牆記在格子的北、西邊），只封不開，不必查鄰格權限）。
@@ -2223,7 +2223,8 @@ function Basement.fillPre(player, list, sprites, preview, ...)
         if others == 0 and under then return "LAST_STAIR", at(c) end
     end
     -- 切斷判斷查兩組起點，任一組「填前走得到、填後走不到」的格子就不填（FILL_CUT）：(a) 塊裡走得出去的入口（Dismantle.isEntry）；
-    -- (b) 塊裡全部樓梯頂片（不論走不走得出去：平台被擋、洞被蓋的那座，擋住的東西移開就又能用，不能先把人和它切開）。只看 (b)
+    -- (b) 塊裡三片齊全的樓梯（Dismantle.isStair；不論走不走得出去：平台被擋、洞被蓋的那座，擋住的東西移開就又能用，不能先把人和
+    -- 它切開；缺片的殘梯不算，不然通道另一側只剩一片頂片也當成還有樓梯，或為一座不存在的樓梯擋普通格）。只看 (b)
     -- 的話，同一區一座能用、一座不能用時，切掉通往能用那座的路會被放行，所以 (a) 照查。兩組一樣（常態）只算一次
     if not whole then
         local D = MinidoracatBuilder.Dismantle
@@ -2231,8 +2232,7 @@ function Basement.fillPre(player, list, sprites, preview, ...)
         if not st then
             st = { entries = {}, tops = {} }
             for k, t in pairs(b.tiles) do
-                local sq = cell:getGridSquare(t[1], t[2], Z)
-                if sq:has(IsoObjectType.stairsTN) or sq:has(IsoObjectType.stairsTW) then
+                if D.isStair(cell, t[1], t[2]) ~= nil then
                     st.tops[#st.tops + 1] = k
                     if D.isEntry(cell, t[1], t[2]) then st.entries[#st.entries + 1] = k end
                 end
@@ -2286,8 +2286,9 @@ end
 -- 回填的順序（游標拖一片、右鍵回填整座、收回剛挖的共用）：離樓梯遠的先填（先填近的會切斷遠的，fillPre 回 FILL_CUT）；同一組樓梯
 -- 只留一個錨點（fillPre 整組一起填），有頂片就留頂片（填入口的站位照頂片旁的平台找，Client 的 fillStand；留中、底片時入口兩旁
 -- 貼著別的東西就找不到）。步數照 fillPre 同一套走法（Dismantle.reach，不跨實牆）算，fillPre 的兩組起點各算一份：
--- da 從塊裡走得出去的入口（Dismantle.isEntry）出發，db 從塊裡全部樓梯頂片出發。reach 的每條邊兩個方向一樣，所以塊會分成互不
--- 連通的幾區，每一區只有三種：(1) 連樓梯都走不到（db 沒有）：最先填；(2) 有樓梯、沒有走得出去的入口（da 沒有、db 有）：照 db
+-- da 從塊裡走得出去的入口（Dismantle.isEntry）出發，db 從塊裡三片齊全的樓梯（Dismantle.isStair，缺片的殘梯不算）的頂片出發。
+-- reach 的每條邊兩個方向一樣，所以塊會分成互不連通的幾區，每一區只有三種：(1) 連樓梯都走不到（db 沒有）：最先填；(2) 有樓梯、
+-- 沒有走得出去的入口（da 沒有、db 有）：照 db
 -- 由遠到近；(3) 有走得出去的入口：照 da 由遠到近（原本的規則），走得出去的入口樓梯最後。
 -- 每一步都不會切斷（fillPre 帶 whole 時靠這一點略過切斷判斷）：照步數由遠到近填時，剩下的每一格都有一條步數逐格減一、走到起點的
 -- 路，路上只有步數更小、還沒填的格子，所以填掉這格後剩下的格子照樣走得到起點。(3) 區的起點是走得出去的入口，它們也是頂片，所以
@@ -2305,8 +2306,7 @@ function Basement.fillOrder(list)
         if stepsA[b] then return stepsA[b], stepsB[b] end
         local sa, sb = {}, {}
         for _, t in pairs(b.tiles) do
-            local sq = cell:getGridSquare(t[1], t[2], Z)
-            if sq and (sq:has(IsoObjectType.stairsTN) or sq:has(IsoObjectType.stairsTW)) then
+            if D.isStair(cell, t[1], t[2]) ~= nil then
                 sb[#sb + 1], sb[#sb + 2] = t[1], t[2]
                 if D.isEntry(cell, t[1], t[2]) then sa[#sa + 1], sa[#sa + 2] = t[1], t[2] end
             end
