@@ -2239,9 +2239,11 @@ end
 local DD_TS, GD_TS = "fixtures_doors_fences_01_", "walls_garage_01_"
 local VAN = { -- 換上的原版圖（離線讀原版 tiledef）
     single = { [true] = { "fixtures_doors_01_1", "fixtures_doors_01_3" }, [false] = { "fixtures_doors_01_0", "fixtures_doors_01_2" } },
-    -- 雙開門第 1–4 片 { 關, 開 }（開＝IsoDoor 的 DoubleDoorNorth／WestSpriteOffset，IsoDoor.java:139-140）
-    double = { [true] = { { 98, 103 }, { 99, 102 }, { 106, 110 }, { 107, 111 } },
-        [false] = { { 104, 108 }, { 105, 109 }, { 96, 101 }, { 97, 100 } } },
+    -- 雙開門第 1–4 片 { 關, 開 }（開＝IsoDoor 的 DoubleDoorNorth／WestSpriteOffset，IsoDoor.java:139-140）。用 48–63 這組木柵門：
+    -- 屬性和原版配方那組（96–111）一樣，但 96–99、104–107 在 entity_wood_doubledoor.txt 帶 EntityScript，Rules.kindOf 回 ENTITY，
+    -- 換上去後本工具拆不掉也不列（實機 sp4）；48–63 沒有任何實體腳本引用
+    double = { [true] = { { 50, 55 }, { 51, 54 }, { 58, 62 }, { 59, 63 } },
+        [false] = { { 56, 60 }, { 57, 61 }, { 48, 53 }, { 49, 52 } } },
     garage = { [true] = 3, [false] = 0 }, -- 頭片關著的編號；中段 +1、尾片 +2，開著 +8
 }
 -- 雙開門各片和第 1 片的位置差 OFF[north][open][i]（IsoDoor.java:141-148），記號的編號差 DNUM[north][i]（同 Entry 的 DOUBLE_N／W）

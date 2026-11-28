@@ -31248,8 +31248,8 @@ print("情境（OrphanDoors）：圖塊包拿掉後的空圖門換成原版門�
         spriteMap[name] = sprite(name, 0, { flags = { dir }, keys = key and { [key] = tostring(v) } or nil })
     end
     add(SD .. 0, "doorW") add(SD .. 1, "doorN") add(SD .. 2, "doorW") add(SD .. 3, "doorN")
-    local DDN = { { 98, 103 }, { 99, 102 }, { 106, 110 }, { 107, 111 } }
-    local DDW = { { 104, 108 }, { 105, 109 }, { 96, 101 }, { 97, 100 } }
+    local DDN = { { 50, 55 }, { 51, 54 }, { 58, 62 }, { 59, 63 } } -- Place.lua VAN.double（不帶 EntityScript 的 48–63）
+    local DDW = { { 56, 60 }, { 57, 61 }, { 48, 53 }, { 49, 52 } }
     for i = 1, 4 do
         add(DD .. DDN[i][1], "doorN", "DoubleDoor", i) add(DD .. DDN[i][2], "doorN", "DoubleDoor", i + 4)
         add(DD .. DDW[i][1], "doorW", "DoubleDoor", i) add(DD .. DDW[i][2], "doorW", "DoubleDoor", i + 4)
@@ -31431,7 +31431,7 @@ print("情境（OrphanDoors）：圖塊包拿掉後的空圖門換成原版門�
         return parts
     end
     local function isDouble(x0, north, open)
-        local set = Entry.doorSet(spriteMap[DD .. (north and 98 or 104)])
+        local set = Entry.doorSet(spriteMap[DD .. (north and 50 or 56)])
         if not set then return false end
         for i = 1, 4 do
             local p = DOFF[north][open][i]
@@ -31596,7 +31596,7 @@ print("情境（OrphanDoors）：圖塊包拿掉後的空圖門換成原版門�
     for i = 2, 4 do rest[i] = put(x + 6 + i, 804, true, { mark = "mydd_01_" .. (20 + DNUM[true][i]) }) end
     for i = 2, 4 do fire("LoadGridsquare", rest[i]:getSquare()) end
     tick()
-    local set = Entry.doorSet(spriteMap[DD .. 98])
+    local set = Entry.doorSet(spriteMap[DD .. 50])
     local whole = #built == 4
     for i = 1, 4 do
         local d = doorIn(x + 6 + i, 804, true)
