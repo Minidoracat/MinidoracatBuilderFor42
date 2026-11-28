@@ -35324,7 +35324,8 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         .. tostring(blocked) .. " " .. cutP .. " " .. count(tP) .. " " .. nP1 .. " [" .. dP1 .. "] " .. cP1 .. "）")
 
     -- I1（審查第 2 輪）：唯一一座入口的平台被擋（Dismantle.isEntry 不算），塊裡有活著的線上玩家：回填這座和拆這座給同一個
-    -- 結論（Dismantle.trapCheck），伺服器拒絕 LAST_STAIR、世界與帳本都不動；回填整座（whole）不略過；同版面沒人照舊填得掉
+    -- 結論（Dismantle.trapCheck），伺服器拒絕 LAST_STAIR、世界與帳本都不動；回填整座（whole）不略過；同版面沒人時，室裡還有
+    -- 格子也不填（一區最後才填樓梯，C1：樓梯頂片也是切斷判斷的起點）
     local XL, YL = 44400, 44000
     local platL = site(XL, YL)
     local filler = digger(9840, XL, YL, platL) -- 填的人站在地面的平台上（不在塊裡）
@@ -35360,13 +35361,69 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     getOnlinePlayers = function() return javaList({}) end
     local emptyL = fill(filler, XL, YL)
     check(blockedL and unL == "LAST_STAIR" and preL == "LAST_STAIR" and wholeL == "LAST_STAIR" and srvL == "LAST_STAIR"
-        and before == afterL and emptyL == "OK" and not Basement.has(XL, YL, Z),
+        and before == afterL and emptyL == "FILL_CUT" and snapL() == before,
         "回填唯一入口（平台被擋、塊裡有人）：拆與填都回 LAST_STAIR（預覽、回填整座、伺服器），樓梯、洞、集合、帳本都不動；"
-        .. "沒人時照舊填得掉（" .. table.concat({ tostring(blockedL), tostring(unL), preL, wholeL, srvL, before, afterL, emptyL },
-        " ") .. "）")
+        .. "沒人時室裡還有格子也不填（FILL_CUT）（" .. table.concat({ tostring(blockedL), tostring(unL), preL, wholeL, srvL, before,
+        afterL, emptyL }, " ") .. "）")
     local said = B.Messages.refusal("LAST_STAIR")
     check(said == getText("IGUI_MBLD_UnbuildRefuse_LAST_STAIR"),
         "回填被 LAST_STAIR 擋下：建造那條路的拒絕句用拆除那句（等大家上來），不落到 Refuse_Other（" .. tostring(said) .. "）")
+
+    -- C1（Codex 複審）：切斷判斷的起點除了走得出去的入口，還有塊裡全部樓梯頂片；fillOrder 照兩組起點排，整座照它填得完
+    do
+        getOnlinePlayers = function() return javaList({ inside }) end
+        local mate = looker(9843, XL - 1, YL + 3) -- 填的人站在室裡（不在要填的格子上）
+        local cut1 = fill(mate, XL, YL + 3) -- 底片前面那格：唯一通道
+        local kept1 = snapL()
+        local side1 = fill(mate, XL - 1, YL + 4) -- 不在通路上的格子
+        function platL:isSolid() return false end
+        local open1 = B.Dismantle.isEntry(getCell(), XL, YL)
+        local cut1b = fill(mate, XL, YL + 3) -- 平台清開：可用入口的原規則
+        function platL:isSolid() return true end
+        check(cut1 == "FILL_CUT" and kept1 == before and side1 == "OK" and open1 and cut1b == "FILL_CUT"
+            and Basement.has(XL, YL + 3, Z),
+            "回填（唯一入口平台被擋、通道另一側有人）：填底片前那格 FILL_CUT、世界與帳本不動；不在通路上的格子照填；平台清開後"
+            .. "同一格照樣 FILL_CUT（" .. table.concat({ cut1, kept1, side1, tostring(open1), cut1b }, " ") .. "）")
+        -- 同一場地沒有人、沒有可用入口：近的先列也照 fillOrder 排，逐格送伺服器全部成功、最後填掉樓梯
+        getOnlinePlayers = function() return javaList({}) end
+        local ord = { { XL, YL, Z }, { XL, YL + 3, Z } }
+        for _, t in pairs(Basement.tilesAt(XL, YL + 3, Z) or {}) do
+            if t[2] > YL + 3 or t[1] ~= XL then ord[#ord + 1] = { t[1], t[2], Z } end
+        end
+        ord = Basement.fillOrder(ord)
+        local got, allOk = {}, true
+        for _, a in ipairs(ord) do
+            local r = fill(a[2] == YL and filler or mate, a[1], a[2]) -- 樓梯站平台填（室裡構不到洞）
+            got[#got + 1] = (a[1] - XL) .. "," .. (a[2] - YL) .. "=" .. r
+            allOk = allOk and r == "OK"
+        end
+        local last = ord[#ord]
+        check(allOk and #ord == 6 and last[1] == XL and last[2] == YL and not Basement.has(XL, YL, Z)
+            and not Basement.has(XL, YL + 3, Z),
+            "回填整座（沒有可用入口、沒人）：fillOrder 的順序逐格送伺服器全部成功、樓梯最後（" .. table.concat(got, " ") .. "）")
+
+        -- 一座可用、一座平台被擋，實牆隔兩區：填被擋那一區的通道 FILL_CUT；可用那一區照舊
+        local XQ, YQ = 44500, 44000
+        entrance(9850, XQ, YQ)
+        local platQ = entrance(9852, XQ + 7, YQ)
+        hall(XQ + 2, XQ + 5, YQ)
+        wallW(XQ + 4, YQ + 3)
+        wallW(XQ + 4, YQ + 4)
+        function platQ:isSolid() return true end
+        local blockedQ = not B.Dismantle.isEntry(getCell(), XQ + 7, YQ) and B.Dismantle.isEntry(getCell(), XQ, YQ)
+        local lQ, lQa = looker(9854, XQ + 8, YQ + 4), looker(9855, XQ + 1, YQ + 4)
+        local cutQ = fill(lQ, XQ + 7, YQ + 3)
+        local keptQ = Basement.has(XQ + 7, YQ + 3, Z)
+        local okQ = fill(lQa, XQ - 1, YQ + 4)
+        check(blockedQ and cutQ == "FILL_CUT" and keptQ and okQ == "OK",
+            "回填（一座可用、一座被擋，實牆隔兩區）：填被擋那一區的通道 FILL_CUT；可用那一區照填（" .. tostring(blockedQ) .. " "
+            .. cutQ .. " " .. tostring(keptQ) .. " " .. okQ .. "）")
+        -- 一座可用、一座被擋，同一區（上面的 XP 場地）：切掉通往可用那座的通道照樣 FILL_CUT（只看樓梯頂片會放行）
+        local lP2 = looker(9856, XP + 1, YP + 4)
+        local cutP2 = fill(lP2, XP, YP + 3)
+        check(cutP2 == "FILL_CUT" and Basement.has(XP, YP + 3, Z),
+            "回填（一座可用、一座被擋，同一區）：切掉通往可用那座的通道 FILL_CUT（" .. cutP2 .. "）")
+    end
 
     -- 拖曳文字：回填照實際填的格數寫，入口樓梯一組（一個錨點）算 3 格（多模型審查第 1 輪 c-ui S2）
     local realText, said = getText, {}

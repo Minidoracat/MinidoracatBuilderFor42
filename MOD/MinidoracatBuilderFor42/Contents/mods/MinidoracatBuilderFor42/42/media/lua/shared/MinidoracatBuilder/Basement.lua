@@ -2155,9 +2155,9 @@ end
 -- 回填（Entry.DIG_FILL）：Check.item 補格子之前跑。cells＝{ 這一格 }；這格有入口樓梯的片時，整組另外兩格（角色 fill，圖同這一格）
 -- 補進 cells 與 sprites（只填一片會留下半截樓梯）。只准填本 MOD 挖的格子（集合裡的）、那一塊整塊載入（要算填了會不會切斷）、
 -- 要填的是入口樓梯時和拆這座同一套（Dismantle.trapCheck：它通到的範圍裡沒有別座走得出去的入口、又有活著的玩家，回 LAST_STAIR；
--- 平台被擋、走不出去的那座也算，whole 也查）、填完還走得到入口的格子照樣走得到（從塊裡走得出去的入口 Dismantle.isEntry
--- 照入口的走法 Dismantle.reach 走：不跨實牆、不走樓梯側面；最後一座入口只有它走得到的範圍只剩這座樓梯時才填得掉，
--- 不然 FILL_CUT）、格上沒有人與東西、只剩本 MOD 挖出來的（fillOk）、會跟著拆掉的土牆與柱上沒掛東西
+-- 平台被擋、走不出去的那座也算，whole 也查）、填完還走得到樓梯的格子照樣走得到（兩組起點各查一次：塊裡走得出去的入口
+-- Dismantle.isEntry，與塊裡全部樓梯頂片；照入口的走法 Dismantle.reach 走：不跨實牆、不走樓梯側面；一區最後一座樓梯只有它走得到
+-- 的範圍只剩這座樓梯時才填得掉，不然 FILL_CUT）、格上沒有人與東西、只剩本 MOD 挖出來的（fillOk）、會跟著拆掉的土牆與柱上沒掛東西
 -- （這格自己的土牆都會拆掉，fillOk 已經擋）、有拆除權限（安全屋只查要填的格子本身，和 Basement.opens 查已挖鄰格不同：回填後
 -- fixAround 改到的東、南、東南鄰格的土牆與柱其實是被填格自己的邊與角（牆記在格子的北、西邊），只封不開，不必查鄰格權限）。
 -- 回 code, extra 或 nil。順序就是回報的優先序：
@@ -2167,7 +2167,7 @@ end
 -- Basement.fillHole 改成正下方那片（Check.item 量距離之前）。whole＝右鍵「回填整座」的客戶端預覽（Check.item 的 opts.whole，
 -- Menu.fillAll 每次點一張空表、整批錨點共用；伺服器不帶）：整座照 Basement.fillOrder 由遠到近填，每一步都不會切斷剩下的，
 -- 所以不判 FILL_CUT；整塊載入的掃描記在 whole[塊]，每塊只掃一次。memo＝Check.item 的 opts.memo（只有客戶端預覽，一次
--- Cursor.preview 一張表）：沒帶 whole 時整塊載入的掃描、塊裡走得出去的入口、每格走得過去的鄰格（Dismantle.reach 的 pass）
+-- Cursor.preview 一張表）：沒帶 whole 時整塊載入的掃描、塊裡的樓梯頂片與走得出去的入口、每格走得過去的鄰格（Dismantle.reach 的 pass）
 -- 記在 memo.fill，同一次預覽只算一次；照 memo 既有的假設（這一次預覽期間世界不變），過時了也只影響預覽，伺服器 complete
 -- 不帶、照樣現算。其他照逐格查
 function Basement.fillPre(player, list, sprites, preview, ...)
@@ -2222,23 +2222,30 @@ function Basement.fillPre(player, list, sprites, preview, ...)
         local others, under = MinidoracatBuilder.Dismantle.trapCheck(x0, y0, gone, fm and fm.pass)
         if others == 0 and under then return "LAST_STAIR", at(c) end
     end
+    -- 切斷判斷查兩組起點，任一組「填前走得到、填後走不到」的格子就不填（FILL_CUT）：(a) 塊裡走得出去的入口（Dismantle.isEntry）；
+    -- (b) 塊裡全部樓梯頂片（不論走不走得出去：平台被擋、洞被蓋的那座，擋住的東西移開就又能用，不能先把人和它切開）。只看 (b)
+    -- 的話，同一區一座能用、一座不能用時，切掉通往能用那座的路會被放行，所以 (a) 照查。兩組一樣（常態）只算一次
     if not whole then
         local D = MinidoracatBuilder.Dismantle
-        local entries = fm and fm.starts[b]
-        if not entries then
-            entries = {}
+        local st = fm and fm.starts[b]
+        if not st then
+            st = { entries = {}, tops = {} }
             for k, t in pairs(b.tiles) do
-                if D.isEntry(cell, t[1], t[2]) then entries[#entries + 1] = k end
+                local sq = cell:getGridSquare(t[1], t[2], Z)
+                if sq:has(IsoObjectType.stairsTN) or sq:has(IsoObjectType.stairsTW) then
+                    st.tops[#st.tops + 1] = k
+                    if D.isEntry(cell, t[1], t[2]) then st.entries[#st.entries + 1] = k end
+                end
             end
-            if fm then fm.starts[b] = entries end
+            if fm then fm.starts[b] = st end
         end
         local fill = {}
         for _, f in ipairs(list) do fill[key(f.x, f.y)] = true end
-        local function reach(skip)
+        local function reach(from, skip)
             local starts, shut = {}, {}
             for k in pairs(gone) do shut[k] = true end
             for k in pairs(skip) do shut[k] = true end
-            for _, k in ipairs(entries) do
+            for _, k in ipairs(from) do
                 if not shut[k] then
                     local t = b.tiles[k]
                     starts[#starts + 1], starts[#starts + 2] = t[1], t[2]
@@ -2246,10 +2253,14 @@ function Basement.fillPre(player, list, sprites, preview, ...)
             end
             return (D.reach(starts, shut, fm and fm.pass))
         end
-        local after = reach(fill)
-        for k in pairs(reach(none)) do
-            if not fill[k] and not after[k] then return "FILL_CUT", at(c) end
+        local function cut(from)
+            local after = reach(from, fill)
+            for k in pairs(reach(from, none)) do
+                if not fill[k] and not after[k] then return true end
+            end
+            return false
         end
+        if cut(st.entries) or (#st.tops > #st.entries and cut(st.tops)) then return "FILL_CUT", at(c) end
     end
     for _, f in ipairs(list) do
         local sq = cell:getGridSquare(f.x, f.y, Z)
@@ -2272,43 +2283,69 @@ function Basement.fillPre(player, list, sprites, preview, ...)
     return nil
 end
 
--- 回填的順序（游標拖一片、右鍵回填整座、收回剛挖的共用）：離入口遠的先填（先填近的會切斷遠的，fillPre 回 FILL_CUT），
--- 走不到入口的最先，走得出去的入口樓梯（Dismantle.isEntry）最後；同一組樓梯只留一個錨點（fillPre 整組一起填），有頂片就留頂片
--- （填入口的站位照頂片旁的平台找，Client 的 fillStand；留中、底片時入口兩旁貼著別的東西就找不到）。步數照 fillPre 同一套走法
--- （Dismantle.reach，從塊裡走得出去的入口出發，不跨實牆）算；走不出去的樓梯（平台被擋、洞被蓋）不是起點，只能從室裡走進去，
--- 照它最遠那片的步數排（樓梯只通底片前面那格，沒有別的格子要經過它，所以排在它前面那格之前就不會切斷）。
--- 由遠到近填，每一步都不會切斷剩下的（reach 的每條邊兩個方向一樣；剩下的格子的最短路只經過步數更小的格子）：fillPre 帶
--- whole 時靠這一點略過切斷判斷。不在集合裡的照原順序放最後（預覽標 FILL_NONE）。錨點 { x, y, z, ... } 的 z 是 0（點在洞上）照正下方
--- 那格算。回新陣列，錨點本身不複製。照步數分桶排，同一桶照原順序（不用 table.sort：Kahlua 的是遞迴快排，大陣列會溢位）
+-- 回填的順序（游標拖一片、右鍵回填整座、收回剛挖的共用）：離樓梯遠的先填（先填近的會切斷遠的，fillPre 回 FILL_CUT）；同一組樓梯
+-- 只留一個錨點（fillPre 整組一起填），有頂片就留頂片（填入口的站位照頂片旁的平台找，Client 的 fillStand；留中、底片時入口兩旁
+-- 貼著別的東西就找不到）。步數照 fillPre 同一套走法（Dismantle.reach，不跨實牆）算，fillPre 的兩組起點各算一份：
+-- da 從塊裡走得出去的入口（Dismantle.isEntry）出發，db 從塊裡全部樓梯頂片出發。reach 的每條邊兩個方向一樣，所以塊會分成互不
+-- 連通的幾區，每一區只有三種：(1) 連樓梯都走不到（db 沒有）：最先填；(2) 有樓梯、沒有走得出去的入口（da 沒有、db 有）：照 db
+-- 由遠到近；(3) 有走得出去的入口：照 da 由遠到近（原本的規則），走得出去的入口樓梯最後。
+-- 每一步都不會切斷（fillPre 帶 whole 時靠這一點略過切斷判斷）：照步數由遠到近填時，剩下的每一格都有一條步數逐格減一、走到起點的
+-- 路，路上只有步數更小、還沒填的格子，所以填掉這格後剩下的格子照樣走得到起點。(3) 區的起點是走得出去的入口，它們也是頂片，所以
+-- (a)、(b) 兩組起點都還走得到；(2) 區沒有 (a) 的起點，(b) 照 db 同理；各區互不連通，填一區不影響另一區。樓梯三片是一條死路
+-- （頂片、中片只通同一組的片，底片只多通前面那格），沒有別的格子要經過它：走得出去的入口排最後（-1）；走不出去的照它最遠那片在
+-- 那一區的步數排（db 下頂片 0、中片 1、底片 2，別的格子至少 3，所以排在那一區最後）。不在集合裡的照原順序放最後（預覽標
+-- FILL_NONE）。錨點 { x, y, z, ... } 的 z 是 0（點在洞上）照正下方那格算。回新陣列，錨點本身不複製。照步數分桶排，同一桶照原順序
+-- （不用 table.sort：Kahlua 的是遞迴快排，大陣列會溢位）
 function Basement.fillOrder(list)
     local cell, Entry, D = getCell(), MinidoracatBuilder.Entry, MinidoracatBuilder.Dismantle
-    local steps, groups, bucket, out, top = {}, {}, {}, {}, -2
+    local stepsA, stepsB, groups, out = {}, {}, {}, {}
+    local zones = { [2] = { top = -1 }, [3] = { top = -2 } } -- (2)、(3) 區各一份 { [步數] = 錨點陣列, top = 最大步數 }
+    local CUT = {} -- (1) 區：放最前面
     local function stepsOf(b)
-        if steps[b] then return steps[b] end
-        local starts = {}
+        if stepsA[b] then return stepsA[b], stepsB[b] end
+        local sa, sb = {}, {}
         for _, t in pairs(b.tiles) do
-            if D.isEntry(cell, t[1], t[2]) then starts[#starts + 1], starts[#starts + 2] = t[1], t[2] end
+            local sq = cell:getGridSquare(t[1], t[2], Z)
+            if sq and (sq:has(IsoObjectType.stairsTN) or sq:has(IsoObjectType.stairsTW)) then
+                sb[#sb + 1], sb[#sb + 2] = t[1], t[2]
+                if D.isEntry(cell, t[1], t[2]) then sa[#sa + 1], sa[#sa + 2] = t[1], t[2] end
+            end
         end
-        local d = D.reach(starts, nil) -- 鍵 Place.key(x, y, -1) 就是這裡的 key(x, y)
-        steps[b] = d
-        return d
+        local da = D.reach(sa, nil) -- 鍵 Place.key(x, y, -1) 就是這裡的 key(x, y)
+        local db = #sb > #sa and D.reach(sb, nil) or da
+        stepsA[b], stepsB[b] = da, db
+        return da, db
     end
-    local CUT = -3 -- 走不到入口的（已經被切斷）：放最前面
-    -- 一組樓梯的桶：頂片是走得出去的入口 -1（最後），不然照三片裡最遠的步數，三片都走不到 CUT
-    local function stairBucket(b, gx, gy, s)
-        if D.isEntry(cell, gx, gy) then return -1 end
-        local d, r = stepsOf(b), nil
-        for i = 0, 2 do
-            local v = d[key(gx + s[1] * i, gy + s[2] * i)]
-            if v and (not r or v > r) then r = v end
+    -- 鍵 ks 的格子（一組樓梯是三片，取最遠那片）在哪一區、步數：da 有就是 (3) 區，不然 db 有是 (2) 區，都沒有 CUT
+    local function place(b, ks)
+        local da, db = stepsOf(b)
+        for zi, d in ipairs({ [1] = da, [2] = db }) do
+            local r
+            for _, k in ipairs(ks) do
+                local v = d[k]
+                if v and (not r or v > r) then r = v end
+            end
+            if r then return zones[zi == 1 and 3 or 2], r end
         end
-        return r or CUT
+        return nil, nil
+    end
+    -- 放進 zone 的第 r 桶（zone 是 nil：CUT），回放進去的那個陣列
+    local function put(zone, r, a)
+        local list1 = CUT
+        if zone then
+            zone[r] = zone[r] or {}
+            list1 = zone[r]
+            if r > zone.top then zone.top = r end
+        end
+        list1[#list1 + 1] = a
+        return list1
     end
     for _, a in ipairs(list) do
         local k = key(a[1], a[2])
         local id = (a[3] == Z or a[3] == 0) and cells[k]
-        local r = -2
-        if id then
+        if not id then
+            put(zones[3], -2, a)
+        else
             local piece = Entry.digStairOn(cell:getGridSquare(a[1], a[2], Z))
             local s = piece and STEP[piece:getSprite():getType()]
             if s then
@@ -2316,28 +2353,30 @@ function Basement.fillOrder(list)
                 local g = key(gx, gy)
                 local seen = groups[g]
                 if not seen then
-                    r = stairBucket(blocks[id], gx, gy, s)
-                    groups[g] = { a = a, top = s[3] == 0, r = r }
+                    local zone, r = zones[3], -1
+                    if not D.isEntry(cell, gx, gy) then
+                        local ks = {}
+                        for i = 0, 2 do ks[#ks + 1] = key(gx + s[1] * i, gy + s[2] * i) end
+                        zone, r = place(blocks[id], ks)
+                    end
+                    groups[g] = { a = a, top = s[3] == 0, list = put(zone, r, a) }
                 elseif s[3] == 0 and not seen.top then -- 先遇到中、底片：換成頂片，位置不變
-                    local list1 = bucket[seen.r]
+                    local list1 = seen.list
                     for i = 1, #list1 do if list1[i] == seen.a then list1[i] = a end end
-                    seen.a, seen.top, r = a, true, nil
-                else
-                    r = nil
+                    seen.a, seen.top = a, true
                 end
             else
-                r = stepsOf(blocks[id])[k] or CUT
+                local zone, r = place(blocks[id], { k })
+                put(zone, r, a)
             end
         end
-        if r then
-            bucket[r] = bucket[r] or {}
-            bucket[r][#bucket[r] + 1] = a
-            if r > top then top = r end
-        end
     end
-    for _, a in ipairs(bucket[CUT] or {}) do out[#out + 1] = a end
-    for r = top, -2, -1 do
-        for _, a in ipairs(bucket[r] or {}) do out[#out + 1] = a end
+    for _, a in ipairs(CUT) do out[#out + 1] = a end
+    for zi = 2, 3 do
+        local zone = zones[zi]
+        for r = zone.top, zi == 2 and 0 or -2, -1 do
+            for _, a in ipairs(zone[r] or {}) do out[#out + 1] = a end
+        end
     end
     return out
 end
