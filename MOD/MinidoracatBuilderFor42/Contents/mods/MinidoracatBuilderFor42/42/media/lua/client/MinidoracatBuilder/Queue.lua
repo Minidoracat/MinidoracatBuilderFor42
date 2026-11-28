@@ -576,7 +576,7 @@ function Queue.drawParts(parts)
 end
 
 function Queue.draw()
-    local R = B.RoofShow if R then R.restore() end -- 比 RoofShow 早註冊的 OnPostRender
+    local R = B.RoofShow if R then R.restore(true) end -- 比 RoofShow 早註冊的 OnPostRender
     for _, s in pairs(slots) do
         for _, j in ipairs(s.list) do
             if j.parts then Queue.drawParts(j.parts) end

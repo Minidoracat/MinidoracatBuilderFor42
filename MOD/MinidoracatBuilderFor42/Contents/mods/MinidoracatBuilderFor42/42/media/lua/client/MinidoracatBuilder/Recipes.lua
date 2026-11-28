@@ -994,7 +994,7 @@ advance = function(pn, row, t)
 end
 
 local function drawRows()
-    local R = MinidoracatBuilder.RoofShow if R then R.restore() end -- 比 RoofShow 早註冊的 OnPostRender
+    local R = MinidoracatBuilder.RoofShow if R then R.restore(true) end -- 比 RoofShow 早註冊的 OnPostRender
     for _, row in pairs(rows) do MinidoracatBuilder.Cursor.drawParts(row.parts) end
 end
 Events.OnPostRender.Add(drawRows)

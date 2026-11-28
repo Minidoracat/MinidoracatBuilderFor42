@@ -36493,6 +36493,7 @@ end)()
         local o = obj(spr)
         o.dr, o.sets = dr, 0
         function o:getDoRender() return self.dr end
+        function o:getSquare() return self.sq end
         function o:setDoRender(v)
             self.sets = self.sets + 1
             self.dr = v
@@ -36505,6 +36506,7 @@ end)()
     local sqW = W[key(302, 303, 1)]
     local wallObjs = sqW.objs
     sqA.objs, sqW.objs = { obj(hA), cA, cOff }, { wallObjs[1], cW }
+    cA.sq, cOff.sq, cW.sq = sqA, sqA, sqW
     RS.touch()
     now = now + 600 step()
     local hidOn, flatOn
@@ -36542,11 +36544,12 @@ end)()
     local rnOn
     step(function() rnOn = on() end)
     check(rnOn, "那次重掃照收 real 格（不會把自己 set 的 SpriteGridPos 當成本來就有的）")
-    -- 玩家看得到自己：站在 H 後面（296,296），擋住玩家的那幾條線經過 301,301,1 與 302,301,1，這兩格退回虛影
+    -- 玩家看得到自己：站在 H 後面（296,296），擋住玩家的那幾條線經過 301,301,1 與 302,301,1，這兩格退回虛影；
+    -- 換格那一幀（還沒重掃）洞就跟著走
     px, py = 296, 296
+    dirt = {}
     now = now + 600 step()
     local holeOn, holeOff
-    dirt = {}
     step(function()
         holeOn = hB.grid ~= nil and gableS.grid ~= nil and sqB.props.SpriteGridPos and sqG.props.SpriteGridPos
         holeOff = not sqA.props.SpriteGridPos and not sqF.props.SpriteGridPos
@@ -36556,8 +36559,8 @@ end)()
         "擋住玩家的格（遮擋線上）不收 real、照畫虛影（連依附的封板），其他照換（" .. names() .. "）")
     check(table.concat(dirt, " ") == "301,301,1 302,301,1", "洞跟著玩家：只標髒進出 real 的兩格（" .. table.concat(dirt, " ") .. "）")
     px, py = 304, 304
-    now = now + 600 step()
     dirt = {}
+    now = now + 600 step()
     step()
     table.sort(dirt)
     check(table.concat(dirt, " ") == "301,301,1 302,301,1", "走回來：那兩格回 real，只標髒它們（" .. table.concat(dirt, " ") .. "）")
@@ -36596,6 +36599,50 @@ end)()
     hB.setSpriteGrid = setB
     check(not okBoom and half and clean(), "換上中途出錯：已經掛上的 grid 換回時照清")
     renderedRS()
+    -- 出錯那一幀引擎烤進快取的是一半的狀態：下一次換上要整批重烤，之後不標
+    dirt = {}
+    step()
+    table.sort(dirt)
+    local afterBoom = table.concat(dirt, " ")
+    step()
+    dirt = {}
+    step()
+    check(afterBoom == REAL4 and #dirt == 0, "換上中途出錯之後：下一次換上四格重烤（" .. afterBoom .. "），之後不標（" .. #dirt .. "）")
+    -- 繪前就被換回（晚掛的 OnTick 處理器第一次執行先 RS.restore）：剛換上、標髒的那一幀引擎烤的是原版，
+    -- 下一次換上把同一批再標一次，之後不標
+    drag = {}
+    step()
+    drag = nil
+    dirt = {}
+    tickRS()
+    rsFn("OnTick")()
+    RS.restore()
+    renderedRS()
+    render()
+    table.sort(dirt)
+    local cancelDirt = table.concat(dirt, " ")
+    dirt = {}
+    step()
+    table.sort(dirt)
+    local redoDirt = table.concat(dirt, " ")
+    dirt = {}
+    step()
+    check(cancelDirt == REAL4 and redoDirt == REAL4 and #dirt == 0,
+        "剛換上就在繪前被換回：下一次換上同一批再標一次（" .. redoDirt .. "），之後不標（" .. #dirt .. "）")
+    -- 比 RoofShow 早註冊的 OnPostRender 讀者（Queue.draw 等，世界畫完了）先換回：不算繪前，下一幀不再標
+    drag = {}
+    step()
+    drag = nil
+    dirt = {}
+    tickRS()
+    rsFn("OnTick")()
+    RS.restore(true)
+    renderedRS()
+    render()
+    local postDirt = #dirt
+    dirt = {}
+    step()
+    check(postDirt == 4 and #dirt == 0, "世界畫完後才被 OnPostRender 讀者換回：下一幀不再標（" .. #dirt .. "）")
     -- real 格變了：只標髒進出 real 的格
     W[key(303, 303, 1)].objs = {}
     RS.touch()
@@ -36605,6 +36652,29 @@ end)()
     table.sort(dirt)
     check(table.concat(dirt, " ") == "303,303,1", "real 格少了一格：只標髒那一格（" .. table.concat(dirt, " ") .. "）")
     W[key(303, 303, 1)].objs = { obj(hB) }
+    RS.touch()
+    now = now + 600 step() step()
+    -- real 格的內容變了、座標沒變（同一格多一片天花板、換一款屋頂）：引擎標髒的那一幀照舊名單烤，重掃後那一格要再烤一次
+    local cN = ceil("ceilings_ur_01_3", 42143, true)
+    cN.sq = sqA
+    sqA.objs = { obj(hA), cN }
+    RS.touch()
+    now = now + 600 step()
+    dirt = {}
+    local hidN
+    step(function() hidN = cN.dr == false end)
+    local addDirt = table.concat(dirt, " ")
+    local hA2 = roof("urh_01_3", 42108)
+    sqA.objs = { obj(hA2) }
+    RS.touch()
+    now = now + 600 step()
+    dirt = {}
+    local swapOn
+    step(function() swapOn = hA2.grid ~= nil end)
+    local swapDirt = table.concat(dirt, " ")
+    check(addDirt == "301,301,1" and hidN and swapDirt == "301,301,1" and swapOn,
+        "real 格多一片天花板、換一款屋頂（座標沒變）：重掃後只標那一格（" .. addDirt .. "／" .. swapDirt .. "）")
+    sqA.objs = { obj(hA) }
     RS.touch()
     now = now + 600 step() step()
     -- 不換的情況
@@ -36620,6 +36690,19 @@ end)()
     local cursorOn = on()
     RS.restore()
     check(cursorOn, "本工具的游標（不是 idle）：照換")
+    -- 拿本工具時 idle 窗口（OnTick）也看得到 drag（本工具的游標）：只延後、不標髒，游標那條照換；連拿幾幀快取不重烤
+    local heldOn, d0 = true, 0
+    for i = 1, 5 do
+        if i == 3 then d0 = UR.dirtied() end
+        tickRS()
+        rsFn("OnTick")()
+        B.Cursor.beforeWorldRender({ player = 0 })
+        heldOn = heldOn and on()
+        renderedRS()
+        render()
+    end
+    check(heldOn and UR.dirtied() == d0,
+        "拿本工具連續幾幀：idle 窗口只延後、游標那條照換，快取不重烤（暖身後標髒 " .. (UR.dirtied() - d0) .. " 格）")
     -- 分割畫面拿本工具：同層照換（RS.wanted 不是 idle 不看人數，使用者裁定過），真的屋頂退回虛影
     drag = nil
     getNumActivePlayers = function() return 2 end
@@ -36635,6 +36718,31 @@ end)()
         "分割畫面拿本工具：真的屋頂不換、照畫虛影（" .. gridSets .. "/" .. sqSets .. "，" .. names() .. "）")
     drag = nil
     step()
+    -- 洞跟人走：掃描之後走到 300,300（還沒重掃），換上的那一幀洞已經照新位置算（301,301、303,303 在新洞裡），進出的格標髒
+    px, py, dirt = 300, 300, {}
+    local holeA, holeB
+    step(function() holeA, holeB = sqA.props.SpriteGridPos, sqB.props.SpriteGridPos end)
+    local dirtHole = " " .. table.concat(dirt, " ") .. " "
+    px, py = 304, 304
+    step()
+    check(not holeA and not holeB and dirtHole:find(" 303,303,1 ", 1, true),
+        "走到 300,300、還沒重掃：洞照新位置算，301,301、303,303 不收，標髒進出的格（" .. dirtHole .. "）")
+    -- 停過再開（RoofShow flush 過、restart）：停著時不重掃，chunk 卸載再載入後格子已經是新物件；重開那一幀不寫舊參照、
+    -- 畫虛影並立刻重掃，下一幀換到新格子
+    asleep = true
+    step() step()
+    asleep = false
+    local newB = mk(303, 303, 1, { slope = true, objs = { obj(hB) } })
+    local staleOn
+    step(function() staleOn = sqB.props.SpriteGridPos or newB.props.SpriteGridPos end)
+    local staleNames = names()
+    local nextNew, nextOld
+    step(function() nextNew, nextOld = newB.props.SpriteGridPos, sqB.props.SpriteGridPos end)
+    check(not staleOn and staleNames == HSET and nextNew and not nextOld,
+        "停過再開：重開那一幀不寫上次掃描的格子、畫虛影並重掃，下一幀換到新格子（" .. staleNames .. "）")
+    W[key(303, 303, 1)] = sqB
+    RS.touch()
+    now = now + 600 step() step()
     local function never(label)
         local was = false
         gridSets, sqSets = 0, 0
@@ -36665,12 +36773,101 @@ end)()
     renderedRS()
     step()
     check(sqA.props.SpriteGridPos == nil, "存檔之後下一次 tick：照常（換回乾淨）")
+    -- 換著時存檔（OnSave）：當下全部換回（天花板片也還原）；下一幀照常換上、不多標髒
+    sqA.objs, cA.dr = { obj(hA), cA }, true
+    RS.touch()
+    now = now + 600 step() step()
+    tickRS()
+    rsFn("OnTick")()
+    local saveMid = on() and cA.dr == false
+    savingRS()
+    local saveClean = clean() and cA.dr == true
+    renderedRS()
+    render()
+    dirt = {}
+    local saveNext
+    step(function() saveNext = on() and cA.dr == false end)
+    check(saveMid and saveClean and saveNext and #dirt == 0 and cA.dr == true,
+        "換著時存檔（OnSave）：當下全部換回、天花板片還原；下一幀照常換上、不多標髒（" .. #dirt .. "）")
+    -- 已藏一片天花板之後才出錯：藏過的照樣還原、沒輪到的不碰；走正式的 OnPostRender 收尾，下一次換上整批重烤
+    local cB2 = ceil("ceilings_ur_01_4", 42144, true)
+    cB2.sq = sqB
+    sqB.objs = { obj(hB), cB2 }
+    RS.touch()
+    now = now + 600 step() step()
+    local hides, setA, setB2 = 0, cA.setDoRender, cB2.setDoRender
+    local function boom2(orig)
+        return function(self, v)
+            if v == false then
+                hides = hides + 1
+                if hides == 2 then error("boom") end
+            end
+            return orig(self, v)
+        end
+    end
+    cA.setDoRender, cB2.setDoRender = boom2(setA), boom2(setB2)
+    tickRS()
+    local okC = pcall(rsFn("OnTick"))
+    local oneHid = (cA.dr == false) ~= (cB2.dr == false)
+    renderedRS()
+    cA.setDoRender, cB2.setDoRender = setA, setB2
+    local ceilBack = cA.dr == true and cB2.dr == true and clean()
+    render()
+    dirt = {}
+    local ceilNext
+    step(function() ceilNext = on() and cA.dr == false and cB2.dr == false end)
+    check(not okC and oneHid and ceilBack and ceilNext and #dirt == 4,
+        "藏了一片天花板才出錯：OnPostRender 收尾時藏過的還原、沒輪到的不碰；下一次換上整批重烤（" .. #dirt .. "）")
+    sqA.objs, sqB.objs = { obj(hA) }, { obj(hB) }
+    RS.touch()
+    now = now + 600 step() step()
     -- 本來就有 SpriteGridPos 的格（多格家具）：不 set、也不清掉
     sqB.props.SpriteGridPos = true
     local keptB
     step(function() keptB = sqB.props.SpriteGridPos end)
     check(keptB and sqB.props.SpriteGridPos == true and not sqA.props.SpriteGridPos, "本來就有 SpriteGridPos 的格：換回後照樣留著")
     sqB.props.SpriteGridPos = nil
+    -- 同款屋頂片也出現在本來就有 SpriteGridPos 的格（被收起的建築裡、格上有多格家具）：引擎在那格讀到假 grid 就整格照畫
+    -- （FBORenderCutaways.java:739-755,801-814），所以這款不掛、它所在的 real 格整格不收；那格的 SpriteGridPos 不動
+    local sqK = mk(305, 305, 1, { objs = { obj(hA) } })
+    sqK.props.SpriteGridPos = true
+    RS.touch()
+    now = now + 600 step()
+    local kOn, kOthers
+    step(function()
+        kOn = hA.grid ~= nil or sqA.props.SpriteGridPos
+        kOthers = hB.grid ~= nil and sqB.props.SpriteGridPos
+    end)
+    check(not kOn and kOthers and sqK.props.SpriteGridPos == true and clean(),
+        "同款屋頂片在本來有 SpriteGridPos 的格上：這款不掛、所在的 real 格不收，其他照換；那格的旗標不動")
+    W[key(305, 305, 1)] = nil
+    RS.touch()
+    now = now + 600 step() step()
+    -- 掃描之後才冒出 grid（別的 MOD 設的）：這一幀整個不換、改畫虛影，它的 grid 不動；下一次重掃就不收
+    local third = IsoSpriteGrid.new(2, 1, 1)
+    hB.grid = third
+    gridSets, sqSets = 0, 0
+    local tOn
+    step(function() tOn = hA.grid ~= nil or sqA.props.SpriteGridPos or sqB.props.SpriteGridPos end)
+    check(not tOn and gridSets == 0 and sqSets == 0 and hB.grid == third and names() == HSET,
+        "換上當下 sprite 已經有別人的 grid：這幀不換、照畫虛影，那個 grid 不動（" .. gridSets .. "/" .. sqSets .. "）")
+    hB.grid = nil
+    RS.touch()
+    now = now + 600 step() step()
+    -- 換著的時候 grid 被別人換掉、格子多了自帶 SpriteGridPos 的多格物件：換回只清自己掛的、那格的旗標留著
+    local furn = piece("furn_ur_01_0", 42132)
+    furn.getProperties = function() return { has = function(_, k) return k == "SpriteGridPos" end } end
+    local swapped2
+    step(function()
+        swapped2 = on()
+        hB.grid = third
+        sqA.objs = { obj(hA), obj(furn) }
+    end)
+    check(swapped2 and hB.grid == third and hA.grid == nil and sqA.props.SpriteGridPos == true and not sqF.props.SpriteGridPos,
+        "換回：被別人換掉的 grid 不清、格上多了自帶 SpriteGridPos 的物件時旗標留著，其他照清")
+    hB.grid, sqA.objs, sqA.props.SpriteGridPos = nil, { obj(hA) }, nil
+    RS.touch()
+    now = now + 600 step() step()
     -- 本來就有 grid 的、能搬的斜屋頂片不收
     local legit = IsoSpriteGrid.new(2, 1, 1)
     hA.grid = legit
@@ -36690,12 +36887,28 @@ end)()
     W[key(303, 303, 1)].objs = { obj(hB) }
     RS.touch()
     now = now + 600 step() step()
-    -- 動態掛的處理器：第一次執行排在換上之後，讀 sprite 的 grid 前先換回（目錄整理照實跑一次）
+    -- 清單 400 片的上限把一格切成兩半：收進來的是普通屋頂、被擋在外面的是能搬的那片，該格不收（掃描順序：303,303 → 304,302 → 301,301）
+    local many = {}
+    for i = 1, 398 do many[i] = obj(hB) end
+    sqB.objs, sqA.objs = many, { obj(hA), obj(mv) }
+    RS.touch()
+    now = now + 600 step()
+    local cutOn, cutN, cutB
+    step(function()
+        local _, n = UR.list(0)
+        cutOn, cutN, cutB = sqA.props.SpriteGridPos or hA.grid ~= nil, n, sqB.props.SpriteGridPos
+    end)
+    check(not cutOn and cutN == 400 and cutB, "清單滿 400 片時切到一半的格：不收（" .. cutN .. "）；收完整的格照收")
+    sqB.objs, sqA.objs = { obj(hB) }, { obj(hA) }
+    RS.touch()
+    now = now + 600 step() step()
+    -- 動態掛的處理器：第一次執行排在換上之後，讀 sprite 的 grid 前先換回（目錄整理照實跑一次）；UR.off 換回前自己比對 grid 不算
     local reads = 0
     local function spy(s)
         local g = s.getSpriteGrid
         s.getSpriteGrid = function(self)
-            if self.grid and self.grid.levels == 8 then reads = reads + 1 end
+            local own = debug.getinfo(2, "S").source:find("UpperRoofs", 1, true)
+            if self.grid and self.grid.levels == 8 and not own then reads = reads + 1 end
             return g(self)
         end
         return g
@@ -36751,6 +36964,20 @@ end)()
     end
     pipe:close()
     check(seenH >= 20 and #bad == 0, "動態掛的 OnTick 處理器（" .. seenH .. " 個）：第一行先換回，或寫明不必（" .. table.concat(bad, " ") .. "）")
+    -- 換著的時候切回半透明（套用選項、按切換鍵）：當下就換回，這一幀照畫整片虛影（不留「這幀換了」的跳過）
+    step()
+    tickRS()
+    rsFn("OnTick")()
+    local midSwap = on()
+    upper.v = 2
+    RS.sync()
+    local midClean = clean()
+    renderedRS()
+    render()
+    check(midSwap and midClean and names() == HSET, "換著時切回半透明：當下換回、這一幀照畫整片虛影（" .. names() .. "）")
+    upper.v = 3
+    RS.sync()
+    now = now + 600 step() step()
     -- 切回半透明：烤過的格子重畫一次，之後 0 次
     step()
     dirt = {}

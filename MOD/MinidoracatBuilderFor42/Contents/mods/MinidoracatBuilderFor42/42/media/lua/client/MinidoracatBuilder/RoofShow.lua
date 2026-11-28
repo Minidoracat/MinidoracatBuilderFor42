@@ -64,11 +64,13 @@ function RS.piece(spr)
     return k or nil
 end
 
--- 換回；樓上的屋頂（UpperRoofs「真的屋頂」）的假 grid 跟著同一個時機換回
-function RS.restore()
+-- 換回；樓上的屋頂（UpperRoofs「真的屋頂」）的假 grid 跟著同一個時機換回。after＝true：叫的人在 OnPostRender（世界畫完了），
+-- UpperRoofs 拿來分「世界繪製前就被換回」（世界繪製前沒有 Lua 事件，IngameState.java:1180-1200）
+function RS.restore(...)
     local s = cur
     if not s then return end
-    local U = B.UpperRoofs if U then U.off() end
+    local after = ...
+    local U = B.UpperRoofs if U then U.off(after == true) end
     for i = 1, s.n do s.list[i]:setTileType(s.orig[i]) end
     cur = nil
 end
@@ -187,7 +189,7 @@ end
 
 local function rendered()
     drawn = true
-    RS.restore()
+    RS.restore(true)
 end
 
 -- chunk 層重畫時屋簷以不透明烤進快取（FBORenderCell.java:1257-1290；透明度 <1 的才每幀重算，:2936），收起游標後沒人再標髒。
