@@ -30,7 +30,7 @@ local R, MAXH, MAX, EVERY = 20, 32, 400, 500
 -- 透明度、屋簷封板（原圖偏白）的亮度倍數、最暗時的亮度
 local ALPHA, FASCIA, NIGHT = 0.5, 0.6, 0.3
 
--- per[pn]：list[i] = { sprite, x, y, z, 封板 }、n、上次掃描的時間與位置 at、x、y、z
+-- per[pn]：list[i] = 清單一片（見 add）、n、上次掃描的時間與位置 at、x、y、z
 local per = {}
 local mode, live, fresh = "off", false, false
 
@@ -88,21 +88,29 @@ local function orphan(c, sq)
 end
 
 -- 引擎這一幀一定藏起來的格子（見檔頭）：回原因 "basement"（玩家 z < 0）、"building"（被收起的建築）、"orphan"（孤立結構），
--- 沒藏回 nil
-local function hidden(c, sq)
-    if not sq or sq:getZ() <= c.z then return nil end
+-- 沒藏回 nil。x、y、z 是 sq 的座標（掃描時已知，省三次呼叫）。引擎照畫的例外一律當沒藏：少畫不疊畫
+local function hidden(c, sq, x, y, z)
+    if z <= c.z then return nil end
     if c.all then return "basement" end
-    local x, y = sq:getX(), sq:getY()
     if c.nd > 0 then
         local d = c.mg:getAssociatedBuildingAt(x, y)
-        if d and c.defs[d] then return "building" end
+        if d and c.defs[d] then
+            -- 跨層物件的底在玩家這層以下時整格照畫（FBORenderCutaways.java:806-812）；不分是哪一層的底，有跨層物件就不畫
+            if sq:has("SpriteGridPos") then return nil end
+            return "building"
+        end
     end
+    -- 玩家上一層的樓梯頂照畫（FBORenderCutaways.java:817-818）
+    if z == c.z + 1 and sq:hasFloorAtTopOfStairs() then return nil end
     if not c.orphan then return nil end
     if orphan(c, sq) then return "orphan" end
-    local z = sq:getZ()
+    -- 引擎先看這格所在 chunk（8×8）那層有沒有孤立結構（FBORenderCutaways.java:821-828），
+    -- 鄰格在隔壁 chunk 時這邊不知道本 chunk 有沒有，不算
+    local cx, cy = math.floor(x / 8), math.floor(y / 8)
     for i = x - 1, x + 1 do
         for j = y - 1, y + 1 do
-            if (i ~= x or j ~= y) and orphan(c, c.cell:getGridSquare(i, j, z)) then return "orphan" end
+            if (i ~= x or j ~= y) and math.floor(i / 8) == cx and math.floor(j / 8) == cy
+                and orphan(c, c.cell:getGridSquare(i, j, z)) then return "orphan" end
         end
     end
     return nil
@@ -151,7 +159,6 @@ end
 
 -- 依附在被藏格的屋簷封板：封板在依附格的下一層、旁邊一格（IsoObject.java:6633-6700）
 local function fascia(c, s, x, y, z)
-    if z < c.z then return end
     for i = x - 1, x + 1 do
         for j = y - 1, y + 1 do
             local sq = c.cell:getGridSquare(i, j, z)
@@ -160,7 +167,8 @@ local function fascia(c, s, x, y, z)
                 local objs = sq:getObjects()
                 for k = 0, objs:size() - 1 do
                     local o = objs:get(k)
-                    local why = o:getSprite() and o:isFascia() and hidden(c, o:getFasciaAttachedSquare())
+                    local a = o:getSprite() and o:isFascia() and o:getFasciaAttachedSquare()
+                    local why = a and hidden(c, a, a:getX(), a:getY(), a:getZ())
                     if why then add(s, o:getSprite(), i, j, z, true, why, "fascia") end
                 end
             end
@@ -175,41 +183,53 @@ local function order(a, b)
     return a[2] < b[2]
 end
 
+-- 看一格：格子在就回 true；被藏就收上面的屋頂片（先問圖塊名，是屋頂片才問 isFascia）與依附在它上面的封板
+local function visit(c, s, RS, i, j, zz)
+    local sq = c.cell:getGridSquare(i, j, zz)
+    if not sq then return false end
+    local why = hidden(c, sq, i, j, zz)
+    if why then
+        local objs, got = sq:getObjects(), false
+        for k = 0, objs:size() - 1 do
+            local o = objs:get(k)
+            local spr = o:getSprite()
+            local kind = RS.piece(spr)
+            if kind and not o:isFascia() then
+                add(s, spr, i, j, zz, false, why, kind)
+                got = true
+            end
+        end
+        if got then fascia(c, s, i, j, zz - 1) end
+    end
+    return true
+end
+
 local function scan(s, x, y, z)
     s.list, s.n = {}, 0 -- 每次換一份
     local RS = B.RoofShow
     local c = { cell = getCell(), mg = getWorld():getMetaGrid(), z = z, all = z < 0, defs = {}, nd = 0, orphan = false,
         memo = {}, seen = {} }
     if not c.all then
+        -- 玩家站的格子不在（例如正在掉下去）時引擎不收起建築（IsoCell.java:3808）
+        if not c.cell:getGridSquare(x, y, z) then return end
         for k = 0, 3 do
             if project(c, x + k, y + k, z) then c.orphan = true end
         end
         if c.nd == 0 and not c.orphan then return end -- 引擎沒藏任何一層（站屋外、旁邊沒有孤立結構）
     end
+    -- 每層從玩家頭上一圈一圈往外收：清單滿了留下的是離玩家近的，而且整個停掉不再掃
     for zz = z + 1, MAXH - 1 do
-        local any = false
-        for i = x - R, x + R do
-            for j = y - R, y + R do
-                local sq = c.cell:getGridSquare(i, j, zz)
-                if sq then
-                    any = true
-                    local why = hidden(c, sq)
-                    if why then
-                        local objs, got = sq:getObjects(), false
-                        for k = 0, objs:size() - 1 do
-                            local o = objs:get(k)
-                            local spr = o:getSprite()
-                            local kind = not o:isFascia() and RS.piece(spr)
-                            if kind then
-                                add(s, spr, i, j, zz, false, why, kind)
-                                got = true
-                            end
-                        end
-                        if got then fascia(c, s, i, j, zz - 1) end
-                    end
-                end
+        local any = visit(c, s, RS, x, y, zz)
+        for d = 1, R do
+            if s.n >= MAX then break end
+            for k = -d, d - 1 do
+                if visit(c, s, RS, x + k, y - d, zz) then any = true end
+                if visit(c, s, RS, x + d, y + k, zz) then any = true end
+                if visit(c, s, RS, x - k, y + d, zz) then any = true end
+                if visit(c, s, RS, x - d, y - k, zz) then any = true end
             end
         end
+        if s.n >= MAX then break end
         -- 地上這一層附近一格都沒有，再上面也不會有（地下室上面那層可能整片沒有格子，照樣往上看）
         if not any and zz >= 0 then break end
     end

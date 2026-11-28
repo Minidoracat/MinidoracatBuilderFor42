@@ -35771,6 +35771,7 @@ end)()
         function s:HasStairs() return false end
         function s:getStairPillar() return nil end
         function s:HasStairsBelow() return false end
+        function s:hasFloorAtTopOfStairs() return o.top == true end
         function s:has() return false end
         function s:HasSlopedRoof() return self.slope == true end
         function s:getObjects() return javaList(self.objs) end
@@ -35819,12 +35820,13 @@ end)()
     mk(290, 310, 0) mk(296, 296, 0) mk(350, 350, 0) mk(304, 304, -1)
 
     local px, py, pz, now, amb = 304, 304, 0, 5000000, 1
-    local scans = 0
+    local scans, deep = 0, 0
     local p = { getX = function() return px + 0.5 end, getY = function() return py + 0.5 end, getZ = function() return pz end,
         isAsleep = function() return false end, getPlayerNum = function() return 0 end }
     local cellObj = {
         getGridSquare = function(_, x, y, z)
             if x == px - 20 and y == py - 20 and z == pz + 1 then scans = scans + 1 end
+            if x == px - 20 and y == py - 20 and z == pz + 3 then deep = deep + 1 end
             return W[key(x, y, z)]
         end,
         getChunkMap = function() return nil end,
@@ -35973,6 +35975,53 @@ end)()
     now = now + 600 render()
     check(names() == "uro_01_0" and whys("orphan"), "站在玩家蓋的結構下：畫結構上的屋頂（原因：孤立結構）、不畫不相干的那片（" .. names() .. "）")
 
+    -- 9b. 孤立結構的鄰格：同一個 chunk（8×8）的鄰格畫；隔壁 chunk 的鄰格、玩家上一層的樓梯頂、
+    -- 底下有建築或 metagrid 歸給建築的玩家地板都不算孤立結構
+    mk(354, 354, 1, { objs = { obj(roof("uro_01_2", 42122)) } })
+    mk(360, 352, 1, { floor = {} })
+    mk(359, 352, 1, { objs = { obj(roof("uro_01_3", 42123)) } })
+    mk(361, 352, 1, { objs = { obj(roof("uro_01_4", 42124)) } })
+    mk(352, 352, 1, { top = true, objs = { obj(roof("uro_01_5", 42125)) } })
+    mk(351, 356, 0, { bld = G })
+    mk(351, 356, 1, { floor = {}, objs = { obj(roof("uro_01_6", 42126)) } })
+    ASSOC["357,357"] = defG
+    mk(357, 357, 1, { floor = {}, objs = { obj(roof("uro_01_7", 42127)) } })
+    UR.touch()
+    now = now + 600 render()
+    check(names() == "uro_01_0 uro_01_2 uro_01_4", "孤立結構：同 chunk 鄰格畫；隔壁 chunk 鄰格、樓梯頂、底下有建築或歸給建築的地板不畫（" .. names() .. "）")
+
+    -- 9c. 玩家站的格子不在（掉下去中）：引擎不收起建築，不畫
+    px, py = 297, 297
+    now = now + 600 render()
+    check(#drawn == 0, "玩家站的格子不在：不畫（" .. names() .. "）")
+
+    -- 9d. 地上：上面一層附近一格都沒有就停（H 只有到 z1，z3 不看）；跨層物件（SpriteGridPos）的格引擎照畫、不畫
+    px, py = 304, 304
+    deep = 0
+    local hasB = W[key(303, 303, 1)].has
+    W[key(303, 303, 1)].has = function(_, k) return k == "SpriteGridPos" end
+    now = now + 600 render()
+    check(deep == 0, "地上：z2 附近沒有格子，再上面不掃（" .. deep .. "）")
+    check(names() == "roofs_ur_01_0 roofs_ur_01_1 urf_01_0 urh_01_0", "有跨層物件的格（SpriteGridPos）：不畫（" .. names() .. "）")
+    W[key(303, 303, 1)].has = hasB
+
+    -- 9e. 清單滿 400 片：留下離玩家近的，不是掃描順序前面的
+    local defK = { name = "K" }
+    local K = { getDef = function() return defK end, isEntirelyEmptyOutside = function() return false end }
+    local kSpr = piece("roofs_urk_01_0", 42130, { "solidfloor" })
+    for x = 400, 430 do
+        for y = 400, 430 do
+            mk(x, y, 0, { bld = K })
+            ASSOC[x .. "," .. y] = defK
+            mk(x, y, 1, { objs = { obj(kSpr) } })
+        end
+    end
+    px, py = 415, 415
+    now = now + 600 render()
+    local klist, kn = UR.list(0)
+    local far = 0
+    for i = 1, kn do far = math.max(far, math.abs(klist[i][2] - 415), math.abs(klist[i][3] - 415)) end
+    check(kn == 400 and far <= 10, "清單滿 400 片：留下離玩家最近的（" .. kn .. " 片，最遠 " .. far .. " 格）")
     -- 10. 觸發跟同層屋頂共用：只開「建造時顯示」時，拿游標那一幀才畫
     px, py = 304, 304
     always.v, showRoofs.v = false, true
