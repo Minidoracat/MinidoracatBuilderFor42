@@ -48,9 +48,10 @@ local SWITCH = {}
 for i = 0, 7 do SWITCH["lighting_indoor_01_" .. i] = i end
 
 -- 挖地下室的三個項目：ID 借用原版的圖名（隱形地板 invisible_01_1、地圖的地下土塊 underground_01_0／1，原版 tiledef
--- 帶 solid、cutW），原本的名稱不對，照用途叫（完整名與方格短名同一個；快取只照名稱記，所以不看 kind）
+-- 帶 solid、cutW），原本的名稱不對，照用途叫；封頂（補封頂排的看不見的地板 invisible_01_0）也照用途叫
+-- （完整名與方格短名同一個；快取只照名稱記，所以不看 kind）
 local DIG_NAME = { [Entry.DIG_S] = "IGUI_MBLD_Dig_EntranceS", [Entry.DIG_E] = "IGUI_MBLD_Dig_EntranceE",
-    [Entry.DIG_CELL] = "IGUI_MBLD_Dig_Cell" }
+    [Entry.DIG_CELL] = "IGUI_MBLD_Dig_Cell", [Entry.SEAL] = "IGUI_MBLD_Seal" }
 
 -- 挖掘項目的縮圖（建造視窗、快選列共用）：借來的原版圖看不出用途，挖一格畫泥土地板、入口畫樓梯底片（Entry.cells 第 3 格）
 function Names.digTex(name)

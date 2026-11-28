@@ -1,0 +1,320 @@
+-- 室內檢查（定稿 1.3 甲-1、甲-2）：右鍵「這裡算室內嗎？」查點到那一格所在的區域一次（不常駐、不掛事件、不加伺服器指令：
+-- 探針 P7 多人兩端的區域數字一致），框裡逐行寫結果；「補封頂」把缺的格子排成封頂（Entry.SEAL，看不見的地板）整批加進
+-- 藍圖（PlanMode.addMany，復原一次整個收回），照圖蓋才付料，材料、走位、權限全走既有的放置流程。
+-- 算不算室內讀引擎的實際值（isInARoom／isOutside），不照蓋了幾成自己推。探針 P7c（乾淨地、5×5 封閉區）：單機與多人客戶端
+-- 蓋到 13 片引擎就替整區建房間（連沒蓋的格都 isInARoom＝true、isOutside＝false；WorldRegionToMetaGrid 的
+-- getRoofedPercentage≥0.5），旁邊有地圖房子的房間定義時不建（P7b）；多人伺服器從不建，只有 25 片全蓋靠區域的 isPlayerRoom
+-- （IsoGridSquare.java:10007-10009）才算，沒蓋的格 isOutside＝true。所以多人分兩行：客戶端實際值，和照伺服器規則算的那行
+-- （區域 getRoofCnt＝getSquareSize，兩端區域數字一致，P7）；淋雨、體溫照伺服器。「再蓋 N 格」只寫全蓋保證的那個數。
+-- 作物看 isOutside（SFarmingSystem.lua:144-166）。睡眠、心情有沒有看室內沒查全，不寫。
+-- 框架缺或太舊時只跳通知（UI AGENTS 契約 3：不 error）。PlanMode、Window 晚綁定。
+require "MinidoracatBuilder/Entry"
+require "MinidoracatBuilder/Messages"
+
+MinidoracatBuilder = MinidoracatBuilder or {}
+local B = MinidoracatBuilder
+local Indoor = B.Indoor or {}
+B.Indoor = Indoor
+local Entry, Messages = B.Entry, B.Messages
+
+local LOG = "[MinidoracatBuilderFor42] "
+local PAD, GAP = 8, 6
+Indoor.MAX = 1000 -- 同區逐格查最多幾格，超過寫「範圍太大」
+Indoor.SHOW = 6 -- 缺的格子列出幾個座標
+local MAX_Z = 31
+local DX, DY = { 1, -1, 0, 0 }, { 0, 0, 1, -1 }
+-- PlanMode.addMany 的失敗碼 → 句子（藍圖上限三句和規劃模式畫的時候同一句）
+local ADD_WHY = { FULL = "IGUI_MBLD_PlanFull", TOO_WIDE = "IGUI_MBLD_PlanTooWide", TOO_HIGH = "IGUI_MBLD_PlanTooHigh",
+    OFF = "IGUI_MBLD_Indoor_Err_OFF" }
+
+local function title(z) return getText("IGUI_MBLD_Menu_Indoor") .. " " .. getText("IGUI_MBLD_PlanFloor", tostring(z + 1)) end
+
+local function hasStairs(cell, x, y, z)
+    local s = cell:getGridSquare(x, y, z)
+    return s ~= nil and (s:HasStairsNorth() or s:HasStairsWest())
+end
+
+-- 引擎怎麼算「蓋住」（DataChunk.recalcRoofs，DataChunk.java:652-701）：由上往下，有地板（solidfloor）或樓梯的那層往下蓋；
+-- 中間那層是封閉區域才繼續往下傳（挑高房間：探針 P7 z0、z1 有牆、z2 鋪地板，z0 每格都算蓋住）
+function Indoor.covered(cell, x, y, z)
+    if hasStairs(cell, x, y, z) then return true end
+    for zz = z + 1, MAX_Z do
+        local s = cell:getGridSquare(x, y, zz)
+        if s and s:has(IsoFlagType.solidfloor) then return true end
+        local r = IsoRegions.getIsoWorldRegion(x, y, zz)
+        if not (r and r:isEnclosed()) then return false end
+        if hasStairs(cell, x, y, zz) then return true end
+    end
+    return false
+end
+
+local function mapRoom(s) return s ~= nil and s:getRoom() ~= nil and not s:isUserDefinedRoom() end
+
+-- 查 sq 所在的區域。回 { x, y, z, under（地下）, enclosed, full（每格都蓋住）, inroom、outside（這格在客戶端的引擎實際值）,
+-- mp、srvIn、srvOutside（多人：照伺服器規則算的這格）, kill（沙盒「室內作物死亡」）, size, roof（引擎的格數與蓋住格數）,
+-- big（超過 MAX 格，不逐格查）, room、dry、open（同區各格：算室內／擋雨但不算室內／露天的格數，多人照伺服器規則；
+-- 客戶端沒有格子的位置不算）, joined（區域裡有地圖房子的格子）, missing＝{ { x, y }… } 沒蓋住的格子,
+-- fix＝{ { x, y, z + 1, 0 }… } 其中地上有地板、補得了封頂的 }
+function Indoor.check(sq)
+    local x, y, z = sq:getX(), sq:getY(), sq:getZ()
+    local res = { x = x, y = y, z = z, missing = {}, fix = {}, room = 0, dry = 0, open = 0 }
+    -- 引擎查 z < 0 的區域會陣列越界（Circuits.lua:300）；本工具挖的地下室有房間（Basement）
+    if z < 0 then
+        res.under = true
+        return res
+    end
+    local r = IsoRegions.getIsoWorldRegion(x, y, z)
+    res.enclosed = r ~= nil and r:isEnclosed()
+    res.full = res.enclosed and r:isPlayerRoom()
+    res.inroom, res.outside = sq:isInARoom(), sq:isOutside()
+    local srvFull = res.enclosed and r:getRoofCnt() == r:getSquareSize()
+    if isClient() then
+        res.mp = true
+        res.srvIn = srvFull or mapRoom(sq)
+        res.srvOutside = not res.srvIn and not Indoor.covered(getCell(), x, y, z)
+    end
+    local opt = getSandboxOptions():getOptionByName("KillInsideCrops")
+    res.kill = opt ~= nil and opt:getValue() == true
+    -- 沒圍起來的區域漏到外面（探針 P7 缺一片牆時 5,178 格），格數沒有意義，不逐格查
+    if not res.enclosed then return res end
+    res.size, res.roof = r:getSquareSize(), r:getRoofCnt()
+    if res.size > Indoor.MAX then
+        res.big = true
+        return res
+    end
+    -- 沿四鄰走同一個區域（照 Circuits.regionObjects）：只用座標查區域，客戶端沒有格子的位置也查得到
+    local cell, id = getCell(), r:getID()
+    local seen, queue, head = { [x .. "," .. y] = true }, { x, y }, 1
+    while head < #queue and head < 2 * Indoor.MAX do
+        local cx, cy = queue[head], queue[head + 1]
+        head = head + 2
+        local s = cell:getGridSquare(cx, cy, z)
+        local cov = Indoor.covered(cell, cx, cy, z)
+        if s then
+            local inroom, outside = s:isInARoom(), s:isOutside()
+            if res.mp then
+                inroom = srvFull or mapRoom(s)
+                outside = not inroom and not cov
+            end
+            if inroom then
+                res.room = res.room + 1
+            elseif outside then
+                res.open = res.open + 1
+            else
+                res.dry = res.dry + 1
+            end
+            if mapRoom(s) then res.joined = true end
+        end
+        if not cov then
+            res.missing[#res.missing + 1] = { cx, cy }
+            -- 封頂要正下方有地板（Check.item）：地上沒有地板的補不了
+            if s and s:getFloor() then res.fix[#res.fix + 1] = { cx, cy, z + 1, 0 } end
+        end
+        for d = 1, 4 do
+            local nx, ny = cx + DX[d], cy + DY[d]
+            local k = nx .. "," .. ny
+            if not seen[k] then
+                seen[k] = true
+                local nr = IsoRegions.getIsoWorldRegion(nx, ny, z)
+                if nr and nr:getID() == id then
+                    queue[#queue + 1] = nx
+                    queue[#queue + 1] = ny
+                end
+            end
+        end
+    end
+    return res
+end
+
+-- 框裡的每一行：{ { s, tone }… }，tone＝ok／bad／note（顏色只是輔助，字本身寫出有沒有、算不算）
+function Indoor.lines(res)
+    local out = {}
+    local function add(tone, key, ...)
+        out[#out + 1] = { s = getText(key, ...), tone = tone }
+    end
+    if res.under then
+        add("ok", "IGUI_MBLD_Indoor_Under")
+        return out
+    end
+    add(res.enclosed and "ok" or "bad", res.enclosed and "IGUI_MBLD_Indoor_Closed" or "IGUI_MBLD_Indoor_Open")
+    local left = res.size and res.size - res.roof or 0
+    if res.size then add(left == 0 and "ok" or "bad", "IGUI_MBLD_Indoor_Roof", tostring(res.roof), tostring(res.size)) end
+    if res.big then add("bad", "IGUI_MBLD_Indoor_Big", tostring(Indoor.MAX)) end
+    local function state(inroom, outside)
+        return inroom and "IGUI_MBLD_Indoor_In" or outside and "IGUI_MBLD_Indoor_Open_Sky" or "IGUI_MBLD_Indoor_Dry"
+    end
+    -- 淋雨、體溫、作物照伺服器：多人以伺服器那行為準
+    local inroom, outside = res.inroom, res.outside
+    if res.mp then
+        add(res.inroom and "ok" or "bad", "IGUI_MBLD_Indoor_Here", getText(state(res.inroom, res.outside)))
+        add(res.srvIn and "ok" or "bad", "IGUI_MBLD_Indoor_Srv", getText(state(res.srvIn, res.srvOutside)))
+        inroom, outside = res.srvIn, res.srvOutside
+    else
+        add(inroom and "ok" or "bad", state(inroom, outside))
+    end
+    if res.enclosed and not res.big then
+        if res.mp and res.inroom ~= res.srvIn and left > 0 then
+            add("note", "IGUI_MBLD_Indoor_Differ", tostring(left))
+        elseif inroom then
+            -- 已算室內但沒蓋滿（單機過半就建房間）：只寫事實
+            if left > 0 then add("note", "IGUI_MBLD_Indoor_InPart", tostring(left)) end
+        elseif left > 0 then
+            add("note", "IGUI_MBLD_Indoor_FillAll", tostring(left))
+        else
+            add("note", "IGUI_MBLD_Indoor_Wait")
+        end
+    end
+    if res.enclosed and not res.big and (res.dry > 0 or res.open > 0) then
+        add("note", "IGUI_MBLD_Indoor_Cells", tostring(res.room), tostring(res.dry), tostring(res.open))
+    end
+    if res.joined then add("note", "IGUI_MBLD_Indoor_Joined") end
+    local opt = getText("Sandbox_KillInsideCrops")
+    if outside then
+        add("note", "IGUI_MBLD_Indoor_Crop_Out")
+    else
+        add(res.kill and "bad" or "note", res.kill and "IGUI_MBLD_Indoor_Crop_Die" or "IGUI_MBLD_Indoor_Crop_Ok", opt)
+    end
+    local n = #res.missing
+    if n > 0 then
+        local at = {}
+        for i = 1, math.min(n, Indoor.SHOW) do at[i] = res.missing[i][1] .. "," .. res.missing[i][2] end
+        add("bad", "IGUI_MBLD_Indoor_Missing", tostring(n), table.concat(at, "  ") .. (n > Indoor.SHOW and " ..." or ""))
+        if #res.fix < n then add("note", "IGUI_MBLD_Indoor_NoFloor", tostring(n - #res.fix)) end
+        if #res.fix > 0 then add("note", "IGUI_MBLD_Indoor_FixHint") end
+    end
+    -- 規則那一句單獨一個 key：多人是否也過半就建房間等探針 seal2，定稿只改這一句的 16 語
+    add("note", "IGUI_MBLD_Indoor_Rule")
+    add("note", "IGUI_MBLD_Indoor_Note")
+    return out
+end
+
+-- 補封頂：開規劃（沒開的話）、規劃樓層換到上一層（加進去的白框看得到），缺格整批加進藍圖。回 加了幾片，或 nil
+function Indoor.fix(playerNum, res)
+    local PM = B.PlanMode
+    local player = getSpecificPlayer(playerNum)
+    local function fail(key)
+        Messages.toast(player, getText(key), title(res.z))
+        return nil
+    end
+    if not (PM and PM.addMany) or (not PM.planning() and not PM.toggle(playerNum)) then return fail(ADD_WHY.OFF) end
+    PM.setLevel(res.z + 1)
+    local n, why = PM.addMany(playerNum, { { id = Entry.SEAL, cells = res.fix } })
+    if not n then return fail(ADD_WHY[why] or ADD_WHY.OFF) end
+    Messages.toast(player, getText("IGUI_MBLD_Indoor_Added", tostring(n)), title(res.z))
+    return n
+end
+
+-- ---------------------------------------------------------------- 結果框（框架 Window，同一區拆除的確認面板寫法）
+
+local Panel = {}
+Panel.__index = Panel
+
+local function discard(p)
+    if Indoor.panel == p then Indoor.panel = nil end
+    if p and p.win then
+        pcall(function()
+            p.win:setVisible(false)
+            p.win:removeFromUIManager()
+        end)
+    end
+end
+
+function Panel.new(UI, playerNum, res, lines)
+    local theme = UI.Theme.create({ variant = "dark" })
+    local c = theme.colors
+    local tone = { ok = c.text, bad = c.warning, note = c.textMuted }
+    local font = UIFont.Small
+    local tm = getTextManager()
+    local fh = tm:getFontHeight(font)
+    local s = fh / 16 -- 字級比例（同 Window.lua 的 W.create）
+    local self = setmetatable({ playerNum = playerNum, res = res }, Panel)
+    local sx, sy = getPlayerScreenLeft(playerNum), getPlayerScreenTop(playerNum)
+    local sw, sh = getPlayerScreenWidth(playerNum), getPlayerScreenHeight(playerNum)
+    local w = math.min(sw - 40, math.floor(400 * s))
+    -- 結果放捲動區（右邊留捲軸槽，同 Capture 的摘要區）：小解析度、大字放不下時捲動，按鈕一直在視窗裡（de1 960×540 實機溢出）
+    local box = UI.ScrollPanel.new({ x = 0, y = 0, width = w, height = fh, theme = theme })
+    local innerW = box:contentWidth() - PAD
+    local rows, y = {}, 0
+    for _, l in ipairs(lines) do
+        for _, line in ipairs(UI.Text.wrap(l.s, innerW, font)) do -- 框架快取，只讀；德文長句照寬度換行
+            rows[#rows + 1] = { s = line, y = y, c = tone[l.tone] }
+            y = y + fh
+        end
+        y = y + 2
+    end
+    local btnH = fh + 10
+    local win = UI.Window.new({ x = 0, y = 0, width = w, height = 100, title = title(res.z), theme = theme, opaque = true,
+        onClose = function() discard(self) end })
+    win.onEscape = function()
+        win:close()
+        return true
+    end
+    self.win = win
+    Indoor.panel = self -- 建到一半出錯時 Indoor.open 收得到
+    local top = win:contentTop() + GAP
+    local below = GAP + btnH + PAD
+    local view = math.max(fh, math.min(y, sh - 40 - top - below))
+    local h = top + view + below
+    win:setHeight(h)
+    win:setX(sx + math.floor((sw - w) / 2))
+    win:setY(sy + math.floor((sh - h) / 2))
+    box:setY(top)
+    box:setHeight(view)
+    win:addChild(box)
+    local body = ISPanel:new(0, 0, box:contentWidth(), y)
+    body:initialise()
+    body.background = false
+    body.render = function(el)
+        for i = 1, #rows do
+            local r = rows[i]
+            el:drawText(r.s, PAD, r.y, r.c.r, r.c.g, r.c.b, r.c.a or 1, font)
+        end
+    end
+    box:addChild(body)
+    local by = h - PAD - btnH
+    local close = UI.Button.new({ x = 0, y = by, height = btnH, title = getText("UI_Close"), theme = theme, font = font,
+        onClick = function() win:close() end })
+    close:setX(w - PAD - close.width)
+    if #res.fix > 0 and not res.big then
+        local fixTitle = getText("IGUI_MBLD_Indoor_Fix", tostring(#res.fix))
+        local fixW = tm:MeasureStringX(font, fixTitle) + 20
+        local fix = UI.Button.new({ x = close:getX() - GAP - fixW, y = by, width = fixW, height = btnH, title = fixTitle,
+            style = "primary", theme = theme, font = font, onClick = function()
+                if Indoor.fix(playerNum, res) then win:close() end
+            end })
+        win:addChild(fix)
+    end
+    win:addChild(close)
+    win:addToUIManager()
+    return self
+end
+
+-- 右鍵「這裡算室內嗎？」：查一次、開結果框（同時只開一個，新的取代舊的）。框架缺或建不起來時把結果寫成通知
+function Indoor.open(playerNum, sq)
+    local player = getSpecificPlayer(playerNum)
+    if not (player and sq) then return false end
+    local res = Indoor.check(sq)
+    local lines = Indoor.lines(res)
+    local W = B.Window
+    local UI = W and W.ui({ "window", "controls", "textWrap", "scrollPanel" })
+    local function toast()
+        local t = {}
+        for i, l in ipairs(lines) do t[i] = l.s end
+        Messages.toast(player, table.concat(t, "\n"), title(res.z), #t + 4)
+        return false
+    end
+    if UI == nil then return toast() end
+    if Indoor.panel then Indoor.panel.win:close() end
+    local ok, p = pcall(Panel.new, UI, playerNum, res, lines)
+    if not ok then
+        print(LOG .. "indoor panel build failed: " .. tostring(p))
+        discard(Indoor.panel)
+        return toast()
+    end
+    Indoor.panel = p
+    p.win:setVisible(true) -- 框架 Window：Focus.onFocus＋takeJoypad（鍵盤 Tab、手把十字鍵選按鈕）
+    p.win:bringToTop()
+    return true
+end
+
+return Indoor
