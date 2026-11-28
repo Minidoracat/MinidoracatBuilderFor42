@@ -464,7 +464,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [h3]Filling back in[/h3]
 [list]
 [*] [b]Fill Basement Tile[/b]: in the Basements kind. Stand on a dug tile next to it and click the tile to fill, or hold the left button and drag an area, to fill ground dug with this tool back in.
-[*] [b]Order[/b]: start from the end farthest from the entrance and do the entrance last; if a tile would cut other dug areas off from the entrance, you're told to fill the far end first.
+[*] [b]Order[/b]: start from the end farthest from the entrance and do the entrance last; if a tile would cut other dug areas off from the entrance (an entrance that is blocked for now still counts), you're told to fill the far end first.
 [*] [b]Clear it first[/b]: tiles with furniture, walls, a built floor, things hung on the dirt walls, items on the ground or corpses aren't filled. Only tiles dug with this tool can be filled.
 [*] [b]Entrances[/b]: clicking the entrance stairs or their opening on the ground fills the whole staircase and patches the opening with dirt; lay the old floor again yourself.
 [*] [b]Right-clicking from the ground[/b]: right-clicking the opening from the ground shows no menu (vanilla opens no menu on an empty tile). Click the opening with Fill Basement Tile, or go down and right-click in the basement.
