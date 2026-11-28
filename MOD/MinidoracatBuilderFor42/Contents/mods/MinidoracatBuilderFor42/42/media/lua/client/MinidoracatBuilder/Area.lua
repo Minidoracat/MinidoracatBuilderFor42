@@ -20,8 +20,9 @@ local PAD, GAP = 8, 6
 -- 一區拆除的預覽不再照時間過期：同一個範圍、世界戳記（Area.stamp）沒變就回同一份（游標拖曳中停住才問、按住不動每秒問一次）
 
 -- 拆的順序（設計稿）：先拆掛在上面的，再拆家具、牆，最後拆屋頂、地板（水面跟地板一起填平）；同一順位由上層往下。
--- 二樓地板上有東西時不給拆（FLOOR_IN_USE），照這個順序拆到它時上面已經空了：預覽把同一批排在前面、能送的那幾件
--- 當作已經拆掉（Area.collect 的 gone），地板記下靠哪幾件（t.needs），那幾件沒勾或沒送就照舊擋（live）。表外的種類算 2
+-- 二樓地板上有東西時不給拆（FLOOR_IN_USE），照這個順序拆到它時上面已經空了：預覽把同一批排在前面、本工具會拆的那幾件
+-- 當作已經拆掉（Area.collect 的 gone），地板記下靠哪幾件（t.needs），那幾件沒勾或沒送就照舊擋（live）。原版拆解（scrap）的
+-- 不算：原版把零件掉在那件的格子上（ISMoveableSpriteProps:spawnScrapItems），地板照舊 FLOOR_IN_USE。表外的種類算 2
 local ORDER = {
     floorOverlay = 1, wallOverlay = 1, wallObject = 1, windowObject = 1, attached = 1, overlay = 1,
     furniture = 2, container = 2, solid = 2, light = 2,
@@ -118,9 +119,9 @@ Area.sendable = sendable
 -- 範圍內（玩家那一層，含正上方那層的屋頂）本 MOD 蓋的每一件，照 ORDER 與 z 由上往下排（同一順位照掃到的順序；
 -- 照順位、層分桶再接起來，不用 table.sort，家族規則）。每件另有 x, y, z（那件所在的格子）、tab、code／extra（預覽就知道
 -- 拆不了的：builder 照 Dismantle.check 的 preview，scrap 照原版 canScrapObject）。
--- 排在前面、能送的那幾件拆掉的物件記進 gone，後面的 Dismantle.check 不把它們算成二樓地板上的東西（伺服器照清單順序一件一件
--- 重查，前面那件真的拆了，輪到地板時格上就空了；沒拆掉照舊 FLOOR_IN_USE、地板不動）。二樓以上的地板因此才放行的，
--- t.needs＝它靠的那幾件（live 照勾選再判）。
+-- 排在前面、本工具會拆（route builder）的那幾件拆掉的物件記進 gone，後面的 Dismantle.check 不把它們算成二樓地板上的東西
+-- （伺服器照清單順序一件一件重查，前面那件真的拆了，輪到地板時格上就空了；沒拆掉照舊 FLOOR_IN_USE、地板不動）。原版拆解的
+-- 不記：零件會掉在那格上。二樓以上的地板因此才放行的，t.needs＝它靠的那幾件（live 照勾選再判）。
 -- limit：照順序查到這麼多件能送的就停，後面的不查（反正一次只送前 limit 件；游標預覽大範圍不必每件都查）。
 -- 一次 collect 內照圖名記住種類與拆除方式、照圖名組合記住缺的工具（Dismantle.classOf、Dismantle.check 的 toolMemo）：
 -- 結果和每件重算一樣，下一次 collect 重新開始（背包、沙盒變了照新的算）
@@ -174,15 +175,11 @@ function Area.collect(x1, y1, x2, y2, z, player, ...)
                             end
                         end
                     end
-                    local parts = t.plan and t.plan.remove
-                    if not parts and t.obj then
-                        local grid = t.obj:getSpriteGridObjectsIncludingSelf(ArrayList.new())
-                        parts = {}
-                        for j = 0, grid:size() - 1 do parts[#parts + 1] = grid:get(j) end
-                    end
-                    for _, o in ipairs(parts or {}) do
-                        gone[o] = true
-                        goneBy[o] = t
+                    if t.route == "builder" then
+                        for _, o in ipairs(t.plan.remove) do
+                            gone[o] = true
+                            goneBy[o] = t
+                        end
                     end
                 end
             end
