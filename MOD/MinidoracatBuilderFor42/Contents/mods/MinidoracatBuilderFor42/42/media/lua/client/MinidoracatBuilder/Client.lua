@@ -540,12 +540,22 @@ local function queueFill(b, ponds, slope)
     end
 end
 
--- 入口樓梯（z=-1 的 Entry.digStair）人在地面時站在洞口旁的地面拆（上下差一層，Check.near 構得到）：照一般找站位只看同一層
--- （AdjacentFreeTileFinder），會走下樓梯、站進地下室，拆最後一座時伺服器把自己算成塊裡有人回 LAST_STAIR。
--- 洞口沒地板、原版找站位本來就不挑。回 true＝已排走路或已在旁邊；nil＝不是這種、或地面找不到站位（照一般走）
+-- 入口樓梯（z=-1 的 Entry.digStair）：人在地面時站在洞口旁的地面拆（上下差一層，Check.near 構得到）：照一般找站位只看同一層
+-- （AdjacentFreeTileFinder），會走下樓梯、站進地下室，拆最後一座時伺服器把自己算成塊裡有人回 LAST_STAIR。洞口沒地板、
+-- 原版找站位本來就不挑。人在地下（含樓梯上 z 是小數的）照蓋樓梯站底片前面（同 walkTo），不站三片上：伺服器看樓梯上
+-- 有人回 OCCUPIED（Dismantle.check）。回 true＝已排走路或已在旁邊；nil＝不是這種、或找不到站位（照一般走）
 local function entryNear(p, it)
-    if not (it.kind == "stairs" and it.z == -1 and p:getZ() >= 0 and Entry.digStair(it.name)) then return nil end
-    return walkNear(p, nil, it.x, it.y, 0) or nil
+    if not (it.kind == "stairs" and it.z == -1 and Entry.digStair(it.name)) then return nil end
+    if p:getZ() >= 0 then return walkNear(p, nil, it.x, it.y, 0) or nil end
+    if not (it.obj and it.obj:getSquare()) then return nil end
+    local own, bottom = {}, nil
+    for _, o in ipairs(MinidoracatBuilder.Dismantle.plan(it.obj, "stairs").remove) do
+        local t, s = o:getSprite():getType(), o:getSquare()
+        own[#own + 1] = s
+        if t == IsoObjectType.stairsBN or t == IsoObjectType.stairsBW then bottom = s end
+    end
+    if not bottom then return nil end
+    return walkNear(p, nil, bottom:getX(), bottom:getY(), -1, own) or nil
 end
 
 -- 伺服器收下才走過去、照 items 的順序排動作（同 Client.build）。旁邊沒空位、原版拆解現在不能拆的那一件跳過，照排下一件。
@@ -590,15 +600,25 @@ local function queueUnbuild(b)
     if b.got >= #b.list and #b.scrapping == 0 then finish(b) end
 end
 
--- 這一批裡有沒有地下室最後一座入口樓梯（Dismantle.entryLeft：塊裡沒有別座）、塊裡又沒人（有人時伺服器回 LAST_STAIR，
--- 預覽同一份，不必再問）
+-- 這一批拆完，有沒有哪一座入口樓梯那一帶（Dismantle.entryLeft 走得到的範圍）沒有別座走得出去的入口（同一批一起拆的
+-- 不算）、裡面又沒人（有人時伺服器回 LAST_STAIR，預覽同一份，不必再問）。物件已經不在格子上的（別人剛拆掉）略過，
+-- 伺服器回 GONE
 local function lastEntry(items)
     local D = MinidoracatBuilder.Dismantle
+    local tops, empty = {}, {}
     for _, it in ipairs(items) do
-        if it.route ~= "scrap" and it.kind == "stairs" and it.obj and Entry.digStair(it.name) then
-            local others, under = D.entryLeft(D.plan(it.obj, "stairs"))
-            if others == 0 and not under then return true end
+        if it.route ~= "scrap" and it.kind == "stairs" and it.obj and it.obj:getSquare() and Entry.digStair(it.name) then
+            local others, under, keys, top = D.entryLeft(D.plan(it.obj, "stairs"))
+            if others then
+                tops[top] = true
+                if not under then empty[#empty + 1] = keys end
+            end
         end
+    end
+    for _, keys in ipairs(empty) do
+        local left = false
+        for _, k in ipairs(keys) do left = left or not tops[k] end
+        if not left then return true end
     end
     return false
 end

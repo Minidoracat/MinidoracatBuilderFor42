@@ -257,8 +257,9 @@ local function drop(player, sq, refund)
 end
 
 -- 移除並補地：樓梯清掉平台格的 ConnectedToStairs（Place.build 記的，同向的樓梯才能再蓋），平台照 plan.landing（清單）拆；
--- 地下室入口樓梯（Entry.digStair、z=-1）先把每片正上方 z=0 的洞補成泥土地（BasementLedger.closeHole），一格補不了就拆回
--- 已補的、不拆樓梯；z ≤ 0 的地板拆了換泥土（原版 ISDismantleAction.lua:82-88）；本工具挖的水面填平、換回挖之前的地面（Place.fill）；
+-- 地下室入口樓梯（Entry.digStair、z=-1）先把每片正上方 z=0 的洞補成泥土地（BasementLedger.closeHole）：那格沒有格子、
+-- 一格補不了、或第一片樓梯就拆不掉，拆回已補的（照補推區域資料）、丟錯（INTERNAL）；拆掉一片以後才失敗的不拆回（洞
+-- 補著，剩下的片才不會讓人掉下去）。z ≤ 0 的地板拆了換泥土（原版 ISDismantleAction.lua:82-88）；本工具挖的水面填平、換回挖之前的地面（Place.fill）；
 -- 掛上去的地面覆蓋、牆面疊圖拿掉那張、清覆蓋帳本。移除時引擎丟的
 -- 例外 Kahlua 只記 log、不往上丟（MethodCaller.java:34-43），pcall 看不到：每片拆完確認已經不在格子上，還在就當失敗（不退料）。
 local function removeAll(kind, plan)
@@ -277,19 +278,28 @@ local function removeAll(kind, plan)
             error("overlay not removed at " .. at)
         end
     end
+    local added = {}
+    local function unfill()
+        for _, a in ipairs(added) do
+            a.sq:transmitRemoveItemFromSquare(a.obj, false)
+            Place.repush(a.sq, nil)
+        end
+    end
     if kind == "stairs" then
-        local added = {}
         for _, o in ipairs(plan.remove) do
             local s = o:getSquare()
-            local above = s:getZ() == -1 and Entry.digStair(o:getSprite():getName())
-                and getCell():getGridSquare(s:getX(), s:getY(), 0)
-            if above then
+            if s:getZ() == -1 and Entry.digStair(o:getSprite():getName()) then
+                local above = getCell():getGridSquare(s:getX(), s:getY(), 0)
+                if not above then
+                    unfill()
+                    error("hole square not loaded at " .. s:getX() .. "," .. s:getY() .. ",0")
+                end
                 local ok, res = MinidoracatBuilder.BasementLedger.closeHole(above)
                 if not ok then
-                    for _, f in ipairs(added) do f:getSquare():transmitRemoveItemFromSquare(f, false) end
+                    unfill()
                     error(res)
                 end
-                added[#added + 1] = res
+                if res then added[#added + 1] = { sq = above, obj = res } end
             end
         end
     end
@@ -299,7 +309,10 @@ local function removeAll(kind, plan)
         squares[i] = s
         if t == IsoObjectType.stairsTW or t == IsoObjectType.stairsTN then top, west = s, Rules.westStairs(t) end
         s:transmitRemoveItemFromSquare(o, false) -- 只拆這一片：多格的一組已經逐片列進 plan
-        if s:getObjects():contains(o) then error("not removed at " .. s:getX() .. "," .. s:getY() .. "," .. s:getZ()) end
+        if s:getObjects():contains(o) then
+            if i == 1 then unfill() end
+            error("not removed at " .. s:getX() .. "," .. s:getY() .. "," .. s:getZ())
+        end
         Place.repush(s, kind, o) -- 區域資料補推（Place.repush）
     end
     if top then
