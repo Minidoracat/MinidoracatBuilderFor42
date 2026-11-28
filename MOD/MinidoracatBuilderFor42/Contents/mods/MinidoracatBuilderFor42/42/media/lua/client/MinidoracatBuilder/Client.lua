@@ -485,19 +485,22 @@ local function unbuildSkip(b, i, it, wide)
     for _, o in ipairs(it.own or {}) do skip[#skip + 1] = o end
     for j, o in ipairs(b.list) do
         -- 二樓以上的地板：拆好的客戶端可能還沒同步到拿掉；排在前面、還沒回結果的（多人延遲超過站位動作的 WAIT_MS）伺服器
-        -- 可能已經拆了：兩輪都不站。一樓以下拆好會補泥土，照常可站
+        -- 可能已經拆了：兩輪都不站。「排在前面」照動作佇列：留到最後排的（b.late，斜面格上的地板）清單上在前面也不算。
+        -- 一樓以下拆好會補泥土，照常可站
         if j ~= i and o.kind == "floor" and ((wide and not b.res[j])
-            or (o.z > 0 and (b.result[o] == true or (j < i and not b.res[j])))) then
+            or (o.z > 0 and (b.result[o] == true or (j < i and not b.late[j] and not b.res[j])))) then
             skip[#skip + 1] = cell:getGridSquare(o.x, o.y, o.z)
         end
     end
     -- 別人、殭屍、動物站著的鄰格不挑（原版找站位只看牆、canStand，不看格上有沒有人，AdjacentFreeTileFinder.lua:43-76、
     -- IsoGridSquare.java:11836-11842）：站不上去（unbuild-mp 實機：A 拆完 (2,6) 再拆 (4,6)，最近的鄰格是 B 站的 (3,6)，
-    -- 拆到一半停下、A 停在 B 那格）。自己站的那格有別人也照算能站（已經站在那裡；不然原地拆也被擋）
+    -- 拆到一半停下、A 停在 B 那格）。自己站的那格有別人也照算能站（已經站在那裡；不然原地拆也被擋）。
+    -- 掃 5×5：原版 walkAdj 先把中心換成牆後那格（getCorrectSquareForWall 往東或往南一格，luautils.lua:137、202-210）
+    -- 再找鄰格，候選可能離目標兩格；多排除的格子不是候選、不影響找站位
     local z = it.z > math.floor(b.player:getZ()) and it.z - 1 or it.z
     local here = b.player:getCurrentSquare()
-    for dy = -1, 1 do
-        for dx = -1, 1 do
+    for dy = -2, 2 do
+        for dx = -2, 2 do
             local s = cell:getGridSquare(it.x + dx, it.y + dy, z)
             local m = s ~= here and s and s:getMovingObjects()
             for k = 0, (m and m:size() or 0) - 1 do
@@ -643,6 +646,7 @@ local function queueUnbuild(b)
         end
         if batch and (slope[it] or (it.kind == "water" and it.route ~= "scrap")) then
             code = nil -- 留給 queueFill
+            b.late[b.index[it]] = true
         elseif it.route == "scrap" then
             code = queueScrap(b.player, it.obj)
             if code then
@@ -757,7 +761,7 @@ function Client.dismantleMany(player, items, ...)
         end
     end
     local b = { n = n, list = list, index = index, items = items, player = player, done = 0, skipped = {}, refund = {},
-        total = #items, left = #items, got = 0, res = {}, result = {}, after = {}, scrapping = {}, onDone = onDone,
+        total = #items, left = #items, got = 0, res = {}, result = {}, after = {}, late = {}, scrapping = {}, onDone = onDone,
         at = getTimestampMs() }
     -- 拆除照「停下」處理：圖塊建造排著的全部取消（選單、一區拆除放開前已寫出會取消幾格，Cursor.cancels）
     local Q = MinidoracatBuilder.Queue
