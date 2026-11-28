@@ -37,7 +37,9 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Placing keys[/b]: the eyedropper, toggle overlap, next recent item and undo last build are on the same page, see Quick pick bar and placing keys.
 [*] [b]Hide the toolbar button[/b]: untick Show toolbar button in OPTIONS > MODS > Build Anything, then use the hotkey.
 [*] [b]Window opacity[/b]: Window opacity in OPTIONS > MODS > Build Anything has three steps, 100%, 75% and 50%. Only the background of the Build Anything window fades; text and icons stay the same, and a change applies right away while the window is open.
-[*] [b]Show roofs on your level while building[/b]: off by default in OPTIONS > MODS > Build Anything. Tick it and, while you hold a Build Anything cursor, eaves and porch roofs on your level stay solid instead of fading out; they fade again when you put the cursor away. Only your own level counts, so the floors above are still hidden when you stand downstairs, and it changes only your own screen.
+[*] [b]Show roofs on your level while building[/b]: off by default in OPTIONS > MODS > Build Anything. Tick it and, while you hold a Build Anything cursor, eaves and porch roofs on your level stay solid instead of fading out; they fade again when you put the cursor away. Only your own level counts; for the floors above, see Roofs above you below. It changes only your own screen.
+[*] [b]Always show roofs on your level[/b]: off by default on the same page. Tick it and eaves and porch roofs on your level stay solid whether or not you hold a Build Anything tool, and while holding one too. You can bind Toggle: always show roofs on your level under Options, Key Bindings, "Minidoracat Build Anything" (no key by default). While you sleep and in split-screen they fade as usual; it changes only your own screen.
+[*] [b]Roofs above you[/b]: Hidden or See-through on the same page, See-through by default. Inside a building, in a basement or under a player-built structure, the game hides the floors above you; See-through draws their roofs as a faint outline so you can see the building's shape. It works only when one of the two roof options above is on, and follows its timing. Only roofs are drawn, not the walls and floors upstairs, and they darken at night. Limits are under Known limitations.
 [*] [b]First time[/b]: after you enter the game the tiles are cataloged and the window shows Cataloging tiles N%, but you can already search what is done so far.
 [/list]
 === 🧰 The build window
@@ -326,6 +328,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Dismantling[/b]: Build Anything > Dismantle or Dismantle an area on any piece takes down the whole set, and materials come back once. If a tile with a piece on it isn't loaded yet, it can't be dismantled and asks you to move closer; a set missing a piece can't be dismantled with Build Anything.
 [*] [b]Broken by zombies[/b]: as in vanilla, a garage door goes all at once; a double door breaks piece by piece, and when an end piece breaks, the piece next to it goes with it. The pieces left behind can't be dismantled with Build Anything.
 [*] [b]Sets not listed[/b]: garage and double doors missing a piece or their open tile can't form a whole set and are not listed; searching the full tile name tells you why.
+[*] [b]After a tile pack is removed[/b]: doors built from another tile pack turn into vanilla wooden doors once that pack is removed, keeping their lock, key and open state. A double door missing either end piece, and double or garage doors not built with Build Anything, become a row of single wooden doors. Wall decorations hung on a garage door with Build Anything move to the new doors; if the decoration's tiles are gone too, their materials drop on the spot. Players nearby see a notice saying how many spots were swapped; spots swapped with no player nearby also reach players later, when they join, walk into another distant area, or build, dismantle or wire with Build Anything (until the server next restarts). [b]Decide before removing the pack[/b]: putting it back doesn't swap the doors back.
 [*] [b]Gamepad[/b]: garage doors can't be dragged, so they are 2 tiles wide.
 [*] [b]Windows[/b]: open, smashed and glass-removed tiles are not listed, so you always place a whole window.
 [*] [b]Unbreakable windows[/b]: not in the catalog, and neither are window frames, posts and wall overlays that make a window unbreakable (walls such as mall shutters are listed).
@@ -350,6 +353,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]In your own house[/b]: build the roof or the floor above first.
 [*] [b]Cost[/b]: 1 sheet, 2 for long curtains, with no tools and no XP.
 [*] [b]Use[/b]: opening, closing and taking them down for the sheet back all work as in vanilla.
+[*] [b]After a tile pack is removed[/b]: curtains from another tile pack come down as 1 sheet on the floor once that pack is removed, and players nearby see a notice.
 [/list]
 === 🧰 Rules for each kind: stairs, ramps and roofs
 [h3]Stairs[/h3]
@@ -386,14 +390,27 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Changing level[/b]: PgUp/PgDn switches between one level up and this level. If your keyboard has no such keys, rebind them under Options, Key Bindings, "Minidoracat Build Anything".
 [*] [b]Dragging a row[/b]: start from the supported end, since each tile holds up the next.
 [*] [b]Keeping rain out[/b]: once a rain-proof roof is built, the square below is no longer outdoors.
-[*] [b]Counting as indoors (temperature)[/b]: the level above also needs a floor. In single player an enclosed room counts as indoors once over half of it is covered; on multiplayer servers, and for rooms attached to map buildings, every cell must be covered.
+[*] [b]Counting as indoors (temperature)[/b]: the level above also needs a floor. In single player an enclosed room counts as indoors once at least half of it is covered; on multiplayer servers, and for rooms attached to map buildings, every cell must be covered. Right-click Does this count as indoors? shows which tiles are missing; see the next section.
 [*] [b]Roof pieces that let rain in[/b]: eaves and many roof pieces never kept rain out, and the details point them out.
+[*] [b]Roofs fading out[/b]: OPTIONS > MODS > Build Anything has three roof options that keep roofs on your level and above you from fading; see Other ways to open the window.
+[/list]
+[h3]Does this count as indoors? and Fill Ceiling[/h3]
+[list]
+[*] [b]How to check[/b]: right-click the floor inside a room and choose Build Anything > Does this count as indoors?.
+[*] [b]What it shows[/b]: whether the area is enclosed by walls, door frames and window frames, how many tiles the level above covers, whether the tile you stand on counts as indoors, and whether crops planted here get rain or die; tiles still uncovered are listed.
+[*] [b]Multiplayer[/b]: it shows two lines, what you see and what the server works out; rain and body temperature follow the server's line. The server only accepts rooms with every tile covered, and when the lines differ it says how many more tiles to cover.
+[*] [b]Fill Ceiling[/b]: press Fill Ceiling (N) to add the missing tiles to the blueprint, marked on the level above; materials are used only when you build from the blueprint (1 plank and 1 nail each), and Undo takes them all back.
+[*] [b]What a ceiling is[/b]: an invisible floor you can walk on from upstairs, the same as the ceilings the Roof Helper adds. It isn't in the catalog; only Fill Ceiling puts it in a blueprint.
+[*] [b]Dismantling ceilings[/b]: possible from the floor below too; if a roof piece sits on the same tile, dismantle the roof first. Standing downstairs, Dismantle an area takes the roof and the ceiling in one go.
+[*] [b]When it can't tell[/b]: if the area isn't enclosed it can't tell which tiles are missing; tiles with no floor can't get a ceiling, so lay a floor first; tiles missing on a higher level (a tall room or a room upstairs) need checking on that level, or just lay a floor; areas over 1,000 tiles aren't checked tile by tile, so split them with walls first.
+[*] [b]Joined to a map building[/b]: put a door frame between the extension and the original building and each side counts as its own area.
+[*] [b]Extensions[/b]: have no vanilla ceiling light; use Build Anything lights on a generator.
 [/list]
 === 🧰 Rules for each kind: basements
 [h3]Turning it on and where to find it[/h3]
 [list]
 [*] [b]Off by default[/b]: an admin turns on Basements in the sandbox page "what can be built" or in the Manage panel before anyone can dig.
-[*] [b]Where[/b]: the Basements kind in the Stairs & ramps tab, with three items: South Basement Entrance, East Basement Entrance and Dig Basement Tile; while placing an entrance, press R to switch between south and east.
+[*] [b]Where[/b]: the Basements kind in the Stairs & ramps tab, with three items: South Basement Entrance, East Basement Entrance and Dig Basement Tile, plus Fill Basement Tile for filling back in (see Filling back in); while placing an entrance, press R to switch between south and east.
 [*] [b]One level down only[/b]: place the entrance on the ground floor, and use Dig Basement Tile on the level below.
 [*] [b]With Basement Building installed[/b]: the three items are still listed but can't be used, so dig with that mod; basements dug earlier with this tool still count as indoors.
 [*] [b]Permissions[/b]: the usual building rules apply (Enable building, Who can build, Where players can build, safehouses).
@@ -406,7 +423,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Top of the stairs[/b]: the tile you stand on before walking down needs a floor or ground and can't be other stairs or blocked; its edge toward the stairs can't have a wall, window frame or fence, but a door frame or door is fine.
 [*] [b]Other underground spaces[/b]: you can't dig within one tile of a basement from the map or another mod's underground room.
 [*] [b]New entrances[/b]: the whole staircase must be at least one tile away from other basements; to connect them, dig through from inside with Dig Basement Tile.
-[*] [b]Extra entrances[/b]: to add an entrance over a basement you already dug, the 3 stair tiles and the tile in front of the stairs' foot must already be dug; the preview shows only the tiles it will actually open.
+[*] [b]Extra entrances[/b]: to add an entrance over a basement you already dug, the 3 stair tiles and the tile in front of the stairs' foot must already be dug; the preview shows only the tiles it will actually open. If walls or the side of a staircase cut that tile off from the rest of the basement, the entrance can't be placed, so you never get stairs you can't get out from.
 [*] [b]Work time[/b]: about 35 seconds for an entrance and about 6 seconds per dug tile.
 [*] [b]Zombies[/b]: like any stairs, zombies can walk down the entrance stairs.
 [/list]
@@ -427,6 +444,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]An entrance[/b]: also takes the materials and tools for wooden stairs, scaled by the material multiplier, and gives the same XP as wooden stairs.
 [*] [b]No skill needed[/b]: even when the server turns on Require vanilla skill levels.
 [/list]
+=== 🧰 Rules for each kind: basement rooms, filling and dismantling
 [h3]Dirt walls, rooms and lights[/h3]
 [list]
 [*] [b]Dirt walls[/b]: dirt walls form around what you dig, the ground is dirt, and it counts as indoors.
@@ -441,11 +459,23 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Switches[/b]: a switch placed in a basement wires the lights in its room by the rules in Switches and wiring.
 [*] [b]When it counts as indoors[/b]: about 10 seconds after you stop, the tiles you just dug count as indoors together; if you keep digging, this happens about once a minute. Pressing a switch or light in that area before then makes it count as indoors first, then switches.
 [/list]
+[h3]Filling back in[/h3]
+[list]
+[*] [b]Fill Basement Tile[/b]: in the Basements kind. Stand on a dug tile next to it and click the tile to fill, or hold the left button and drag an area, to fill ground dug with this tool back in.
+[*] [b]Order[/b]: start from the end farthest from the entrance and do the entrance last; if a tile would cut other dug areas off from the entrance, you're told to fill the far end first.
+[*] [b]Clear it first[/b]: tiles with furniture, walls, a built floor, things hung on the dirt walls, items on the ground or corpses aren't filled. Only tiles dug with this tool can be filled.
+[*] [b]Entrances[/b]: clicking the entrance stairs or their opening on the ground fills the whole staircase and patches the opening with dirt; lay the old floor again yourself.
+[*] [b]Right-clicking from the ground[/b]: right-clicking the opening from the ground shows no menu (vanilla opens no menu on an empty tile). Click the opening with Fill Basement Tile, or go down and right-click in the basement.
+[*] [b]Fill Whole Basement[/b]: right-click inside the basement and choose Build Anything > Fill Whole Basement (N tiles) to fill everything from far to near. If any tile can't be filled when you start, nothing is touched and the reason is shown; once started, a blocked tile stops it there, and tiles already filled stay filled.
+[*] [b]The batch you just dug[/b]: Undo last build fills it back in, only the tiles that batch actually dug; extra entrance stairs added inside a dug basement aren't taken back, so dismantle them. Only the last batch from this session is remembered; after restarting the game use Fill Basement Tile.
+[*] [b]Materials[/b]: only time and shovel wear, with nothing back (digging took none); the entrance stairs refund like dismantling.
+[*] [b]Who can fill[/b]: the sandbox option Who can fill basements: Same as dismantling (default), Admins only or No one. It applies even when basement digging is off, so basements already dug can still be filled.
+[*] [b]Standing where it was filled[/b]: if you load in standing on a filled tile, you're moved to a nearby tile you can stand on.
+[/list]
 [h3]Dismantling and blueprints[/h3]
 [list]
-[*] [b]Can't be filled back[/b]: dug ground can't be filled back in and gives no materials back; Undo last build doesn't fill it in either.
-[*] [b]Entrance stairs[/b]: can be dismantled like regular stairs, with materials back; the dug area stays.
-[*] [b]Not in blueprints[/b]: none of the three items can go into a blueprint, and while planning the cursor says Basements can't go into a blueprint. Leave planning, then dig directly.
+[*] [b]Entrance stairs[/b]: can be dismantled like regular stairs, with materials back; the dug area stays. The last entrance can't be dismantled while someone is below; with nobody there you're asked once (only online players are checked, so anyone who logged off in the basement is shut in when they come back), and the opening is patched with dirt afterwards.
+[*] [b]Not in blueprints[/b]: none of the basement items can go into a blueprint, and while planning the cursor says Basements can't go into a blueprint. Leave planning, then dig directly.
 [*] [b]Capture and blueprint files[/b]: loading a blueprint file or capturing an existing building skips them, along with entrance stairs inside a basement.
 [/list]
 === 🧰 Rules for each kind: furniture, containers and lights
@@ -733,7 +763,8 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [h3]Dismantle an area[/h3]
 [list]
 [*] [b]How[/b]: right-click and choose Build Anything > Dismantle an area..., hold the left button and drag a rectangle, then release to get a confirmation panel; right-click cancels.
-[*] [b]Range[/b]: the level you stand on, plus the roof right above it.
+[*] [b]Range[/b]: the level you stand on, plus the roof and ceilings right above it.
+[*] [b]Two levels at once[/b]: standing downstairs, box the roof and ceilings, or box a second-floor floor and the things on it that Build Anything dismantles, and it all comes down in one go. Furniture taken apart the vanilla way drops its parts on the floor, so box that floor tile again after picking them up.
 [*] [b]Confirmation panel[/b]: lists how many of each kind, with boxes you can untick, how many will be skipped and why, how many go through vanilla Disassemble and how many need vanilla Pick Up. Nothing happens until you press Dismantle (N).
 [*] [b]Vanilla Disassemble[/b]: things you built whose details say "Vanilla dismantle" are queued too, with vanilla tools and vanilla returns.
 [*] [b]Order[/b]: hanging things and furniture first, then walls, then roofs and floors last.
@@ -757,7 +788,7 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [tr][td]Right-click "Build Anything > Dismantle", which returns between 1 and all of each material[/td][td]Dismantle it with Build Anything[/td][/tr]
 [tr][td]Vanilla "Remove curtains", returns 1 sheet[/td][td]Take the curtain down as in vanilla[/td][/tr]
 [tr][td]Only by smashing with a sledgehammer. No materials back.[/td][td]For example doors and windows that can't be moved (not garage or double doors, see above)[/td][/tr]
-[tr][td]Dug ground can't be filled back in. No materials back.[/td][td]Basements: the dug area stays; entrance stairs can be dismantled like regular stairs, see Basements[/td][/tr]
+[tr][td]Removal: fill dug ground back in with "Fill Basement Tile". Plain dug tiles give no materials back; the entrance stairs refund like dismantling.[/td][td]Basements, see Filling back in under Basements[/td][/tr]
 [/table]
 === 🧰 Blueprints: planning
 Draw a whole building on the ground as a blueprint first (only a ghost, nothing is charged), then build from it, save it or share it with friends. A blueprint only shows on your own screen; other players can't see it.
@@ -789,7 +820,7 @@ Draw a whole building on the ground as a blueprint first (only a ghost, nothing 
 [*] [b]Move, Copy[/b]: the selected pieces follow the mouse; click to drop, R to rotate 90°, right-click to cancel. What you drop matches the ghost; if some pieces can't turn, a notice says so as soon as you press R.
 [*] [b]Copy in a row[/b]: after pressing Copy, hold the left button where you want the copy and drag sideways; copies line up one after another along whichever way you dragged further (east-west or north-south), spaced by the width of the selection. Every copy shows a ghost, and the tooltip shows how many copies and pieces.
 [*] [b]Dropping the row[/b]: release to drop them all at once as one step; one Undo removes the whole row. The number of copies is capped to what fits (64 tiles per side, 4,096 pieces); a single click still drops one copy.
-[*] [b]Rotate 90°[/b]: walls, doors and windows move to the matching edge. Wall corners, stairs and furniture with only one facing move but keep their facing, and a notice says how many.
+[*] [b]Rotate 90°[/b]: turns around the area the selection actually covers, and four turns bring it back where it was. Walls, doors and windows (including recipe-built walls, doors and double doors) move to the matching edge; furniture with only two facings switches between them; stairs climbing west turn to climb north. Wall corners, stairs climbing north (the game has no stairs climbing east or south) and things with no other facing can't turn and keep their facing, and a notice says how many.
 [*] [b]Delete[/b]: the Delete button or the Delete key.
 [*] [b]Save as new[/b]: type a name to save the selected pieces as a new blueprint in the same place.
 [*] [b]Erase[/b]: hold the left button and drag a box to erase the pieces in it, again as often as you like; right-click to stop.
@@ -1046,6 +1077,7 @@ On the Minidoracat Build Anything page of the sandbox settings, or in game with 
 [tr][td]Zombies can't break doors[/td][td]Off[/td][td]On/off[/td][td]Doors built with this mod get very high durability: zombies still bang on them but can't break them. Doors built before this option existed aren't recognized and break like vanilla. Doors already built change only when their area loads again: restart the server in multiplayer, reload the save in singleplayer[/td][/tr]
 [tr][td]Container capacity multiplier[/td][td]1.0[/td][td]1–10[/td][td]Multiplies the capacity of containers built with this mod, rounded, up to 100 (the game's limit), fridge freezers too. When it goes down, the items inside stay, but no more fit. Containers already built change only when their area loads again: restart the server in multiplayer, reload the save in singleplayer[/td][/tr]
 [tr][td]Allow building from blueprints[/td][td]On[/td][td]On/off[/td][td]When on, players can have their character build a placed blueprint piece by piece, and fetch materials from supply boxes they pick. Every piece is still checked for distance, safehouse, materials and skill, just like building by hand. When off, building from blueprints can't start; planning blueprints, the library and the materials list still work[/td][/tr]
+[tr][td]Who can fill basements[/td][td]Same as dismantling[/td][td]Same as dismantling / Admins only / No one[/td][td]Who can fill dug basement tiles back in. Same as dismantling: anyone allowed to dismantle there (Who can build and safehouse rules). Admins only: only players allowed to use the build cheat. No one: filling is turned off. Applies even when basement digging is off[/td][/tr]
 [tr][td]Disabled sources (mod IDs)[/td][td]MinidoracatKnoxPassFor42;MinidoracatEconomyFor42;Machinery;Neat_Building;zodi_cisterns;LifestyleHobbies[/td][td]Mod IDs separated by semicolons[/td][td]Tiles from these mods can't be built. By default the Minidoracat family mods, mods whose tiles belong to their own build menus, and Lifestyle: Hobbies, which gives hobby functions by tile name, are off. The default only applies to new worlds, and existing worlds keep the setting in their save[/td][/tr]
 [tr][td]Disabled tilesets[/td][td]Empty[/td][td]Tileset names separated by semicolons[/td][td]Tiles from these tilesets can't be built, for example walls_exterior_house_01[/td][/tr]
 [/table]
@@ -1163,14 +1195,21 @@ end)
 [*] [b]A share code you just copied won't paste[/b]: switch to another window and back to the game, then press Paste from clipboard again.
 [*] [b]Skipped when building from a blueprint[/b]: wall paint, wallpaper and plaster; pieces two or more floors away from you (go there and press it again).
 [*] [b]Build recipes from a blueprint[/b]: don't fetch materials from supply boxes, nor missing tools.
-[*] [b]Pieces that can't turn when rotating 90°[/b]: wall corners, stairs and furniture with one facing move but keep their facing.
+[*] [b]Pieces that can't turn when rotating 90°[/b]: wall corners, stairs climbing north and furniture with no other facing keep their facing.
 [*] [b]The server's address changed[/b]: place the blueprint on the ground again from the library; blueprint files aren't affected.
 [*] [b]No area selection with a gamepad[/b]: Capture a building needs a mouse.
 [*] [b]Roof Helper[/b]: roof styles that can't be recognized as a full set don't get the button; 45-degree roofs only draw the south and east slopes; dragging an area needs a mouse; the first time you pick a given roof or gable wall set, the game pauses briefly, once per set; tiles under the gable with no house wall to copy need walls built by hand.
+[*] [b]Adding roofs or ceilings while placing a blueprint[/b]: if you add a roof with the Roof Helper or press Fill Ceiling while a blueprint is still following the mouse, you're told the blueprint isn't open and nothing was added, and the blueprint in hand is cancelled; put the blueprint down first.
+[*] [b]Roofs above you[/b]: large flat-topped buildings roofed with ordinary floor tiles (schools, for example) aren't drawn; only the buildings the game is hiding right now are drawn, catching up within about half a second after you move; at most 400 pieces, none farther than 20 tiles; roof tiles from other mods are only recognized as sloped pieces, so flat roofs and gable boards may not be drawn.
 [*] [b]Full-height windows can't take curtains[/b]: curtains can't be hung on full-height windows.
 [*] [b]Multi-tile containers moved as one item[/b]: a few multi-tile containers (mostly other mods' tiles) become a single item when picked up the vanilla way, and after moving they're back to vanilla capacity, without the multiplier.
 [*] [b]Moved lights and a few blocking pieces of furniture[/b]: with Zombies can't break builds on, lights and a few wall-mounted or tabletop pieces that block movement (69 tiles) can be broken by zombies after being picked up and moved the vanilla way.
+[/list]
+=== ⚠️ Known limitations: basements
+[list]
 [*] [b]Freshly dug basement tiles[/b]: if you keep dragging without stopping, newly dug tiles can take up to about 1 minute to count as indoors.
+[*] [b]Rooms after filling in multiplayer[/b]: other players nearby see basement rooms update about 10 seconds after filling stops (at most about 1 minute), and until then lights may reach tiles just filled in.
+[*] [b]Hitches while filling[/b]: in multiplayer, each pause of over 10 seconds while filling causes a short hitch (about 0.15 s), or about once a minute if you never pause; in single player and on servers, continuous digging or filling hitches about every 37–60 seconds (about 0.18 s).
 [*] [b]A dig that half failed[/b]: if the entrance opening or the outer dirt walls occasionally aren't finished, the materials are still used and you get a notice that part of this dig wasn't finished; digging another tile next to it fills in the dirt walls around there, and for anything else tell an admin when it happened.
 [*] [b]Basement digging unavailable[/b]: when another mod uses the same tile file number, basement digging turns itself off and basements already dug still count as indoors; admins can check the digging is off line in console.txt.
 [*] [b]Multiplayer: wall switches in basements[/b]: a wall switch wired to a circuit that you just put up on a basement's corner tile goes back to off after that area unloads and reloads, so press it once; it stops happening after a server restart. Wall switches placed in a basement by other mods remember their state once that room's light has been switched once.
@@ -1261,8 +1300,8 @@ You can add the mod mid-save. When you remove it, everything you built stays, bu
 [h3]Does my own house count as indoors?[/h3]
 [list]
 [*] Once a rain-proof roof is built, the square below is no longer outdoors.
-[*] For the room to count as indoors (temperature), the level above also needs a floor. In single player an enclosed room counts as indoors once over half of it is covered; on multiplayer servers, and for rooms attached to map buildings, every cell must be covered.
-[*] [b]Right-click Build Anything > Does this count as indoors?[/b]: right-click the floor inside a room to see whether the area is enclosed, how many tiles the level above covers, whether it counts as indoors right now and what that means for crops, plus the tiles still uncovered. In multiplayer it shows two lines, what you see and what the server works out; rain and body temperature follow the server's line. Press Fill Ceiling (N) to add those tiles to the blueprint as ceilings (invisible floors, 1 plank and 1 nail each), then build from the blueprint. Ceilings can be dismantled from the floor below too; if a roof piece sits on the same tile, dismantle the roof first.
+[*] For the room to count as indoors (temperature), the level above also needs a floor. In single player an enclosed room counts as indoors once at least half of it is covered; on multiplayer servers, and for rooms attached to map buildings, every cell must be covered.
+[*] [b]Right-click Build Anything > Does this count as indoors?[/b]: shows whether the area counts as indoors and which tiles are missing; Fill Ceiling adds them to the blueprint. See Does this count as indoors? and Fill Ceiling under stairs, ramps and roofs.
 [*] Sloped roofs from the Roof Helper, 30-degree and 45-degree, get a ceiling tile under every tile (except tiles that already have a floor on the roof's level). Once built from blueprint, an enclosed room counts as indoors and you stay dry inside when it rains; this holds for Gable, Hip and Shed alike.
 [*] Houses built in older versions sometimes didn't count as indoors even when enclosed and roofed. After updating, they fix themselves when you load the game and return to the house; no need to rebuild.
 [/list]
