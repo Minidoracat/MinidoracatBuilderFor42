@@ -899,7 +899,7 @@
   "IGUI_MBLD_Dig_EntranceS": "Sur: entrada de sótano",
   "IGUI_MBLD_Dig_EntranceE": "Este: entrada de sótano",
   "IGUI_MBLD_Dig_Cell": "Cavar casilla de sótano",
-  "IGUI_MBLD_Refund_dig": "Para quitarlo: lo cavado se vuelve a llenar con «Rellenar casilla de sótano». No devuelve materiales.",
+  "IGUI_MBLD_Refund_dig": "Para quitarlo: lo cavado se vuelve a llenar con «Rellenar casilla de sótano». Las casillas cavadas normales no devuelven materiales; la escalera de entrada los devuelve como al desarmar.",
   "IGUI_MBLD_RefundShort_dig": "se quita rellenando",
   "IGUI_MBLD_Admin_Ledger_basements": "Sótanos",
   "IGUI_MBLD_Refuse_DIG_BD": "Basement Building está instalado. Usa ese mod para cavar sótanos.",
@@ -963,7 +963,7 @@
   "IGUI_MBLD_Indoor_Srv": "%1 (lo que calcula el servidor; la lluvia y la temperatura corporal siguen esto)",
   "IGUI_MBLD_Indoor_Differ": "No coinciden: tú lo ves como interior, pero el servidor solo acepta habitaciones con todas las casillas cubiertas, así que en las casillas sin cubrir te moja la lluvia y la temperatura corporal cuenta como exterior. Cubre %1 casillas más y contará como interior en ambos",
   "IGUI_MBLD_Dig_Fill": "Rellenar casilla de sótano",
-  "IGUI_MBLD_Note_digFill": "Colócate en una casilla cavada al lado y vuelve a llenar de tierra lo que cavaste con esta herramienta (puedes arrastrar un área; empieza por el extremo más lejano a la entrada). Solo se rellenan casillas cavadas con esta herramienta y deben estar vacías. Solo cuesta tiempo y desgaste de la pala: cavar no gastó materiales y rellenar no devuelve ninguno. Hacer clic en la escalera de entrada o en su agujero rellena toda la escalera; el agujero siempre se tapa con tierra, así que vuelve a poner tú el suelo que hubiera. Clic derecho dentro de un sótano: «Rellenar todo el sótano». La última tanda que cavaste se rellena con «Deshacer lo último».",
+  "IGUI_MBLD_Note_digFill": "Colócate en una casilla cavada al lado y vuelve a llenar de tierra lo que cavaste con esta herramienta (puedes arrastrar un área; empieza por el extremo más lejano a la entrada). Solo se rellenan casillas cavadas con esta herramienta y deben estar vacías. Las casillas cavadas normales solo cuestan tiempo y desgaste de la pala y no devuelven materiales (cavar no gastó ninguno); la escalera de entrada devuelve materiales como al desarmar. Hacer clic en la escalera de entrada o en su agujero rellena toda la escalera; el agujero siempre se tapa con tierra, así que vuelve a poner tú el suelo que hubiera. Clic derecho dentro de un sótano: «Rellenar todo el sótano». La última tanda que cavaste se rellena con «Deshacer lo último».",
   "IGUI_MBLD_Fill_Warn": "Solo casillas cavadas con esta herramienta; primero lo más lejano, la entrada al final",
   "IGUI_MBLD_DragAllFill": "Se pueden rellenar las %1 casillas",
   "IGUI_MBLD_DragSummaryFill": "%1 casillas: %2 se pueden rellenar, %3 se omiten",
@@ -980,7 +980,7 @@
   "IGUI_MBLD_Refuse_FILL_DENIED": "La configuración de este servidor no te deja rellenar sótanos.",
   "IGUI_MBLD_Refuse_FILL_STAND": "No hay dónde ponerse: para rellenar hay que estar en una casilla cavada al lado que no se rellene a la vez (para la entrada, en el suelo junto al agujero).",
   "IGUI_MBLD_Menu_FillAll": "Rellenar todo el sótano (%1 casillas)",
-  "IGUI_MBLD_Menu_FillAll_tooltip": "Rellena desde la casilla más lejana a la entrada; la escalera de entrada va al final. Cada casilla debe estar vacía; si alguna no se puede rellenar, no se toca nada y se explica el motivo. La escalera de entrada devuelve materiales como al desarmar y el agujero se tapa con tierra.",
+  "IGUI_MBLD_Menu_FillAll_tooltip": "Rellena desde la casilla más lejana a la entrada; la escalera de entrada va al final. Cada casilla debe estar vacía; si al empezar alguna no se puede rellenar, no se toca nada y se explica el motivo. Una vez empezado, rellena casilla por casilla; si una queda bloqueada a mitad de camino, se detiene ahí y lo ya rellenado se queda rellenado. La escalera de entrada devuelve materiales como al desarmar y el agujero se tapa con tierra.",
   "IGUI_MBLD_Refuse_DIG_SHUT": "Para una entrada adicional, la casilla frente al pie de la escalera tiene que dar al resto del sótano. Ahora la cortan paredes o los lados de una escalera, y abajo no podrías salir. Ábrela primero hacia el sótano o pon la escalera en otro sitio.",
   "IGUI_MBLD_OrphanFixed": "Cerca se quitó el mod de tiles que usaban puertas o cortinas en %1 lugar(es). Las puertas se cambiaron solas por puertas de madera del juego base y las cortinas quedaron en el suelo como sábanas."
 }

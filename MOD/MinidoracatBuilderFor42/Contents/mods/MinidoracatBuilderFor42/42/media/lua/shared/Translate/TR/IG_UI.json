@@ -899,7 +899,7 @@
   "IGUI_MBLD_Dig_EntranceS": "Güney Bodrum Girişi",
   "IGUI_MBLD_Dig_EntranceE": "Doğu Bodrum Girişi",
   "IGUI_MBLD_Dig_Cell": "Bodrum Karesi Kaz",
-  "IGUI_MBLD_Refund_dig": "Kaldırma: kazılan yer \"Bodrum Karesini Doldur\" ile geri doldurulur. Malzeme geri gelmez.",
+  "IGUI_MBLD_Refund_dig": "Kaldırma: kazılan yer \"Bodrum Karesini Doldur\" ile geri doldurulur. Sıradan kazılmış kareler malzeme geri vermez; giriş merdiveni sökmedeki gibi malzeme iade eder.",
   "IGUI_MBLD_RefundShort_dig": "doldurarak kaldırılır",
   "IGUI_MBLD_Admin_Ledger_basements": "Bodrumlar",
   "IGUI_MBLD_Refuse_DIG_BD": "Basement Building yüklü. Bodrumları onunla kaz.",
@@ -963,7 +963,7 @@
   "IGUI_MBLD_Indoor_Srv": "%1 (sunucunun sonucu; yağmur ve vücut ısısı buna göre)",
   "IGUI_MBLD_Indoor_Differ": "İkisi farklı: sende iç mekân görünüyor ama sunucu yalnızca her karesi kapalı odaları kabul ediyor; yani kapatılmamış karelerde yağmur ıslatır ve vücut ısısı dışarıdaki gibi hesaplanır. %1 kare daha kapatırsan iki tarafta da iç mekân olur",
   "IGUI_MBLD_Dig_Fill": "Bodrum Karesini Doldur",
-  "IGUI_MBLD_Note_digFill": "Yanındaki kazılmış bir kareye geç ve bu araçla kazdığın yeri toprakla geri doldur (bir alan sürükleyebilirsin; girişe en uzak uçtan başla). Yalnızca bu araçla kazılmış kareler doldurulabilir ve boş olmaları gerekir. Yalnızca zaman ve kürek dayanıklılığı harcar: kazmak malzeme harcamadı, doldurmak da geri vermez. Giriş merdivenine ya da deliğine tıklamak tüm merdiveni doldurur; delik her zaman toprakla kapanır, eski zemini kendin yeniden döşe. Bodrumda sağ tık: \"Tüm Bodrumu Doldur\". Son kazdığın grup \"Son inşayı geri al\" ile geri doldurulur.",
+  "IGUI_MBLD_Note_digFill": "Yanındaki kazılmış bir kareye geç ve bu araçla kazdığın yeri toprakla geri doldur (bir alan sürükleyebilirsin; girişe en uzak uçtan başla). Yalnızca bu araçla kazılmış kareler doldurulabilir ve boş olmaları gerekir. Sıradan kazılmış kareler yalnızca zaman ve kürek dayanıklılığı harcar, malzeme geri vermez (kazmak malzeme harcamadı); giriş merdiveni sökmedeki gibi malzeme iade eder. Giriş merdivenine ya da deliğine tıklamak tüm merdiveni doldurur; delik her zaman toprakla kapanır, eski zemini kendin yeniden döşe. Bodrumda sağ tık: \"Tüm Bodrumu Doldur\". Son kazdığın grup \"Son inşayı geri al\" ile geri doldurulur.",
   "IGUI_MBLD_Fill_Warn": "Yalnızca bu araçla kazılan kareler; önce en uzak, giriş en son",
   "IGUI_MBLD_DragAllFill": "%1 karenin hepsi doldurulabilir",
   "IGUI_MBLD_DragSummaryFill": "%1 kare: %2 doldurulabilir, %3 atlanır",
@@ -980,7 +980,7 @@
   "IGUI_MBLD_Refuse_FILL_DENIED": "Bu sunucunun ayarları bodrum doldurmana izin vermiyor.",
   "IGUI_MBLD_Refuse_FILL_STAND": "Duracak yer yok: doldurmak için yanındaki, onunla birlikte doldurulmayan kazılmış bir karede dur (giriş için deliğin yanındaki zeminde).",
   "IGUI_MBLD_Menu_FillAll": "Tüm Bodrumu Doldur (%1 kare)",
-  "IGUI_MBLD_Menu_FillAll_tooltip": "Girişe en uzak kareden başlayarak doldurur; giriş merdiveni en sona kalır. Her kare boş olmalı; biri bile doldurulamazsa hiçbir şeye dokunulmaz ve nedeni gösterilir. Giriş merdiveni sökmedeki gibi malzeme iade eder, delik toprakla kapanır.",
+  "IGUI_MBLD_Menu_FillAll_tooltip": "Girişe en uzak kareden başlayarak doldurur; giriş merdiveni en sona kalır. Her kare boş olmalı; başlamadan önce biri bile doldurulamazsa hiçbir şeye dokunulmaz ve nedeni gösterilir. Başladıktan sonra kare kare doldurur; arada bir kare engellenirse orada durur ve doldurulmuş kareler öyle kalır. Giriş merdiveni sökmedeki gibi malzeme iade eder, delik toprakla kapanır.",
   "IGUI_MBLD_Refuse_DIG_SHUT": "Ek bir giriş için merdiven dibinin önündeki kare bodrumun geri kalanına açılmalı. Şu an duvarlar ya da merdiven yanları onu ayırıyor, aşağıda çıkamazsın. Önce onu bodruma aç ya da merdiveni başka yere koy.",
   "IGUI_MBLD_OrphanFixed": "Yakında, %1 yerdeki kapı veya perdelerin kullandığı tile modu kaldırıldı. Kapılar otomatik olarak oyunun ahşap kapılarıyla değiştirildi, perdeler çarşaf olarak yere düştü."
 }

@@ -206,11 +206,12 @@ local cautionBroken = false -- Place.caution 丟過錯：印一次、之後不�
 -- 照同一個順序一格一格蓋），所以從有支撐的那一頭拖。walk：Client.build 會先走過去（建造作弊不走），所以距離只照 Server.intent
 -- 的範圍（Check.inReach），不看 MaxDistance、不查走不走得到（走到一半停下由送出後的 Queue.tick 提示）。
 -- 錨點已帶 code（游標自己判斷的 NO_FACE、配方拖一排的 OVER_MAX）的不跑 Check.item，照那個碼。
--- overlap：疊放模式（Check.item 的 opts.overlap），放開時隨請求送給伺服器。
+-- overlap：疊放模式（Check.item 的 opts.overlap），放開時隨請求送給伺服器。whole：右鍵回填整座才帶（Check.item 的 opts.whole，
+-- 錨點要是 Basement.fillOrder 排好的整座；游標拖一片不帶）。
 -- 回 { { a, code, extra, cells, info }, ... }（info 只在可蓋時有）、可蓋格數、缺料格數、planned（挖一格時給 Basement.sizeAt）。
 -- 每格共用一張 opts（Check.item 的 opts.memo：每格都一樣的結果一次拖曳只算一次）
 function Cursor.preview(player, name, d, anchors, S, ...)
-    local overlap = ...
+    local overlap, whole = ...
     local work
     if S then
         work = {}
@@ -219,7 +220,7 @@ function Cursor.preview(player, name, d, anchors, S, ...)
         work.uses = setmetatable({}, { __index = S.uses })
     end
     local out, ok, short, planned = {}, 0, 0, {}
-    local opts = { preview = true, walk = true, summary = work, planned = planned, overlap = overlap, memo = {} }
+    local opts = { preview = true, walk = true, summary = work, planned = planned, overlap = overlap, memo = {}, whole = whole }
     for i, a in ipairs(anchors) do
         local fine, code, extra, info
         if a.code then
@@ -983,8 +984,18 @@ function Cursor:texts()
         label2 = ok == n and getText("IGUI_MBLD_DragSwap", tostring(n), tostring(ok - swap), tostring(swap))
             or getText("IGUI_MBLD_DragSwapSkip", tostring(n), tostring(ok - swap), tostring(swap), tostring(n - ok))
     elseif n > 1 then
-        label2 = ok == n and getText("IGUI_MBLD_DragAll" .. verb, tostring(n))
-            or getText("IGUI_MBLD_DragSummary" .. verb, tostring(n), tostring(ok), tostring(n - ok))
+        -- 回填：入口樓梯一組只有一個錨點、三片一起填（Basement.fillPre 補進 info.cells），照實際的格數寫；跳過的錨點算 1 格
+        local all, fine = n, ok
+        if verb == "Fill" then
+            all, fine = 0, 0
+            for _, r in ipairs(res) do
+                local c = r.code == nil and r.info and #r.info.cells or 1
+                all = all + c
+                if r.code == nil then fine = fine + c end
+            end
+        end
+        label2 = fine == all and getText("IGUI_MBLD_DragAll" .. verb, tostring(all))
+            or getText("IGUI_MBLD_DragSummary" .. verb, tostring(all), tostring(fine), tostring(all - fine))
     elseif swap > 0 then
         local rep = res[1].info.replace
         local spr = rep.obj and rep.obj:getSprite()
@@ -1367,19 +1378,13 @@ function Cursor:tryBuild(x, y, z)
             local a, ps = r.a, {}
             local offs = self:offsFor(a)
             local kept = keptOf(r, offs)
-            -- 挖的項目另記這次挖開的地下一層格子（ps.dug＝{ { x, y }, ... }，修剪掉的、本來就挖開的不算：加開入口的樓梯
-            -- 蓋在舊格上，收回時不能把它們填掉）：排隊虛影不畫地下的片（partSprite），收回剛挖的（Queue.onResult →
-            -- Queue.undoDig）照它填
-            local dug = B.Rules.DIG[self.name] and self.name ~= Entry.DIG_FILL and {} or nil
             for j, o in ipairs(offs) do
                 local x, y, z = a[1] + o[1], a[2] + o[2], a[3] + o[3]
                 local c, cut = cellOf(r, kept, j, x, y, z)
                 local spr = not cut and partSprite(o, x, y)
                 -- 第 6 欄：染色明暗（Queue.drawParts），洞照能蓋時的明暗
                 if spr then ps[#ps + 1] = { x, y, z, spr, (c and c.yoff or 0) * scale, o[5] == "hole" and holeShade(o) or nil } end
-                if dug and not cut and z == -1 and not Basement.has(x, y, z) then dug[#dug + 1] = { x, y } end
             end
-            ps.dug = dug
             anchors[#anchors + 1] = { a[1], a[2], a[3], a[4], a[5] } -- a[5]：車庫門的寬度（Client.build 送 w）
             parts[#anchors] = ps
         end

@@ -287,13 +287,15 @@ function Menu.root(context)
     return sub
 end
 
--- 回填整座：點了才逐格預覽（Cursor.preview：同游標拖一片的順序與檢查，Basement.fillOrder 由遠到近、入口最後），有一格不能填
--- 就說第一個原因、整座不送；都能填就排成手拖的一組（Queue.push 照 MaxCellsPerDrag 分批，伺服器逐格照現況重驗）
+-- 回填整座：點了才逐格預覽（Cursor.preview 帶材料摘要，同游標拖一片的順序與檢查：工具、距離、格上有東西，Basement.fillOrder
+-- 由遠到近、入口最後；帶 whole：照這個順序整座填不會切斷，Basement.fillPre 不逐格查連通），開始前有一格不能填就說第一個
+-- 原因、整座不送；都能填就排成手拖的一組（Queue.push 照 MaxCellsPerDrag 分批，伺服器逐格照現況全部重驗，施工中被拒就停在
+-- 那一格，已填的不回復）
 function Menu.fillAll(player, tiles)
     local B, anchors = MinidoracatBuilder, {}
     for _, t in pairs(tiles) do anchors[#anchors + 1] = { t[1], t[2], -1, 0 } end
     anchors = B.Basement.fillOrder(anchors)
-    for _, r in ipairs(B.Cursor.preview(player, Entry.DIG_FILL, 0, anchors, nil)) do
+    for _, r in ipairs(B.Cursor.preview(player, Entry.DIG_FILL, 0, anchors, B.Materials.summary(player), nil, {})) do
         if r.code then return Messages.toast(player, Messages.refusal(r.code, r.extra)) end
     end
     B.Queue.push(player, Entry.DIG_FILL, anchors)

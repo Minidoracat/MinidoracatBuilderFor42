@@ -1066,9 +1066,11 @@ local function rescue(p)
     local z = math.floor(p:getZ())
     if z >= 0 or p:isDead() then return true end
     local cell, x, y = getCell(), math.floor(p:getX()), math.floor(p:getY())
+    -- z=0 那格在＝這個 chunk 已載入；腳下那格是 nil 當沒有地板：引擎不存 z≠0 的空格子（IsoGridSquare.java:2819-2820
+    -- shouldSave），重讀時也不補建（IsoChunk.java:2398-2415），整片填光時離線在裡面的人重進就是這樣
+    if not cell:getGridSquare(x, y, 0) then return false end
     local sq = cell:getGridSquare(x, y, z)
-    if not sq or not cell:getGridSquare(x, y, 0) then return false end
-    if sq:has(IsoFlagType.solidfloor) or sq:HasStairs() then return true end
+    if sq and (sq:has(IsoFlagType.solidfloor) or sq:HasStairs()) then return true end
     local to = rescueSpot(cell, x, y, z)
     local at = x .. "," .. y .. "," .. z
     if not to then

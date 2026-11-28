@@ -34389,7 +34389,9 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         .. table.concat({ tostring(rooms), ordS, notStair, tostring(outC), tostring(outE and outE.y - Y0), okNow, lone,
             tostring(intact), denied, tostring(kept), whole, tostring(left) }, " ") .. "）")
 
-    -- F-3：游標挖入口送出時記下挖開的地下格子（樓梯 3＋室 6），挖好後「收回剛挖的」照它排回填（樓梯一組一個錨點：7 格）
+    -- F-3：「收回剛挖的」照伺服器 placed 回報這次真的挖開的地下格子（dug＝{ x1, y1, ... }：樓梯 3＋室 6），排回填（樓梯一組
+    -- 一個錨點：7 格）；排不進去（push 失敗）這一批留著、再按還收得回。預覽時是新開入口、完工時已是加開入口（伺服器一格都沒挖，
+    -- placed 不帶 dug）：收回清單是空的，不照游標送出那一刻的預覽填掉樓梯與先前挖的格子（多模型審查第 1 輪 b-place、c-ui I4）
     local X1, Y1 = 44020, 44000
     local plat1 = site(X1, Y1)
     local p2 = digger(9604, X1, Y1, plat1)
@@ -34407,24 +34409,14 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     Cur.send = function(_, _, a, ps) sentA, sentP = a, ps end
     cur.kx, cur.ky, cur.kz = X1, Y1, 0
     cur:tryBuild(X1, Y1, 0)
-    local firstA, firstP = sentA, sentP
-    -- 加開入口：樓梯蓋在本來就挖開的格子上，那 3 格不算這次挖的（收回時不能填掉舊的地下室）
-    local realHas = Basement.has
-    Basement.has = function(x, y, z) return x == X1 and y >= Y1 and y <= Y1 + 2 and z == Z or realHas(x, y, z) end
-    sentP = nil
-    cur:tryBuild(X1, Y1, 0)
-    Basement.has = realHas
-    local addN = sentP and sentP[1] and sentP[1].dug and #sentP[1].dug or 0
-    sentA, sentP = firstA, firstP
     Cur.send = keep[18]
-    local dugN = sentP and sentP[1] and sentP[1].dug and #sentP[1].dug or 0
     local nonce = 9700
     C.build = function(pl, _, cells)
         nonce = nonce + 1
         C.pending = { n = nonce, cells = cells, player = pl }
         return nonce
     end
-    local undone = -1
+    local dugN, undone, undone2, kept3, after, raced = -1, -1, -1, nil, nil, -1
     if sentA then
         local realGet = Cur.get
         Cur.get = function() return nil end
@@ -34432,14 +34424,107 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         Q.onResult("accepted", { n = n })
         nowMs = nowMs + 6000
         build(p2, 9699, S, { X1, Y1, 0, 0 })
-        Q.onResult("placed", { n = n, i = 1 })
-        Q.push = function(_, _, anchors) undone = #anchors end
+        local pa = {}
+        for _, m in ipairs(sent) do if m.cmd == "placed" then pa = m.args end end
+        dugN = pa.dug and #pa.dug or 0
+        Q.onResult("placed", { n = n, i = 1, dug = pa.dug })
+        Q.push = function(_, _, anchors) undone = #anchors return nil, "STATE" end
         Q.undoDig(p2)
+        kept3 = Q.lastDig(p2)
+        Q.push = function(_, _, anchors) undone2 = #anchors return 1 end
+        Q.undoDig(p2)
+        after = Q.lastDig(p2)
+        Q.push = keep[24]
+        n = Cur.send(p2, S, sentA, sentP)
+        Q.onResult("accepted", { n = n })
+        Q.onResult("placed", { n = n, i = 1 })
+        Q.push = function(_, _, anchors) raced = #anchors return 1 end
+        if Q.lastDig(p2) then Q.undoDig(p2) end
+        if raced == -1 then raced = 0 end
         Q.push, Cur.get = keep[24], realGet
     end
-    check(dugN == 9 and addN == 6 and undone == 7,
-        "回填 F-3：游標挖入口記下地下 9 格（加開入口時本來就挖開的 3 格不算），「收回剛挖的」排 7 個錨點（室 6＋樓梯一組 1）（"
-        .. dugN .. " " .. addN .. " " .. undone .. "）")
+    check(dugN == 18 and undone == 7 and kept3 and undone2 == 7 and not after and raced == 0,
+        "回填 F-3：伺服器 placed 回報新挖的地下 9 格，「收回剛挖的」排 7 個錨點（室 6＋樓梯一組 1）；排不進去時這批留著、"
+        .. "排進去才忘掉；完工時已是加開入口（placed 沒帶 dug）不填任何格子（" .. table.concat({ dugN, undone, tostring(kept3),
+        undone2, tostring(after), raced }, " ") .. "）")
+
+    -- 右鍵回填整座：沒帶鏟子時預覽照游標帶材料摘要，當場說 NO_TOOL、不排；帶著就整座排進去（多模型審查第 1 輪 b-place）
+    local Menu = B.Menu
+    local nos = player({ id = 9607, x = X1 + 0.5, y = Y1 + 3.5, z = Z })
+    local toasts, pushedAll, realToast = {}, -1, B.Messages.toast
+    B.Messages.toast = function(_, s) toasts[#toasts + 1] = tostring(s) end
+    Q.push = function(_, _, anchors) pushedAll = #anchors return 1 end
+    local tiles1 = Basement.tilesAt(X1, Y1 + 3, Z)
+    Menu.fillAll(nos, tiles1)
+    local noTool, firstToast = pushedAll, toasts[1]
+    local hasShovel = player({ id = 9608, x = X1 + 0.5, y = Y1 + 3.5, z = Z })
+    local hs = hasShovel.inv:add(item("Base.Shovel", { DIG_GRAVE = true }))
+    function hs:damageCheck() return false end
+    Menu.fillAll(hasShovel, tiles1)
+    Q.push, B.Messages.toast = keep[24], realToast
+    check(noTool == -1 and firstToast ~= nil and firstToast:find("NO_TOOL", 1, true) ~= nil and pushedAll == 7,
+        "右鍵回填整座：沒帶鏟子當場說 NO_TOOL、不排；帶著鏟子整座排 7 個錨點（" .. table.concat({ noTool,
+        tostring(firstToast), pushedAll }, " ") .. "）")
+    -- 右鍵回填整座帶 whole 傳到 Basement.fillPre（整批同一張表）；游標拖一片、伺服器 complete 不帶（Main 2026-11-28 裁定的契約）
+    local seenW, realFP = {}, Basement.fillPre
+    Basement.fillPre = function(pl, list, sprites, preview, ...)
+        local _, w = ...
+        seenW[#seenW + 1] = w or false
+        return realFP(pl, list, sprites, preview, ...)
+    end
+    Q.push = function() return 1 end
+    Menu.fillAll(hasShovel, tiles1)
+    local nW, sameW = #seenW, type(seenW[1]) == "table"
+    for _, w in ipairs(seenW) do sameW = sameW and w == seenW[1] end
+    seenW = {}
+    Cur.preview(hasShovel, FILL, 0, { { X1, Y1 + 4, Z, 0 } }, nil)
+    local dragW = seenW[1]
+    seenW = {}
+    fill(hasShovel, X1 - 1, Y1 + 4)
+    local srvW = seenW[1]
+    Basement.fillPre, Q.push = realFP, keep[24]
+    check(nW == 7 and sameW and dragW == false and srvW == false,
+        "右鍵回填整座：7 格的預覽都帶同一張 whole 給 fillPre；游標拖一片、伺服器完成都不帶（" .. table.concat({ nW,
+        tostring(sameW), tostring(dragW), tostring(srvW) }, " ") .. "）")
+
+    -- 成本：右鍵回填整座 400 格（Basement.MAX）的預覽，每格 fillPre 走兩次整塊 BFS（格數平方）。只量、不設門檻（桌面 Lua，
+    -- 遊戲裡的 Kahlua 另外換算，數字寫在 temp/impl-1128/fill.md「多模型審查第 1 輪」）
+    local big, have = {}, 0
+    for _ in pairs(Basement.tilesAt(X1, Y1 + 3, Z)) do have = have + 1 end
+    for gx = X1 - 9, X1 + 10 do
+        for gy = Y1 + 3, Y1 + 22 do
+            -- 補到整塊 400 格；上面伺服器填掉的那格（格上留著回填的東西）不加回去
+            if have + #big < 400 and not Basement.has(gx, gy, Z) and not (gx == X1 - 1 and gy == Y1 + 4) then
+                ug(gx, gy)
+                big[#big + 1] = { gx, gy }
+            end
+        end
+    end
+    Basement.add(big)
+    local tilesB, nB = Basement.tilesAt(X1, Y1 + 3, Z), 0
+    for _ in pairs(tilesB) do nB = nB + 1 end
+    local pushedB = -1
+    Q.push = function(_, _, anchors) pushedB = #anchors return 1 end
+    local t400 = os.clock()
+    Menu.fillAll(hasShovel, tilesB)
+    t400 = os.clock() - t400
+    Q.push = keep[24]
+    Basement.remove(big)
+    print(string.format("  cost400: %d tiles, %d anchors, preview %.1f ms (desktop Lua)", nB, pushedB, t400 * 1000))
+    check(nB == 400 and pushedB == 397 + 1, "右鍵回填整座 400 格：整座排進去（" .. nB .. " " .. pushedB .. "）")
+
+    -- 拖曳文字：回填照實際填的格數寫，入口樓梯一組（一個錨點）算 3 格（多模型審查第 1 輪 c-ui S2）
+    local realText, said = getText, {}
+    getText = function(key, ...) said[key] = table.concat({ ... }, ",") return key end
+    local eF = Entry.resolve(FILL)
+    local fc = setmetatable({ character = hasShovel, name = FILL, entry = eF, d = 0, offsBy = {}, okN = 2, swapN = 0,
+        colors = { warning = color }, res = { { a = { X1, Y1, Z, 0 }, info = { cells = { {}, {}, {} } } },
+        { a = { X1, Y1 + 3, Z, 0 }, info = { cells = { {} } } }, { a = { X1, Y1 + 4, Z, 0 }, code = "FILL_CUT" } } },
+        { __index = Cur })
+    pcall(fc.texts, fc)
+    getText = realText
+    check(said["IGUI_MBLD_DragSummaryFill"] == "5,4,1",
+        "回填拖曳文字：入口樓梯一組算 3 格（共 5、可填 4、跳過 1：" .. tostring(said["IGUI_MBLD_DragSummaryFill"]) .. "）")
 
     -- F-6：建造視窗與右鍵照誰能回填列：挖掘關著時地下室頁籤只剩回填；回填關掉時不列；只有管理員時一般玩家不列
     Index.reset()
@@ -34537,6 +34622,17 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     fire("OnCreatePlayer", 1, r4)
     check(r3.pos.z == Z and r4.pos.z == 0,
         "回填 F-8：分割畫面加入時只救加入的那位，已經在玩的不動（" .. r3.pos.z .. " " .. r4.pos.z .. "）")
+    -- 整片填光時有人離線在裡面：引擎不存 z≠0 的空格子（IsoGridSquare.java:2819-2820 shouldSave），重讀時也不補建
+    -- （IsoChunk.java:2398-2415），腳下那格是 nil。z=0 那格在（chunk 已載入）就當沒有地板照樣救；z=0 也還沒有才等
+    -- （多模型審查第 1 輪 a-basement）
+    put(X2 + 40, Y2, 0, { flags = { solidfloor = true } })
+    local r5 = sunk(X2 + 40, Y2)
+    local r6 = sunk(X2 + 50, Y2)
+    getNumActivePlayers, getSpecificPlayer = function() return 2 end, function(i) return i == 0 and r5 or r6 end
+    C.rescue()
+    check(r5.pos.z == 0 and r5.pos.x == X2 + 40.5 and r6.pos.z == Z,
+        "回填救援：腳下的 z=-1 格是 nil（重讀後沒補建）、z=0 在時照樣救上去；z=0 也還沒載入時等（" .. r5.pos.z .. " "
+        .. r6.pos.z .. "）")
     for _, k in ipairs(made) do squares[k] = nil end
 
     isServer, isClient, getOnlinePlayers, instanceof = keep[1], keep[2], keep[3], keep[4]

@@ -899,7 +899,7 @@
   "IGUI_MBLD_Dig_EntranceS": "Sul: entrada de porão",
   "IGUI_MBLD_Dig_EntranceE": "Leste: entrada de porão",
   "IGUI_MBLD_Dig_Cell": "Cavar quadrado de porão",
-  "IGUI_MBLD_Refund_dig": "Remoção: o que foi cavado volta a ser aterrado com «Aterrar quadrado de porão». Nenhum material de volta.",
+  "IGUI_MBLD_Refund_dig": "Remoção: o que foi cavado volta a ser aterrado com «Aterrar quadrado de porão». Os quadrados cavados normais não devolvem materiais; a escada de entrada devolve-os como na desmontagem.",
   "IGUI_MBLD_RefundShort_dig": "remove-se aterrando",
   "IGUI_MBLD_Admin_Ledger_basements": "Porões",
   "IGUI_MBLD_Refuse_DIG_BD": "Basement Building está instalado. Use esse mod para cavar porões.",
@@ -963,7 +963,7 @@
   "IGUI_MBLD_Indoor_Srv": "%1 (resultado do servidor, que vale para chuva e temperatura corporal)",
   "IGUI_MBLD_Indoor_Differ": "Os dois não batem: você vê interior, mas o servidor só aceita cômodos com todos os quadrados cobertos, então nos quadrados descobertos a chuva molha e a temperatura corporal conta como exterior. Cubra mais %1 quadrados e os dois contarão como interior",
   "IGUI_MBLD_Dig_Fill": "Aterrar quadrado de porão",
-  "IGUI_MBLD_Note_digFill": "Fique num quadrado cavado ao lado e volte a encher de terra o que cavou com esta ferramenta (pode arrastar uma área; comece pela ponta mais longe da entrada). Só se aterram quadrados cavados com esta ferramenta e têm de estar vazios. Só custa tempo e desgaste da pá: cavar não gastou materiais, aterrar não devolve nenhum. Clicar na escada de entrada ou no seu buraco aterra a escada inteira; o buraco é sempre tapado com terra, volte a pôr o chão antigo você mesmo. Clique direito dentro de um porão: «Aterrar porão inteiro». O último lote cavado é aterrado com «Desfazer».",
+  "IGUI_MBLD_Note_digFill": "Fique num quadrado cavado ao lado e volte a encher de terra o que cavou com esta ferramenta (pode arrastar uma área; comece pela ponta mais longe da entrada). Só se aterram quadrados cavados com esta ferramenta e têm de estar vazios. Os quadrados cavados normais só custam tempo e desgaste da pá e não devolvem materiais (cavar não gastou nenhum); a escada de entrada devolve materiais como na desmontagem. Clicar na escada de entrada ou no seu buraco aterra a escada inteira; o buraco é sempre tapado com terra, volte a pôr o chão antigo você mesmo. Clique direito dentro de um porão: «Aterrar porão inteiro». O último lote cavado é aterrado com «Desfazer».",
   "IGUI_MBLD_Fill_Warn": "Só quadrados cavados com esta ferramenta; o mais longe primeiro, a entrada por último",
   "IGUI_MBLD_DragAllFill": "Os %1 quadrados podem ser aterrados",
   "IGUI_MBLD_DragSummaryFill": "%1 quadrados: %2 aterráveis, %3 ignorados",
@@ -980,7 +980,7 @@
   "IGUI_MBLD_Refuse_FILL_DENIED": "As definições deste servidor não deixam aterrar porões.",
   "IGUI_MBLD_Refuse_FILL_STAND": "Não há onde ficar: para aterrar, fique num quadrado cavado ao lado que não seja aterrado junto (para a entrada, no chão ao lado do buraco).",
   "IGUI_MBLD_Menu_FillAll": "Aterrar porão inteiro (%1 quadrados)",
-  "IGUI_MBLD_Menu_FillAll_tooltip": "Aterra a partir do quadrado mais longe da entrada; a escada de entrada fica para o fim. Cada quadrado tem de estar vazio; se algum não puder ser aterrado, nada é mexido e o motivo é mostrado. A escada de entrada devolve materiais como na desmontagem e o buraco é tapado com terra.",
+  "IGUI_MBLD_Menu_FillAll_tooltip": "Aterra a partir do quadrado mais longe da entrada; a escada de entrada fica para o fim. Cada quadrado tem de estar vazio; se ao começar algum não puder ser aterrado, nada é mexido e o motivo é mostrado. Depois de começar, aterra quadrado a quadrado; se algum ficar bloqueado a meio, para aí e o que já foi aterrado fica aterrado. A escada de entrada devolve materiais como na desmontagem e o buraco é tapado com terra.",
   "IGUI_MBLD_Refuse_DIG_SHUT": "Para uma entrada extra, o quadrado à frente do pé da escada tem de dar para o resto do porão. Agora paredes ou lados de escada isolam-no, e lá em baixo não daria para sair. Abra-o primeiro para o porão ou ponha a escada noutro sítio.",
   "IGUI_MBLD_OrphanFixed": "Por perto, foi removido o mod de tiles usado por portas ou cortinas em %1 sítio(s). As portas foram trocadas automaticamente por portas de madeira do jogo base e as cortinas caíram no chão como lençóis."
 }

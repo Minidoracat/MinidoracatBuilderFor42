@@ -899,7 +899,7 @@
   "IGUI_MBLD_Dig_EntranceS": "South Basement Entrance",
   "IGUI_MBLD_Dig_EntranceE": "East Basement Entrance",
   "IGUI_MBLD_Dig_Cell": "Dig Basement Tile",
-  "IGUI_MBLD_Refund_dig": "Removal: fill dug ground back in with \"Fill Basement Tile\". No materials back.",
+  "IGUI_MBLD_Refund_dig": "Removal: fill dug ground back in with \"Fill Basement Tile\". Plain dug tiles give no materials back; the entrance stairs refund like dismantling.",
   "IGUI_MBLD_RefundShort_dig": "remove by filling",
   "IGUI_MBLD_Admin_Ledger_basements": "Basements",
   "IGUI_MBLD_Refuse_DIG_BD": "Basement Building is installed. Use it to dig basements.",
@@ -963,7 +963,7 @@
   "IGUI_MBLD_Indoor_Srv": "%1 (the server's result, which rain and body temperature follow)",
   "IGUI_MBLD_Indoor_Differ": "The two differ: you see indoors, but the server only accepts rooms with every tile covered, so uncovered tiles still get rain and body temperature counts as outdoors. Cover %1 more tiles and both count as indoors",
   "IGUI_MBLD_Dig_Fill": "Fill Basement Tile",
-  "IGUI_MBLD_Note_digFill": "Stand on a dug tile next to it and fill ground dug with this tool back in (you can drag an area; start from the end farthest from the entrance). Only tiles dug with this tool can be filled, and they must be empty. It costs only time and shovel wear: digging took no materials, so filling gives none back. Clicking the entrance stairs or their hole fills the whole staircase; the hole is always patched with dirt, so re-lay any floor yourself. Right-click inside a basement for \"Fill Whole Basement\". The last batch you dug is filled back with \"Undo last build\".",
+  "IGUI_MBLD_Note_digFill": "Stand on a dug tile next to it and fill ground dug with this tool back in (you can drag an area; start from the end farthest from the entrance). Only tiles dug with this tool can be filled, and they must be empty. Plain dug tiles cost only time and shovel wear and give no materials back (digging took none); the entrance stairs refund materials like dismantling. Clicking the entrance stairs or their hole fills the whole staircase; the hole is always patched with dirt, so re-lay any floor yourself. Right-click inside a basement for \"Fill Whole Basement\". The last batch you dug is filled back with \"Undo last build\".",
   "IGUI_MBLD_Fill_Warn": "Only tiles dug with this tool; far end first, entrance last",
   "IGUI_MBLD_DragAllFill": "All %1 tiles can be filled",
   "IGUI_MBLD_DragSummaryFill": "%1 tiles: %2 fillable, %3 skipped",
@@ -980,7 +980,7 @@
   "IGUI_MBLD_Refuse_FILL_DENIED": "This server's settings don't let you fill basements.",
   "IGUI_MBLD_Refuse_FILL_STAND": "Nowhere to stand: to fill, stand on a dug tile next to it that isn't filled along with it (for the entrance, on the ground beside the hole).",
   "IGUI_MBLD_Menu_FillAll": "Fill Whole Basement (%1 tiles)",
-  "IGUI_MBLD_Menu_FillAll_tooltip": "Fills from the tile farthest from the entrance; the entrance stairs go last. Every tile must be empty; if any tile can't be filled, nothing is touched and the reason is shown. The entrance stairs refund materials like dismantling, and the hole is patched with dirt.",
+  "IGUI_MBLD_Menu_FillAll_tooltip": "Fills from the tile farthest from the entrance; the entrance stairs go last. Every tile must be empty; if any tile can't be filled when you start, nothing is touched and the reason is shown. Once started it fills tile by tile; if a tile gets blocked midway it stops there, and tiles already filled stay filled. The entrance stairs refund materials like dismantling, and the hole is patched with dirt.",
   "IGUI_MBLD_Refuse_DIG_SHUT": "For an extra entrance, the tile in front of the stairs' foot must lead into the rest of the basement. Walls or the sides of stairs cut it off right now, so you could not get out at the bottom. Open it up to the basement first, or place the stairs elsewhere.",
   "IGUI_MBLD_OrphanFixed": "Nearby, the tile mod used by doors or curtains at %1 spot(s) has been removed. The doors were swapped for vanilla wooden doors automatically, and the curtains came down as sheets on the floor."
 }

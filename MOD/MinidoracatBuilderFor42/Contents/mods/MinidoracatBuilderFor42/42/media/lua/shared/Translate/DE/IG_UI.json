@@ -899,7 +899,7 @@
   "IGUI_MBLD_Dig_EntranceS": "Südlicher Kellereingang",
   "IGUI_MBLD_Dig_EntranceE": "Östlicher Kellereingang",
   "IGUI_MBLD_Dig_Cell": "Kellerkachel graben",
-  "IGUI_MBLD_Refund_dig": "Entfernen: Gegrabenes mit „Kellerkachel zuschütten“ wieder zuschütten. Kein Material zurück.",
+  "IGUI_MBLD_Refund_dig": "Entfernen: Gegrabenes mit „Kellerkachel zuschütten“ wieder zuschütten. Normale gegrabene Kacheln geben kein Material zurück; die Eingangstreppe gibt Material wie beim Abbauen zurück.",
   "IGUI_MBLD_RefundShort_dig": "durch Zuschütten",
   "IGUI_MBLD_Admin_Ledger_basements": "Keller",
   "IGUI_MBLD_Refuse_DIG_BD": "Basement Building ist installiert. Grabe Keller damit.",
@@ -963,7 +963,7 @@
   "IGUI_MBLD_Indoor_Srv": "%1 (Ergebnis des Servers, danach richten sich Regen und Körpertemperatur)",
   "IGUI_MBLD_Indoor_Differ": "Die beiden weichen ab: Bei dir zählt es als drinnen, der Server akzeptiert aber nur Räume, in denen jedes Feld abgedeckt ist – auf nicht abgedeckten Feldern wirst du nass, und die Körpertemperatur zählt wie draußen. Deck noch %1 Felder ab, dann zählt es überall als drinnen",
   "IGUI_MBLD_Dig_Fill": "Kellerkachel zuschütten",
-  "IGUI_MBLD_Note_digFill": "Stell dich auf eine gegrabene Kachel daneben und schütte mit diesem Werkzeug Gegrabenes wieder zu (du kannst eine Fläche ziehen; fang am Ende an, das am weitesten vom Eingang entfernt ist). Nur mit diesem Werkzeug gegrabene Kacheln lassen sich zuschütten, und sie müssen leer sein. Kostet nur Zeit und Schaufelverschleiß: Graben hat kein Material gekostet, Zuschütten gibt keins zurück. Ein Klick auf die Eingangstreppe oder ihr Loch schüttet die ganze Treppe zu; das Loch wird immer mit Erde geschlossen, den alten Boden musst du selbst neu legen. Rechtsklick im Keller: „Ganzen Keller zuschütten“. Die zuletzt gegrabene Gruppe schüttest du mit „Bau rückgängig“ wieder zu.",
+  "IGUI_MBLD_Note_digFill": "Stell dich auf eine gegrabene Kachel daneben und schütte mit diesem Werkzeug Gegrabenes wieder zu (du kannst eine Fläche ziehen; fang am Ende an, das am weitesten vom Eingang entfernt ist). Nur mit diesem Werkzeug gegrabene Kacheln lassen sich zuschütten, und sie müssen leer sein. Normale gegrabene Kacheln kosten nur Zeit und Schaufelverschleiß und geben kein Material zurück (Graben hat keins gekostet); die Eingangstreppe gibt Material wie beim Abbauen zurück. Ein Klick auf die Eingangstreppe oder ihr Loch schüttet die ganze Treppe zu; das Loch wird immer mit Erde geschlossen, den alten Boden musst du selbst neu legen. Rechtsklick im Keller: „Ganzen Keller zuschütten“. Die zuletzt gegrabene Gruppe schüttest du mit „Bau rückgängig“ wieder zu.",
   "IGUI_MBLD_Fill_Warn": "Nur mit diesem Werkzeug gegrabene Kacheln; weit Entferntes zuerst, Eingang zuletzt",
   "IGUI_MBLD_DragAllFill": "Alle %1 Kacheln lassen sich zuschütten",
   "IGUI_MBLD_DragSummaryFill": "%1 Kacheln: %2 zuschüttbar, %3 übersprungen",
@@ -980,7 +980,7 @@
   "IGUI_MBLD_Refuse_FILL_DENIED": "Die Einstellungen dieses Servers erlauben dir nicht, Keller zuzuschütten.",
   "IGUI_MBLD_Refuse_FILL_STAND": "Kein Platz zum Stehen: Zum Zuschütten auf einer gegrabenen Kachel daneben stehen, die nicht mit zugeschüttet wird (beim Eingang auf dem Boden neben dem Loch).",
   "IGUI_MBLD_Menu_FillAll": "Ganzen Keller zuschütten (%1 Kacheln)",
-  "IGUI_MBLD_Menu_FillAll_tooltip": "Schüttet ab der vom Eingang am weitesten entfernten Kachel zu; die Eingangstreppe kommt zuletzt. Jede Kachel muss leer sein; lässt sich eine nicht zuschütten, bleibt alles unverändert und der Grund wird angezeigt. Die Eingangstreppe gibt Material wie beim Abbauen zurück, das Loch wird mit Erde geschlossen.",
+  "IGUI_MBLD_Menu_FillAll_tooltip": "Schüttet ab der vom Eingang am weitesten entfernten Kachel zu; die Eingangstreppe kommt zuletzt. Jede Kachel muss leer sein; lässt sich beim Start eine nicht zuschütten, bleibt alles unverändert und der Grund wird angezeigt. Danach wird Kachel für Kachel zugeschüttet; wird unterwegs eine blockiert, stoppt es dort, und bereits Zugeschüttetes bleibt zu. Die Eingangstreppe gibt Material wie beim Abbauen zurück, das Loch wird mit Erde geschlossen.",
   "IGUI_MBLD_Refuse_DIG_SHUT": "Für einen zusätzlichen Eingang muss die Kachel vor dem Treppenende in den restlichen Keller führen. Gerade schneiden Wände oder Treppenseiten sie ab, unten käme man nicht heraus. Zuerst zum Keller hin öffnen oder die Treppe woanders setzen.",
   "IGUI_MBLD_OrphanFixed": "In der Nähe wurde der Kachel-Mod entfernt, den Türen oder Vorhänge an %1 Stelle(n) benutzt haben. Die Türen wurden automatisch durch normale Holztüren ersetzt, die Vorhänge liegen als Laken auf dem Boden."
 }

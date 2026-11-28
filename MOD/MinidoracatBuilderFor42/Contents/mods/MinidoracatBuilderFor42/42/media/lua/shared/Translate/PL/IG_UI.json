@@ -899,7 +899,7 @@
   "IGUI_MBLD_Dig_EntranceS": "Południowe wejście do piwnicy",
   "IGUI_MBLD_Dig_EntranceE": "Wschodnie wejście do piwnicy",
   "IGUI_MBLD_Dig_Cell": "Wykop pole piwnicy",
-  "IGUI_MBLD_Refund_dig": "Usuwanie: wykopane miejsce zasyp przez „Zasyp pole piwnicy”. Bez zwrotu materiałów.",
+  "IGUI_MBLD_Refund_dig": "Usuwanie: wykopane miejsce zasyp przez „Zasyp pole piwnicy”. Zwykłe wykopane pola nie zwracają materiałów; schody wejściowe zwracają je jak przy usuwaniu.",
   "IGUI_MBLD_RefundShort_dig": "usuwa się zasypując",
   "IGUI_MBLD_Admin_Ledger_basements": "Piwnice",
   "IGUI_MBLD_Refuse_DIG_BD": "Zainstalowano Basement Building. Kop piwnice za jego pomocą.",
@@ -963,7 +963,7 @@
   "IGUI_MBLD_Indoor_Srv": "%1 (wynik serwera, według niego liczą się deszcz i temperatura ciała)",
   "IGUI_MBLD_Indoor_Differ": "Wyniki się różnią: u ciebie to wnętrze, ale serwer uznaje tylko pomieszczenia z każdym polem zakrytym, więc na niezakrytych polach pada deszcz, a temperatura ciała liczy się jak na zewnątrz. Zakryj jeszcze %1 pól, a po obu stronach będzie to wnętrze",
   "IGUI_MBLD_Dig_Fill": "Zasyp pole piwnicy",
-  "IGUI_MBLD_Note_digFill": "Stań na wykopanym polu obok i zasyp ziemią to, co wykopano tym narzędziem (możesz przeciągnąć obszar; zacznij od końca najdalej od wejścia). Zasypać można tylko pola wykopane tym narzędziem i muszą być puste. Kosztuje tylko czas i zużycie łopaty: kopanie nie zużyło materiałów, więc zasypywanie nic nie zwraca. Kliknięcie schodów wejściowych lub ich otworu zasypuje całe schody; otwór zawsze zostaje zakryty ziemią, dawną podłogę połóż sam. Prawy klik w piwnicy: „Zasyp całą piwnicę”. Ostatnio wykopaną partię zasypiesz przez „Cofnij budowę”.",
+  "IGUI_MBLD_Note_digFill": "Stań na wykopanym polu obok i zasyp ziemią to, co wykopano tym narzędziem (możesz przeciągnąć obszar; zacznij od końca najdalej od wejścia). Zasypać można tylko pola wykopane tym narzędziem i muszą być puste. Zwykłe wykopane pola kosztują tylko czas i zużycie łopaty i nie zwracają materiałów (kopanie ich nie zużyło); schody wejściowe zwracają materiały jak przy usuwaniu. Kliknięcie schodów wejściowych lub ich otworu zasypuje całe schody; otwór zawsze zostaje zakryty ziemią, dawną podłogę połóż sam. Prawy klik w piwnicy: „Zasyp całą piwnicę”. Ostatnio wykopaną partię zasypiesz przez „Cofnij budowę”.",
   "IGUI_MBLD_Fill_Warn": "Tylko pola wykopane tym narzędziem; najdalsze najpierw, wejście na końcu",
   "IGUI_MBLD_DragAllFill": "Można zasypać wszystkie pola: %1",
   "IGUI_MBLD_DragSummaryFill": "Pola: %1 — do zasypania %2, pominięte %3",
@@ -980,7 +980,7 @@
   "IGUI_MBLD_Refuse_FILL_DENIED": "Ustawienia tego serwera nie pozwalają ci zasypywać piwnic.",
   "IGUI_MBLD_Refuse_FILL_STAND": "Nie ma gdzie stanąć: aby zasypać, stań na wykopanym polu obok, które nie jest zasypywane razem z nim (przy wejściu — na ziemi obok otworu).",
   "IGUI_MBLD_Menu_FillAll": "Zasyp całą piwnicę (pola: %1)",
-  "IGUI_MBLD_Menu_FillAll_tooltip": "Zasypuje od pola najdalej od wejścia; schody wejściowe na końcu. Każde pole musi być puste; jeśli któregoś nie da się zasypać, nic nie jest ruszane i pojawia się powód. Schody wejściowe zwracają materiały jak przy usuwaniu, a otwór zostaje zakryty ziemią.",
+  "IGUI_MBLD_Menu_FillAll_tooltip": "Zasypuje od pola najdalej od wejścia; schody wejściowe na końcu. Każde pole musi być puste; jeśli przed rozpoczęciem któregoś nie da się zasypać, nic nie jest ruszane i pojawia się powód. Po rozpoczęciu zasypuje pole po polu; jeśli po drodze któreś zostanie zablokowane, zatrzymuje się na nim, a już zasypane pola zostają zasypane. Schody wejściowe zwracają materiały jak przy usuwaniu, a otwór zostaje zakryty ziemią.",
   "IGUI_MBLD_Refuse_DIG_SHUT": "Przy dodatkowym wejściu pole przed końcem schodów musi prowadzić do reszty piwnicy. Teraz odcinają je ściany lub boki schodów, więc na dole nie da się wyjść. Najpierw połącz je z piwnicą albo postaw schody gdzie indziej.",
   "IGUI_MBLD_OrphanFixed": "W pobliżu usunięto mod z kafelkami, którego używały drzwi lub zasłony (miejsca: %1). Drzwi zostały automatycznie zamienione na zwykłe drewniane, a zasłony leżą na ziemi jako prześcieradła."
 }

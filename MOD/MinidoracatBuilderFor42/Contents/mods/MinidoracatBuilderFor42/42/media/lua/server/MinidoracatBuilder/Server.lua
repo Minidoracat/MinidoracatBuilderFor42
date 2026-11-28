@@ -285,12 +285,19 @@ local function removeAll(kind, plan)
             error("overlay not removed at " .. at)
         end
     end
+    -- 拆回已補的洞：移除時引擎的例外 pcall 看不到（同下面拆樓梯片），拆完照格子確認；還在的格子回一段字接在錯誤後面，
+    -- log 查得到哪幾格的洞被補著、樓梯卻沒拆
     local added = {}
     local function unfill()
+        local left = ""
         for _, a in ipairs(added) do
             a.sq:transmitRemoveItemFromSquare(a.obj, false)
+            if a.sq:getObjects():contains(a.obj) then
+                left = left .. " " .. a.sq:getX() .. "," .. a.sq:getY() .. "," .. a.sq:getZ()
+            end
             Place.repush(a.sq, nil)
         end
+        return left ~= "" and " (hole fill not undone at" .. left .. ")" or ""
     end
     if kind == "stairs" then
         for _, o in ipairs(plan.remove) do
@@ -298,13 +305,12 @@ local function removeAll(kind, plan)
             if s:getZ() == -1 and Entry.digStair(o:getSprite():getName()) then
                 local above = getCell():getGridSquare(s:getX(), s:getY(), 0)
                 if not above then
-                    unfill()
-                    error("hole square not loaded at " .. s:getX() .. "," .. s:getY() .. ",0")
+                    local left = unfill()
+                    error("hole square not loaded at " .. s:getX() .. "," .. s:getY() .. ",0" .. left)
                 end
                 local ok, res = MinidoracatBuilder.BasementLedger.closeHole(above)
                 if not ok then
-                    unfill()
-                    error(res)
+                    error(tostring(res) .. unfill())
                 end
                 if res then added[#added + 1] = { sq = above, obj = res } end
             end
@@ -317,8 +323,8 @@ local function removeAll(kind, plan)
         if t == IsoObjectType.stairsTW or t == IsoObjectType.stairsTN then top, west = s, Rules.westStairs(t) end
         s:transmitRemoveItemFromSquare(o, false) -- 只拆這一片：多格的一組已經逐片列進 plan
         if s:getObjects():contains(o) then
-            if i == 1 then unfill() end
-            error("not removed at " .. s:getX() .. "," .. s:getY() .. "," .. s:getZ())
+            local left = i == 1 and unfill() or ""
+            error("not removed at " .. s:getX() .. "," .. s:getY() .. "," .. s:getZ() .. left)
         end
         Place.repush(s, kind, o) -- 區域資料補推（Place.repush）
     end
@@ -525,12 +531,18 @@ function Server.complete(player, n, i)
     if ok and rep then ok, err = pcall(removeOld, rep) end
     -- 地下室 MOD 外邊的土牆（Place.check 放行了才蓋得到這裡）：拆不掉就和蓋到一半出錯一樣撤回、不扣料
     if ok then ok, err = pcall(Place.clearDirt, entry.kind, cells) end
-    -- 挖地下室：新挖的格數（磨鏟子用）要在記進集合之前數；帳本記不進去照蓋到一半出錯撤回（commit 自己拿掉寫了一半的）
-    local dug, holes, partial = 0, nil, nil
+    -- 挖地下室：新挖的格數（磨鏟子用）要在記進集合之前數；帳本記不進去照蓋到一半出錯撤回（commit 自己拿掉寫了一半的）。
+    -- 新挖的座標另收成 got＝{ x1, y1, x2, y2, ... }（z 都是 -1）隨 placed 回傳：客戶端「收回剛挖的」只照這份填，
+    -- 不照游標送出那一刻的預覽（送出到完成之間入口範圍被挖通時，新開入口會變成加開入口，一格都沒挖）
+    local dug, got, holes, partial = 0, {}, nil, nil
     if ok and entry.kind == "dig" then
         local Basement = MinidoracatBuilder.Basement
         for _, c in ipairs(cells) do
-            if c.role ~= "hole" and c.role ~= "platform" and not Basement.has(c.x, c.y, c.z) then dug = dug + 1 end
+            if c.role ~= "hole" and c.role ~= "platform" and not Basement.has(c.x, c.y, c.z) then
+                dug = dug + 1
+                got[#got + 1] = c.x
+                got[#got + 1] = c.y
+            end
         end
         ok, holes, partial = pcall(MinidoracatBuilder.BasementLedger.commit, player, cells, a)
         if not ok then err = holes end
@@ -597,8 +609,9 @@ function Server.complete(player, n, i)
         print(head .. " cost=" .. (plan and costLine(total.items) or "free") .. used .. back .. " xp=" .. xp)
     end
     finish(player, it, i)
-    -- partial：地下室這次有一步沒做完（BasementLedger.commit 已記 log），客戶端提示蓋的人
-    Server.send(player, "placed", { n = n, i = i, replaced = rep and true or nil, partial = partial or nil })
+    -- partial：地下室這次有一步沒做完（BasementLedger.commit 已記 log），客戶端提示蓋的人；dug：這次新挖的地下格子（見上）
+    Server.send(player, "placed", { n = n, i = i, replaced = rep and true or nil, partial = partial or nil,
+        dug = got[1] and got or nil })
     return true
 end
 

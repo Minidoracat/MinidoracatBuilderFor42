@@ -899,7 +899,7 @@
   "IGUI_MBLD_Dig_EntranceS": "Sud : entrée de sous-sol",
   "IGUI_MBLD_Dig_EntranceE": "Est : entrée de sous-sol",
   "IGUI_MBLD_Dig_Cell": "Creuser une case de sous-sol",
-  "IGUI_MBLD_Refund_dig": "Retrait : le sol creusé se rebouche avec « Reboucher une case de sous-sol ». Aucun matériau rendu.",
+  "IGUI_MBLD_Refund_dig": "Retrait : le sol creusé se rebouche avec « Reboucher une case de sous-sol ». Les cases creusées ordinaires ne rendent aucun matériau ; l'escalier d'entrée rend les matériaux comme un démontage.",
   "IGUI_MBLD_RefundShort_dig": "se retire en rebouchant",
   "IGUI_MBLD_Admin_Ledger_basements": "Sous-sols",
   "IGUI_MBLD_Refuse_DIG_BD": "Basement Building est installé. Utilisez-le pour creuser les sous-sols.",
@@ -963,7 +963,7 @@
   "IGUI_MBLD_Indoor_Srv": "%1 (calcul du serveur, c'est lui qui compte pour la pluie et la température corporelle)",
   "IGUI_MBLD_Indoor_Differ": "Les deux diffèrent : vous voyez un intérieur, mais le serveur n'accepte que les pièces dont chaque case est couverte ; sur les cases non couvertes la pluie vous mouille et la température corporelle compte comme dehors. Couvrez encore %1 cases et ce sera un intérieur des deux côtés",
   "IGUI_MBLD_Dig_Fill": "Reboucher une case de sous-sol",
-  "IGUI_MBLD_Note_digFill": "Placez-vous sur une case creusée voisine et rebouchez de terre ce que vous avez creusé avec cet outil (vous pouvez glisser une zone ; commencez par le bout le plus éloigné de l'entrée). Seules les cases creusées avec cet outil peuvent être rebouchées, et elles doivent être vides. Ne coûte que du temps et de l'usure de pelle : creuser n'a pris aucun matériau, reboucher n'en rend aucun. Cliquer sur l'escalier d'entrée ou son trou rebouche tout l'escalier ; le trou est toujours comblé de terre, reposez vous-même l'ancien sol. Clic droit dans un sous-sol : « Reboucher tout le sous-sol ». Le dernier lot creusé se rebouche avec « Annuler la pose ».",
+  "IGUI_MBLD_Note_digFill": "Placez-vous sur une case creusée voisine et rebouchez de terre ce que vous avez creusé avec cet outil (vous pouvez glisser une zone ; commencez par le bout le plus éloigné de l'entrée). Seules les cases creusées avec cet outil peuvent être rebouchées, et elles doivent être vides. Les cases creusées ordinaires ne coûtent que du temps et de l'usure de pelle et ne rendent aucun matériau (creuser n'en a pris aucun) ; l'escalier d'entrée rend les matériaux comme un démontage. Cliquer sur l'escalier d'entrée ou son trou rebouche tout l'escalier ; le trou est toujours comblé de terre, reposez vous-même l'ancien sol. Clic droit dans un sous-sol : « Reboucher tout le sous-sol ». Le dernier lot creusé se rebouche avec « Annuler la pose ».",
   "IGUI_MBLD_Fill_Warn": "Seulement les cases creusées avec cet outil ; le plus loin d'abord, l'entrée en dernier",
   "IGUI_MBLD_DragAllFill": "Les %1 cases peuvent être rebouchées",
   "IGUI_MBLD_DragSummaryFill": "%1 cases : %2 rebouchables, %3 ignorées",
@@ -980,7 +980,7 @@
   "IGUI_MBLD_Refuse_FILL_DENIED": "Les réglages de ce serveur ne vous permettent pas de reboucher les sous-sols.",
   "IGUI_MBLD_Refuse_FILL_STAND": "Nulle part où se placer : pour reboucher, tenez-vous sur une case creusée voisine qui n'est pas rebouchée en même temps (pour l'entrée, sur le sol à côté du trou).",
   "IGUI_MBLD_Menu_FillAll": "Reboucher tout le sous-sol (%1 cases)",
-  "IGUI_MBLD_Menu_FillAll_tooltip": "Rebouche depuis la case la plus éloignée de l'entrée ; l'escalier d'entrée passe en dernier. Chaque case doit être vide ; si une case ne peut pas être rebouchée, rien n'est touché et la raison est indiquée. L'escalier d'entrée rend les matériaux comme un démontage et le trou est comblé de terre.",
+  "IGUI_MBLD_Menu_FillAll_tooltip": "Rebouche depuis la case la plus éloignée de l'entrée ; l'escalier d'entrée passe en dernier. Chaque case doit être vide ; si une case ne peut pas être rebouchée au départ, rien n'est touché et la raison est indiquée. Ensuite, le rebouchage se fait case par case ; si une case est bloquée en cours de route, il s'arrête là et les cases déjà rebouchées le restent. L'escalier d'entrée rend les matériaux comme un démontage et le trou est comblé de terre.",
   "IGUI_MBLD_Refuse_DIG_SHUT": "Pour une entrée supplémentaire, la case devant le pied de l'escalier doit mener au reste du sous-sol. Des murs ou des côtés d'escalier la coupent, et en bas on ne pourrait pas sortir. Ouvrez-la d'abord vers le sous-sol, ou placez l'escalier ailleurs.",
   "IGUI_MBLD_OrphanFixed": "À proximité, le mod de tiles utilisé par des portes ou rideaux à %1 endroit(s) a été retiré. Les portes ont été remplacées automatiquement par des portes en bois du jeu de base, et les rideaux sont tombés au sol sous forme de draps."
 }
