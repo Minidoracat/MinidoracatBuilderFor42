@@ -376,7 +376,7 @@ local function pick(s, hx, hy)
 end
 
 local function scan(s, x, y, z)
-    s.list, s.n, s.rn, s.cq = {}, 0, 0, {} -- 每次換一份
+    s.list, s.n, s.rn, s.cq, s.stale = {}, 0, 0, {}, nil -- 每次換一份
     local RS = B.RoofShow
     local c = { cell = getCell(), mg = getWorld():getMetaGrid(), x = x, y = y, z = z, all = z < 0, defs = {}, nd = 0,
         orphan = false, memo = {}, seen = {}, col = {}, att = {}, gp = {} }
@@ -466,11 +466,28 @@ function UR.on(pn, idle, restart)
     if mode ~= "real" then return nil end
     local s = per[pn]
     if not s then return nil end
-    if restart then s.was = false end
+    -- restart：停著時 UR.draw 不重掃，chunk 卸載再載入後 realize 記的格子、天花板片可能是回收的舊物件
+    -- （IsoChunk.doReuseGridsquares，IsoChunk.java:3351-3381）。候選格跟現在 getGridSquare 拿到的不是同一個物件、或天花板片
+    -- 已經不在那一格，這幀就不寫、畫虛影，UR.draw 立刻重掃
+    if restart then
+        s.was = false
+        local cell = getCell()
+        for i = 1, s.cq and #s.cq or 0 do
+            local r = s.cq[i]
+            local ok = cell:getGridSquare(r.x, r.y, r.z) == r.sq
+            for j = 1, ok and #r.rf or 0 do
+                if r.rf[j]:getSquare() ~= r.sq then ok = false break end
+            end
+            if not ok then
+                s.stale = true
+                break
+            end
+        end
+    end
     local p = getSpecificPlayer(pn)
     -- 分割畫面（拿本工具時 RS.wanted 照換同層，但 grid 掛在全場共用的 sprite 上、幾位玩家的換回順序沒驗）、離掃描點太遠：
     -- 這幀改畫虛影
-    local ghost = not p or getNumActivePlayers() > 1 or math.floor(p:getZ()) ~= s.z
+    local ghost = s.stale or not p or getNumActivePlayers() > 1 or math.floor(p:getZ()) ~= s.z
         or math.abs(math.floor(p:getX()) - s.x) > NEAR or math.abs(math.floor(p:getY()) - s.y) > NEAR
     local taken = false
     if not ghost then
@@ -596,7 +613,8 @@ function UR.draw()
     local skip = s.swapped
     s.swapped = false
     local now = getTimestampMs()
-    if s.z ~= z or (math.abs(now - s.at) >= EVERY and (not idle or fresh or s.x ~= x or s.y ~= y)) then
+    -- stale：停過再開（UR.on 收到 restart），上次掃描的格子可能已經隨 chunk 卸載回收，不等 EVERY 立刻重掃
+    if s.stale or s.z ~= z or (math.abs(now - s.at) >= EVERY and (not idle or fresh or s.x ~= x or s.y ~= y)) then
         s.at, s.x, s.y, s.z, fresh = now, x, y, z, false
         scan(s, x, y, z)
     end

@@ -36179,6 +36179,7 @@ end)()
         local o = obj(spr)
         o.dr, o.sets = dr, 0
         function o:getDoRender() return self.dr end
+        function o:getSquare() return self.sq end
         function o:setDoRender(v)
             self.sets = self.sets + 1
             self.dr = v
@@ -36191,6 +36192,7 @@ end)()
     local sqW = W[key(302, 303, 1)]
     local wallObjs = sqW.objs
     sqA.objs, sqW.objs = { obj(hA), cA, cOff }, { wallObjs[1], cW }
+    cA.sq, cOff.sq, cW.sq = sqA, sqA, sqW
     RS.touch()
     now = now + 600 step()
     local hidOn, flatOn
@@ -36344,6 +36346,22 @@ end)()
     step()
     check(not holeA and not holeB and dirtHole:find(" 303,303,1 ", 1, true),
         "走到 300,300、還沒重掃：洞照新位置算，301,301、303,303 不收，標髒進出的格（" .. dirtHole .. "）")
+    -- 停過再開（RoofShow flush 過、restart）：停著時不重掃，chunk 卸載再載入後格子已經是新物件；重開那一幀不寫舊參照、
+    -- 畫虛影並立刻重掃，下一幀換到新格子
+    asleep = true
+    step() step()
+    asleep = false
+    local newB = mk(303, 303, 1, { slope = true, objs = { obj(hB) } })
+    local staleOn
+    step(function() staleOn = sqB.props.SpriteGridPos or newB.props.SpriteGridPos end)
+    local staleNames = names()
+    local nextNew, nextOld
+    step(function() nextNew, nextOld = newB.props.SpriteGridPos, sqB.props.SpriteGridPos end)
+    check(not staleOn and staleNames == HSET and nextNew and not nextOld,
+        "停過再開：重開那一幀不寫上次掃描的格子、畫虛影並重掃，下一幀換到新格子（" .. staleNames .. "）")
+    W[key(303, 303, 1)] = sqB
+    RS.touch()
+    now = now + 600 step() step()
     local function never(label)
         local was = false
         gridSets, sqSets = 0, 0
