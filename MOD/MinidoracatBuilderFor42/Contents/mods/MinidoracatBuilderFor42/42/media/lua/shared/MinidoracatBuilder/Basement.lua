@@ -1375,7 +1375,8 @@ function Basement.onChunk(chunk)
                             local want = L
                             if single and (L == nil or (wired and wired(o))) then
                                 want = nil
-                                if o:hasModData() then want = o:getModData().builderOn end
+                                -- 沒掛房間的格子引擎沒蓋它的值：L 沒記過的與接了燈的照磁碟上的值（同改版前，只排重掛）
+                                if not bare and o:hasModData() then want = o:getModData().builderOn end
                             end
                             -- 壞值（別的 MOD 寫的）略過，setActivated 會丟錯
                             local set = single and type(want) == "boolean" and want ~= o:isActivated()
@@ -1538,29 +1539,45 @@ local function pushLit(id)
 end
 
 -- 伺服器與單機：(x, y) 那一間的房間燈切成 on。mark＝這一格是牆上開關那格，也記下來（伺服器上同時記成開關格）；同一間記過的
--- 每一格都寫 on，記憶體與帳本都寫（帳本寫不進只記 log，這一場照記憶體）。記憶體已經是 on 的格不再寫帳本：一次按切到同一間
--- 幾個開關時（Circuits 的 apply 每個都叫）只有第一次真的寫。回 L 有沒有變；伺服器上變了就推 block
-function Basement.setLit(x, y, on, mark)
+-- 每一格都寫 on，記憶體與帳本都寫（帳本寫不進只記 log，這一場照記憶體）。記憶體已經是 on 的格不再寫帳本。
+-- 選用的第五個參數 batch（Circuits 的 apply：一次按切到同一間幾個開關，每個都叫）：同一次裡那一間已經整間寫成 on 的，
+-- 只補這一格（新記的開關格），不再掃整塊。回 L 有沒有變；伺服器上變了就推 block
+function Basement.setLit(x, y, on, mark, ...)
+    local batch = ...
     local k = key(x, y)
     local id = cells[k]
     if isClient() or not id or type(on) ~= "boolean" then return false end
     if mark and isServer() and not swTiles[k] then Basement.setSwitchTile(x, y, true) end
-    local b, was = blocks[id], Basement.litAt(x, y)
+    local b, saved = blocks[id], Basement.saved
+    local r = b.room[k]
     local fresh = mark and roomLit[k] == nil
+    local function write(t)
+        local fine, done = true, true
+        if saved then fine, done = pcall(saved.lit, t[1], t[2], on) end
+        if not (fine and done) then print(LOG .. "light not recorded at " .. t[1] .. "," .. t[2] .. " " .. tostring(done)) end
+    end
+    local rk = batch and id .. ":" .. tostring(r)
+    if rk and batch[rk] == on then
+        if fresh then
+            roomLit[k] = on
+            write(b.tiles[k])
+        end
+        return false
+    end
+    local was = Basement.litAt(x, y)
     if fresh then roomLit[k] = on end
-    local r, saved, any = b.room[k], Basement.saved, false
+    local any = false
     for kk, t in pairs(b.tiles) do
         local l = roomLit[kk]
         if l ~= nil and b.room[kk] == r then
             any = true
             if l ~= on or (fresh and kk == k) then
                 roomLit[kk] = on
-                local fine, done = true, true
-                if saved then fine, done = pcall(saved.lit, t[1], t[2], on) end
-                if not (fine and done) then print(LOG .. "light not recorded at " .. t[1] .. "," .. t[2] .. " " .. tostring(done)) end
+                write(t)
             end
         end
     end
+    if rk then batch[rk] = on end
     local changed = any and was ~= on
     if changed then pushLit(id) end
     return changed

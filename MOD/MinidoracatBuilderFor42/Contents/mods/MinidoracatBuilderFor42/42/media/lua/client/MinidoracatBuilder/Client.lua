@@ -837,11 +837,19 @@ local function blockRooms(blk, x0, y0, x1, y1, rects)
     end
     return rooms, rects
 end
+-- t 是只有 1..n 這些整數鍵的表（Kahlua 的 # 不算稀疏的尾項與字串鍵，網路表照樣帶得過來）
+local function dense(t, n)
+    if type(t) ~= "table" or #t ~= n then return false end
+    for k in pairs(t) do
+        if not int(k, 1, n) then return false end
+    end
+    return true
+end
 -- 一塊的房間燈 l（和 rooms 平行；nil＝沒帶）掛成 rooms.lit（{ [i]＝true／false }，沒記過的不放）；回 rooms，壞資料回 nil
 local function withLit(l, rooms)
     local lit = {}
     if l ~= nil then
-        if type(l) ~= "table" or #l ~= #rooms then return nil end
+        if not dense(l, #rooms) then return nil end
         for i = 1, #rooms do
             if not int(l[i], 0, 2) then return nil end
             if l[i] > 0 then lit[i] = l[i] == 2 end
@@ -855,7 +863,7 @@ local function areaTiles(args, out)
     local BM = MinidoracatBuilder.Basement
     local A, ax, ay, list, ls = BM.AREA, args.ax, args.ay, args.b, args.l
     if not (int(ax, 0, COORD_MAX / A) and int(ay, 0, COORD_MAX / A) and type(list) == "table")
-        or (ls ~= nil and (type(ls) ~= "table" or #ls ~= #list)) then return nil end -- l 和 b 一塊對一塊（b 空時 l 也要空）
+        or (ls ~= nil and not dense(ls, #list)) then return nil end -- l 和 b 一塊對一塊（b 空時 l 也要空）
     local x0, y0, x1, y1 = (ax - 1) * A, (ay - 1) * A, (ax + 2) * A - 1, (ay + 2) * A - 1
     local rects = 0
     for j, blk in ipairs(list) do
@@ -944,8 +952,9 @@ local function onSegment(args)
         end
     end
     registerLater(nil)
-    synced = { ax = done.ax, ay = done.ay, v = done.v, stale = missed ~= nil and missed > done.v or nil }
-    missed = nil
+    local stale = missed ~= nil and missed > done.v
+    synced = { ax = done.ax, ay = done.ay, v = done.v, stale = stale or nil }
+    if not stale then missed = nil end -- 還不夠新的快照不能取消再要一份
     return true
 end
 
@@ -956,18 +965,17 @@ local function onBlock(args)
     local rooms = int(args.v, 0, V_MAX) and blockRooms(args.r, 0, 0, COORD_MAX, COORD_MAX, 0)
     rooms = rooms and withLit(args.l, rooms)
     if not rooms then return print(LOG .. "block: bad data, dropped") end
-    local tiles = {}
+    local tiles, cut = {}, false
     for i, room in ipairs(rooms) do
         local keep = {}
         for _, t in ipairs(room) do
-            if inSynced(t) then keep[#keep + 1], tiles[#tiles + 1] = t, t end
+            if inSynced(t) then keep[#keep + 1], tiles[#tiles + 1] = t, t else cut = true end
         end
         rooms[i] = keep
     end
-    if #tiles == 0 then
-        if not synced or args.v > synced.v then missed = math.max(missed or 0, args.v) end
-        return false
-    end
+    -- 有格子在範圍外（還沒收齊快照、剛換大區、跨邊界的房）：記下修訂號，快照收齊時比它舊就再要一份
+    if cut and (not synced or args.v > synced.v) then missed = math.max(missed or 0, args.v) end
+    if #tiles == 0 then return false end
     -- 比已收到的快照舊（回填之後推的快照先到）：裡面可能有已經填掉的格子，丟掉
     if synced and args.v <= synced.v then return false end
     BM.add(tiles)

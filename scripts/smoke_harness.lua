@@ -33343,6 +33343,9 @@ print("房間燈 L 進地下室帳本（N4＋#7＋#10）：帳本值、記憶體
     local def6 = E.tile[tk(46001, Y4)]
     CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 135, b = wide, l = { { 1 } } })
     local snapLit = def6 and def6.lightsActive
+    CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 135, b = wide, l = { { 1 } } }) -- 不夠新的第二份不能取消
+    CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 136, b = {}, l = { [99] = { 7 } } }) -- 稀疏 l：整則丟
+    local sparseKept = Basement.has(46001, Y4, Z)
     CL.askEveryMinute()
     local again = asks
     CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 140, b = wide, l = { { 2 } } })
@@ -33352,6 +33355,7 @@ print("房間燈 L 進地下室帳本（N4＋#7＋#10）：帳本值、記憶體
     check(again == 1 and asks == 1,
         "H4 快照收齊前被丟掉的較新 block：收齊後再要一份快照，再收齊就不再要（" .. again .. "/" .. asks .. "）")
     check(snapLit == false, "H4 快照帶的 l 變了：已登錄的房間燈照 L 切（" .. tostring(snapLit) .. "）")
+    check(sparseKept, "H4 快照的 l 有稀疏鍵（# 算不到）：整則丟，格子還在")
     CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 150, b = {}, l = {} })
     E.hangLoaded, Basement.recalcZ = nil, keepZ4
 
