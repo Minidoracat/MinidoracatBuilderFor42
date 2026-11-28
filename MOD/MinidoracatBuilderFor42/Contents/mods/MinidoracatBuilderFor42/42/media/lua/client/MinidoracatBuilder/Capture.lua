@@ -179,6 +179,7 @@ end
 
 -- 掃到時間用完（每幀 BUDGET_MS），掃完回 true
 function Capture.step(job)
+    local R = B.RoofShow if R then R.restore() end -- 放開滑鼠那一幀才掛上的 OnTick 排在 RoofShow 換上之後（第一次執行）
     local cell = getCell()
     local stop = getTimestampMs() + Capture.BUDGET_MS
     repeat

@@ -20,5 +20,8 @@
   "UI_optionscreen_binding_MinidoracatBuilder": "Minidoracat 自由建造",
   "UI_optionscreen_binding_MinidoracatBuilder_Toggle": "打开或关闭自由建造窗口",
   "UI_optionscreen_binding_MinidoracatBuilder_LayerUp": "建造光标：建到上一层",
-  "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "建造光标：建在这一层"
+  "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "建造光标：建在这一层",
+  "UI_MinidoracatBuilder_ShowRoofsAlways": "不拿建造工具也显示同层屋顶",
+  "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "不管手上有没有建造工具，你这一层的屋檐、门廊屋顶都不会变透明。只管同一层；睡觉时、分屏时照原版。可以在按键设置绑一个键来切换。",
+  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "切换：一直显示同层屋顶"
 }

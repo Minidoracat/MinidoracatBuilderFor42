@@ -417,6 +417,7 @@ function Queue.onResult(cmd, args)
         j.accepted = true
     elseif cmd == "placed" then
         j.placed, g.placed = j.placed + 1, g.placed + 1
+        local R = B.RoofShow if R then R.touch() end -- 站著不動也重掃一次，新蓋的屋頂款式收進來
         local a = args.i and j.anchors[args.i]
         local ps = args.i and j.parts and j.parts[args.i]
         if args.i and j.parts then j.parts[args.i] = nil end
@@ -572,6 +573,7 @@ function Queue.drawParts(parts)
 end
 
 function Queue.draw()
+    local R = B.RoofShow if R then R.restore() end -- 比 RoofShow 早註冊的 OnPostRender
     for _, s in pairs(slots) do
         for _, j in ipairs(s.list) do
             if j.parts then Queue.drawParts(j.parts) end

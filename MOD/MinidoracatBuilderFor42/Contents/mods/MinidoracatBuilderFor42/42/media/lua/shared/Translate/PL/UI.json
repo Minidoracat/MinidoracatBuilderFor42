@@ -20,5 +20,8 @@
   "UI_optionscreen_binding_MinidoracatBuilder": "Minidoracat Build Anything",
   "UI_optionscreen_binding_MinidoracatBuilder_Toggle": "Otwórz lub zamknij okno budowania",
   "UI_optionscreen_binding_MinidoracatBuilder_LayerUp": "Kursor budowania: poziom wyżej",
-  "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "Kursor budowania: ten poziom"
+  "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "Kursor budowania: ten poziom",
+  "UI_MinidoracatBuilder_ShowRoofsAlways": "Zawsze pokazuj dachy na twoim piętrze",
+  "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "Niezależnie od tego, czy trzymasz narzędzie Build Anything, okapy i daszki ganków na twoim piętrze nie stają się przezroczyste. Tylko twoje piętro; podczas snu i na podzielonym ekranie jak w podstawowej grze. W ustawieniach klawiszy możesz przypisać klawisz przełączania.",
+  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Przełącz: zawsze pokazuj dachy na twoim piętrze"
 }

@@ -20,5 +20,8 @@
   "UI_optionscreen_binding_MinidoracatBuilder": "Minidoracat 自由建築",
   "UI_optionscreen_binding_MinidoracatBuilder_Toggle": "自由建築ウィンドウを開く／閉じる",
   "UI_optionscreen_binding_MinidoracatBuilder_LayerUp": "建築カーソル：1 つ上の階",
-  "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "建築カーソル：この階"
+  "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "建築カーソル：この階",
+  "UI_MinidoracatBuilder_ShowRoofsAlways": "建築ツールを持っていなくても同じ階の屋根を表示",
+  "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "建築ツールを持っているかどうかに関係なく、自分のいる階の軒やポーチの屋根が透けなくなります。同じ階だけです。寝ている間と画面分割のときはバニラどおりです。キー設定で切り替えキーを割り当てられます。",
+  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "切替：同じ階の屋根を常に表示"
 }
