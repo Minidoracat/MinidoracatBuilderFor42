@@ -236,10 +236,11 @@ local function maxItems()
 end
 
 -- 送給 Client.dismantleMany 的一件。t＝Area.scan／Menu.targets 的一項。物件已經不在格子上（面板、選單開著時被別人拆掉）
--- 回 nil（Area.pick 照樣跳過）
+-- 回 nil（Area.pick 照樣跳過）。引擎拿掉物件不清 square（removeFromSquare 只從清單拿掉，IsoObject.java:4580-4585；只有
+-- reset() 清，:2199），getSquare() 照樣有值：要看格上的物件清單還有沒有它
 function Area.item(t)
     local sq = t.overlay and t.overlay.sq or t.obj:getSquare()
-    if not sq then return nil end
+    if not sq or (not t.overlay and not sq:getObjects():contains(t.obj)) then return nil end
     local own = {}
     for i, o in ipairs(t.plan and t.plan.remove or {}) do own[i] = o:getSquare() end
     return { x = sq:getX(), y = sq:getY(), z = sq:getZ(), name = t.name, kind = t.kind,

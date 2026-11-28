@@ -13151,7 +13151,7 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
         end)()
 
         -- E7：同一批框了同一個地下室的兩座入口（各自看都還有別座）→ 跳確認框；只拆一座不跳。物件已被別人拆掉
-        -- （getSquare 回 nil）的那一件不丟錯；Area.item 也不丟錯、回 nil
+        -- （照引擎：getSquare 照樣有值、格上的物件清單已經沒有它）的那一件不丟錯；Area.item 也不丟錯、回 nil
         ;(function()
             local x = 3900
             local ok, code, r = paidDig(x, 7145)
@@ -13198,25 +13198,51 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                 Dialog = { show = function(o) shown = o return {} end } } }
             JoypadState = { players = {} }
             getNumActivePlayers, isServer = function() return 0 end, function() return false end
+            local actQ = {}
             ISTimedActionQueue = { clear = function() end, add = function() end, isPlayerDoingAction = function() return false end,
-                getTimedActionQueue = function() return { queue = {} } end }
+                getTimedActionQueue = function() return { queue = actQ } end }
             ISWalkToTimedAction = { new = function() return {} end }
             luautils = { getCorrectSquareForWall = harnessWallSquare, walkAdjWall = function() return true end,
                 walkAdj = function() return true end }
             AdjacentFreeTileFinder = { Find = function() return nil end }
             local item1 = { x = x, y = Y0, z = Z, name = "carpentry_02_98", kind = "stairs", route = "builder", obj = top }
             local item2 = { x = x - 4, y = Y0 + 3, z = Z, name = "carpentry_02_90", kind = "stairs", route = "builder", obj = top2 }
-            local function ask(items)
+            local function ask(items, onDone)
                 shown = nil
                 nowMs = nowMs + 6000
-                local okA, err = pcall(C.dismantleMany, r.p, items, function() end)
+                local okA, err = pcall(C.dismantleMany, r.p, items, onDone or function() end)
                 C.pendingUnbuild = nil
                 return okA, shown ~= nil, err
             end
             local okOne, shownOne = ask({ item1 })
             local okTwo, shownTwo = ask({ item1, item2 })
+            -- 確認框不擋畫面：按確認那一刻重查前提（Client.stale）。沒變→兩件都送；開框後送過新的請求、排了新的動作→
+            -- CANCELLED、不送；其中一件被別人拆掉（不在格上的物件清單裡）→只送還在的那件
+            local function confirmAfter(change, undoChange)
+                local refused
+                ask({ item1, item2 }, function(s) refused = s.refused end)
+                local dlg = shown
+                if not dlg then return "noDialog" end
+                change()
+                local realMany, sentItems = C.dismantleMany, nil
+                C.dismantleMany = function(_, its) sentItems = its end
+                dlg.onResult(true)
+                C.dismantleMany = realMany
+                if undoChange then undoChange() end
+                if sentItems then return #sentItems .. ":" .. tostring(sentItems[1] == item1) end
+                return tostring(refused)
+            end
+            local cSame = confirmAfter(function() end)
+            local cReq = confirmAfter(function() ask({ item1 }) end)
+            local cAct = confirmAfter(function() actQ[1] = {} end, function() actQ[1] = nil end)
+            local wSq0 = W.sq[0]
+            local cGone = confirmAfter(function()
+                for i, o in ipairs(wSq0.objects) do if o == top2 then table.remove(wSq0.objects, i) break end end
+            end, function() wSq0.objects[#wSq0.objects + 1] = top2 end)
+            check(cSame == "2:true" and cReq == "CANCELLED" and cAct == "CANCELLED" and cGone == "1:true",
+                "E7 最後入口確認框按確認時重查：沒變兩件都送；開框後送過新請求、排了新動作都 CANCELLED 不送；被別人拆掉的那件拿掉（"
+                .. table.concat({ cSame, cReq, cAct, cGone }, " ") .. "）")
             local gone = obj(at(x, Y0), "carpentry_02_98", true)
-            function gone:getSquare() return nil end
             local okGone, _, errGone = ask({ { x = x, y = Y0, z = Z, name = "carpentry_02_98", kind = "stairs",
                 route = "builder", obj = gone } })
             local okItem, it = pcall(MinidoracatBuilder.Area.item, { obj = gone, kind = "stairs", route = "builder",
@@ -31413,7 +31439,9 @@ print("情境（貼牆疊圖從牆的任一側動手）：從室內掛東牆、�
         "拆：掛在牆上的從牆的兩側都能拆（距離照查）；貼牆放在自己那格的隔著牆照樣 UNREACHABLE（"
         .. table.concat({ tostring(d1), tostring(d2), tostring(d3), tostring(d4) }, " ") .. "）")
     local itW = Area.item({ overlay = plan.overlay, kind = "wallObject", route = "builder", plan = plan, name = "hangtrim_01_0" })
+    east.objects[#east.objects + 1] = lampObj -- Area.item 照格上的物件清單看物件還在不在
     local itL = Area.item({ obj = lampObj, kind = "attached", route = "builder", name = "hanglamp_01_0" })
+    table.remove(east.objects)
     check(itW.north == false and itL.north == nil, "一區拆除的項目：掛在西牆的照格邊走（north＝false），貼牆家具不是格邊（nil）")
 
     -- 客戶端：照原版的 walkAdj 先換成牆後那格、直接拿去用（luautils.lua:136-138），那格不存在就丟錯
