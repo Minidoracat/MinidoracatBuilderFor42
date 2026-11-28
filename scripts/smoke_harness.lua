@@ -36405,6 +36405,17 @@ end)()
     now = now + 600 render()
     check(names() == "uro_01_8" and whys("orphan"), "孤立結構在玩家上一層右下一格：畫（" .. names() .. "）")
     check(corner == 1, "有孤立結構：整個半徑都看（" .. corner .. "）")
+    -- 有孤立結構時沒有屋頂片的格不問藏不藏（perf4 孤立結構旁重掃約 8.5 ms）；同一張非屋頂圖塊一次掃描只判一次
+    local bare, askB = mk(480, 465, 1), 0
+    function bare:getBuilding() askB = askB + 1 return nil end
+    local grass, nameN = piece("blends_grass_ur_01_0", 42140), 0
+    local gName = grass.getName
+    function grass:getName() nameN = nameN + 1 return gName(self) end
+    for _, c in ipairs({ { 470, 470 }, { 470, 471 }, { 471, 470 } }) do mk(c[1], c[2], 1, { objs = { obj(grass) } }) end
+    UR.touch()
+    now = now + 600 render()
+    check(names() == "uro_01_8" and askB == 0, "有孤立結構：沒有屋頂片的格不問是不是孤立結構（" .. names() .. "／" .. askB .. "）")
+    check(nameN == 1, "同一張非屋頂圖塊在一次掃描裡只判一次（" .. nameN .. "）")
 
     -- 9g. 左濾鏡碰到建築就不算右濾鏡（FBORenderCutaways.java:621-626）：只在右邊掃描線上的那棟，左邊沒有建築時才畫
     local defR, defL = bdef("R", 521, 520, 521, 520), bdef("L", 520, 521, 520, 521)
@@ -36979,6 +36990,49 @@ end)()
     W[key(305, 305, 1)] = nil
     RS.touch()
     now = now + 600 step() step()
+    do
+        -- 有孤立結構時（掃描線碰到玩家蓋的地板 308,308,1）：先找屋頂片才問藏不藏，清單（含封板、real 格）跟沒有時一樣
+        local function snap()
+            local list, n = UR.list(0)
+            local t = {}
+            for i = 1, n do
+                local e = list[i]
+                t[i] = table.concat({ e[1]:getName(), e[2], e[3], e[4], tostring(e[5]), e[6], e[7], tostring(e[8]) }, ",")
+            end
+            table.sort(t)
+            return table.concat(t, " ")
+        end
+        local baseOn, orOn
+        corner = 0
+        RS.touch()
+        now = now + 600 step()
+        step(function() baseOn = on() end)
+        local base, baseCorner = snap(), corner
+        mk(308, 308, 1, { floor = {} })
+        corner = 0
+        RS.touch()
+        now = now + 600 step()
+        step(function() orOn = on() end)
+        local orList, orCorner = snap(), corner
+        check(baseOn and orOn and baseCorner == 0 and orCorner > 0 and orList == base,
+            "有孤立結構：清單、封板、real 格跟沒有時一樣（" .. baseCorner .. "/" .. orCorner .. "／" .. orList .. "）")
+        -- 同款屋頂片在本來有 SpriteGridPos 的格上當封板（isFascia 看那格邊上有沒有牆，IsoObject.java:6587-6630）：
+        -- 那格照樣記下、這款不掛。放在洞外（300,305,1）：洞格另由 pick 自己查 SpriteGridPos，蓋不到掃描這條
+        local sqK2 = mk(300, 305, 1, { objs = { { getSprite = function() return hA end, isFascia = function() return true end } } })
+        sqK2.props.SpriteGridPos = true
+        RS.touch()
+        now = now + 600 step()
+        local fOn, fOthers
+        step(function()
+            fOn = hA.grid ~= nil or sqA.props.SpriteGridPos
+            fOthers = hB.grid ~= nil and sqB.props.SpriteGridPos and flatS.grid ~= nil and gableS.grid ~= nil
+        end)
+        check(not fOn and fOthers and sqK2.props.SpriteGridPos == true and clean(),
+            "有孤立結構、同款屋頂片在本來有 SpriteGridPos 的格上當封板：這款不掛、所在的 real 格不收，其他照換")
+        W[key(300, 305, 1)], W[key(308, 308, 1)] = nil, nil
+        RS.touch()
+        now = now + 600 step() step()
+    end
     -- 掃描之後才冒出 grid（別的 MOD 設的）：這一幀整個不換、改畫虛影，它的 grid 不動；下一次重掃就不收
     local third = IsoSpriteGrid.new(2, 1, 1)
     hB.grid = third

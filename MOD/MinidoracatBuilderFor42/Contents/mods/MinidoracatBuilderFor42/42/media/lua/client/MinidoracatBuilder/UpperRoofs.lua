@@ -244,27 +244,43 @@ local function order(a, b)
     return a[2] < b[2]
 end
 
--- 看一格：格子在就回 true；被藏就收上面的屋頂片（先問圖塊名，是屋頂片才問 isFascia）與依附在它上面的封板
+-- 看一格：格子在就回 true；被藏就收上面的屋頂片（先問圖塊名，是屋頂片才問 isFascia）與依附在它上面的封板。
+-- 圖塊類別每次掃描照圖塊記一次（c.kind，false＝不是屋頂片；地面一格好幾個草、樹、牆，同一張圖重複很多）。
+-- 有孤立結構時先找屋頂片、有才問藏不藏：孤立結構的判定每格要問十幾次引擎（perf4 孤立結構旁重掃約 8.5 ms）。
+-- 封板也算屋頂片：isFascia 看那格邊上有沒有牆（IsoObject.java:6587-6630），同一張圖塊在別格可能不是封板；
+-- hidden 順便把本來有 SpriteGridPos 的格記進 c.gp（realize 據此不掛同款），只看非封板會漏掉這種格
 local function visit(c, s, RS, i, j, zz)
     local b = c.box
     if b and (i < b[1] or i > b[3] or j < b[2] or j > b[4]) then return false end
     local sq = c.cell:getGridSquare(i, j, zz)
     if not sq then return false end
-    local why = hidden(c, sq, i, j, zz)
-    if why then
-        local objs, got = sq:getObjects(), false
-        for k = 0, objs:size() - 1 do
-            local o = objs:get(k)
-            local spr = o:getSprite()
-            local kind = RS.piece(spr)
-            if kind and not o:isFascia() then
+    local why
+    if not c.orphan then
+        why = hidden(c, sq, i, j, zz)
+        if not why then return true end
+    end
+    local objs, got, kinds = sq:getObjects(), false, c.kind
+    for k = 0, objs:size() - 1 do
+        local o = objs:get(k)
+        local spr = o:getSprite()
+        local kind = spr and kinds[spr]
+        if kind == nil and spr then
+            kind = RS.piece(spr) or false
+            kinds[spr] = kind
+        end
+        if kind then
+            if not why then
+                why = hidden(c, sq, i, j, zz)
+                if not why then return true end
+            end
+            if not o:isFascia() then
                 -- 清單滿了：這格只收到一半，realize 看不到沒收進來的片，整格不收 real
                 if not add(s, spr, i, j, zz, false, why, kind) then c.cut[i .. "," .. j .. "," .. zz] = true end
                 got = true
             end
         end
-        if got then fascia(c, s, i, j, zz - 1) end
     end
+    if got then fascia(c, s, i, j, zz - 1) end
     return true
 end
 
@@ -445,7 +461,7 @@ local function scan(s, x, y, z)
     s.list, s.n, s.rn, s.cq, s.stale = {}, 0, 0, {}, nil -- 每次換一份
     local RS = B.RoofShow
     local c = { cell = getCell(), mg = getWorld():getMetaGrid(), x = x, y = y, z = z, all = z < 0, defs = {}, nd = 0,
-        orphan = false, memo = {}, seen = {}, col = {}, att = {}, gp = {}, cut = {} }
+        orphan = false, memo = {}, seen = {}, col = {}, att = {}, gp = {}, cut = {}, kind = {} }
     if not c.all then
         -- 玩家站的格子不在（例如正在掉下去）時引擎不收起建築（IsoCell.java:3808）
         if not c.cell:getGridSquare(x, y, z) then return end
