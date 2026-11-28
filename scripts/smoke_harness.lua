@@ -36340,6 +36340,29 @@ end)()
     W[key(303, 303, 1)].objs = { obj(hB) }
     RS.touch()
     now = now + 600 step() step()
+    -- real 格的內容變了、座標沒變（同一格多一片天花板、換一款屋頂）：引擎標髒的那一幀照舊名單烤，重掃後那一格要再烤一次
+    local cN = ceil("ceilings_ur_01_3", 42143, true)
+    cN.sq = sqA
+    sqA.objs = { obj(hA), cN }
+    RS.touch()
+    now = now + 600 step()
+    dirt = {}
+    local hidN
+    step(function() hidN = cN.dr == false end)
+    local addDirt = table.concat(dirt, " ")
+    local hA2 = roof("urh_01_3", 42108)
+    sqA.objs = { obj(hA2) }
+    RS.touch()
+    now = now + 600 step()
+    dirt = {}
+    local swapOn
+    step(function() swapOn = hA2.grid ~= nil end)
+    local swapDirt = table.concat(dirt, " ")
+    check(addDirt == "301,301,1" and hidN and swapDirt == "301,301,1" and swapOn,
+        "real 格多一片天花板、換一款屋頂（座標沒變）：重掃後只標那一格（" .. addDirt .. "／" .. swapDirt .. "）")
+    sqA.objs = { obj(hA) }
+    RS.touch()
+    now = now + 600 step() step()
     -- 不換的情況
     drag, dirt = {}, {}
     local idleOn

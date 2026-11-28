@@ -33,8 +33,9 @@ local R, MAXH, MAX, EVERY, NEAR = 20, 32, 400, 500, 8
 local ALPHA, FASCIA, NIGHT = 0.5, 0.6, 0.3
 
 -- per[pn]：list[i] = 清單一片（見 add）、n、上次掃描的時間與位置 at、x、y、z；「真的屋頂」另有 rs／rg（要掛 grid 的 sprite 與它的
--- grid）、rq／rc（real 格與它們的座標 x, y, z, …）、rn（real 格數）、zs（real 格的層）、sig（座標串）、rf（real 格上的天花板片）、
--- was（上一次 UR.on 有沒有換）、dq／dsig（已經標髒、烤進繪製快取的那組格）、swapped（這一幀換了，UR.draw 不畫 real 片）
+-- grid）、rq／rc（real 格與它們的座標 x, y, z, …）、rk（同序的內容鍵）、rn（real 格數）、zs（real 格的層）、sig（內容鍵串）、
+-- rf（real 格上的天花板片）、was（上一次 UR.on 有沒有換）、dq／dk／dsig（已經標髒、烤進繪製快取的那組格）、
+-- swapped（這一幀換了，UR.draw 不畫 real 片）
 local per = {}
 local mode, live, fresh = "off", false, false
 -- 換著的那一次：{ spr、g = 這次真的掛上的 sprite 與 grid, sq、n = 這次真的 set 了 SpriteGridPos 的格與掃描時的物件數,
@@ -314,7 +315,8 @@ local function realize(s, c)
             ok[e[9]] = v
         end
     end
-    -- 每個候選格一筆：格子、格上的屋頂 sprite、天花板片（rf）、物件數（UR.off 比對用）
+    -- 每個候選格一筆：格子、格上的屋頂 sprite、天花板片（rf）、物件數（UR.off 比對用）、內容鍵 ck（物件數＋各 sprite 的 ID：
+    -- 座標沒變、內容變了（多一片天花板、換一款屋頂）也要重烤）
     local cq, at, RS = {}, {}, B.RoofShow
     for i = 1, s.n do
         local e = s.list[i]
@@ -333,11 +335,14 @@ local function realize(s, c)
         local r = cq[i]
         local objs = r.sq:getObjects()
         r.n = objs:size()
+        local ck = { r.k, "#", r.n }
         for j = 0, r.n - 1 do
             local o = objs:get(j)
             local spr = o:getSprite()
+            ck[#ck + 1] = spr and spr:getID() or "-"
             if spr and not RS.piece(spr) and spr:getProperties():has(IsoFlagType.solidfloor) then r.rf[#r.rf + 1] = o end
         end
+        r.ck = table.concat(ck, ",")
     end
     s.cq = cq
 end
@@ -345,13 +350,14 @@ end
 -- 照玩家現在站的格（hx, hy）挖洞，從候選格挑出這一份 real 格（引擎照畫的片標 e[8]）；掃描完、玩家換格時叫（洞跟人走）
 local function pick(s, hx, hy)
     local h = hole(hx, hy, s.z)
-    local rs, rg, rq, rc, zs, rf, rsz, keys, seen = {}, {}, {}, {}, {}, {}, {}, {}, {}
+    local rs, rg, rq, rc, rk, zs, rf, rsz, keys, seen = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
     for i = 1, #s.cq do
         local r = s.cq[i]
         if not h[r.k] then
             keys[r.k] = true
             rq[#rq + 1], rsz[#rsz + 1] = r.sq, r.n
             rc[#rc + 1], rc[#rc + 2], rc[#rc + 3] = r.x, r.y, r.z
+            rk[#rk + 1] = r.ck
             zs[r.z] = true
             for j = 1, #r.rf do rf[#rf + 1] = r.rf[j] end
             for j = 1, #r.spr do
@@ -374,7 +380,7 @@ local function pick(s, hx, hy)
         e[8] = keys[e[9]] == true
     end
     s.hx, s.hy = hx, hy
-    s.rs, s.rg, s.rq, s.rc, s.zs, s.rn, s.sig, s.rf, s.rsz = rs, rg, rq, rc, zs, #rq, table.concat(rc, ","), rf, rsz
+    s.rs, s.rg, s.rq, s.rc, s.rk, s.zs, s.rn, s.sig, s.rf, s.rsz = rs, rg, rq, rc, rk, zs, #rq, table.concat(rk, " "), rf, rsz
 end
 
 local function scan(s, x, y, z)
@@ -446,17 +452,24 @@ local function dirty(q)
     end
 end
 
--- real 格變了（重掃、玩家的洞跟著走）：只標髒進出 real 的格，兩次都在的烤出來一樣不重烤
-local function changed(a, b)
-    local ka, kb, q = {}, {}, {}
-    for i = 1, #a, 3 do ka[a[i] .. "," .. a[i + 1] .. "," .. a[i + 2]] = true end
-    for i = 1, #b, 3 do
-        local k = b[i] .. "," .. b[i + 1] .. "," .. b[i + 2]
-        kb[k] = true
-        if not ka[k] then q[#q + 1], q[#q + 2], q[#q + 3] = b[i], b[i + 1], b[i + 2] end
+-- real 格變了（重掃、玩家的洞跟著走）：只標髒進出 real 的格與內容變了的格，兩次一樣的烤出來一樣不重烤。
+-- aq／bq 是座標（每格 3 個數），ak／bk 是同序的內容鍵（座標＋內容，realize 的 ck）
+local function changed(aq, ak, bq, bk)
+    local ka, kb, at, q = {}, {}, {}, {}
+    for j = 1, #ak do ka[ak[j]] = true end
+    for j = 1, #bk do
+        kb[bk[j]] = true
+        if not ka[bk[j]] then
+            local i = j * 3 - 2
+            q[#q + 1], q[#q + 2], q[#q + 3] = bq[i], bq[i + 1], bq[i + 2]
+            at[bq[i] .. "," .. bq[i + 1] .. "," .. bq[i + 2]] = true
+        end
     end
-    for i = 1, #a, 3 do
-        if not kb[a[i] .. "," .. a[i + 1] .. "," .. a[i + 2]] then q[#q + 1], q[#q + 2], q[#q + 3] = a[i], a[i + 1], a[i + 2] end
+    for j = 1, #ak do
+        local i = j * 3 - 2
+        if not kb[ak[j]] and not at[aq[i] .. "," .. aq[i + 1] .. "," .. aq[i + 2]] then
+            q[#q + 1], q[#q + 2], q[#q + 3] = aq[i], aq[i + 1], aq[i + 2]
+        end
     end
     dirty(q)
     return q
@@ -527,10 +540,10 @@ function UR.on(pn, idle, restart)
     if not s.was then
         q = s.rc
         dirty(q)
-        s.dq, s.dsig = s.rc, s.sig
+        s.dq, s.dk, s.dsig = s.rc, s.rk, s.sig
     elseif s.dsig ~= s.sig then
-        q = changed(s.dq, s.rc)
-        s.dq, s.dsig = s.rc, s.sig
+        q = changed(s.dq, s.dk, s.rc, s.rk)
+        s.dq, s.dk, s.dsig = s.rc, s.rk, s.sig
     end
     -- 全部寫完才算換上：中途出錯時這一幀照畫虛影，下一次換上整批重烤
     s.was, s.swapped = false, false
