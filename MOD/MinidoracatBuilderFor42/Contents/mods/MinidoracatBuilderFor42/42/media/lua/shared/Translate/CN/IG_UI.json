@@ -929,7 +929,7 @@
   "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "这是这个地下室最后一座入口楼梯，下面还有人，拆了就出不来。等大家上来再拆。",
   "IGUI_MBLD_UnbuildShort_LAST_STAIR": "最后一座入口、下面有人",
   "IGUI_MBLD_LastStair_Title": "拆掉最后一座入口楼梯？",
-  "IGUI_MBLD_LastStair_Text": "这是这个地下室最后一座入口楼梯。拆了以后就没有路下去，洞口会补成泥土地。",
+  "IGUI_MBLD_LastStair_Text": "这是这个地下室最后一座入口楼梯。拆了以后就没有路下去，洞口会补成泥土地。只会检查目前在线的玩家。有人在地下室下线的话，回来会被关在里面。",
   "IGUI_MBLD_LastStair_Ok": "拆除",
   "IGUI_MBLD_Menu_Indoor": "这里算室内吗？",
   "IGUI_MBLD_Indoor_Closed": "四周有没有围起来：有",
@@ -980,5 +980,6 @@
   "IGUI_MBLD_Refuse_FILL_DENIED": "这台服务器的设置不让你回填地下室。",
   "IGUI_MBLD_Refuse_FILL_STAND": "找不到能站的地方：回填要站在旁边已挖、不会一起填掉的格子上（填入口时站在洞旁边的地面）。",
   "IGUI_MBLD_Menu_FillAll": "回填整座（%1 格）",
-  "IGUI_MBLD_Menu_FillAll_tooltip": "从离入口最远的格子填起，入口楼梯最后填。每一格都要先清空；有一格不能填就整座不动，并说明原因。入口楼梯按拆除退材料，洞补成泥土地。"
+  "IGUI_MBLD_Menu_FillAll_tooltip": "从离入口最远的格子填起，入口楼梯最后填。每一格都要先清空；有一格不能填就整座不动，并说明原因。入口楼梯按拆除退材料，洞补成泥土地。",
+  "IGUI_MBLD_Refuse_DIG_SHUT": "加开的入口：楼梯脚前面那一格要通到地下室的其他地方。现在被墙或楼梯侧面隔开，下了楼梯会出不去。先把那一格和地下室打通，或换个位置放。"
 }

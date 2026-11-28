@@ -77,7 +77,7 @@ local ICON, PAD = 16, 6
 local AT_CELL = { BLOCKED = true, NOT_LOADED = true, SAFEHOUSE = true, PERM_DENIED = true, OUTSIDE_SAFEHOUSE = true,
     UNREACHABLE = true, SAME_TILE = true, VEHICLE = true, OCCUPIED = true, STACK_FULL = true, NOT_SURFACE = true,
     NOT_NATURAL = true, NO_UPPER = true, SQUARE_FULL = true, NOT_EMPTY = true, ATTACHED = true, DIG_ROOM = true,
-    DIG_CLEAR = true, DIG_STAND = true, DIG_DONE = true, DIG_ENTRY = true, DIG_HUNG = true, FILL_NONE = true,
+    DIG_CLEAR = true, DIG_STAND = true, DIG_DONE = true, DIG_ENTRY = true, DIG_SHUT = true, DIG_HUNG = true, FILL_NONE = true,
     FILL_CLEAR = true, FILL_CUT = true, PART_UNLOADED = true }
 local SHORT = { NO_MATERIAL = true, NO_TOOL = true }
 
@@ -845,6 +845,13 @@ function Cursor:refresh(ax, ay, az, ex, ey)
                 elseif gz ~= z then
                     g.fa[i] = ROOM_FRAME_A
                 end
+            end
+        end
+        -- 回填點到入口樓梯的一片：fillPre 補進的另外兩片（info.cells 第 #offs+1 起）同色畫在游標那層，看得出整座會一起填掉
+        if code == nil and self.name == Entry.DIG_FILL then
+            for j = #offs + 1, #(r.cells or NO_OFFS) do
+                local c = r.cells[j]
+                ghost(g, c.x, c.y, a[3], Entry.alternate(offs[1][4], c.x, c.y), 0, WHITE, good)
             end
         end
         -- 拒絕碼指著畫出來的格子以外（要挖穿的土牆在鄰格、鄰格的權限、修剪掉的格子、加開入口樓梯底前面那格）：那一格

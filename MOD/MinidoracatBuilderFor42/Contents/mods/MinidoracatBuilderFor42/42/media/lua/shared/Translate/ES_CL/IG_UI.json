@@ -929,7 +929,7 @@
   "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "Es la última escalera de entrada de este sótano y todavía hay alguien abajo: se quedaría encerrado. Espera a que todos suban.",
   "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Última entrada, alguien abajo",
   "IGUI_MBLD_LastStair_Title": "¿Desarmar la última escalera de entrada?",
-  "IGUI_MBLD_LastStair_Text": "Es la última escalera de entrada de este sótano. Sin ella no hay forma de bajar, y la abertura se rellenará con tierra.",
+  "IGUI_MBLD_LastStair_Text": "Es la última escalera de entrada de este sótano. Sin ella no hay forma de bajar, y la abertura se rellenará con tierra. Solo se comprueba a los jugadores conectados ahora. Quien se haya desconectado en el sótano quedará atrapado al volver.",
   "IGUI_MBLD_LastStair_Ok": "Desarmar",
   "IGUI_MBLD_Menu_Indoor": "¿Esto cuenta como interior?",
   "IGUI_MBLD_Indoor_Closed": "Cerrado por todos lados: sí",
@@ -980,5 +980,6 @@
   "IGUI_MBLD_Refuse_FILL_DENIED": "La configuración de este servidor no te deja rellenar sótanos.",
   "IGUI_MBLD_Refuse_FILL_STAND": "No hay dónde ponerse: para rellenar hay que estar en una casilla cavada al lado que no se rellene a la vez (para la entrada, en el suelo junto al agujero).",
   "IGUI_MBLD_Menu_FillAll": "Rellenar todo el sótano (%1 casillas)",
-  "IGUI_MBLD_Menu_FillAll_tooltip": "Rellena desde la casilla más lejana a la entrada; la escalera de entrada va al final. Cada casilla debe estar vacía; si alguna no se puede rellenar, no se toca nada y se explica el motivo. La escalera de entrada devuelve materiales como al desarmar y el agujero se tapa con tierra."
+  "IGUI_MBLD_Menu_FillAll_tooltip": "Rellena desde la casilla más lejana a la entrada; la escalera de entrada va al final. Cada casilla debe estar vacía; si alguna no se puede rellenar, no se toca nada y se explica el motivo. La escalera de entrada devuelve materiales como al desarmar y el agujero se tapa con tierra.",
+  "IGUI_MBLD_Refuse_DIG_SHUT": "Para una entrada adicional, la casilla frente al pie de la escalera tiene que dar al resto del sótano. Ahora la cortan paredes o los lados de una escalera, y abajo no podrías salir. Ábrela primero hacia el sótano o pon la escalera en otro sitio."
 }

@@ -1945,6 +1945,14 @@ function Basement.pre(player, entry, cells, anchor, planned, preview)
         if Basement.blockOf(fx, fy, Z) ~= blk or not fsq or exitBlocked(fsq, east and "W" or "N") then
             return "DIG_ENTRY", { x = fx, y = fy, z = Z }
         end
+        -- 那格還要通到地下室的別處：照拆入口的走法（Dismantle.reach，不跨實牆、不走樓梯側面；樓梯 3 格當走不進去）
+        -- 從那格走得到別的格子，不然下了樓梯出不去，拆最後一座時 Dismantle.entryLeft 也不算它
+        local shut = {}
+        for _, c in ipairs(cells) do
+            if STAIR[c.role] then shut[Place.key(c.x, c.y, Z)] = true end
+        end
+        local _, reached = MinidoracatBuilder.Dismantle.reach(fx, fy, shut)
+        if #reached <= 2 then return "DIG_SHUT", { x = fx, y = fy, z = Z } end
     end
     local grid = getWorld():getMetaGrid()
     for _, c in ipairs(cells) do
@@ -2017,7 +2025,8 @@ local function fillOk(o)
     if dirtOf(o) or Basement.isPost(o) then return true end
     local spr = o:getSprite()
     local name = spr and spr:getName()
-    if MinidoracatBuilder.Entry.digStair(name) then return true end
+    -- 樓梯片照圖認之外還要有本 MOD 的記號：同圖的原版木樓梯拆除不收（Dismantle.plan 的 foreign），會拆到一半留下來
+    if MinidoracatBuilder.Entry.digStair(name) then return o:hasModData() and o:getModData().builderEntry ~= nil end
     local p = o:getProperties()
     return name == Place.DIRT and p ~= nil and p:has(F.solidfloor) and not instanceof(o, "IsoThumpable")
 end

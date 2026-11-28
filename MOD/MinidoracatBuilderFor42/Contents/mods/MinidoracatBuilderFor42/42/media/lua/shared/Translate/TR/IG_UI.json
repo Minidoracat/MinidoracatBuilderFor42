@@ -929,7 +929,7 @@
   "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "Bu, bu bodrumun son giriş merdiveni ve aşağıda hâlâ biri var; içeride mahsur kalır. Herkes çıkana kadar bekle.",
   "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Son giriş, aşağıda biri var",
   "IGUI_MBLD_LastStair_Title": "Son giriş merdiveni sökülsün mü?",
-  "IGUI_MBLD_LastStair_Text": "Bu, bu bodrumun son giriş merdiveni. Söküldükten sonra aşağı inmenin yolu kalmaz ve açıklık toprakla doldurulur.",
+  "IGUI_MBLD_LastStair_Text": "Bu, bu bodrumun son giriş merdiveni. Söküldükten sonra aşağı inmenin yolu kalmaz ve açıklık toprakla doldurulur. Yalnızca şu an çevrimiçi olan oyuncular kontrol edilir. Bodrumda oyundan çıkan biri geri döndüğünde içeride kapalı kalır.",
   "IGUI_MBLD_LastStair_Ok": "Sök",
   "IGUI_MBLD_Menu_Indoor": "Burası iç mekân sayılır mı?",
   "IGUI_MBLD_Indoor_Closed": "Her yanı kapalı: evet",
@@ -980,5 +980,6 @@
   "IGUI_MBLD_Refuse_FILL_DENIED": "Bu sunucunun ayarları bodrum doldurmana izin vermiyor.",
   "IGUI_MBLD_Refuse_FILL_STAND": "Duracak yer yok: doldurmak için yanındaki, onunla birlikte doldurulmayan kazılmış bir karede dur (giriş için deliğin yanındaki zeminde).",
   "IGUI_MBLD_Menu_FillAll": "Tüm Bodrumu Doldur (%1 kare)",
-  "IGUI_MBLD_Menu_FillAll_tooltip": "Girişe en uzak kareden başlayarak doldurur; giriş merdiveni en sona kalır. Her kare boş olmalı; biri bile doldurulamazsa hiçbir şeye dokunulmaz ve nedeni gösterilir. Giriş merdiveni sökmedeki gibi malzeme iade eder, delik toprakla kapanır."
+  "IGUI_MBLD_Menu_FillAll_tooltip": "Girişe en uzak kareden başlayarak doldurur; giriş merdiveni en sona kalır. Her kare boş olmalı; biri bile doldurulamazsa hiçbir şeye dokunulmaz ve nedeni gösterilir. Giriş merdiveni sökmedeki gibi malzeme iade eder, delik toprakla kapanır.",
+  "IGUI_MBLD_Refuse_DIG_SHUT": "Ek bir giriş için merdiven dibinin önündeki kare bodrumun geri kalanına açılmalı. Şu an duvarlar ya da merdiven yanları onu ayırıyor, aşağıda çıkamazsın. Önce onu bodruma aç ya da merdiveni başka yere koy."
 }
