@@ -955,7 +955,7 @@ local function askSaveTo(overwrite, saveAs)
     return overwrite()
 end
 
--- 工具列「完成」、工具列 X、建造工坊「規劃」、面板「完成」
+-- 工具列「完成」、工具列 X、建造視窗「規劃」、面板「完成」
 function PM.askFinish()
     return askSaveTo(PM.finish, PM.finishAs)
 end
@@ -1573,7 +1573,7 @@ local function beginPlace(plan, playerNum, prev)
         PM.dragCancel({ kind = "place" })
         return false
     end
-    local W = B.Window -- 擺放時建造工坊視窗收起，不擋地上
+    local W = B.Window -- 擺放時建造視窗收起，不擋地上
     if W and W.close then W.close() end
     fire()
     return true

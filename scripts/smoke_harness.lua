@@ -4735,7 +4735,7 @@ local function circuitScenario()
     check(wire(P, "clear", O.OWNED_SW).code == "SAFEHOUSE", "開關在別人的安全屋：SAFEHOUSE")
     at(104, 108).owner = nil
     sb.Enabled = false
-    check(wire(P, "add", O.SW1, O.L1).code == "OFF", "管理員關掉建造工坊：OFF")
+    check(wire(P, "add", O.SW1, O.L1).code == "OFF", "管理員關掉自由建造：OFF")
     sb.Enabled = nil
     Circuits.MAX_L = 6
     O.L4 = light(103, 103, lampS, "ours")
@@ -17360,7 +17360,7 @@ print("情境（排程與轉向）：再拖一排接在後面、超過上限分�
     local kw = Q.undoLast(Pv)
     check(winRec and winRec[1].obj ~= nil and kw == 1 and nSent == 0 and toasts[1]
         and toasts[1]:find("IGUI_MBLD_Undo_Manual(1,IGUI_MBLD_Refund_none)", 1, true) ~= nil
-        and toasts[1]:find("NOT_OURS", 1, true) == nil, "復原剛蓋的窗：不送去拆，說要用原版哪個動作（不說不是建造工坊蓋的）")
+        and toasts[1]:find("NOT_OURS", 1, true) == nil, "復原剛蓋的窗：不送去拆，說要用原版哪個動作（不說不是用自由建造蓋的）")
     spriteMap, spriteOrder, instanceof, luautils = oldMap, oldOrder, realInst, realLu
     squares["52,57,0"], squares["52,58,0"], squares["53,57,0"] = nil, nil, nil
     C.dismantleMany = real.dm
@@ -20899,7 +20899,7 @@ end)()
         B.Window.close = realWin
         drags[0]:isValid(sq(200, 50, 0))
         drags[0]:tryBuild(200, 50, 0)
-        check(closed == 1, "從藍圖庫擺（beginPlace）：建造工坊視窗收起")
+        check(closed == 1, "從藍圖庫擺（beginPlace）：建造視窗收起")
         local cfile = PM.plan().file
         local path = "MinidoracatBuilder/plans/" .. cfile
         local saved = disk[path]
@@ -21684,7 +21684,7 @@ end)()
             if ok and done then done() end
             return ok
         end }
-    -- 建造工坊視窗開關計數（藍圖介面出來時收起，進規劃時打開）
+    -- 建造視窗開關計數（藍圖介面出來時收起，進規劃時打開）
     local wins = { open = 0, close = 0 }
     real.wopen, real.wclose = B.Window.open, B.Window.close
     B.Window.open = function() wins.open = wins.open + 1 end
@@ -22378,7 +22378,7 @@ end)()
         ground = nil
     end
 
-    do -- 藍圖介面出來時收起建造工坊視窗；從面板「規劃」、新的空白藍圖進規劃時打開
+    do -- 藍圖介面出來時收起建造視窗；從面板「規劃」、新的空白藍圖進規劃時打開
         local W = B.Window
         ground = sample("Win")
         wins.open, wins.close = 0, 0

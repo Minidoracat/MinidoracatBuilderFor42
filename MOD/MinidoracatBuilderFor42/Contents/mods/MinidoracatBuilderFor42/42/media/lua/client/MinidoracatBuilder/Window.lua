@@ -2926,7 +2926,7 @@ end
 -- ===== 入口列：藍圖、拆除一區、規劃、拆掉剛蓋的 =====
 -- 藍圖與規劃的模組（PlanPanel、PlanLibrary、PlanMode）晚綁：沒載入就不排那顆鈕
 
--- 藍圖面板或藍圖庫開了，建造工坊視窗收起（不疊在一起）
+-- 藍圖面板或藍圖庫開了，建造視窗收起（不疊在一起）
 function W.openPlans()
     local pn, M = W.playerNum, B.PlanMode
     local opened

@@ -663,7 +663,7 @@ function Panel:act(what)
     elseif what == "edit" and PM.toggle then
         if PM.toggle(pn) ~= false then
             P.close()
-            local W = B.Window -- 規劃要用建造工坊挑項目
+            local W = B.Window -- 規劃要用建造視窗挑項目
             if W and W.open then W.open(pn) end
         end
     elseif what == "save" and PM.askSave then
