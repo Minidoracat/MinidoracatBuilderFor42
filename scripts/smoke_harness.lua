@@ -34825,19 +34825,17 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     check(noTool == -1 and firstToast ~= nil and firstToast:find("NO_TOOL", 1, true) ~= nil and pushedAll == 7,
         "右鍵回填整座：沒帶鏟子當場說 NO_TOOL、不排；帶著鏟子整座排 7 個錨點（" .. table.concat({ noTool,
         tostring(firstToast), pushedAll }, " ") .. "）")
-    -- 右鍵回填整座帶 whole＝true 傳到 Basement.fillPre，整批共用同一張 memo（整塊載入掃描每塊一次靠它）；游標拖一片、
-    -- 伺服器 complete 不帶 whole（Main 2026-11-28 裁定的契約）
-    local seenW, seenM, realFP = {}, {}, Basement.fillPre
+    -- 右鍵回填整座帶 whole 傳到 Basement.fillPre（整批同一張表）；游標拖一片、伺服器 complete 不帶（Main 2026-11-28 裁定的契約）
+    local seenW, realFP = {}, Basement.fillPre
     Basement.fillPre = function(pl, list, sprites, preview, ...)
-        local _, w, m = ...
+        local _, w = ...
         seenW[#seenW + 1] = w or false
-        seenM[#seenM + 1] = m or false
         return realFP(pl, list, sprites, preview, ...)
     end
     Q.push = function() return 1 end
     Menu.fillAll(hasShovel, tiles1)
-    local nW, sameW = #seenW, type(seenM[1]) == "table"
-    for i, w in ipairs(seenW) do sameW = sameW and w == true and seenM[i] == seenM[1] end
+    local nW, sameW = #seenW, type(seenW[1]) == "table"
+    for _, w in ipairs(seenW) do sameW = sameW and w == seenW[1] end
     seenW = {}
     Cur.preview(hasShovel, FILL, 0, { { X1, Y1 + 4, Z, 0 } }, nil)
     local dragW = seenW[1]
@@ -34846,8 +34844,8 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     local srvW = seenW[1]
     Basement.fillPre, Q.push = realFP, keep[24]
     check(nW == 7 and sameW and dragW == false and srvW == false,
-        "右鍵回填整座：7 格的預覽都帶 whole 與同一張 memo 給 fillPre；游標拖一片、伺服器完成都不帶 whole（" ..
-        table.concat({ nW, tostring(sameW), tostring(dragW), tostring(srvW) }, " ") .. "）")
+        "右鍵回填整座：7 格的預覽都帶同一張 whole 給 fillPre；游標拖一片、伺服器完成都不帶（" .. table.concat({ nW,
+        tostring(sameW), tostring(dragW), tostring(srvW) }, " ") .. "）")
 
     -- 成本：右鍵回填整座 400 格（Basement.MAX）的預覽，每格 fillPre 走兩次整塊 BFS（格數平方）。只量、不設門檻（桌面 Lua，
     -- 遊戲裡的 Kahlua 另外換算，數字寫在 temp/impl-1128/fill.md「多模型審查第 1 輪」）

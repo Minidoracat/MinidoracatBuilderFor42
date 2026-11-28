@@ -295,7 +295,7 @@ function Menu.fillAll(player, tiles)
     local B, anchors = MinidoracatBuilder, {}
     for _, t in pairs(tiles) do anchors[#anchors + 1] = { t[1], t[2], -1, 0 } end
     anchors = B.Basement.fillOrder(anchors)
-    for _, r in ipairs(B.Cursor.preview(player, Entry.DIG_FILL, 0, anchors, B.Materials.summary(player), nil, true)) do
+    for _, r in ipairs(B.Cursor.preview(player, Entry.DIG_FILL, 0, anchors, B.Materials.summary(player), nil, {})) do
         if r.code then return Messages.toast(player, Messages.refusal(r.code, r.extra)) end
     end
     B.Queue.push(player, Entry.DIG_FILL, anchors)
