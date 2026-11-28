@@ -33804,6 +33804,14 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     local outside = code(q, X0 + 1, Y0 + 4)
     sb.WhereCanBuild = keep[22]
     check(outside == "nil", "回填 F-2：只能在安全屋內蓋時，安全屋外照拆除能填（" .. outside .. "）")
+    -- 實機 fill-mp：別人安全屋底下、填了會切斷的那格（樓梯底片前一格）先回 SAFEHOUSE，不先說 FILL_CUT
+    local cutCode = code(q, X0, Y0 + 3)
+    local realSafe0 = Check.safehouse
+    Check.safehouse = function() return "SAFEHOUSE" end
+    local safeFirst = code(q, X0, Y0 + 3)
+    Check.safehouse = realSafe0
+    check(cutCode == "FILL_CUT" and safeFirst == "SAFEHOUSE",
+        "回填：別人安全屋底下會切斷的格子先說安全屋（" .. cutCode .. " " .. safeFirst .. "）")
 
     -- F-4：多格回填第 2 格起排站位動作（輪到時才找），不在排隊當下挑；F-8：車壓著的鄰格不站
     local queued = {}
