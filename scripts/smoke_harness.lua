@@ -13000,6 +13000,21 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                 end
                 local westTiles = { { x - 4, Y0 + 3 }, { x - 3, Y0 + 3 }, { x - 2, Y0 + 3 } }
                 local addedW = Basement.add(westTiles)
+                -- 回填順序：西座平台被家具擋著（不是走得出去的入口、不是起點）時只能從室裡走進去，照它最遠那片的步數排、
+                -- 排在它前面那格 (x−1, Y0+3) 之前；平台能站時是入口，排最後
+                local function order()
+                    local o = {}
+                    for i, a in ipairs(Basement.fillOrder({ { x - 1, Y0 + 3, Z }, { x - 4, Y0 + 3, Z } })) do o[i] = (a[1] - x) .. "," .. (a[2] - Y0) end
+                    return table.concat(o, " ")
+                end
+                local ordEntry = order()
+                local keepSolid = W.land.isSolid
+                W.land.isSolid = function() return true end
+                local ordBlocked = order()
+                W.land.isSolid = keepSolid
+                check(ordEntry == "-1,3 -4,3" and ordBlocked == "-4,3 -1,3",
+                    "E5 回填順序：走得出去的別座入口排最後；平台被擋的那座照最遠那片的步數排、在它前面的室格之前（"
+                    .. ordEntry .. " / " .. ordBlocked .. "）")
                 wallN(false)()
                 buildUtil.getStairObjects = function() return parts end
                 getOnlinePlayers = function() return javaList({ under }) end
@@ -33189,9 +33204,26 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
     local wOrd = {}
     for i, a in ipairs(Basement.fillOrder({ { X0 - 1, Y0 + 4, Z }, { X0 - 1, Y0 + 3, Z } })) do wOrd[i] = (a[1] - X0) .. "," .. (a[2] - Y0) end
     wOrd = table.concat(wOrd, " ")
+    -- whole（右鍵「回填整座」的客戶端預覽，整批錨點共用一張表）：不判切斷（整座照 fillOrder 由遠到近填）；沒載入每塊只掃一次，
+    -- 同一張表第二個錨點照第一次的結果，新的一張表重掃
+    local function wholePre(t)
+        local c = Basement.fillPre(q, { { x = X0 - 1, y = Y0 + 4, z = Z, spr = FILL, role = "fill" } }, { FILL }, true, nil, t)
+        return tostring(c)
+    end
+    local wt = {}
+    local wDoor = wholePre(wt)
+    local scanned = next(wt) ~= nil
+    local wKey = (X0 - 1) .. "," .. (Y0 + 3) .. "," .. Z
+    local wSq = squares[wKey]
+    squares[wKey] = nil
+    local wSame, wNew = wholePre(wt), wholePre({})
+    squares[wKey] = wSq
     front.has = frontHas
     check(doorCut == "FILL_CUT" and wOrd == "-1,3 -1,4",
         "回填隔牆房間的門口格：牆後那間只剩這條路，FILL_CUT；回填順序照牆算步數，牆後那格先填（" .. doorCut .. " " .. wOrd .. "）")
+    check(wDoor == "nil" and scanned and wSame == "nil" and wNew == "PART_UNLOADED",
+        "回填整座的預覽（whole）：不判切斷；同一批沒載入只掃一次、新的一批重掃（" .. wDoor .. " " .. tostring(scanned) .. " "
+        .. wSame .. " " .. wNew .. "）")
 
     -- 拖一片／回填整座的順序：遠的先、樓梯一組只留一個錨點且排最後（有頂片留頂片，agy-review-4 F-8；點在洞上的 z=0 也算
     -- 同一組）、不在集合裡的在最尾；同一次拖曳前面的格子算已填（planned）就不報切斷；點在洞上（z=0）照樓梯填；tilesAt 從格子或洞找整座
