@@ -33759,6 +33759,23 @@ print("一區拆除：同一批排在前面、能送的那幾件預覽當作已�
     local planted = byObj(Area.collect(170, 170, 173, 170, 0, K))[S1]
     Dismantle.check = realCheck
     check(planted and planted.code == "FLOOR_IN_USE", "植入違規（預覽不扣前面的）：封頂 FLOOR_IN_USE、要框兩次，抓得到")
+    -- 原版拆解（scrap）的件不當作已拆：原版把零件掉在那件的格子上（ISMoveableSpriteProps:spawnScrapItems），輪到地板時
+    -- 伺服器照舊 FLOOR_IN_USE（MP 實機 f1128dism-a8b：預覽說能送，結果 FLOOR_IN_USE）。預覽要照實擋、不記 needs
+    local furnS = sprite("a8fu_01_0", 6124, {})
+    -- z=1 那層框（z+1 那層只收屋頂與封頂，家具要在框的那一層）
+    local S4 = obj(sq(174, 170, 1), sealS, true)
+    local V4 = obj(squares["174,170,1"], furnS, true)
+    function V4:isFloor() return false end
+    local realRoute, realProps = Area.route, ISMoveableSpriteProps
+    Area.route = function(o, ...) if o == V4 then return "scrap", "furniture" end return realRoute(o, ...) end
+    ISMoveableSpriteProps = { fromObject = function() return { canScrapObject = function() return { canScrap = true } end } end }
+    local ok4, m4 = pcall(function() return byObj(Area.collect(174, 170, 174, 170, 1, K)) end)
+    Area.route, ISMoveableSpriteProps = realRoute, realProps
+    local tv, ts = ok4 and m4[V4], ok4 and m4[S4]
+    check(tv and tv.route == "scrap" and tv.code == nil and ts and ts.code == "FLOOR_IN_USE" and ts.needs == nil,
+        "一區拆除：同格排在前面的原版拆解件（scrap）照樣能送，但不當作已拆，封頂照實 FLOOR_IN_USE（"
+        .. tostring(ok4 and "" or m4) .. tostring(tv and tv.route) .. "/" .. tostring(tv and tv.code) .. "/"
+        .. tostring(ts and ts.code) .. "）")
     for _, k in ipairs(made) do squares[k] = nil end
     instanceof, spriteMap, spriteOrder = keep.inst, keep.map, keep.order
 end)()
