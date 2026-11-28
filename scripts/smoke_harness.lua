@@ -36942,6 +36942,53 @@ end)()
     sqB.objs, sqA.objs = { obj(hB) }, { obj(hA) }
     RS.touch()
     now = now + 600 step() step()
+    do -- 區塊：這個函式的區域變數快到 200 個上限
+    -- 引擎條件（FBORenderCutaways.java:801-813）：格子有 SpriteGridPos、格上第一個多層 grid 物件的 z − 它在 grid 的層 ≤ 玩家 z
+    -- → 被收起的建築裡這格整格照畫
+    local function paints(sq)
+        if not sq.props.SpriteGridPos then return false end
+        for _, o in ipairs(sq.objs) do
+            local spr = o.getSprite()
+            local g = spr and spr.grid
+            if g and g.levels and g.levels > 1 then
+                for l = 0, g.levels - 1 do
+                    if g.at["0,0," .. l] == spr then return sq:getZ() - l <= pz end
+                end
+            end
+        end
+        return false
+    end
+    -- 洞裡的格不靠掃描清單：清單滿 400 片後上面的層不掃；洞格（下一層、離玩家 6 格）本來就有 SpriteGridPos（多格家具）、
+    -- 格上有同款屋頂片 → 這款不掛（掛了引擎整格照畫、遮住玩家）
+    local sqX = mk(310, 310, 2, { objs = { obj(hB) } })
+    sqX.props.SpriteGridPos = true
+    many = {}
+    for i = 1, 398 do many[i] = obj(hB) end
+    sqB.objs = many
+    RS.touch()
+    now = now + 600 step()
+    local xN, xPaint, xB
+    step(function()
+        local _, n = UR.list(0)
+        xN, xPaint, xB = n, paints(sqX), hB.grid ~= nil
+    end)
+    check(xN == 400 and not xPaint and not xB and sqX.props.SpriteGridPos == true and clean(),
+        "清單滿了沒掃到的洞格（下一層）本來有 SpriteGridPos、有同款屋頂片：這款不掛，那格不會整格照畫（" .. xN .. "）")
+    W[key(310, 310, 2)] = nil
+    sqB.objs = { obj(hB) }
+    -- 最上面那層的洞格（d=7）離玩家 24 格、超過半徑 20：一樣直接查
+    local sqY = mk(328, 328, 7, { objs = { obj(hA) } })
+    sqY.props.SpriteGridPos = true
+    RS.touch()
+    now = now + 600 step()
+    local yPaint, yA, yB
+    step(function() yPaint, yA, yB = paints(sqY), hA.grid ~= nil, sqB.props.SpriteGridPos end)
+    check(not yPaint and not yA and yB and sqY.props.SpriteGridPos == true and clean(),
+        "半徑外的洞格（d=7、偏移 24）本來有 SpriteGridPos、有同款屋頂片：這款不掛、那格不會整格照畫，其他照換")
+    W[key(328, 328, 7)] = nil
+    RS.touch()
+    now = now + 600 step() step()
+    end
     -- 動態掛的處理器：第一次執行排在換上之後，讀 sprite 的 grid 前先換回（目錄整理照實跑一次）；UR.off 換回前自己比對 grid 不算
     local reads = 0
     local function spy(s)

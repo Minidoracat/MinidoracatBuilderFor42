@@ -275,14 +275,20 @@ local HOLE = { -2, -2, -1, -1, -2, -1, -1, 0, -1, -2, 0, -1 }
 for a = 0, 3 do HOLE[#HOLE + 1], HOLE[#HOLE + 2] = a, a end
 for i = 1, #LEFT do HOLE[#HOLE + 1] = LEFT[i] end
 for i = 1, #RIGHT do HOLE[#HOLE + 1] = RIGHT[i] end
+-- 回洞的鍵表與座標（每格 x, y, z，不重複）
 local function hole(x, y, z)
-    local h = {}
+    local h, q = {}, {}
     for d = 1, 7 do
         for i = 1, #HOLE, 2 do
-            h[(x + HOLE[i] + 3 * d) .. "," .. (y + HOLE[i + 1] + 3 * d) .. "," .. (z + d)] = true
+            local a, b, c = x + HOLE[i] + 3 * d, y + HOLE[i + 1] + 3 * d, z + d
+            local k = a .. "," .. b .. "," .. c
+            if not h[k] then
+                h[k] = true
+                q[#q + 1], q[#q + 2], q[#q + 3] = a, b, c
+            end
         end
     end
-    return h
+    return h, q
 end
 
 -- 「真的屋頂」的 real 格：被收起的建築（"building"）裡有屋頂片（斜屋頂、平屋頂、山牆板等，封板除外）的格子。引擎只要格子
@@ -350,11 +356,29 @@ end
 
 -- 照玩家現在站的格（hx, hy）挖洞，從候選格挑出這一份 real 格（引擎照畫的片標 e[8]）；掃描完、玩家換格時叫（洞跟人走）
 local function pick(s, hx, hy)
-    local h = hole(hx, hy, s.z)
+    local h, hq = hole(hx, hy, s.z)
+    -- 洞裡本來就有 SpriteGridPos 的格（多格家具）：格上出現的款這次不掛（掛了那格就整格照畫、遮住玩家），用到它的候選格不收。
+    -- 直接問世界、不靠掃描的 ban：清單滿 400 片後上面的層不掃，洞格最遠偏移 24 格也超過半徑 R。叫的時候都還沒換上
+    -- （scan 在 UR.draw 的 RS.restore 之後、UR.on 在寫入之前），格上的旗標都是本來的
+    local hb, cell = {}, getCell()
+    for i = 1, #hq, 3 do
+        local sq = cell:getGridSquare(hq[i], hq[i + 1], hq[i + 2])
+        if sq and sq:has("SpriteGridPos") then
+            local objs = sq:getObjects()
+            for j = 0, objs:size() - 1 do
+                local spr = objs:get(j):getSprite()
+                if spr then hb[spr] = true end
+            end
+        end
+    end
     local rs, rg, rq, rc, rk, zs, rf, rsz, keys, seen = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
     for i = 1, #s.cq do
         local r = s.cq[i]
-        if not h[r.k] then
+        local v = not h[r.k]
+        for j = 1, v and #r.spr or 0 do
+            if hb[r.spr[j]] then v = false break end
+        end
+        if v then
             keys[r.k] = true
             rq[#rq + 1], rsz[#rsz + 1] = r.sq, r.n
             rc[#rc + 1], rc[#rc + 2], rc[#rc + 3] = r.x, r.y, r.z
