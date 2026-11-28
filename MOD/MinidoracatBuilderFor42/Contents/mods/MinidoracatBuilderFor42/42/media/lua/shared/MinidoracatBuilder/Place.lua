@@ -2482,13 +2482,62 @@ local function vanillaOk()
     return true
 end
 
+-- 通知附近玩家（使用者決定 2＝B）：一處＝一次 fixOrphan（一組雙開門、一座車庫門、一片窗簾各算一處），同一輪合併一則。
+-- 附近＝每軸水平距離 ≤ NOTICE_R，不限樓層：伺服器替玩家載入他 ±range/2*8 格碰到的整塊 64 格 ServerCell（ServerMap.java:260-268），
+-- range 夾在 12..20（GameServer.java:2836）→ 因他載入的格子每軸最遠 80+63 格；單機的 chunk map 最多 19 塊（IsoChunkMap.java:114-119），更近。
+-- 當下沒人在範圍內的記進 unseen（只在記憶體、不存檔），玩家本次開機第一次送指令時補發（Place.orphanNotice）；不因發送而刪，
+-- 同一帶的其他玩家進服也收得到
+local NOTICE_R, NOTICE_MAX = 143, 256
+local unseen, noticed = {}, {}
+local function close(p, q)
+    return math.abs(q[1] - math.floor(p:getX())) <= NOTICE_R and math.abs(q[2] - math.floor(p:getY())) <= NOTICE_R
+end
+local function nearCount(p, pts)
+    local n = 0
+    for _, q in ipairs(pts) do if close(p, q) then n = n + 1 end end
+    return n
+end
+local function notice(p, n)
+    local Server = MinidoracatBuilder.Server
+    print(LOG .. "ORPHAN notice " .. Server.who(p) .. " n=" .. n)
+    Server.send(p, "orphanFixed", { n = n })
+end
+local function noticeRound(pts)
+    local list, people, hit, sent = getOnlinePlayers(), {}, {}, false
+    if isServer() then
+        for i = 0, (list and list:size() or 0) - 1 do people[#people + 1] = list:get(i) end
+    else -- 單機的 getOnlinePlayers 是空的（LuaManager.java:4474-4480）；Server.send 不分玩家，只發一則
+        for i = 0, getNumActivePlayers() - 1 do people[#people + 1] = getSpecificPlayer(i) end
+    end
+    for _, p in ipairs(people) do
+        local n = 0
+        for i, q in ipairs(pts) do
+            if close(p, q) then n, hit[i] = n + 1, true end
+        end
+        if n > 0 and (isServer() or not sent) then notice(p, n) sent = true end
+    end
+    for i, q in ipairs(pts) do
+        if not hit[i] then
+            unseen[#unseen + 1] = q
+            if #unseen > NOTICE_MAX then table.remove(unseen, 1) end
+        end
+    end
+end
+-- 伺服器分派每個指令最前面叫：沒有待補發的、或這位玩家這次開機已經查過就不做；只查一次，不論有沒有發
+function Place.orphanNotice(player)
+    if #unseen == 0 or noticed[player:getUsername()] then return end
+    noticed[player:getUsername()] = true
+    local n = nearCount(player, unseen)
+    if n > 0 then notice(player, n) end
+end
+
 local orphans, waiting, fixing = {}, nil, false
 local function fixTick()
     local Ledger = MinidoracatBuilder.Ledger
     if not (Ledger and Ledger.instance) then return end -- 帳本還沒建（單機讀檔先讀格子）：留到下一次
     Events.OnTickEvenPaused.Remove(fixTick)
     fixing = false
-    local list, old, seen, n, t0 = orphans, waiting, {}, 0, getTimestampMs()
+    local list, old, seen, n, t0, pts = orphans, waiting, {}, 0, getTimestampMs(), {}
     orphans, waiting = {}, nil
     local fresh = #list
     if old then for i = 1, #old do list[#list + 1] = old[i] end end
@@ -2507,11 +2556,16 @@ local function fixTick()
                 waiting[#waiting + 1] = obj
             else
                 n = n + r
+                if r > 0 then pts[#pts + 1] = { sq:getX(), sq:getY() } end
             end
         end
     end
     if n > 0 or fresh > 0 then
         print(LOG .. "ORPHAN fixed " .. n .. ", waiting " .. (waiting and #waiting or 0) .. ", " .. (getTimestampMs() - t0) .. " ms")
+    end
+    if #pts > 0 then
+        local ok, err = pcall(noticeRound, pts)
+        if not ok then print(LOG .. "ORPHAN notice failed: " .. tostring(err)) end
     end
 end
 local function kick()

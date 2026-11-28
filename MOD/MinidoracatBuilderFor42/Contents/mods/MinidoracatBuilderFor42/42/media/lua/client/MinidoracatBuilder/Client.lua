@@ -1060,6 +1060,14 @@ function Client.onServerCommand(cmd, args)
         if MinidoracatBuilder.Admin then MinidoracatBuilder.Admin.onLedgers(args) end
         return
     end
+    if cmd == "orphanFixed" then -- 伺服器換掉了附近的空圖門、窗簾（Place.lua「通知附近玩家」）；n＝幾處
+        local n = tonumber(args.n)
+        if n and n >= 1 then
+            Messages.toast(getSpecificPlayer(0), getText("IGUI_MBLD_OrphanFixed", tostring(math.min(math.floor(n), 999))),
+                getText("IGUI_MBLD_Title"))
+        end
+        return
+    end
     if cmd == "dug" or cmd == "basements" or cmd == "block" then return Client.onBasement(cmd, args) end
     if cmd ~= "accepted" and cmd ~= "refused" and cmd ~= "placed" then return end
     local b = Client.pending

@@ -853,6 +853,7 @@ end
 
 Events.OnClientCommand.Add(function(module, command, player, args)
     if module ~= MODULE or not player then return end
+    Place.orphanNotice(player) -- 讀檔換掉空圖門時沒人在附近的，第一次送指令補一則通知
     if command == "intent" then
         Server.intent(player, args)
     elseif command == "dismantle" then

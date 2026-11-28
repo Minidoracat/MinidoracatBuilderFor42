@@ -31908,7 +31908,10 @@ print("情境（OrphanDoors）：圖塊包拿掉後的空圖門換成原版門�
 ;(function()
     local Place, Ledger = MinidoracatBuilder.Place, MinidoracatBuilder.Ledger
     local S = SandboxVars.MinidoracatBuilder
-    local real = { inst = instanceof, door = IsoDoor, client = isClient, print = print, proof = S.ZombieProofDoors }
+    local real = { inst = instanceof, door = IsoDoor, client = isClient, print = print, proof = S.ZombieProofDoors,
+        online = getOnlinePlayers }
+    local online = {} -- 在線玩家（通知用，第 22 項）；前面各項沒人在線，換好的都進補發清單
+    getOnlinePlayers = function() return javaList(online) end
     instanceof = function(o, cls) return type(o) == "table" and o.class == cls end
     S.ZombieProofDoors = false
     local logs = {}
@@ -32376,9 +32379,99 @@ print("情境（OrphanDoors）：圖塊包拿掉後的空圖門換成原版門�
     check(held and doorIn(x + 2, 804, true) ~= a and pending() == 0,
         "OrphanDoors 19：帳本還沒建 → 不動、回呼留著；建好後下一次 OnTickEvenPaused 換好並摘掉")
 
+    -- 22. 通知附近玩家（決定 2＝B）：一處＝一組（雙開門 4 片算 1 處）、同一輪合併一則；每軸 ≤143 格、不限樓層；
+    -- 當下沒人在範圍內的進補發清單，玩家本次開機第一次送指令補一則、第二次不發；清單不因發送而刪；上限 256 丟最舊
+    local function notes(from, who)
+        local out = {}
+        for i = from, #sent do
+            if sent[i].cmd == "orphanFixed" and (who == nil or sent[i].player == who) then out[#out + 1] = sent[i] end
+        end
+        return out
+    end
+    local function cmd(p) fire("OnClientCommand", "MinidoracatBuilder", "zz", p, {}) end
+    local NX = 30000 -- 離前面各項（x 800 起）很遠
+    zone()
+    parts = double(NX, true, false) -- 四片在 NX+2..NX+5
+    local s22 = put(NX + 10, 804, true, { mark = "mysd_01_1" })
+    local c22, c22b = put(NX + 12, 804, true, { cls = "IsoCurtain" }), put(NX + 14, 804, true, { cls = "IsoCurtain" })
+    local f22 = put(NX + 400, 804, true, {})
+    local pa = player({ name = "nearA", id = 71, x = NX + 155.5, y = 804 - 143 + 0.9, z = 2 }) -- 窗簾 dx 143、141；單扇門 145
+    local pb = player({ name = "nearB", id = 72, x = NX - 140.5, y = 804.5 }) -- 雙開門第 1 片 dx 143；單扇門 151
+    online = { pa, pb }
+    local from, mark0 = #sent + 1, #logs + 1
+    load({ parts[1], parts[2], parts[3], parts[4], s22, c22, c22b, f22 })
+    tick()
+    local na22, nb22 = notes(from, pa), notes(from, pb)
+    check(#notes(from) == 2 and #na22 == 1 and na22[1].args.n == 2 and #nb22 == 1 and nb22[1].args.n == 1
+        and logged("ORPHAN fixed 8,", mark0) and logged("ORPHAN notice nearA n=2", mark0),
+        "OrphanDoors 22：附近的玩家各收一則、合併成處數（窗簾 2 處；雙開門 4 片算 1 處；每軸 143 算附近、144 不算；不看樓層）")
+    from = #sent + 1
+    load({ doorIn(NX + 2, 804, true), doorIn(NX + 10, 804, true) })
+    tick()
+    check(pending() == 0 and #notes(from) == 0, "OrphanDoors 22：換好的原版門再讀到 → 不排隊、不再通知")
+    online = {}
+    local pc = player({ name = "lateC", id = 73, x = NX + 10.5, y = 804.5 })
+    from = #sent + 1
+    cmd(pc)
+    local nc = notes(from, pc)
+    cmd(pc)
+    check(#nc == 1 and nc[1].args.n == 1 and #notes(from) == 1,
+        "OrphanDoors 22：當下沒人在範圍內的單扇門 → 進清單；那一帶的玩家第一次送指令補一則（n＝1）、第二次不發")
+    local pd = player({ name = "lateD", id = 74, x = NX + 11.5, y = 804.5 })
+    local pe = player({ name = "lateE", id = 75, x = NX + 400.5, y = 900.5 })
+    from = #sent + 1
+    cmd(pa) cmd(pd) cmd(pe)
+    local nd, ne = notes(from, pd), notes(from, pe)
+    check(#notes(from, pa) == 0 and #nd == 1 and nd[1].args.n == 1 and #ne == 1 and ne[1].args.n == 1,
+        "OrphanDoors 22：同一帶的另一位玩家第一次送指令也收得到（清單不因發送而刪）；遠處的、當下收過的不補")
+    -- 沒人在線：進清單；上限 256，滿了丟最舊
+    zone()
+    local many = {}
+    for i = 0, 299 do many[#many + 1] = put(NX + 2000 + i, 804, true, {}) end
+    from = #sent + 1
+    load(many)
+    tick()
+    local pf = player({ name = "lateF", id = 76, x = NX + 2150.5, y = 804.5 }) -- 涵蓋 NX+2007..2293：留著的是第 44..299 件
+    local pg = player({ name = "lateG", id = 77, x = NX + 1857.5, y = 804.5 }) -- 只涵蓋第 0 件（已被丟掉）
+    local empty = #notes(from) == 0
+    cmd(pf) cmd(pg)
+    local nf = notes(from, pf)
+    check(empty and #nf == 1 and nf[1].args.n == 250 and #notes(from, pg) == 0,
+        "OrphanDoors 22：沒人在線 → 不發、進清單；清單上限 256 丟最舊（250 件在範圍內，最舊那件不補）")
+    -- 單機：getOnlinePlayers 是空的，看本機玩家；Server.send 不分玩家，兩位本機玩家都在附近也只一則
+    zone()
+    local Cl = MinidoracatBuilder.Client
+    local keepSP = { isServer, getNumActivePlayers, getSpecificPlayer, Cl.onServerCommand }
+    local sp1, sp2 = player({ name = "sp1", x = NX + 3010.5, y = 804.5 }), player({ name = "sp2", x = NX + 3011.5, y = 804.5 })
+    local spGot = {}
+    isServer = function() return false end
+    getNumActivePlayers = function() return 2 end
+    getSpecificPlayer = function(i) return i == 0 and sp1 or i == 1 and sp2 or nil end
+    Cl.onServerCommand = function(c, a) if c == "orphanFixed" then spGot[#spGot + 1] = a.n end end
+    a = put(NX + 3000, 804, true, { mark = "mysd_01_1" })
+    load({ a })
+    tick()
+    isServer, getNumActivePlayers, getSpecificPlayer, Cl.onServerCommand = keepSP[1], keepSP[2], keepSP[3], keepSP[4]
+    check(#spGot == 1 and spGot[1] == 1, "OrphanDoors 22：單機讀檔換門 → 本機玩家收一則（兩位本機玩家也只一則）")
+    -- 客戶端：只收 1 以上的數字，取整、上限 999；其餘不顯示
+    local Msg, keepToast, keepText, toasts = MinidoracatBuilder.Messages, MinidoracatBuilder.Messages.toast, getText, {}
+    Msg.toast = function(_, text) toasts[#toasts + 1] = text end
+    getText = function(k, v) return k .. (v and ("|" .. v) or "") end
+    for _, bad in ipairs({ {}, { n = "abc" }, { n = -3 }, { n = 0 }, { n = 0.5 }, { n = {} } }) do
+        Cl.onServerCommand("orphanFixed", bad)
+    end
+    local badShown = #toasts
+    Cl.onServerCommand("orphanFixed", { n = 3 })
+    Cl.onServerCommand("orphanFixed", { n = 2.7 })
+    Cl.onServerCommand("orphanFixed", { n = 1e12 })
+    Msg.toast, getText = keepToast, keepText
+    check(badShown == 0 and toasts[1] == "IGUI_MBLD_OrphanFixed|3" and toasts[2] == "IGUI_MBLD_OrphanFixed|2"
+        and toasts[3] == "IGUI_MBLD_OrphanFixed|999" and #toasts == 3,
+        "OrphanDoors 22：客戶端 orphanFixed：nil、字串、負數、0、小於 1、表都不顯示；取整、上限 999（" .. table.concat(toasts, " ") .. "）")
     zone()
     for name, old in pairs(added) do spriteMap[name] = old or nil end
     instanceof, IsoDoor, isClient, print, S.ZombieProofDoors = real.inst, real.door, real.client, real.print, real.proof
+    getOnlinePlayers = real.online
 end)()
 
 print("挖一格換代號（invisible_01_0 → invisible_01_1）、封頂 Entry.SEAL：目錄、舊檔、Check.item（2026-11-28 室內）")
