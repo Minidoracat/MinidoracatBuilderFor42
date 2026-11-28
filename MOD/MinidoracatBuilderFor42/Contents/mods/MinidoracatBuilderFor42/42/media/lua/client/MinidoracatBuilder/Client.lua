@@ -876,8 +876,8 @@ end
 local function areaTiles(args, out)
     local BM = MinidoracatBuilder.Basement
     local A, ax, ay, list, ls = BM.AREA, args.ax, args.ay, args.b, args.l
-    if not (int(ax, 0, COORD_MAX / A) and int(ay, 0, COORD_MAX / A) and type(list) == "table")
-        or (ls ~= nil and not dense(ls, #list)) then return nil end -- l 和 b 一塊對一塊（b 空時 l 也要空）
+    if not (int(ax, 0, COORD_MAX / A) and int(ay, 0, COORD_MAX / A) and dense(list, #list))
+        or (ls ~= nil and not dense(ls, #list)) then return nil end -- b 是連續陣列；l 和 b 一塊對一塊（b 空時 l 也要空）
     local x0, y0, x1, y1 = (ax - 1) * A, (ay - 1) * A, (ax + 2) * A - 1, (ay + 2) * A - 1
     local rects = 0
     for j, blk in ipairs(list) do
@@ -927,7 +927,8 @@ local function inSynced(t)
         and t[2] < (synced.ay + 2) * A
 end
 
--- 一段快照：(ax, ay, n, v) 一樣的是同一份，照段號收、不要求順序。和已套用的同一區、修訂號比較小的丟掉；收到一半時來了另一份：
+-- 一段快照：(ax, ay, n, v) 一樣的是同一份，照段號收、不要求順序；任一段帶 f 就算回填之後推的（同一版的普通快照與它分段交錯時
+-- 照 f 收）。和已套用的同一區、修訂號比較小的丟掉；收到一半時來了另一份：
 -- 修訂號比較小的那一段丟掉，否則丟掉收到一半的、改收新的。重複的段丟掉；壞資料連收到一半的一起丟（EveryOneMinute 會再要）。
 -- 收齊了才換掉那一區（Basement.reset 留著還在等 block 的格子）、照本機的塊套用分房、排登錄身邊的塊（registerLater），並記成
 -- 已收到。回 true＝收齊了
@@ -943,6 +944,7 @@ local function onSegment(args)
         if part and v < part.v then return false end
         part = { ax = args.ax, ay = args.ay, n = n, v = v, got = 0, seg = {}, f = args.f == true }
     end
+    if args.f == true then part.f = true end
     if part.seg[i] then return false end
     local blocks = areaTiles(args, {})
     if not blocks then part = nil return print(LOG .. "basements: bad data, dropped") end
@@ -970,7 +972,8 @@ local function onSegment(args)
     registerLater(nil)
     local stale = math.max(missed or 0, lost or 0) > done.v
     synced = { ax = done.ax, ay = done.ay, v = done.v, stale = stale or nil }
-    if not stale then missed = nil end -- 還不夠新的快照不能取消再要一份
+    -- 還不夠新的快照不能取消再要一份：lost 也記進 missed，下一份同樣較舊的快照（block 之前送出、晚到的）照樣再要
+    if stale then missed = math.max(missed or 0, lost or 0) else missed = nil end
     return true
 end
 
@@ -1007,7 +1010,10 @@ function Client.onBasement(cmd, args)
     if not isClient() then return BM.recalcZ() end
     if cmd == "dug" then
         local tiles = dugTiles(args.t)
-        if not tiles then return print(LOG .. "dug: bad data, dropped") end
+        if not tiles or (args.v ~= nil and not int(args.v, 0, V_MAX)) then return print(LOG .. "dug: bad data, dropped") end
+        -- 比已收齊的快照舊（v＝伺服器挖的當下的修訂號；回填會加 1）：晚到的舊 dug，那幾格可能已經填掉，丟掉。同版的照收
+        -- （快照之後挖的，挖不加修訂號）；沒帶 v（舊伺服器）照收
+        if args.v and synced and args.v < synced.v then return end
         local keep = {}
         for _, t in ipairs(tiles) do
             if inSynced(t) then keep[#keep + 1] = t end

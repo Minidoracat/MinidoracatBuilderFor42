@@ -11039,7 +11039,8 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
             if sent[i].cmd == "dug" and sent[i].player == near then toNear = sent[i].args end
             if sent[i].player == far then toFar = true end
         end
-        check(toNear ~= nil and #toNear.t == 18 and not toFar, "c5 dug 送給同一個大區的玩家（9 格的座標），不送給遠處的")
+        check(toNear ~= nil and #toNear.t == 18 and math.type(toNear.v) == "integer" and not toFar,
+            "c5 dug 送給同一個大區的玩家（9 格的座標、當下的修訂號 v），不送給遠處的")
         -- 單機：挖通往東一格；不送 dug、重算畫面高度
         local cm = { n = 0 }
         function cm:calculateZExtentsForChunkMap() self.n = self.n + 1 end
@@ -32679,12 +32680,15 @@ print("回填：集合拿掉格子（Basement.remove、快照的 drop）、少�
     check(reg and hung0 and n1 == 1 and stripped and same,
         "回填 remove（伺服器）：拿掉非角格當下摘房間、不在集合；延後批次同一個角整棟重建，那格不在新棟（重複、不在集合的略過）（"
         .. tostring(reg) .. " " .. tostring(hung0) .. " " .. tostring(n1) .. " " .. tostring(stripped) .. " " .. tostring(same) .. "）")
-    -- 拿掉角格：剩下的格子另起新棟（角換成剩下最北最西那格），不留在舊棟、不卡在「維持原狀」
+    -- 拿掉角格：剩下的格子另起新棟（角換成剩下最北最西那格），不留在舊棟、不卡在「維持原狀」。角格當下摘房間；之後真引擎的
+    -- 登錄（updateSquares 照 metaGrid 重設每個已載入的格子，BuildingRoomsEditor.java:369-374,413-436）會把它掛回留在
+    -- metaGrid 的舊棟（殘棟，已知限制，basement-rooms.md），假引擎不模擬這一步，所以只驗當下
     local corner = sqs[tk(X, Y)]
     SB.remove({ { X, Y } })
+    local cornerOff = corner:getRoom() == nil
     flush()
     local def2 = E.tile[tk(X + 1, Y)]
-    local reborn = def2 ~= nil and def2 ~= def1 and corner:getRoom() == nil and E.live[tk(X + 1, Y)] == def2
+    local reborn = def2 ~= nil and def2 ~= def1 and cornerOff and E.live[tk(X + 1, Y)] == def2
     for x = X, X + 2 do
         for y = Y, Y + 2 do
             if not ((x == X and y == Y) or (x == X + 2 and y == Y + 2)) then reborn = reborn and E.tile[tk(x, y)] == def2 end
@@ -32698,7 +32702,7 @@ print("回填：集合拿掉格子（Basement.remove、快照的 drop）、少�
         end
     end
     check(reborn and allReg,
-        "回填 remove（伺服器）：拿掉角格 → 剩下 7 格另起新棟（角 (X+1,Y)），每格都登錄過；角格摘了房間（"
+        "回填 remove（伺服器）：拿掉角格 → 剩下 7 格另起新棟（角 (X+1,Y)），每格都登錄過；角格當下摘了房間（"
         .. tostring(reborn) .. " " .. tostring(allReg) .. "）")
     -- 切成兩塊：中間一列拿掉，兩邊各一塊；整塊拿光不留東西、registerAll 不丟錯
     SB.remove({ { X + 1, Y }, { X + 1, Y + 1 }, { X + 1, Y + 2 } })
@@ -32718,6 +32722,23 @@ print("回填：集合拿掉格子（Basement.remove、快照的 drop）、少�
     SB.remove({ { X + 9, Y } })
     flush()
     check(cl, "回填 remove：客戶端不拿格子（回 0），要等伺服器的快照")
+    -- 規模：全服 20,000 格（2,000 塊、每塊 10 格）時填一格只重建被打到的那一塊（多模型審查第 1 輪 3；改前整份重建，
+    -- PUC Lua 約 45 ms）
+    local many = {}
+    for i = 0, 1999 do
+        local bx, by = 50000 + (i % 50) * 20, 50000 + math.floor(i / 50) * 20
+        for j = 0, 9 do many[#many + 1] = { bx + j, by } end
+    end
+    SB.add(many)
+    local c0 = os.clock()
+    SB.remove({ { 50003, 50000 } })
+    local dtFill = os.clock() - c0
+    local splitOk = SB.blockOf(50002, 50000, Z) ~= SB.blockOf(50004, 50000, Z) and SB.blockOf(50020, 50000, Z) ~= nil
+    SB.remove(many)
+    flush()
+    check(dtFill < 0.005 and splitOk and SB.blockOf(50020, 50000, Z) == nil,
+        "回填 remove（伺服器）：全服 20,000 格時填一格低於 5 ms（只重建被打到的塊）、那塊照樣切成兩塊（"
+        .. string.format("%.2f ms", dtFill * 1000) .. "）")
 
     -- 客戶端快照拿掉格子（另一份 Basement）：拿掉的格子摘房間；少了角的棟剩下的格子變回沒登錄、整塊排登錄（todo）
     MinidoracatBuilder.Basement = nil
@@ -34064,15 +34085,40 @@ print("房間燈 L 進地下室帳本（N4＋#7＋#10）：帳本值、記憶體
     sendClientCommand = function(_, _, cmd) if cmd == "basements" then asksF = asksF + 1 end end
     CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 143, b = { wide[1] }, l = { { 1 } }, f = true })
     local afterFill, b2gone = Basement.litAt(46001, Y4), not Basement.has(46010, Y4, Z)
+    -- 同一版、較舊的普通快照接著到（伺服器在 block 之前送出、晚到的那份）：不能清掉再要一份（多模型審查第 1 輪 1）
+    CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 143, b = { wide[1] }, l = { { 1 } } })
     CL.askEveryMinute()
     local asked = asksF
     CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 145, b = { wide[1] }, l = { { 2 } } })
     CL.askEveryMinute()
     sendClientCommand = keepSF
     check(preFill == true and afterFill == true and b2gone and asked == 1 and asksF == 1,
-        "H4 較新的 block 先套用、較舊的回填快照後到：別塊被拿掉時這塊留著修訂號、L 不倒退；收齊後再要一份，再收齊就不再要（"
-            .. tostring(preFill) .. tostring(afterFill) .. tostring(b2gone) .. asked .. "/" .. asksF .. "）")
-    CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 150, b = {}, l = {} })
+        "H4 較新的 block 先套用、較舊的回填快照後到：別塊被拿掉時這塊留著修訂號、L 不倒退；再來一份同樣較舊的快照也不清掉，"
+            .. "收齊後再要一份，再收齊就不再要（" .. tostring(preFill) .. tostring(afterFill) .. tostring(b2gone) .. asked .. "/"
+            .. asksF .. "）")
+    -- 分段快照：同一版的普通快照與回填之後的快照（f）分段交錯，任一段帶 f 就照 f 收（等 block 的格子不在快照裡也拿掉；
+    -- 多模型審查第 1 輪 2）
+    CL.onBasement("dug", { t = { 46030, Y4 }, v = 145 })
+    local dug0 = Basement.has(46030, Y4, Z)
+    CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 2, v = 146, b = { wide[1] }, l = { { 2 } } })
+    CL.onServerCommand("basements", { ax = ax, ay = ay, i = 2, n = 2, v = 146, b = {}, l = {}, f = true })
+    local segF = dug0 and not Basement.has(46030, Y4, Z)
+    check(segF, "H4 分段快照普通與 f 交錯：任一段帶 f 就照 f 收，等 block 的格子拿掉（" .. tostring(dug0) .. "）")
+    -- dug 帶修訂號：比已收齊的快照舊的丟掉（晚到的舊 dug 不把已填掉的格子加回來）；同版、沒帶（舊伺服器）的照收
+    -- （多模型審查第 1 輪 4）
+    CL.onBasement("dug", { t = { 46031, Y4 }, v = 145 })
+    local oldDug = Basement.has(46031, Y4, Z)
+    CL.onBasement("dug", { t = { 46032, Y4 }, v = 146 })
+    CL.onBasement("dug", { t = { 46033, Y4 } })
+    check(not oldDug and Basement.has(46032, Y4, Z) and Basement.has(46033, Y4, Z),
+        "H4 dug 比已收齊的快照舊就丟；同版、沒帶修訂號的照收（" .. tostring(oldDug) .. "）")
+    -- 快照的 b 也要連續陣列（l 已經是）：多了非整數鍵的丟掉（多模型審查第 1 輪 5）
+    local realPrintB, badB = print, false
+    print = function(s) badB = badB or tostring(s):find("basements: bad data", 1, true) ~= nil end
+    CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 147, b = { wide[1], x = wide[1] }, l = { { 2 } } })
+    print = realPrintB
+    check(badB, "H4 快照的 b 有非整數鍵：當壞資料丟掉")
+    CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 150, b = {}, l = {}, f = true })
     E.hangLoaded, Basement.recalcZ = nil, keepZ4
 
     for _, o in ipairs(gone) do o.gone = true end
