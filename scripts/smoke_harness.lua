@@ -31979,7 +31979,7 @@ print("情境（OrphanDoors）：圖塊包拿掉後的空圖門換成原版門�
         function d:HasCurtains() return self.curtain and self or nil end
         function d:setExplored() end
         function d:transmitCompleteItemToClients() self.sent = self.sent + 1 end
-        function d:transmitModData() end
+        function d:transmitModData() self.mdSent = (self.mdSent or 0) + 1 end
         function d:getContainerCount() return 0 end
         function d:isFloor() return false end
         d.att = {} -- 附加圖（第 24 項）：引擎沒有時回 null
@@ -32284,6 +32284,69 @@ print("情境（OrphanDoors）：圖塊包拿掉後的空圖門換成原版門�
     check(na and na ~= a and #na.att == 0 and na.md.builderOverlays == nil and Overlays.get(a:getSquare(), OV, "N") == nil
         and a:getSquare().dropped["Base.Nails"] == 4,
         "OrphanDoors 24：記號寫著掛了疊圖、換成單扇門（不是那條邊的宿主）→ 不掛、記號拿掉、退料掉地上、帳本清掉")
+    -- 24（第 1 輪審查）：不是宿主、那條邊現在的宿主還掛著同名的圖 → 那筆帳是它的，不退不清（記號不能當帳本依據）
+    x = zone()
+    a = put(x + 2, 804, true, { mark = "mysd_01_1" })
+    hang(a, { OV }, { [OV] = true })
+    local hostSq = a:getSquare()
+    local liveHost = mk(hostSq, true, nil)
+    liveHost:addAttachedAnimSprite(spriteMap[OV])
+    function hostSq:getGarageDoor(north) return north and liveHost or nil end
+    Overlays.put(hostSq, OV, { ["Base.Nails"] = 5 }, "N")
+    load({ a })
+    tick()
+    na = doorIn(x + 2, 804, true)
+    local still = Overlays.get(hostSq, OV, "N")
+    check(na and na ~= a and na.md.builderOverlays == nil and still and still["Base.Nails"] == 5 and hostSq.dropped["Base.Nails"] == nil,
+        "OrphanDoors 24：不是宿主、那條邊現在的宿主還掛著同名的圖 → 帳本不動、不退料（只拿掉新門的記號）")
+    Overlays.forget(hostSq, OV, "N")
+    -- 24（第 1 輪審查）：記號寫著、圖已經不在（沒有附加圖可掛）→ 記號改了也要送 modData
+    x = zone()
+    a = put(x + 2, 804, true, { mark = "mysd_01_1" })
+    a.md.builderOverlays = { [GONE] = true }
+    load({ a })
+    tick()
+    na = doorIn(x + 2, 804, true)
+    check(na and na ~= a and na.md.builderOverlays == nil and (na.mdSent or 0) >= 1,
+        "OrphanDoors 24：沒有附加圖可掛、記號拿掉 → 照樣 transmitModData（客戶端的記號不過時）")
+
+    -- 25（第 1 輪審查）：雙開門中段那格同方向放著別的空圖門（開關相反、或帶別款記號）→ 不併進來，當缺片；它自己另外換
+    local set25 = Entry.doorSet(spriteMap[DD .. 50])
+    local function closedAt(x0, i)
+        local p = DOFF[true][false][i]
+        local d = doorIn(x0 + 2 + p[1], 804 + p[2], true)
+        return d and d.name == set25.parts[i]:getName()
+    end
+    for _, case in ipairs({ { j = 2, o = { open = true }, want = SD .. 3, label = "開著的柵欄門（沒記號）" },
+        { j = 3, o = { mark = "myzz_01_7" }, want = SD .. 1, label = "帶別款記號的門" } }) do
+        x = zone()
+        parts = double(x, true, false, { skip = case.j })
+        local p = DOFF[true][false][case.j]
+        local intruder = put(x + 2 + p[1], 804 + p[2], true, case.o)
+        load({ parts[1], intruder, parts[case.j == 2 and 3 or 2], parts[4] })
+        tick()
+        local other = doorIn(x + 2 + p[1], 804 + p[2], true)
+        local ok25 = other and other ~= intruder and other.name == case.want and #built == 4
+        for i = 1, 4 do if i ~= case.j then ok25 = ok25 and closedAt(x, i) end end
+        check(ok25, "OrphanDoors 25：雙開門第 " .. case.j .. " 片那格是" .. case.label .. " → 其餘三片照整組換，那一扇另外換成單扇（"
+            .. tostring(other and other.name) .. "）")
+    end
+
+    -- 26（第 1 輪審查）：移除舊門沒成功（引擎例外被吞、回傳值不可靠）→ 不放新門、印一行；窗簾同樣不掉床單
+    x = zone()
+    a = put(x + 2, 804, true, { mark = "mysd_01_1" })
+    local c26 = put(x + 4, 804, true, { cls = "IsoCurtain", mark = "mycu_01_6" })
+    for _, s in ipairs({ a:getSquare(), c26:getSquare() }) do
+        function s:transmitRemoveItemFromSquare() return 0 end
+    end
+    mark = #logs + 1
+    load({ a, c26 })
+    tick()
+    local doors26 = 0
+    for _, o in ipairs(a:getSquare().objects) do if o.class == "IsoDoor" then doors26 = doors26 + 1 end end
+    check(doorIn(x + 2, 804, true) == a and doors26 == 1 and c26:getSquare().dropped["Base.Sheet"] == nil
+        and logged("ORPHAN door " .. (x + 2) .. ",804,0 not removed", mark) and logged("ORPHAN curtain " .. (x + 4) .. ",804,0 not removed", mark),
+        "OrphanDoors 26：移除舊門、窗簾沒成功 → 舊的留著、不加新門、不掉床單，各印一行")
 
     -- 7. 雙開門旁邊緊貼一扇同圖集的單扇門
     x = zone()
@@ -32341,7 +32404,9 @@ print("情境（OrphanDoors）：圖塊包拿掉後的空圖門換成原版門�
     tick()
     check(doorIn(x + 7, 804, true) == a and #built == 0 and pending() == 0, "OrphanDoors 9：帳本有那一組 → 這一片不動、進等待表、回呼摘掉")
     fire("LoadGridsquare", sqAt(x, 801, 0))
-    check(pending() == 0, "OrphanDoors 9：等待中載入的是沒有特殊物件的格子 → 不重掛（鄰格的空圖片本身就是特殊物件）")
+    check(pending() == 1, "OrphanDoors 9：等待中載入的是沒有特殊物件的格子 → 也重掛（等的是鄰格載入，鄰格可以是空格）")
+    tick()
+    check(doorIn(x + 7, 804, true) == a and pending() == 0, "OrphanDoors 9：載入的不是鄰格 → 繼續等、回呼摘掉")
     fire("LoadGridsquare", put(x, 800, true, { name = SD .. 1 }):getSquare())
     check(pending() == 1, "OrphanDoors 9：等待中有帶特殊物件的格子載入 → 重掛一次")
     tick()
@@ -32506,6 +32571,17 @@ print("情境（OrphanDoors）：圖塊包拿掉後的空圖門換成原版門�
     cmd(pa)
     check(#na2 == 1 and na2[1].args.n == 1 and #notes(from, pa) == 1,
         "OrphanDoors 22：遠處的玩家第一次送指令不發也不記，走近後下一個指令補一則、再下一個不發")
+    -- 第 1 輪審查：補發在自己的限速桶之後、包 pcall：出錯不擋指令分派；洗包時每個視窗最多查 RATE_MAX 次
+    local realNotice, calls = Place.orphanNotice, 0
+    Place.orphanNotice = function() calls = calls + 1 error("boom") end
+    mark = #logs + 1
+    local okCmd = pcall(cmd, player({ name = "boomH", id = 78, x = NX + 10.5, y = 804.5 }))
+    local flood = player({ name = "floodI", id = 79, x = NX + 10.5, y = 804.5 })
+    calls = 0
+    for _ = 1, 30 do pcall(cmd, flood) end
+    Place.orphanNotice = realNotice
+    check(okCmd and logged("ORPHAN notice failed", mark) and calls >= 1 and calls <= 20,
+        "OrphanDoors 22：補發出錯 → 指令照常分派、印一行；同一人洗包 30 次只查 " .. calls .. " 次（≤ RATE_MAX 20）")
     -- 沒人在線：進清單；上限 256，滿了丟最舊
     zone()
     local many = {}

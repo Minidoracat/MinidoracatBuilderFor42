@@ -862,7 +862,11 @@ end
 
 Events.OnClientCommand.Add(function(module, command, player, args)
     if module ~= MODULE or not player then return end
-    Place.orphanNotice(player) -- 讀檔換掉空圖門時沒人在附近的，第一次送指令補一則通知
+    -- 讀檔換掉空圖門時沒人在附近的，走近後送指令補一則通知。另一個限速桶（不吃各指令自己的額度）：洗包時不每包掃清單
+    if rateOk("notice:" .. keyOf(player)) then
+        local ok, err = pcall(Place.orphanNotice, player)
+        if not ok then print(LOG .. "ORPHAN notice failed: " .. tostring(err)) end
+    end
     if command == "intent" then
         Server.intent(player, args)
     elseif command == "dismantle" then
