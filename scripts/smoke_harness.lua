@@ -31972,6 +31972,87 @@ end)()
             .. " / " .. table.concat(mid, " ") .. " 床 " .. bed.x .. "," .. bed.y .. "," .. bed.d .. "）")
     end
 
+    -- 連轉記憶（E2E f1128final-planmp）：plan-mp 的房子藍圖（地板 3×2、南北牆、門框＋門、東西牆、(5,0) 往西樓梯、(0,5) 三格車庫門、
+    -- 上一層屋頂、椅子、東牆疊圖、(7,6) 地板）。往西樓梯轉一次變往北、之後轉不了：不記的話樓梯回不到原面，佔地從 3×1 變 1×3，
+    -- 包圍盒跟著變，其他片連轉 4 次整塊往下 2 格。帶 spin：連轉 4 次每片 x, y, z, d 回原值，第 4 次不算轉不了；中途改過就重新算
+    do
+        local hp = Plan.new("房子")
+        local kinds = {}
+        local function it(id, kind) local i = Plan.item(hp, id) kinds[i] = kind return i end
+        local FL, WA, FR, DR, ST, GA, RF, CH, OV = it("h_floor", "C"), it("h_wall", "E"), it("h_frame", "E"), it("h_door", "E"),
+            it("h_stairs", "S"), it("h_garage", "G"), it("h_roof", "C"), it("h_chair", "C"), it("h_ov", "C")
+        local function ext(p, item)
+            local k = kinds[hp._byId[item.id]]
+            if k == "C" then return 0, 0, 1, 1 end
+            if k == "S" then if p.d == 0 then return 0, 0, 3, 1 end return 0, 0, 1, 3 end -- 往西爬 3×1；往北爬 1×3
+            local len = k == "G" and 3 or 1
+            if p.d == 5 then return 0, 0, len, 0 end -- 北邊
+            return 0, 0, 0, len -- 西邊
+        end
+        local function turn(p, item)
+            local k = kinds[hp._byId[item.id]]
+            if k == "C" then return p.d, 0, 0 end
+            if k == "S" then if p.d == 0 then return 5, 0, 0 end return nil end -- 往西→往北；往北轉不了
+            if p.d == 5 then return 0, 1, 0 end -- 北邊 → 右邊那格的西邊
+            return 5, -((k == "G" and 3 or 1) - 1), 0
+        end
+        local list = {}
+        local function add(i, x, y, z, d) list[#list + 1] = { x = x, y = y, z = z, d = d, o = 0, it = i } end
+        for y = 0, 1 do for x = 0, 2 do add(FL, x, y, 0, 0) end end
+        for x = 0, 2 do
+            add(WA, x, 0, 0, 5)
+            if x ~= 1 then add(WA, x, 2, 0, 5) end
+        end
+        add(FR, 1, 2, 0, 5)
+        add(DR, 1, 2, 0, 5)
+        for y = 0, 1 do add(WA, 0, y, 0, 0) add(WA, 3, y, 0, 0) end
+        add(ST, 5, 0, 0, 0)
+        add(GA, 0, 5, 0, 5)
+        for y = 0, 1 do for x = 0, 2 do add(RF, x, y, 1, 0) end end
+        add(CH, 0, 0, 0, 0)
+        add(OV, 3, 0, 0, 0)
+        add(FL, 7, 6, 0, 0)
+        local function snapH()
+            local t = {}
+            for i, p in ipairs(list) do t[i] = p.x .. "," .. p.y .. "," .. p.z .. "," .. p.d end
+            return table.concat(t, " ")
+        end
+        local function spinH(sp, n)
+            local st = {}
+            for t = 1, n do
+                local to, s = Plan.turned(hp, list, turn, ext, sp)
+                for i, p in ipairs(list) do p.x, p.y, p.z, p.d = to[i][1], to[i][2], to[i][3], to[i][4] end
+                st[t] = s
+            end
+            return table.concat(st, ",")
+        end
+        local h0 = snapH()
+        local one = { Plan.turned(hp, list, turn, ext)[18][4], select(2, Plan.turned(hp, list, turn, ext)) }
+        local sp = {}
+        local st4 = spinH(sp, 4)
+        local back = snapH()
+        local st8 = spinH(sp, 4) -- 再一輪：回原位後接著轉，照樣回來
+        local back2 = snapH()
+        spinH(sp, 2)
+        list[#list].x = list[#list].x + 1 -- 轉到一半改了一片：重新算，再 4 次回到改過的那份
+        local moved = snapH()
+        spinH(sp, 4)
+        local back3 = snapH()
+        check(one[1] == 5 and one[2] == 0 and back == h0 and st4 == "0,1,1,0" and back2 == h0 and st8 == "0,1,1,0" and back3 == moved,
+            "連轉記憶：房子藍圖（往西樓梯轉一次變往北、之後轉不了）連轉 4 次每片位置與朝向回原值，第 4 次不算轉不了；"
+            .. "再轉 4 次照樣回來；中途改過一片從改過的那份重新算（" .. st4 .. " / " .. st8 .. "）")
+        -- 單獨一片往北樓梯：每次都不動、都算轉不了
+        local lone = { x = 5, y = 0, z = 0, d = 5, o = 0, it = ST }
+        local sp2, seen = {}, {}
+        for t = 1, 4 do
+            local to, s = Plan.turned(hp, { lone }, turn, ext, sp2)
+            lone.x, lone.y, lone.d = to[1][1], to[1][2], to[1][4]
+            seen[t] = lone.x .. "," .. lone.y .. "," .. lone.d .. "/" .. s
+        end
+        check(table.concat(seen, " ") == "5,0,5/1 5,0,5/1 5,0,5/1 5,0,5/1",
+            "連轉記憶：單獨一片往北樓梯連轉 4 次每次都不動、都算轉不了（" .. table.concat(seen, " ") .. "）")
+    end
+
     -- 非配方多格也框到任何一格就選整件：雙人床、車庫門、雙開門（框錨點那格照舊選得到、框旁邊沒佔的格不選）
     PM.addCells(0, "mt_bed_01_0", { { 305, 309, 0, 0 } }) -- 朝南 (305..306, 309)
     local pBed = piece(305, 309)
@@ -32008,6 +32089,22 @@ end)()
     local turnsOk = true
     for _ = 1, 4 do turnsOk = PM.rotateSel() and turnsOk end
     check(n0 == 3 and turnsOk and snap() == s0, "規劃中按旋轉：長凳、曬架、雙人床一起連轉 4 次回到原位、原面（" .. n0 .. "：" .. snap() .. "）")
+    -- 連轉記憶接到規劃的旋轉：長凳第一次換面、之後轉不了（像往西樓梯），連轉 4 次照樣回原位、原面
+    do
+        local tp0 = PM.turnPiece
+        local seenBench = false
+        PM.turnPiece = function(p, item)
+            if item.id == BENCH then
+                if seenBench then return nil end
+                seenBench = true
+            end
+            return tp0(p, item)
+        end
+        local okT = true
+        for _ = 1, 4 do okT = PM.rotateSel() and okT end
+        PM.turnPiece = tp0
+        check(okT and seenBench and snap() == s0, "規劃中按旋轉：長凳轉一次後轉不了，三件連轉 4 次照樣回原位、原面（" .. snap() .. "）")
+    end
 
     -- 檢查（agy 第二意見 1128）：上一層沒有格子不擋、超出世界上限擋；東、南邊沒有格子不問 isValidPerSquare（原版那幾個
     -- 檢查直接拿鄰格、不判 nil）；只擋不畫的格上有人回 OCCUPIED；不翻背包找工具

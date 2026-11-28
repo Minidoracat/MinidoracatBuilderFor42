@@ -526,9 +526,12 @@ local function safeExtent(p, item)
     return nil
 end
 
+-- 連轉記憶（Plan.turned 的 spin）：擺放、選取、搬與複製的預覽共用；同一份連轉第 4 次回原位、原面
+local spin = {}
+
 local function rotate(list)
     memo = {}
-    local stuck, why = Plan.rotate(S.plan, list, safeTurn, safeExtent)
+    local stuck, why = Plan.rotate(S.plan, list, safeTurn, safeExtent, spin)
     memo = nil
     if stuck == nil then
         say(whyText(why))
@@ -1292,7 +1295,7 @@ end
 -- 搬、複製中按旋轉只轉預覽（另做一份片，位置照 Plan.turned），放下才照預覽改藍圖；取消時原片完全沒動
 local function turnedCopy(list)
     memo = {}
-    local to, stuck = Plan.turned(S.plan, list, safeTurn, safeExtent)
+    local to, stuck = Plan.turned(S.plan, list, safeTurn, safeExtent, spin)
     memo = nil
     if stuck > 0 then say(getText("IGUI_MBLD_PlanStuck", tostring(stuck))) end
     local out = {}

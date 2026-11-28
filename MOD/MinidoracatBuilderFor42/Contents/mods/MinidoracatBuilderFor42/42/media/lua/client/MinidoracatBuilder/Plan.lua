@@ -426,9 +426,14 @@ end
 -- turnPiece(piece, item) 回 新 d, 位移修正 dx, dy（多格的對齊新面、格邊的片換邊時用）；回 nil＝這片轉不了：朝向不換，
 -- 佔的範圍原樣搬到轉過去的範圍的左上角（單獨一片不動，整份連轉 4 次也回原位）。
 -- 選填的 extent(piece, item) 回這片佔的範圍 x0, y0, x1, y1（相對錨點的格線座標：一格是 0, 0, 1, 1，北邊那條邊是 0, 0, 1, 0）；
--- 沒給或回 nil 算錨點那一格。回 { { x, y, z, d }… }（照 list 的順序）, 轉不了的片數
+-- 沒給或回 nil 算錨點那一格。
+-- 選填的 spin＝呼叫者留著的一張表（連轉記憶）：同一份選取轉完沒被改過又轉（片數一樣、每片都是上一次轉出來的位置與朝向），
+-- 第 4 次直接回到第一次轉之前的位置與朝向。不記的話，轉一次換面、之後轉不了的片（往西樓梯轉成往北）回不到原面，
+-- 它佔地的形狀也變了，包圍盒跟著變，其他片連轉 4 次會整塊偏開（E2E f1128final-planmp 房子藍圖往下 2 格）。
+-- 回 { { x, y, z, d }… }（照 list 的順序）, 轉不了的片數
 function Plan.turned(plan, list, turnPiece, ...)
     local extent = ...
+    local spin = select(2, ...)
     if #list == 0 then return {}, 0 end
     local x0, y0, y1
     local box = {}
@@ -440,17 +445,49 @@ function Plan.turned(plan, list, turnPiece, ...)
         x0, y0 = math.min(x0 or p.x + a, p.x + a), math.min(y0 or p.y + b, p.y + b)
         y1 = math.max(y1 or p.y + d, p.y + d)
     end
-    local to, stuck = {}, 0
+    local to, stuck, still = {}, 0, {}
     for i, p in ipairs(list) do
         local d, ddx, ddy = turnPiece(p, plan.items[p.it])
         if d == nil then
             local e = box[i]
             stuck = stuck + 1
+            still[i] = true
             to[i] = { x0 + y1 - (p.y + e[3]) - e[1], y0 + (p.x + e[1]) - x0 - e[2], p.z, p.d }
         else
             to[i] = { x0 + (y1 - 1 - p.y) + (ddx or 0), y0 + (p.x - x0) + (ddy or 0), p.z, d }
         end
     end
+    if not spin then return to, stuck end
+    local function key(x, y, z, d, it) return x .. "," .. y .. "," .. z .. "," .. d .. "," .. it end
+    local base, chained = {}, spin.plan == plan and spin.n == #list and spin.k ~= nil
+    for i, p in ipairs(list) do
+        local b = chained and spin.after[key(p.x, p.y, p.z, p.d, p.it)]
+        if not b then
+            chained = false
+            break
+        end
+        base[i] = b
+    end
+    local k = chained and spin.k + 1 or 1
+    if not chained then
+        for i, p in ipairs(list) do base[i] = { p.x, p.y, p.z, p.d } end
+    end
+    if k == 4 then
+        -- 回原位：照原面就算轉了；還是原位、原面又轉不了的照舊算轉不了（單獨一片轉不了的照舊提示）
+        stuck = 0
+        for i, p in ipairs(list) do
+            local b = base[i]
+            to[i] = { b[1], b[2], b[3], b[4] }
+            if still[i] and b[1] == p.x and b[2] == p.y and b[3] == p.z and b[4] == p.d then stuck = stuck + 1 end
+        end
+        k = 0
+    end
+    local after = {}
+    for i, p in ipairs(list) do
+        local t = to[i]
+        after[key(t[1], t[2], t[3], t[4], p.it)] = base[i]
+    end
+    spin.plan, spin.n, spin.k, spin.after = plan, #list, k, after
     return to, stuck
 end
 
