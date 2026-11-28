@@ -1,4 +1,4 @@
--- 建造配方項目（使用者 2026-11-09 在設計稿 https://share.onorca.dev/a/4dy0caYOlmPY 選 all、mix、kinds、tile）：建造工坊也列
+-- 建造配方項目（使用者 2026-11-09 在設計稿 https://share.onorca.dev/a/4dy0caYOlmPY 選 all、mix、kinds、tile）：建造視窗也列
 -- 原版與 MOD 的建造配方，和圖塊放在同一個頁籤、分類與整套裡；選了開原版自己的游標，材料、技能、時間與拆除都照原版
 -- （本 MOD 不加網路指令，放下以後全是原版建造的路）。
 -- 清單和原版建造視窗同一份（BuildLogic:getAllBuildableRecipes，ISBuildPanel.lua:39-44），篩法也同原版：沒學過的

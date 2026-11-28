@@ -287,6 +287,11 @@ function Ledger.forgetDoor(anchor)
     if k then L:del(k) end
 end
 
+-- 照座標查整組門那一筆（鍵同 doorKey）：讀檔換空圖門時那一格的門可能已經不在、或還沒載入（Place 的 orphanGroup）
+function Ledger.doorAt(x, y, z, north)
+    return Ledger.instance and L:get(x .. "," .. y .. "," .. z .. ",door" .. (north and "N" or "W")) or nil
+end
+
 -- 本 MOD 蓋的坡道：整組一筆，["ramp:x,y,z,<頭片圖名>"] = 整組的退料表，鍵是頭片那格加上頭片圖名（Place.rampOrigin 的
 -- set.parts[1]）。頭片名已含圖塊包、方向與片數：頭片不在時那一格放得下別的頭片（別方向，或同方向但別的圖塊包、別的長度），
 -- 兩組的頭片格會相同，圖名分得開；同一組在同一格只放得下一份，所以一組一筆。

@@ -1,4 +1,4 @@
--- 一區拆除（設計稿，使用者 2026-11-01 選「本工具拆的＋原版拆解的」）：右鍵「拆除一區...（建造工坊）」→
+-- 一區拆除（設計稿，使用者 2026-11-01 選「本工具拆的＋原版拆解的」）：右鍵「自由建造 > 拆除一區...」→
 -- 拖長方形（Cursor.startArea，只用滑鼠）→ 放開跳確認面板（照頁籤分種類勾選）→ 一張清單送出（Client.dismantleMany）→
 -- 輪完或停下跳總結通知。範圍是玩家那一層，另收正上方那層的屋頂與封頂（從屋裡框地板拆得到頭上那片，同 Menu.targets）。
 -- 這裡的判斷只給畫面用：能不能拆、退什麼料由伺服器照清單一件一件重查（Server.dismantle）；原版拆解照原版動作自己查。
@@ -347,7 +347,7 @@ function Area.outline(x1, y1, x2, y2)
     } }
 end
 
--- 右鍵「拆除一區...（建造工坊）」：開長方形游標（Cursor.startArea），放開跳確認面板
+-- 右鍵「自由建造 > 拆除一區...」：開長方形游標（Cursor.startArea），放開跳確認面板
 function Area.start(playerNum)
     local Cursor = B.Cursor
     local player = getSpecificPlayer(playerNum)

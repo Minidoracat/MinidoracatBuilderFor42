@@ -228,13 +228,16 @@ function Check.item(player, name, d, anchor, ...)
         sprites[j] = o[4]
     end
     info.cells, info.sprites = cells, sprites
+    -- 回填點在入口的洞上：先換成正下方那片樓梯再量（不然站二樓送 z=0 也構得到）
+    if name == Entry.DIG_FILL then MinidoracatBuilder.Basement.fillHole(cells[1]) end
     -- 先用座標驗距離，通過才補格子（補格子會改世界）
     if walk then
         if not Check.inReach(player, anchor[1], anchor[2], anchor[3]) then
             return "TOO_FAR", { x = anchor[1], y = anchor[2], z = anchor[3] }, info
         end
     else
-        local edge = Entry.edgeNorth(entry.kind, spr) ~= nil or entry.kind == "dig"
+        -- 挖的格子是實心土，不查走得到；回填照拆除（Dismantle.check）：同一層要走得到，隔一層照格距
+        local edge = Entry.edgeNorth(entry.kind, spr) ~= nil or entry.kind == "dig" and name ~= Entry.DIG_FILL
         local why, extra = Check.near(player, cells, edge, preview)
         if why == "TOO_FAR" then extra = { x = anchor[1], y = anchor[2], z = anchor[3] } end
         if why then return why, extra, info end
@@ -289,7 +292,8 @@ function Check.item(player, name, d, anchor, ...)
             if not c.sq then return "NOT_LOADED", { x = c.x, y = c.y, z = c.z }, info end
         end
     end
-    for _, c in ipairs(cells) do
+    -- 回填照拆除查安全屋（Basement.fillPre 逐格用 "dismantle" 查過，不看 WhereCanBuild）
+    for _, c in ipairs(name ~= Entry.DIG_FILL and cells or {}) do
         local sh = safehouseCode(player, c, preview)
         if sh then return sh, { x = c.x, y = c.y, z = c.z }, info end
     end

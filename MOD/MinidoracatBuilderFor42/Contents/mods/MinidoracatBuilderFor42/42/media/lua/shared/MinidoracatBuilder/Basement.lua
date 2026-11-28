@@ -130,6 +130,11 @@ end
 
 -- 加過格子沒有（之後全拿掉也算加過）：Client.askEveryMinute 沒有就不排登錄
 function Basement.any() return anyCell end
+-- 集合現在有格子（客戶端只有已同步的範圍）：建造視窗在挖掘關著時列不列回填（Window 的 W.digShown）
+function Basement.nonEmpty()
+    for _ in pairs(blocks) do return true end
+    return false
+end
 
 -- 大區 (ax, ay) 與周圍一圈（3×3 個大區）的範圍：x0 ≤ x < x1、y0 ≤ y < y1
 local function range(ax, ay)
@@ -2042,8 +2047,10 @@ local function fillOk(o)
     if dirtOf(o) or Basement.isPost(o) then return true end
     local spr = o:getSprite()
     local name = spr and spr:getName()
-    -- 樓梯片照圖認之外還要有本 MOD 的記號：同圖的原版木樓梯拆除不收（Dismantle.plan 的 foreign），會拆到一半留下來
-    if MinidoracatBuilder.Entry.digStair(name) then return o:hasModData() and o:getModData().builderEntry ~= nil end
+    -- 樓梯片照圖認之外還要是引擎的樓梯物件、有本 MOD 的記號：同圖的原版木樓梯拆除不收（Dismantle.plan 的 foreign），會拆到一半留下來
+    if MinidoracatBuilder.Entry.digStair(name) then
+        return instanceof(o, "IsoThumpable") and o:isStairsObject() and o:hasModData() and o:getModData().builderEntry ~= nil
+    end
     local p = o:getProperties()
     return name == Place.DIRT and p ~= nil and p:has(F.solidfloor) and not instanceof(o, "IsoThumpable")
 end
@@ -2070,13 +2077,12 @@ end
 -- 填完還走得到入口的格子照樣走得到（從塊裡的入口——地下一層有樓梯頂片的格子，同 Dismantle.entryLeft——沿四鄰走；最後一座
 -- 入口只有整塊只剩這座樓梯時才填得掉）、格上沒有人與東西、只剩本 MOD 挖出來的（fillOk）、會跟著拆掉的土牆與柱上沒掛東西
 -- （這格自己的土牆都會拆掉，fillOk 已經擋）、有拆除權限（安全屋同 Basement.opens）。回 code, extra 或 nil。順序就是回報的優先序。
--- 地面點在入口的洞上（游標只能往上換層，站在平台上填入口就是點洞）照正下方那片樓梯填（cells[1].z 改成 -1）。
--- planned＝游標預覽同一次拖曳前面可填的格子（Cursor.preview 照格鍵記）：算成已經填掉
+-- planned＝游標預覽同一次拖曳前面可填的格子（Cursor.preview 照格鍵記）：算成已經填掉。cells[1] 點在洞上的已經由
+-- Basement.fillHole 改成正下方那片（Check.item 量距離之前）
 function Basement.fillPre(player, list, sprites, preview, ...)
     local planned = ...
     local c, cell = list[1], getCell()
     local Entry = MinidoracatBuilder.Entry
-    if c.z == 0 and Entry.digStairOn(cell:getGridSquare(c.x, c.y, Z)) then c.z = Z end
     local none = {}
     local gone = planned or none -- 格鍵 key(x, y) 就是 Place.key(x, y, -1)，和 planned 同一種鍵
     if c.z ~= Z or not has(c.x, c.y, Z) or gone[key(c.x, c.y)] then return "FILL_NONE", at(c) end
@@ -2092,6 +2098,9 @@ function Basement.fillPre(player, list, sprites, preview, ...)
             local x, y = x0 + s[1] * i, y0 + s[2] * i
             if (x ~= c.x or y ~= c.y) and b.tiles[key(x, y)] then
                 list[#list + 1], sprites[#sprites + 1] = { x = x, y = y, z = Z, spr = c.spr, role = "fill" }, c.spr
+            elseif (x ~= c.x or y ~= c.y) and Entry.digStairOn(cell:getGridSquare(x, y, Z)) then
+                -- 同一組的片不在集合裡（帳本和世界對不上）：照樣填會連它一起拆掉、帳本卻沒動，不填
+                return "FILL_NONE", at({ x = x, y = y, z = Z })
             end
         end
     end
@@ -2144,7 +2153,8 @@ function Basement.fillPre(player, list, sprites, preview, ...)
 end
 
 -- 回填的順序（游標拖一片、右鍵回填整座、收回剛挖的共用）：離入口遠的先填（先填近的會切斷遠的，fillPre 回 FILL_CUT），
--- 走不到入口的最先，入口樓梯最後；同一組樓梯只留第一個錨點（fillPre 整組一起填）。步數沿四鄰從塊裡的樓梯頂片算（同
+-- 走不到入口的最先，入口樓梯最後；同一組樓梯只留一個錨點（fillPre 整組一起填），有頂片就留頂片（填入口的站位照頂片旁的平台找，
+-- Client 的 fillStand；留中、底片時入口兩旁貼著別的東西就找不到）。步數沿四鄰從塊裡的樓梯頂片算（同
 -- fillPre 的 reach）。不在集合裡的照原順序放最後（預覽標 FILL_NONE）。錨點 { x, y, z, ... } 的 z 是 0（點在洞上）照正下方
 -- 那格算。回新陣列，錨點本身不複製。照步數分桶排，同一桶照原順序（不用 table.sort：Kahlua 的是遞迴快排，大陣列會溢位）
 function Basement.fillOrder(list)
@@ -2180,8 +2190,16 @@ function Basement.fillOrder(list)
             local s = piece and STEP[piece:getSprite():getType()]
             if s then
                 local g = key(a[1] - s[1] * s[3], a[2] - s[2] * s[3])
-                r = not groups[g] and -1 or nil
-                groups[g] = true
+                local seen = groups[g]
+                if not seen then
+                    r, groups[g] = -1, { a = a, top = s[3] == 0 }
+                elseif s[3] == 0 and not seen.top then -- 先遇到中、底片：換成頂片，位置不變
+                    local list1 = bucket[-1]
+                    for i = 1, #list1 do if list1[i] == seen.a then list1[i] = a end end
+                    seen.a, seen.top, r = a, true, nil
+                else
+                    r = nil
+                end
             else
                 r = stepsOf(blocks[id])[k] or CUT
             end
@@ -2197,6 +2215,12 @@ function Basement.fillOrder(list)
         for _, a in ipairs(bucket[r] or {}) do out[#out + 1] = a end
     end
     return out
+end
+
+-- 回填點在入口的洞上（z=0，游標只能往上換層，站在平台上填入口就是點洞）：改成正下方那片樓梯（c.z＝-1）。Check.item 量距離、
+-- 樓層差之前改（不然站二樓也構得到），Entry.duration 同一條。c＝{ x, y, z }
+function Basement.fillHole(c)
+    if c.z == 0 and MinidoracatBuilder.Entry.digStairOn(getCell():getGridSquare(c.x, c.y, Z)) then c.z = Z end
 end
 
 -- (x, y, z) 那一座的格子 { [鍵]＝{ x, y } }：z＝-1 是集合裡的格子，z＝0 是入口的洞（正下方有樓梯片）。都不是回 nil（右鍵回填整座）

@@ -742,9 +742,18 @@ end
 
 -- 回填入口：照拆除拆這一組樓梯（Dismantle.plan 收同方向的三片與平台，平台照 keepLanding 留；removeAll 先把每片正上方的洞補成
 -- 泥土地）。能不能填 Basement.fillPre 查過，不查 Dismantle.check。退料表先讀（同 unbuildOne），每項退 1..v；查不到（建造作弊挖的）
--- 照拆、不退。出錯往上丟（BasementLedger.fill 還沒動帳本）
-local function fillStairs(player, obj)
+-- 照拆、不退。出錯往上丟（BasementLedger.fill 還沒動帳本）：同一組有不是本 MOD 的片（plan.foreign），或要拆的片不在這次要填的
+-- 格子（cells）上，動手前就丟，世界不動（不然拆到一半，或拆掉帳本沒刪的片）
+local function fillStairs(player, obj, cells)
     local plan, refund = Dismantle.plan(obj, "stairs"), {}
+    if plan.foreign then error("foreign stairs piece in the set") end
+    local inside = {}
+    for _, c in ipairs(cells) do inside[c.x .. "," .. c.y .. "," .. c.z] = true end
+    for _, o in ipairs(plan.remove) do
+        local sq = o:getSquare()
+        local k = sq:getX() .. "," .. sq:getY() .. "," .. sq:getZ()
+        if not inside[k] then error("stairs piece outside the fill at " .. k) end
+    end
     local mats = Place.refundOf(plan.refund[1])
     if mats then rollInto(refund, mats) end
     if plan.landing then
@@ -762,7 +771,7 @@ end
 -- 填好照格數磨鏟子（挖的時候沒收材料，填也只花時間與鏟子耐久；建造作弊不磨），入口樓梯退料掉在腳下。不給經驗
 fillDone = function(player, n, i, it, a, cells, plan)
     local ok, refund = pcall(MinidoracatBuilder.BasementLedger.fill, player, cells,
-        function(obj) return fillStairs(player, obj) end)
+        function(obj, list) return fillStairs(player, obj, list) end)
     if not ok then
         print(LOG .. "fill failed: " .. tostring(refund))
         return Server.refuse(player, n, i, "INTERNAL")
@@ -853,6 +862,7 @@ end
 
 Events.OnClientCommand.Add(function(module, command, player, args)
     if module ~= MODULE or not player then return end
+    Place.orphanNotice(player) -- 讀檔換掉空圖門時沒人在附近的，第一次送指令補一則通知
     if command == "intent" then
         Server.intent(player, args)
     elseif command == "dismantle" then

@@ -9,7 +9,7 @@ MinidoracatBuilder.Entry = Entry
 local Rules, Sources = MinidoracatBuilder.Rules, MinidoracatBuilder.Sources
 
 -- 規則版本：伺服器怎麼判斷種類、成本、可放置有變就加一。客戶端版本不同時請求會被拒（STALE），提示重開視窗。
-Entry.VERSION = 27
+Entry.VERSION = 28
 local NO_TILE_ID = 20000000 -- 非 tiledef sprite 的預設 id（IsoSprite.java:129-130）
 local MAX_NAME = 128
 
@@ -175,6 +175,20 @@ function Entry.resolve(name)
     end
     if kind == "dig" and not MinidoracatBuilder.Basement.patched() then return nil, "DIG_PATCH" end
     return { name = name, spr = spr, kind = kind, tileset = tileset, num = tonumber(num), mod = mod }
+end
+
+-- 回填列不列給這位玩家（建造視窗、右鍵「回填整座」）：照伺服器 Entry.resolve 與 Server.notAllowed 的 WhoCanFill，不看
+-- KindDig。3（沒有人）不列、土牆補丁沒生效不列（resolve 的 DISABLED、DIG_PATCH；圖是原版固定的 invisible_01_2，不另查圖：
+-- 建造視窗每次分類都會問）；2（只有管理員）多人在客戶端照角色問伺服器擋人的同一個能力 UseBuildCheat（Server 的 isAdmin；
+-- 客戶端的 checkPermissions 一律回 true，LuaManager.java:3075-3082；原版 ISChat.lua:469 同樣在客戶端問
+-- getRole():hasCapability），單機都算。s＝Entry.settings()（可省）
+function Entry.fillShown(player, ...)
+    local s = ... or Entry.settings()
+    local who = tonumber(s.WhoCanFill)
+    if who == 3 or not MinidoracatBuilder.Basement.patched() then return false end
+    if who ~= 2 or not isClient() then return true end
+    local role = player and player:getRole()
+    return role ~= nil and role:hasCapability(Capability.UseBuildCheat) == true
 end
 
 -- 同一個 tileset 編號差 d 的名稱
@@ -891,8 +905,8 @@ local TIME = { floor = 120, wall = 200, windowFrame = 200, doorFrame = 200, fenc
     stairs = 200, ramp = 400, roof = 120, post = 200 }
 function Entry.duration(kind, player, ...)
     local name, at = ...
-    if kind == "dig" and name == Entry.DIG_FILL then
-        local sq = type(at) == "table" and getCell():getGridSquare(at[1], at[2], at[3])
+    if kind == "dig" and name == Entry.DIG_FILL then -- 點在洞上（z=0）也照正下方那片樓梯算（Basement.fillHole）
+        local sq = type(at) == "table" and getCell():getGridSquare(at[1], at[2], -1)
         return sq and Entry.digStairOn(sq) and 1500 or 250
     end
     if kind == "dig" then return name and DIG_STAIRS[name] and 1500 or 250 end

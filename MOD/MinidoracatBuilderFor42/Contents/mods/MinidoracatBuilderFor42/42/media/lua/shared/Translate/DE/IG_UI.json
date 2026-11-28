@@ -948,7 +948,7 @@
   "IGUI_MBLD_Indoor_Missing": "Felder ohne Decke (%1): %2",
   "IGUI_MBLD_Indoor_NoFloor": "Davon haben %1 keinen Boden, darüber kann keine Decke hin. Leg zuerst einen Boden",
   "IGUI_MBLD_Indoor_Upper": "Bei %1 davon liegt die Lücke weiter oben (hohe Decke oder Raum darüber): prüf von dieser Etage aus oder leg einen Boden darüber",
-  "IGUI_MBLD_Indoor_FixHint": "„Decke ergänzen“ trägt die fehlenden Felder in den Bauplan ein und markiert sie eine Etage höher; Material wird erst beim Bauen nach Plan verbraucht, Rückgängig nimmt alles auf einmal zurück",
+  "IGUI_MBLD_Indoor_FixHint": "„Decke ergänzen“ trägt die fehlenden Felder in den Bauplan ein und markiert sie eine Etage höher; Material wird erst beim Bauen nach Plan verbraucht, „Zurück“ nimmt alles auf einmal zurück",
   "IGUI_MBLD_Indoor_Big": "Dieser Bereich hat mehr als %1 Felder und wird nicht Feld für Feld geprüft. Teil ihn mit Wänden kleiner auf und prüf noch einmal",
   "IGUI_MBLD_Indoor_Under": "Unter der Erde: Mit diesem Werkzeug gegrabene Keller zählen immer als drinnen",
   "IGUI_MBLD_Indoor_Rule": "Ein geschlossener Raum zählt im Einzelspieler als drinnen, wenn mehr als die Hälfte bedeckt ist; auf Mehrspieler-Servern und bei Räumen an Kartengebäuden muss jedes Feld bedeckt sein.",
@@ -981,5 +981,6 @@
   "IGUI_MBLD_Refuse_FILL_STAND": "Kein Platz zum Stehen: Zum Zuschütten auf einer gegrabenen Kachel daneben stehen, die nicht mit zugeschüttet wird (beim Eingang auf dem Boden neben dem Loch).",
   "IGUI_MBLD_Menu_FillAll": "Ganzen Keller zuschütten (%1 Kacheln)",
   "IGUI_MBLD_Menu_FillAll_tooltip": "Schüttet ab der vom Eingang am weitesten entfernten Kachel zu; die Eingangstreppe kommt zuletzt. Jede Kachel muss leer sein; lässt sich eine nicht zuschütten, bleibt alles unverändert und der Grund wird angezeigt. Die Eingangstreppe gibt Material wie beim Abbauen zurück, das Loch wird mit Erde geschlossen.",
-  "IGUI_MBLD_Refuse_DIG_SHUT": "Für einen zusätzlichen Eingang muss die Kachel vor dem Treppenende in den restlichen Keller führen. Gerade schneiden Wände oder Treppenseiten sie ab, unten käme man nicht heraus. Zuerst zum Keller hin öffnen oder die Treppe woanders setzen."
+  "IGUI_MBLD_Refuse_DIG_SHUT": "Für einen zusätzlichen Eingang muss die Kachel vor dem Treppenende in den restlichen Keller führen. Gerade schneiden Wände oder Treppenseiten sie ab, unten käme man nicht heraus. Zuerst zum Keller hin öffnen oder die Treppe woanders setzen.",
+  "IGUI_MBLD_OrphanFixed": "In der Nähe wurde der Kachel-Mod entfernt, den Türen oder Vorhänge an %1 Stelle(n) benutzt haben. Die Türen wurden automatisch durch normale Holztüren ersetzt, die Vorhänge liegen als Laken auf dem Boden."
 }

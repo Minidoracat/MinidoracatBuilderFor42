@@ -383,7 +383,8 @@ function BasementLedger.send(player, ...)
 end
 
 -- Server.complete 回填（Basement.fillPre 驗過：格子都在集合、那一塊整塊載入、填了不切斷、格上只剩本 MOD 挖出來的）。
--- unstair(物件)＝拆這一組入口樓梯（Server 的 fillStairs：照拆除先把正上方的洞補成泥土地、拆三片與平台，回退料表；出錯往上丟）。
+-- unstair(物件, cells)＝拆這一組入口樓梯（Server 的 fillStairs：照拆除先把正上方的洞補成泥土地、拆三片與平台，回退料表；同一組有
+-- 別人的片、或有片不在 cells 裡時動手前就丟錯）。
 -- 帳本刪掉之前不做別的：拆樓梯出錯往上丟（Server.complete 回 INTERNAL、不磨鏟子）。帳本刪了就算填好：之後每一步（拿掉泥土地、
 -- 集合拿掉、補土牆、同步）出錯只記 log，漏掉的照帳本在下一次開服補上。同步：單機重算畫面高度；專用伺服器修訂號加 1、
 -- 附近的玩家各推一份快照（帶 f，剛挖還在等 block 的格子也照它拿掉；之後到的舊 block 照修訂號丟掉）。回退料表（沒拆樓梯是 nil）
@@ -393,7 +394,7 @@ function BasementLedger.fill(player, cells, unstair)
         tiles[i] = { c.x, c.y }
         piece = piece or MinidoracatBuilder.Entry.digStairOn(cell:getGridSquare(c.x, c.y, Z))
     end
-    local refund = piece and unstair(piece) or nil
+    local refund = piece and unstair(piece, cells) or nil
     for _, t in ipairs(piece and tiles or {}) do -- 樓梯有一片沒拆掉（不是本工具的）：不填，免得埋在土裡
         if MinidoracatBuilder.Entry.digStairOn(cell:getGridSquare(t[1], t[2], Z)) then
             error("entrance stairs left at " .. t[1] .. "," .. t[2])

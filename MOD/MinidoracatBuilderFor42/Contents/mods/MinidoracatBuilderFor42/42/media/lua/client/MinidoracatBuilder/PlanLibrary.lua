@@ -832,7 +832,7 @@ function L.newBlank(pn)
             if PM.plan() and not PM.clear() then return false end
             closeAll()
             if PM.blank(pn) == false then return false end
-            local W = B.Window -- 規劃要用建造工坊挑項目
+            local W = B.Window -- 規劃要用建造視窗挑項目
             if W and W.open then W.open(pn) end
             return true
         end)

@@ -260,11 +260,37 @@ local function appendRecipes(out, st, want, fam, rcat, ql)
     end
 end
 
--- 這個頁籤裡管理員沒關掉的種類（沙盒 Kind*，Entry.kindOn；伺服器同一套，Entry.resolve 回 DISABLED）
+-- 地下室那一桶的項目列不列：回填照這位玩家能不能填（Entry.fillShown：WhoCanFill，不看 KindDig；伺服器 Entry.resolve、
+-- Server.notAllowed 同一套），挖掘關著時只在集合現在有格子（Basement.nonEmpty；客戶端是已同步的範圍）才列；挖的照 KindDig
+-- （Entry.kindOn）。fillShown 放最後：挖掘關著又沒有地下室時不問。權限與地下室不在規則摘要裡，W.syncSettings 另外比對。
+-- s＝Entry.settings()（可省）
+function W.digShown(name, ...)
+    local s = ... or Entry.settings()
+    if name ~= Entry.DIG_FILL then return Entry.kindOn("dig", s) end
+    return (Entry.kindOn("dig", s) or MinidoracatBuilder.Basement.nonEmpty())
+        and Entry.fillShown(getSpecificPlayer(W.playerNum), s)
+end
+local function kindShown(k, s) return Entry.kindOn(k, s) or k == "dig" and W.digShown(Entry.DIG_FILL, s) end
+-- 桶 arr（{ n, 名稱… }）裡列得出來的：只有地下室那一桶逐項看（W.digShown），其他照原樣。s＝Entry.settings()（可省）
+function W.kindItems(k, arr, ...)
+    local s = ...
+    if k ~= "dig" or not arr then return arr end
+    local out = { n = 0 }
+    for i = 1, arr.n do
+        if W.digShown(arr[i], s) then
+            out.n = out.n + 1
+            out[out.n] = arr[i]
+        end
+    end
+    return out
+end
+
+-- 這個頁籤裡管理員沒關掉的種類（沙盒 Kind*，Entry.kindOn；伺服器同一套，Entry.resolve 回 DISABLED）。挖掘關著、回填還列得出來
+-- （W.digShown）時地下室也算
 local function tabKinds(tab)
     local s, out = Entry.settings(), {}
     for _, k in ipairs(W.TAB_KINDS[tab] or W.TAB_KINDS.all) do
-        if Entry.kindOn(k, s) then out[#out + 1] = k end
+        if kindShown(k, s) then out[#out + 1] = k end
     end
     return out
 end
@@ -285,7 +311,8 @@ local function exactBucket(q)
     local ts = q:match("^(.*)_%d+$")
     local s = Entry.settings()
     for kind, sets in pairs(Index.bucket or {}) do
-        local b = Entry.BUILDABLE[kind] and Entry.kindOn(kind, s) and not W.blocked(ts, kind) and sets[ts] -- 目錄也收了車庫門，不能蓋
+        local b = Entry.BUILDABLE[kind] and kindShown(kind, s) and not W.blocked(ts, kind) -- 目錄也收了車庫門，不能蓋
+            and W.kindItems(kind, sets[ts], s)
         if b then
             for i = 1, b.n do
                 if b[i] == q then return b end
@@ -366,7 +393,8 @@ local function filterList(st, list, ql, kinds)
             hit = want[r.kind] and (st.source == "all" or r.source == st.source)
                 and (ql == "" or string.find(r.key, ql, 1, true))
         else
-            hit = e and want[e.kind] and (st.source == "all" or W.sourceOf(e.tileset) == st.source)
+            hit = e and want[e.kind] and (e.kind ~= "dig" or W.digShown(name))
+                and (st.source == "all" or W.sourceOf(e.tileset) == st.source)
                 and (ql == "" or setHit[e.tileset] or named[name]
                     or string.find(string.lower(Names.of(name, e.kind) .. "|" .. name), ql, 1, true))
         end
@@ -437,9 +465,9 @@ local function listFor(st)
                 if (not fam or W.familyOf(ts) == fam) and (st.source == "all" or W.sourceOf(ts) == st.source)
                     and not W.blocked(ts, k) then
                     if not setHit or setHit[ts] then
-                        append(out, byTs[ts])
+                        append(out, W.kindItems(k, byTs[ts]))
                     elseif hits and hits[ts] then
-                        append(out, hits[ts])
+                        append(out, W.kindItems(k, hits[ts]))
                     end
                 end
             end
@@ -730,7 +758,7 @@ function W.categories(tab)
             for j = 1, sets.n do
                 local ts = sets[j]
                 if (src == "all" or W.sourceOf(ts) == src) and not W.blocked(ts, k) then
-                    local n = bucket[k][ts].n
+                    local n = W.kindItems(k, bucket[k][ts]).n
                     kindN[k] = (kindN[k] or 0) + n
                     total = total + n
                     -- 挖地下室借用的原版圖名（invisible_01、underground_01）對玩家沒有意義，不列成圖塊組；種類那一列就是它們
@@ -811,7 +839,7 @@ function W.sources()
                 if not W.blocked(ts, k) then
                     local src = W.sourceOf(ts)
                     if not counts[src] then order[#order + 1] = src end
-                    local n = bucket[k][ts].n
+                    local n = W.kindItems(k, bucket[k][ts]).n
                     counts[src] = (counts[src] or 0) + n
                     total = total + n
                 end
@@ -2150,21 +2178,25 @@ local function padScroll(v)
 end
 
 -- 管理員改了沙盒（種類、來源、圖塊組、成本倍率；改了 SandboxVars 會整包轉送，GameClient.java:2547-2554）：重排頁籤、
--- 來源、分類與清單。開窗時比對一次（W.open），開著時每秒比對（W.pump）
+-- 來源、分類與清單。回填列不列（W.digShown：WhoCanFill、這位玩家的權限、有沒有地下室）不在規則摘要裡，另外比，變了只重排
+-- 頁籤與清單。開窗時比對一次（W.open），開著時每秒比對（W.pump）
 function W.syncSettings(v)
     local dg = Entry.digest()
-    if v.digest == dg then return end
-    if v.digest then
+    local fill = W.digShown(Entry.DIG_FILL) == true
+    if v.digest == dg and v.fillShown == fill then return end
+    if v.digest and v.digest ~= dg then
         -- 成本倍率可能變了：缺料標示全部重算（材料摘要沒變也要，Materials.same 管不到成本）
         -- 材料分類照成本怎麼收（照配方收、硬核耗材），一起清
         v.S, v.dim, v.dimN, v.sumAt, v.mat = nil, {}, 0, 0, {}
         v.rot, v.rotN = {}, 0 -- 關掉的種類或來源變了：另一面可能不能蓋了
         W.restartReplace(v) -- 成本倍率、關掉的種類或來源變了：同材料的款式重算
+    end
+    if v.digest then
         W.refreshTabs(v)
         W.refreshCatalog(v)
         v.detailDirty = true
     end
-    v.digest = dg
+    v.digest, v.fillShown = dg, fill
 end
 
 -- ===== 每幀：狀態列面板的 prerender（排在方格前面）=====
@@ -2387,7 +2419,7 @@ function W.refreshTabs(v)
     for i = 2, #W.TABS do
         local id, on = W.TABS[i], false
         for _, k in ipairs(W.TAB_KINDS[id]) do
-            if Entry.kindOn(k, s) then
+            if kindShown(k, s) then
                 on = true
                 break
             end
@@ -2926,7 +2958,7 @@ end
 -- ===== 入口列：藍圖、拆除一區、規劃、拆掉剛蓋的 =====
 -- 藍圖與規劃的模組（PlanPanel、PlanLibrary、PlanMode）晚綁：沒載入就不排那顆鈕
 
--- 藍圖面板或藍圖庫開了，建造工坊視窗收起（不疊在一起）
+-- 藍圖面板或藍圖庫開了，建造視窗收起（不疊在一起）
 function W.openPlans()
     local pn, M = W.playerNum, B.PlanMode
     local opened

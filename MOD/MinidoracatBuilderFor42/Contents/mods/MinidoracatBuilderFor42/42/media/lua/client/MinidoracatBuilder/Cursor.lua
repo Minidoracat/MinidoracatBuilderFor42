@@ -1367,13 +1367,19 @@ function Cursor:tryBuild(x, y, z)
             local a, ps = r.a, {}
             local offs = self:offsFor(a)
             local kept = keptOf(r, offs)
+            -- 挖的項目另記這次挖開的地下一層格子（ps.dug＝{ { x, y }, ... }，修剪掉的、本來就挖開的不算：加開入口的樓梯
+            -- 蓋在舊格上，收回時不能把它們填掉）：排隊虛影不畫地下的片（partSprite），收回剛挖的（Queue.onResult →
+            -- Queue.undoDig）照它填
+            local dug = B.Rules.DIG[self.name] and self.name ~= Entry.DIG_FILL and {} or nil
             for j, o in ipairs(offs) do
                 local x, y, z = a[1] + o[1], a[2] + o[2], a[3] + o[3]
                 local c, cut = cellOf(r, kept, j, x, y, z)
                 local spr = not cut and partSprite(o, x, y)
                 -- 第 6 欄：染色明暗（Queue.drawParts），洞照能蓋時的明暗
                 if spr then ps[#ps + 1] = { x, y, z, spr, (c and c.yoff or 0) * scale, o[5] == "hole" and holeShade(o) or nil } end
+                if dug and not cut and z == -1 and not Basement.has(x, y, z) then dug[#dug + 1] = { x, y } end
             end
+            ps.dug = dug
             anchors[#anchors + 1] = { a[1], a[2], a[3], a[4], a[5] } -- a[5]：車庫門的寬度（Client.build 送 w）
             parts[#anchors] = ps
         end

@@ -426,12 +426,11 @@ function Queue.onResult(cmd, args)
         end
         if g.owner == "drag" then
             s.lastDig = dig
-            -- 挖開的地下一層格子照排隊虛影記（游標送的才有；加開入口時修剪掉的已挖格子不在裡面），收回剛挖的照它填
+            -- 挖開的地下一層格子照游標記的（Cursor:tryBuild 的 ps.dug；游標送的才有，加開入口時修剪掉的已挖格子不在裡面），
+            -- 收回剛挖的照它填
             if dig and not g.dug then g.dug = {} end
             s.dug = dig and g.dug or nil
-            for _, part in ipairs(dig and ps or {}) do
-                if part[3] == -1 then g.dug[#g.dug + 1] = { part[1], part[2] } end
-            end
+            for _, t in ipairs(dig and ps and ps.dug or {}) do g.dug[#g.dug + 1] = { t[1], t[2] } end
         end
         if B.Rules.DIG[g.name] and g.owner == "drag" then s.last = nil end
         if j.placed >= j.count then
