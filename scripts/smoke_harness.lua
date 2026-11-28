@@ -36683,6 +36683,32 @@ end)()
     dirt = {}
     step()
     check(postDirt == 4 and #dirt == 0, "世界畫完後才被 OnPostRender 讀者換回：下一幀不再標（" .. #dirt .. "）")
+    -- 連續兩次在繪前被換回（Capture.step、Recipes 那種連續幾個 tick 都先換回的讀者）：欠的重烤留到真的畫完那一幀才算還清
+    do
+        drag = {}
+        step()
+        drag = nil
+        local function cancel()
+            dirt = {}
+            tickRS()
+            rsFn("OnTick")()
+            RS.restore()
+            renderedRS()
+            render()
+            table.sort(dirt)
+            return table.concat(dirt, " "), names()
+        end
+        local c1, g1 = cancel()
+        local c2, g2 = cancel()
+        dirt = {}
+        step()
+        table.sort(dirt)
+        local c3, g3 = table.concat(dirt, " "), names()
+        dirt = {}
+        step()
+        check(c1 == REAL4 and c2 == REAL4 and g1 == HSET and g2 == HSET and c3 == REAL4 and g3 == "" and #dirt == 0,
+            "連續兩次繪前被換回：兩幀都畫虛影、各標一次；真的畫完那一幀再標一次（" .. c3 .. "），之後不標（" .. #dirt .. "）")
+    end
     -- real 格變了：只標髒進出 real 的格
     W[key(303, 303, 1)].objs = {}
     RS.touch()

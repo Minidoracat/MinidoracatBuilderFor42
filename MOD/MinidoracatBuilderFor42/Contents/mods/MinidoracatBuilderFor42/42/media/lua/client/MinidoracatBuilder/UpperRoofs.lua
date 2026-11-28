@@ -550,7 +550,7 @@ function UR.on(pn, idle, restart)
         return nil
     end
     if ghost then
-        s.swapped = false
+        s.swapped, s.redo = false, nil
         if s.was then
             dirty(s.dq) -- 快取裡烤著屋頂：重畫一次
             s.was, s.dq, s.dsig = false, nil, nil
@@ -558,8 +558,10 @@ function UR.on(pn, idle, restart)
         return nil
     end
     -- 繪製快取（FBORenderChunk）只在格子髒了才重烤：換上的第一幀標全部，real 格變了的那一幀標進出的。
-    -- 上一次 idle 換上在世界繪製前就被換回（UR.off 記 redo）：那一幀引擎烤的是原版，同一批再標一次
-    if s.was and s.redo then dirty(s.redo) end
+    -- 上一次 idle 換上在世界繪製前就被換回（UR.off 記 redo）：那一幀引擎烤的是原版，同一批再標一次。欠的跟著這次的 swap.q
+    -- 走，這一窗口真的走到繪後（UR.off(true)）才算還清，又在繪前被換回就繼續欠；游標那條在繪製前一刻換上，標了就算數
+    local owe = s.was and s.redo or nil
+    if owe then dirty(owe) end
     s.redo = nil
     local q
     if not s.was then
@@ -574,7 +576,16 @@ function UR.on(pn, idle, restart)
     s.was, s.swapped = false, false
     local spr, gs, set, cnt, hid = {}, {}, {}, {}, {}
     -- 先記、只記真的寫過的：中途出錯 UR.off 也換得乾淨，沒輪到的不碰
-    swap = { spr = spr, g = gs, sq = set, n = cnt, obj = hid, s = s, q = idle and q or nil }
+    local wq
+    if idle then
+        wq = q
+        if owe then
+            wq = {}
+            for i = 1, #owe do wq[i] = owe[i] end
+            for i = 1, q and #q or 0 do wq[#wq + 1] = q[i] end
+        end
+    end
+    swap = { spr = spr, g = gs, sq = set, n = cnt, obj = hid, s = s, q = wq }
     for i = 1, #s.rs do
         s.rs[i]:setSpriteGrid(s.rg[i])
         spr[i], gs[i] = s.rs[i], s.rg[i]
