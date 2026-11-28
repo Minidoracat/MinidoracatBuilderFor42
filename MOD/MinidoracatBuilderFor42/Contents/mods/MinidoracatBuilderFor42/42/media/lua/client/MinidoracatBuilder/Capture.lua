@@ -6,6 +6,7 @@
 -- Place.doorGroup 認回第一片、錨點與寬度，一扇記一片。結果框可勾要哪幾層（Capture.build 的 on）。
 require "MinidoracatBuilder/Entry"
 require "MinidoracatBuilder/Place"
+require "MinidoracatBuilder/Dismantle"
 require "MinidoracatBuilder/Plan"
 require "MinidoracatBuilder/PlanFile"
 require "MinidoracatBuilder/Messages"
@@ -80,7 +81,8 @@ end
 
 -- 一張圖。z0＝框選的最低層（那一層的天然地面不收，連它邊緣附著的漸層圖一起：那些是地形，不是蓋出來的）。
 -- 挖地下室的三個項目 ID 借用原版圖名（Rules.DIG）：世界上同名的是引擎的隱形地板、地圖的地下土塊，不是挖出來的，
--- 照有挖掘之前當引擎內部圖不收（LUA）；挖掉的地也不是能照圖蓋的東西（藍圖不認挖掘）。
+-- 照有挖掘之前當引擎內部圖不收（LUA）；挖掉的地也不是能照圖蓋的東西（藍圖不認挖掘）。封頂也是那張隱形地板：
+-- 不在 DIG 裡，Capture.square 只收本工具蓋的（Dismantle.ours）。
 -- 入口的木樓梯是原版 Wood_Stairs 的圖，不擋會照配方收進去、照圖蓋成沒有洞也不記帳本的樓梯：在地下室集合裡的照挖掘不收
 -- （分不出是入口開的還是玩家在地下室裡用原版選單蓋的，一起不收）；集合外的同款樓梯照舊收成配方
 function Capture.tile(res, name, x, y, z, z0)
@@ -142,6 +144,9 @@ function Capture.square(res, sq, z0)
             elseif z < 0 and B.Basement and (B.Basement.isDirtOnOuterEdge(o) or B.Basement.isPost(o)) then
                 -- 地下室外邊的土牆與外凸轉角的牆角柱是挖出來時自己長的地形（挖到哪長到哪），不是能照圖蓋的牆
                 skip(res, "TERRAIN", z)
+            elseif name == Entry.SEAL and not B.Dismantle.ours(o) then
+                -- 封頂只收本工具蓋的；同名的是引擎補在玻璃屋頂下的（IsoRoofFixer）或地圖原有的隱形地板，不是玩家蓋的
+                skip(res, "LUA", z)
             else
                 local n, deck = res.n, platform(res, name, sq)
                 Capture.tile(res, name, x, y, z, z0)
