@@ -1582,14 +1582,14 @@ local function boxHeight(v, dw)
     return math.min(math.floor(150 * v.s), math.floor(dw * 0.75))
 end
 
--- 詳情的屋頂形狀：選著的（沒選過照屋頂助手上次用的）夾回這一套做得出的；方向照屋頂助手上次用的，不合就第一個。回形狀定義、方向
+-- 詳情的屋頂形狀：形狀只有 RP.st.shape 一份（和屋頂助手面板共用），這裡只夾出這一套做得出的來顯示、不寫回（換到 30 度
+-- 那套時不洗掉 45 度的平頂；RP.fix 開面板時照同一規則夾）；方向照屋頂助手上次用的，不合就第一個。回形狀定義、方向
 local function roofPick(v)
     local def
     for _, d in ipairs(v.roofShapes) do
-        if d.id == v.roofShape then def = d end
+        if d.id == B.RoofPanel.st.shape then def = d end
     end
     def = def or v.roofShapes[1]
-    v.roofShape = def.id
     local dir = def.dirs[1]
     for _, d in ipairs(def.dirs) do
         if d == B.RoofPanel.st.dir then dir = d end
@@ -1972,19 +1972,27 @@ end
 local ROOF_WHY = { NOFAMILY = "IGUI_MBLD_Roof_NoSet", DISABLED = "IGUI_MBLD_Roof_Err_DISABLED", OFF = "IGUI_MBLD_Roof_Err_OFF" }
 
 -- 詳情的形狀鈕（寬、中版，認得出整套的屋頂）：v.detail 的子元件，排在預覽框下面（detailFull 留 v.roofRowH 的高）。
--- 換一套或詳情寬度變了才重建；按了換 v.roofShape、重組詳情（縮圖跟著換）。手把照一般按鈕走焦點
+-- 換一套、形狀清單（沙盒開關天花板）或詳情寬度變了才重建；按了寫 RP.st.shape、重組詳情（縮圖跟著換），面板開著同一套就跟著換。
+-- 手把照一般按鈕走焦點
 local function roofRow(v)
     local dw = v.detail.width
     local want = v.roofShapes ~= nil and v.mode ~= "narrow"
-    local key = want and (v.roofSet.ts .. "_" .. v.roofSet.base .. "|" .. dw) or nil
+    local key
+    if want then
+        local ids = {}
+        for i, d in ipairs(v.roofShapes) do ids[i] = d.id end
+        key = v.roofSet.ts .. "_" .. v.roofSet.base .. "|" .. table.concat(ids, ",") .. "|" .. dw
+    end
     if key == v.roofRowKey then return end
     for _, b in ipairs(v.roofBtns or {}) do v.detail:removeChild(b.btn) end
     v.roofBtns, v.roofRowH, v.roofRowKey = nil, 0, key
     if want then
         v.roofBtns, v.roofRowH = B.RoofPanel.shapeButtons(v.UI, v.theme, v.detail, 0, boxHeight(v, dw) + GAP, dw,
-            v.roofShapes, v.roofShape, function(id)
-                v.roofShape = id
+            v.roofShapes, roofPick(v).id, function(id)
+                local RP = B.RoofPanel
+                RP.st.shape = id
                 v.detailDirty = true
+                if RP.panel and RP.st.set == v.roofSet then RP.panel:syncDirs() end
             end)
     end
     local F = v.UI.Focus
@@ -2021,7 +2029,6 @@ local function prepareDetail(v)
         v.roofWhy = why and ROOF_WHY[why] or nil
         v.roofSet = v.roofOn and B.Roof.family(name) or nil
         v.roofShapes = v.roofSet and B.Roof.shapes(v.roofSet) or nil
-        if v.roofShape == nil then v.roofShape = RP and RP.st.shape end
     end
     roofRow(v)
     if r then
@@ -2930,11 +2937,11 @@ function W.openPlans()
     return opened
 end
 
--- 屋頂助手：照選著的屋頂開面板（RoofPanel.open，晚綁定），帶著詳情選好的形狀。按鈕在 prepareDetail 認得出整套時才能按
+-- 屋頂助手：照選著的屋頂開面板（RoofPanel.open，晚綁定）；形狀照 RP.st.shape（詳情與面板共用）。按鈕在 prepareDetail 認得出整套時才能按
 function W.openRoof()
     local RP, v = B.RoofPanel, W.v
     local name = v and v.selName
-    if name and RP and RP.open then RP.open(W.playerNum, name, v.roofShape) end
+    if name and RP and RP.open then RP.open(W.playerNum, name) end
 end
 
 -- 拆除一區：開長方形游標（Area.start，同右鍵選單），視窗收起
@@ -3418,6 +3425,7 @@ function W.layout()
     W.placeGrid(v, gx, y, gw, gh)
     v.detailDirty = true
     prepareEmpty(v)
+    roofRow(v) -- 換版、詳情寬度變了當場重排形狀鈕（窄版收掉），不等下一幀重組詳情：焦點清單不留舊鈕
     local F = v.UI.Focus
     if F and F.invalidate then F.invalidate(win) end
 end

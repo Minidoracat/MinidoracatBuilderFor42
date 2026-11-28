@@ -25496,6 +25496,7 @@ end)()
         function E.contentTop() return 24 end
         function E.setOptions(s, o) s.options = o end
         function E.setSelected(s, id) s.selected = id end
+        E.drawText = noop
         function E.close(s)
             s.visible = false
             if s.onClose then s.onClose(s) end
@@ -25586,14 +25587,36 @@ end)()
         check(afterClose == 0 and shown() == 1 and RP.panel and inUI[RP.panel.win],
             "屋頂（RoofPanel）開關 4 次後畫面裡沒有留下視窗；開著再開只剩新的一個")
         RP.panel.win:close()
-        -- 1128：建造視窗詳情選好的形狀帶進面板（第三個參數）；沒帶照上次的
-        RP.open(0, "roofs_01_3", "hip")
-        local hipOn = st.shape == "hip"
+        -- 1128 第二意見 B-3：形狀只有 RP.st.shape 一份。面板按形狀鈕：RP.st 換、那顆亮、建造視窗詳情要重組（detailDirty）；
+        -- 關了再開照它（植入：詳情另存一份、開面板時蓋回去）
+        local wv0 = B.Window.v
+        B.Window.v = {}
+        RP.open(0, "roofs_01_3")
+        for _, s in ipairs(RP.panel.shapeBtns) do if s.id == "hip" then s.btn.onClick() end end
+        local hipOn, dirty = st.shape == "hip", B.Window.v.detailDirty == true
         for _, s in ipairs(RP.panel.shapeBtns) do hipOn = hipOn and (s.btn.active == (s.id == "hip")) end
         RP.panel.win:close()
+        B.Window.v = wv0
         RP.open(0, "roofs_01_3")
-        check(hipOn and st.shape == "hip", "屋頂（RoofPanel）open 第三個參數＝詳情選好的形狀：RP.st 換成它、那顆鈕亮；沒帶照上次的")
+        check(hipOn and dirty and st.shape == "hip",
+            "屋頂（RoofPanel）面板選四坡：RP.st 換成它、那顆亮、建造視窗詳情標成要重組；關了再開還是四坡")
         RP.panel.win:close()
+        -- 1128 第二意見範圍外 1：目錄還在整理時開面板，山牆下拉只有「不放」；整理完（Catalog.state 變）面板自己重填、選擇留著
+        -- （植入：只在建面板時填一次）
+        local keepCat, keepWall, keepSub = B.Catalog.state, B.Index.kindSets.wall, B.Window.subOf
+        B.Window.subOf = function() return "gable" end
+        B.Catalog.state, B.Index.kindSets.wall = "running", { n = 0 }
+        RP.open(0, "roofs_01_3")
+        local gp = RP.panel
+        local nRun = #gp.gableDD.options
+        B.Catalog.state, B.Index.kindSets.wall = "ready", { n = 1, "walls_gable_harness" }
+        gp:draw()
+        local nReady = #(gp.gableDD.options or {})
+        gp:draw()
+        gp.win:close()
+        B.Catalog.state, B.Index.kindSets.wall, B.Window.subOf = keepCat, keepWall, keepSub
+        check(nRun == 1 and nReady == 2 and gp.gableDD.selected == st.gableTs,
+            "屋頂（RoofPanel）目錄整理中開面板：山牆下拉只有「不放」；整理完下一幀重填（" .. nRun .. " → " .. nReady .. "）、選擇留著")
 
         -- RB8：手把玩家
         JoypadState = { players = { true } }
@@ -25693,11 +25716,26 @@ end)()
             if it.tex.n == Roof.FILL then fill = fill + 1 end
             if it.tex.n:find("^walls_exterior_house_02_") then walls = walls + 1 end
         end
-        getTexture = realTex
         check(okD and fillN == 20 and fill == fillN and walls == 18 and #d1 == 18 + roofN and d2 == d1 and t2 == t1
             and d3 and d3 ~= d1 and cellCalls == c0,
             "屋頂（RoofPanel）示範房：牆 18 片＋屋頂 " .. roofN .. " 片（含天花板 " .. fill .. " 片）、由遠到近、都在框內；同組同形狀回同一份，"
                 .. "換形狀另排；不叫 getCell（" .. tostring(d1 and #d1) .. " 片）")
+        -- 1128 第二意見 B-1：沙盒改了（Entry.digest 變）要重排。關掉天花板的圖：30 度排不出（nil）；再開回來（摘要又變）照排
+        -- （植入：快取鍵不含摘要，關掉時還回舊的、開回來還是 nil）
+        local realDig, realRes0 = Entry.digest, Entry.resolve
+        Entry.digest = function() return "off" end
+        Entry.resolve = function(name)
+            if name == Roof.FILL then return nil end
+            return realRes0(name)
+        end
+        local dOff = RP.sample(s30, "hip", nil)
+        Entry.resolve = realRes0
+        Entry.digest = function() return "on2" end
+        local dOn = RP.sample(s30, "hip", nil)
+        Entry.digest = realDig
+        check(dOff == nil and dOn ~= nil and dOn ~= d3 and RP.sample(s30, "hip", nil) == d3,
+            "屋頂（RoofPanel）示範房：沙盒摘要變了重排（關掉天花板排不出、開回來照排），摘要回原樣用原本那份")
+        getTexture = realTex
         getCell = realCell
 
         -- RP.shapeButtons：Roof.shapes 幾種就幾顆、順序照它；只亮選著的；寬的一列排完，窄的換行；按下回那一種
@@ -28022,6 +28060,7 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
     function M.setTitle(s, t) s.title = t end
     function M.setTooltip(s, t) s.tooltip = t end
     function M.setEnabled(s, on) s.enabled = on end
+    function M.setActive(s, on) s.active = on end
     function M.fitWidth(s) s.width = #(s.title or "") * 7 + 20 + (s.icon and 22 or 0) end
     function M.addChild(s, c)
         s.children[#s.children + 1] = c
@@ -28170,7 +28209,33 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         local rowOk = nShape >= 1 and #(v.roofBtns or {}) == nShape and v.roofBtns[1].btn.parent == v.detail
             and not opText("IGUI_MBLD_Roof_NoSet")
         if rowOk then v.roofBtns[nShape].btn.onClick() end
-        local pickedShape, lastShape = v.roofShape, v.roofShapes and v.roofShapes[nShape] and v.roofShapes[nShape].id
+        local pickedShape, lastShape = RPreal.st.shape, v.roofShapes and v.roofShapes[nShape] and v.roofShapes[nShape].id
+        -- B-3：面板那邊改選雙斜（只改 RP.st），詳情重組後亮雙斜；再按屋頂助手不帶形狀（面板照 RP.st）
+        RPreal.st.shape = "gable"
+        pcall(W.prepareDetail, v)
+        local followPanel = rowOk and v.roofBtns[1].btn.active == true and v.roofBtns[nShape].btn.active ~= true
+        RPreal.st.shape = pickedShape
+        -- 1128 第二意見 B-2：同一套的形狀清單變了（沙盒關掉天花板只剩平頂）形狀鈕要重建（植入：重建鍵不含清單，留著舊的兩顆）
+        local twoShapes = RoofM.shapes
+        RoofM.shapes = function() return { { id = "flat", dirs = {} } } end
+        v.setKey = nil
+        pcall(W.prepareDetail, v)
+        local rebuilt = #(v.roofBtns or {}) == 1 and v.roofBtns[1].id == "flat"
+        RoofM.shapes = twoShapes
+        v.setKey = nil
+        pcall(W.prepareDetail, v)
+        rebuilt = rebuilt and #(v.roofBtns or {}) == nShape
+        check(okAll and rowOk and rebuilt, "屋頂詳情：同一套的形狀清單變了（沙盒開關天花板）形狀鈕跟著重建")
+        -- B-4：拉成窄版的那一次排版就收掉形狀鈕（植入：等下一幀重組詳情才收，那一幀舊鈕還在焦點清單裡）
+        local ww0, wh0, minH0 = v.win.width, v.win.height, v.win.minHeight
+        v.win.width = 380
+        W.layout()
+        local narrowGone = v.mode == "narrow" and v.roofBtns == nil
+        v.win.width, v.win.height, v.win.minHeight = ww0, wh0, minH0
+        W.layout()
+        pcall(W.prepareDetail, v)
+        check(okAll and rowOk and narrowGone and #(v.roofBtns or {}) == nShape,
+            "屋頂詳情：拉成窄版的那一次排版就收掉形狀鈕、拉回來照排（" .. tostring(v.mode) .. "）")
         local sameSpot = v.roofBtn.x == v.setBtn.x and v.roofBtn.y == v.setBtn.y and v.roofBtn.width == v.setBtn.width
         local order = 0
         for i, c in ipairs(v.win.children) do
@@ -28184,8 +28249,9 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         check(okAll and not noPanel and noPanelHidden and not notAvail and whyShown and asked == "roofs_01_3",
             "✗ 沒有 RoofPanel：沒有屋頂助手鈕；✗ 認不出整套（available 回 NOFAMILY）：鈕在但停用，提示與詳情寫「可以一片一片放」那句（整套鈕照舊藏）")
         check(okAll and shown and sameSpot and order == 1 and inval >= 1 and opened and opened[1] == W.playerNum
-            and opened[2] == "roofs_01_3" and opened[3] == pickedShape and pickedShape == lastShape and lastShape == "hip",
-            "屋頂助手鈕：available 回 true 才能按、占整套鈕那一格、焦點順序緊跟在它後面；按下開 RoofPanel.open(玩家, 名稱, 詳情選的形狀)")
+            and opened[2] == "roofs_01_3" and opened[3] == nil and pickedShape == lastShape and lastShape == "hip" and followPanel,
+            "屋頂助手鈕：available 回 true 才能按、占整套鈕那一格、焦點順序緊跟在它後面；詳情按形狀寫 RP.st.shape，"
+                .. "面板改了詳情跟著亮；按下開 RoofPanel.open(玩家, 名稱)（形狀只有 RP.st 一份）")
         check(okAll and iso and rowOk, "屋頂詳情：預覽框畫示範房（iso）、下面一排形狀鈕（" .. nShape .. " 顆，掛在詳情捲動區裡）、認得出不寫原因")
         check(okAll and not wall and setBack, "✗ 換到不是屋頂的項目：屋頂助手鈕收起、整套鈕回來")
         -- 貼圖遮罩還沒載好（available 回 false, true）：不記住，下一次重組詳情（約每秒）再判；載好了鈕就出現，不用換選擇
