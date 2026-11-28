@@ -3578,13 +3578,17 @@ local function dismantleScenario()
             end
             return best
         end }
-        -- 照原版 luautils.walkAdj（luautils.lua:119-150）：站在排除清單上一定找站位；1.6 格內不排走路
+        -- 照原版 luautils.walkAdj（luautils.lua:119-150）：站在排除清單上一定找站位；不在排除清單上時先換成牆後那格
+        -- （getCorrectSquareForWall），1.6 格內不排走路
         luautils = { getCorrectSquareForWall = harnessWallSquare, walkAdjWall = function() return true end,
             walkAdj = function(p, sq, _, ex)
                 local on = false
                 for _, t in ipairs(ex or {}) do if p:getCurrentSquare() == t then on = true end end
-                if not on and math.abs(sq:getX() + 0.5 - p:getX()) <= 1.6 and math.abs(sq:getY() + 0.5 - p:getY()) <= 1.6 then
-                    return true
+                if not on then
+                    sq = harnessWallSquare(p, sq)
+                    if math.abs(sq:getX() + 0.5 - p:getX()) <= 1.6 and math.abs(sq:getY() + 0.5 - p:getY()) <= 1.6 then
+                        return true
+                    end
                 end
                 local adj = AdjacentFreeTileFinder.Find(sq, p, ex)
                 if adj then ISTimedActionQueue.add(ISWalkToTimedAction:new(p, adj)) end
@@ -3757,7 +3761,34 @@ local function dismantleScenario()
         check(not ql:find("W262", 1, true) and ul.result[ul.list[2]] == "NO_ROOM",
             "二樓一格寬：前一件還沒回結果時第二輪也不站它，找不到站位就 NO_ROOM（" .. ql .. " "
             .. tostring(ul.result[ul.list[2]]) .. "）")
+        -- (o) 斜面格上的地板排在最後（queueUnbuild 延到 queueFill）：清單上排在前面也不算「已先拆」，第二輪照樣能站
+        local slopeUp = at(262, 261, 1)
+        function slopeUp:hasSlopedSurface() return true end
+        nowMs = nowMs + 6000
+        C.dismantleMany(P, { upper(262), upper(263) }, function() end)
+        local uo = C.pendingUnbuild
+        queued = {}
+        blocked = { [at(264, 261, 1)] = true, [at(263, 260, 1)] = true, [at(263, 262, 1)] = true }
+        C.stand(uo.n, 2)
+        local qo = shape()
+        check(qo:find("W262", 1, true) ~= nil and uo.result[uo.list[2]] ~= "NO_ROOM",
+            "二樓斜面格上的地板排在最後：清單上在前面也不當已先拆，下一件第二輪照樣站它（" .. qo .. " "
+            .. tostring(uo.result[uo.list[2]]) .. "）")
+        C.pendingUnbuild = nil
         for x = 257, 266 do for y = 260, 262 do squares[x .. "," .. y .. ",1"] = nil end end
+        -- (n) 牆後那格的站位：人在西牆外，原版把中心換成牆後那格（東邊一格）再找鄰格，候選離目標兩格；有別人站著的照樣不挑
+        local wallSq = at(263, 261, 0)
+        local hasW = wallSq.has
+        function wallSq:has(k)
+            if k == IsoFlagType.collideW then return true end
+            return hasW(self, k)
+        end
+        local qn, rn = go({ 263 }, nil, 260)
+        at(265, 261, 0).moving = { {} }
+        local ln = rn()
+        wallSq.has = hasW
+        check(qn == "S1" and ln == "S1 W264 D1" and gone({ 263 }),
+            "拆西牆後的地板、牆後那格東邊兩格有別人站著：站位不挑它（" .. qn .. " → " .. ln .. "）")
         -- (m) 站位動作：角色死了就不再有效（佇列不卡在等待）
         local deadP = player({ id = 2299, dead = true })
         check(MinidoracatBuilderStandAction:new(deadP, 1, 1):isValid() == false
