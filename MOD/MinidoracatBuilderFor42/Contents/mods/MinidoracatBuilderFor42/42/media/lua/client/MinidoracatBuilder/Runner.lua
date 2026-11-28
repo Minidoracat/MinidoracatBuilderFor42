@@ -133,6 +133,7 @@ local function footOf(id, d)
     end
     return f
 end
+Runner.footOf = footOf -- Indoor 補封頂略過藍圖已排地板的格子，照同一份佔地
 local function cellKey(x, y, z)
     return (z + 64) * 1e10 + y * 1e5 + x
 end

@@ -22,7 +22,7 @@
   "UI_optionscreen_binding_MinidoracatBuilder_LayerUp": "건축 커서: 한 층 위",
   "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "건축 커서: 이 층",
   "UI_MinidoracatBuilder_ShowRoofsAlways": "건축 도구 없이도 같은 층 지붕 표시",
-  "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "건축 도구를 들고 있든 아니든 내가 있는 층의 처마와 현관 지붕이 투명해지지 않습니다. 같은 층만 해당합니다. 잠잘 때와 화면 분할일 때는 기본 게임과 같습니다. 키 설정에서 전환 키를 지정할 수 있습니다.",
+  "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "건축 도구를 들고 있든 아니든 내가 있는 층의 처마와 현관 지붕이 투명해지지 않습니다. 같은 층만 해당합니다. 건축 도구를 들고 있지 않으면 잠잘 때와 화면 분할일 때는 기본 게임과 같습니다. 키 설정에서 전환 키를 지정할 수 있습니다.",
   "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "전환: 같은 층 지붕 항상 표시",
   "UI_MinidoracatBuilder_UpperRoofs": "위층 지붕",
   "UI_MinidoracatBuilder_UpperRoofs_Off": "표시 안 함",

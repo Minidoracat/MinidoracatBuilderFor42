@@ -983,6 +983,7 @@
   "IGUI_MBLD_Refuse_FILL_STAND": "Nowhere to stand: to fill, stand on a dug tile next to it that isn't filled along with it (for the entrance, on the ground beside the hole).",
   "IGUI_MBLD_Menu_FillAll": "Fill Whole Basement (%1 tiles)",
   "IGUI_MBLD_Menu_FillAll_tooltip": "Fills from the tile farthest from the entrance; the entrance stairs go last. Every tile must be empty; if any tile can't be filled when you start, nothing is touched and the reason is shown. Once started it fills tile by tile; if a tile gets blocked midway it stops there, and tiles already filled stay filled. The entrance stairs refund materials like dismantling, and the hole is patched with dirt.",
+  "IGUI_MBLD_Menu_FillAll_Changed": "The basement changed while this menu was open. Right-click again to see its current size.",
   "IGUI_MBLD_Refuse_DIG_SHUT": "For an extra entrance, the tile in front of the stairs' foot must lead into the rest of the basement. Walls or the sides of stairs cut it off right now, so you could not get out at the bottom. Open it up to the basement first, or place the stairs elsewhere.",
   "IGUI_MBLD_OrphanFixed": "Nearby, the tile mod used by doors or curtains at %1 spot(s) has been removed. The doors were swapped for vanilla wooden doors automatically, and the curtains came down as sheets on the floor.",
   "IGUI_MBLD_Roofs_Always": "Roofs on your level: always shown",

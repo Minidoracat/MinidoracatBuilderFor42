@@ -983,6 +983,7 @@
   "IGUI_MBLD_Refuse_FILL_STAND": "No hay dónde ponerse: para rellenar hay que estar en una casilla cavada al lado que no se rellene a la vez (para la entrada, en el suelo junto al agujero).",
   "IGUI_MBLD_Menu_FillAll": "Rellenar todo el sótano (%1 casillas)",
   "IGUI_MBLD_Menu_FillAll_tooltip": "Rellena desde la casilla más lejana a la entrada; la escalera de entrada va al final. Cada casilla debe estar vacía; si al empezar alguna no se puede rellenar, no se toca nada y se explica el motivo. Una vez empezado, rellena casilla por casilla; si una queda bloqueada a mitad de camino, se detiene ahí y lo ya rellenado se queda rellenado. La escalera de entrada devuelve materiales como al desarmar y el agujero se tapa con tierra.",
+  "IGUI_MBLD_Menu_FillAll_Changed": "El sótano cambió mientras el menú estaba abierto. Haz clic derecho de nuevo para ver su tamaño actual.",
   "IGUI_MBLD_Refuse_DIG_SHUT": "Para una entrada adicional, la casilla frente al pie de la escalera tiene que dar al resto del sótano. Ahora la cortan paredes o los lados de una escalera, y abajo no podrías salir. Ábrela primero hacia el sótano o pon la escalera en otro sitio.",
   "IGUI_MBLD_OrphanFixed": "Cerca se quitó el mod de tiles que usaban puertas o cortinas en %1 lugar(es). Las puertas se cambiaron solas por puertas de madera del juego base y las cortinas quedaron en el suelo como sábanas.",
   "IGUI_MBLD_Roofs_Always": "Techos de tu piso: siempre visibles",
