@@ -29940,7 +29940,8 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
         toClient(blockFirst and "sync" or "block")
         CB.registerNear(nil)
         local cdef = EC.tile[tk(X, X)]
-        local ok = ret == true and A.on and #blocks == 1 and #syncs >= 1 and ES.tile[tk(X, X)] ~= nil and farWait
+        -- 兩則 block：登錄那一塊、房間燈 L 變了（N4：Basement.setLit 推一則帶 l 的）
+        local ok = ret == true and A.on and #blocks == 2 and #syncs >= 1 and ES.tile[tk(X, X)] ~= nil and farWait
             and cdef ~= nil and cdef.lightsActive == true and cA.on and EC.applies - a0 == 1
         S()
         flush()
@@ -32659,7 +32660,6 @@ print("房間燈 L 進地下室帳本（N4＋#7＋#10）：帳本值、記憶體
     S:put(Store.pos(43010, Y1, Z), { l = "x" })
     local T4, T5 = wallSwitch(sq1[43003], true), wallSwitch(sq1[43004], false)
     HARNESS_REOPEN(Ledger)
-    Store.open = realOpen
     local v2, v4, v5 = val(43001, Y1), val(43003, Y1), val(43004, Y1)
     check(Basement.has(43000, Y1, Z) and Basement.has(43010, Y1, Z) and Basement.litAt(43000, Y1) == true
         and Basement.litAt(43002, Y1) == true and Basement.litAt(43010, Y1) == nil and v4 and v4.l == true and v5
@@ -32699,7 +32699,181 @@ print("房間燈 L 進地下室帳本（N4＋#7＋#10）：帳本值、記憶體
     check(val(43004, Y1).l == nil and val(43004, Y1).r == 1 and Basement.litAt(43000, Y1) == true,
         "H1 clearLit：那格的 l 清掉、房號留著，同一間別格的 L 照舊")
 
-    for _, o in ipairs({ T4, T5 }) do o.gone = true end
+    local function mount(sq, on) -- 照 Place.newLight：先記開關格再建
+        Basement.setSwitchTile(sq:getX(), sq:getY(), true)
+        return wallSwitch(sq, on)
+    end
+    local function lamp(sq, on, name, keys)
+        local spr = sprite(name, 0, { keys = keys })
+        local o = extend({ light = true, on = on, lit = 0 })
+        function o:getSprite() return spr end
+        function o:getProperties() return spr:getProperties() end
+        function o:getSquare() return sq end
+        function o:isActivated() return self.on end
+        function o:switchLight() self.lit = self.lit + 1 end
+        function o:hasModData() return self.md ~= nil end
+        function o:getModData() self.md = self.md or {} return self.md end
+        sq.objects[#sq.objects + 1] = o
+        return o
+    end
+    local function press(p, o)
+        nowMs = nowMs + 1000
+        return Circuits.onToggle({ object = o, character = p })
+    end
+    local function flush()
+        nowMs = nowMs + Basement.GROW_QUIET
+        fire("OnTick")
+    end
+    local function unload(sq, o) -- 物件從格子上拿掉（chunk 沒載入，或沒經過事件就不見）
+        for i, x in ipairs(sq.objects) do if x == o then table.remove(sq.objects, i) return end end
+    end
+    local function blocks()
+        local n = 0
+        for _, m in ipairs(sent) do if m.cmd == "block" then n = n + 1 end end
+        return n
+    end
+    local function row(Y, x1, x2)
+        local sqs, t = {}, {}
+        for x = x1, x2 do
+            sqs[x], t[#t + 1] = cell(x, Y), { x, Y }
+            S:put(Store.pos(x, Y, Z), {})
+        end
+        Basement.add(t)
+        Basement.setRooms({ t })
+        Basement.registerAll()
+        return sqs
+    end
+    local gone = { T4, T5 }
+    local function keepAll(...) for _, o in ipairs({ ... }) do gone[#gone + 1] = o end end
+
+    -- H2 伺服器：一列 43100..43104 一間。本工具的 U（43101）、U2（43104）、Wd（43102），原版的 V（43103，那格掛著房間）
+    local Y2 = 43100
+    local p = player({ id = 4301, x = 43102.5, y = Y2 + 0.5, z = Z })
+    setMode(true, false, p)
+    local q = row(Y2, 43100, 43104)
+    local U, U2, Wd = mount(q[43101], false), mount(q[43104], false), mount(q[43102], false)
+    local V = wallSwitch(q[43103])
+    keepAll(U, U2, Wd, V)
+    local meta0 = E.metaSent
+    sent = {}
+    local r1 = press(p, U)
+    local v1, v3, v4 = val(43101, Y2), val(43103, Y2), val(43104, Y2)
+    check(r1 == true and U.on and U2.on and V.on and Basement.litAt(43100, Y2) == true and v1.l == true and v3.l == true
+        and v4.l == true and q[43103]:getRoom() == nil and E.metaSent == meta0 and blocks() >= 1,
+        "H2 伺服器按本工具的開關：同一間原版裝的也切，開關格都記 L＝開（原版那格摘掉房間，不送 meta）、推 block（"
+            .. tostring(r1) .. tostring(V.on) .. tostring(v3.l) .. blocks() .. "）")
+    -- 重開服：帳本記了 l 的格子是開關格；V 讀進來的值過時（關）時 LoadChunk 照 L 設回、不送 meta
+    HARNESS_REOPEN(Ledger)
+    V.on = false
+    E.reload({ q[43103] })
+    fire("LoadChunk", q[43103]:getChunk())
+    check(q[43103]:getRoom() == nil and V.on == true and E.metaSent == meta0,
+        "H2 重開服＋重新讀進：原版開關那格照帳本不掛房間，值照 L 設回（" .. tostring(q[43103]:getRoom()) .. tostring(V.on) .. "）")
+    -- V 過時（關）、L 開：按 V 是關燈（照 L 反轉，不照 V）
+    V.on = false
+    local r2 = press(p, V)
+    check(r2 == true and not U.on and not V.on and Basement.litAt(43101, Y2) == false and val(43101, Y2).l == false,
+        "H2 開關值過時時照房間燈 L 反轉：L 開按關著的 V 是關燈（" .. tostring(U.on) .. tostring(Basement.litAt(43101, Y2)) .. "）")
+    sent = {}
+    local same = Basement.setLit(43101, Y2, false)
+    check(same == false and blocks() == 0, "H2 L 沒變：setLit 回 false、不推 block（" .. blocks() .. "）")
+    -- U2 沒載入時按 U：U2 那格的 l 照樣跟著變；之後 U2 讀進來（值過時）LoadChunk 照 L 設回
+    unload(q[43104], U2)
+    local r3 = press(p, U)
+    local l4 = val(43104, Y2).l
+    U2.on = false
+    q[43104].objects[#q[43104].objects + 1] = U2
+    E.reload({ q[43104] })
+    fire("LoadChunk", q[43104]:getChunk())
+    check(r3 == true and U.on and l4 == true and U2.on == true and E.metaSent == meta0,
+        "H2 沒載入的開關那格 L 照樣記；讀進來時照 L 設回（" .. tostring(l4) .. tostring(U2.on) .. "）")
+    -- 接了燈的開關（狀態歸線路）LoadChunk 不動；沒接燈的照 L
+    local realWired = Basement.wired
+    local wiredU = type(realWired) == "function" and realWired(U) == false
+    Basement.wired = function(o) return o == Wd end
+    Wd.on, U.on = false, false
+    fire("LoadChunk", q[43101]:getChunk())
+    Basement.wired = realWired
+    check(wiredU and Wd.on == false and U.on == true,
+        "H2 LoadChunk：接了燈的開關不照 L、沒接燈的照 L（" .. tostring(wiredU) .. tostring(Wd.on) .. tostring(U.on) .. "）")
+    -- 原版切本工具的招牌：was 跟現在一樣不寫 L；真的變了改 L 但招牌那格不記成開關格；燈（有 lightR）不改 L
+    local SG = lamp(q[43100], true, "t_mbld_n4sign", {})
+    local LP = lamp(q[43100], true, "t_mbld_n4lamp", { lightR = "200", lightG = "200", lightB = "200" })
+    keepAll(SG, LP)
+    SG.on = false
+    Circuits.vanillaToggled(SG, false)
+    local keptL = Basement.litAt(43101, Y2)
+    LP.on = false
+    Circuits.vanillaToggled(LP, true)
+    local lampL = Basement.litAt(43101, Y2)
+    Circuits.vanillaToggled(SG, true)
+    check(keptL == true and lampL == true and Basement.litAt(43101, Y2) == false and val(43100, Y2).l == nil
+        and q[43100]:getRoom() ~= nil,
+        "H2 原版切招牌：沒變不寫 L、燈不改 L；變了改 L，招牌那格不記成開關格（" .. tostring(keptL) .. tostring(lampL)
+            .. tostring(val(43100, Y2).l) .. "）")
+    -- 拆掉那格最後一個開關：l 清掉、帳本那格留著
+    fire("OnObjectAboutToBeRemoved", V)
+    unload(q[43103], V)
+    local c3 = val(43103, Y2)
+    -- 開關格上的開關沒經過事件就不見了：LoadChunk 時不再算開關格、l 清掉
+    unload(q[43104], U2)
+    fire("LoadChunk", q[43104]:getChunk())
+    local c4 = val(43104, Y2)
+    check(c3 ~= nil and c3.l == nil and c4 ~= nil and c4.l == nil and Basement.litAt(43101, Y2) == false,
+        "H2 拆掉最後一個開關、開關不見了再讀進：那格的 l 清掉、帳本那格留著，別格 L 照舊（" .. tostring(c3 and c3.l)
+            .. tostring(c4 and c4.l) .. "）")
+    -- 回填拿掉鄰格、剩下的重算分房換號：L 照舊
+    Basement.remove({ { 43100, Y2 } })
+    flush()
+    check(Basement.litAt(43101, Y2) == false and Basement.litAt(43102, Y2) == false,
+        "H2 回填拿掉鄰格、重分房後 L 照舊（" .. tostring(Basement.litAt(43101, Y2)) .. "）")
+
+    -- H3 單機：一份世界，開關格也在房間裡。A 間 43200..43203（U3 本工具、V3 原版），B 間 43216..43218（U4）
+    local Y3 = 43200
+    local sp = player({ id = 4302, x = 43201.5, y = Y3 + 0.5, z = Z })
+    setMode(false, false, sp)
+    E.hangLoaded = true
+    local qa, qb = row(Y3, 43200, 43203), row(Y3, 43216, 43218)
+    local U3, V3, U4 = wallSwitch(qa[43201]), wallSwitch(qa[43203]), wallSwitch(qb[43217])
+    keepAll(U3, V3, U4)
+    local r4 = press(sp, U3)
+    sp.pos.x = 43217.5 -- 走到 B 間按（按開關要在旁邊）
+    local r5 = press(sp, U4)
+    local r6 = press(sp, U4)
+    sp.pos.x = 43201.5
+    check(r4 == true and r5 == true and r6 == true and U3.on and V3.on and not U4.on and Basement.litAt(43200, Y3) == true
+        and Basement.litAt(43216, Y3) == false and val(43203, Y3).l == true and qa[43201]:getRoom() ~= nil,
+        "H3 單機按開關：同一間都切、開關格記 L（開關格照樣在房間裡）；兩間各記各的（" .. tostring(V3.on)
+            .. tostring(Basement.litAt(43216, Y3)) .. "）")
+    -- 讀檔：這一場的 RoomDef 是新建的（暗），兩塊都先讀進再依序 LoadChunk；原版的 V3 沒有 builderOn 也照 L
+    V3.md = nil
+    local defA, defB = E.tile[tk(43201, Y3)], E.tile[tk(43217, Y3)]
+    defA.lightsActive, defB.lightsActive = false, true
+    E.reload({ qa[43201], qa[43203], qb[43217] })
+    local dark = not U3.on and not V3.on and U4.on
+    fire("LoadChunk", qa[43201]:getChunk())
+    fire("LoadChunk", qb[43217]:getChunk())
+    check(dark and U3.on and V3.on and not U4.on,
+        "H3 單機讀檔（#10）：兩塊都先讀進再 LoadChunk，開關照各自那一間的 L 設回，原版沒記號的也是（" .. tostring(dark)
+            .. tostring(V3.on) .. tostring(U4.on) .. "）")
+    -- #7：U3 的值過時（關）、L 開：按一次就關燈；按原版的 V3 也照 L
+    U3.on = false
+    local r7 = press(sp, U3)
+    local off = not V3.on and Basement.litAt(43200, Y3) == false
+    local r8 = press(sp, V3)
+    check(r7 == true and off and r8 == true and U3.on and V3.on and Basement.litAt(43200, Y3) == true,
+        "H3 #7：開關值過時時按一次就照 L 反轉；按原版開關一樣（" .. tostring(off) .. tostring(V3.on) .. "）")
+    -- 新裝（本工具蓋的，記在光源帳本）的開關跟房間燈 L 一樣、記成開關格
+    local N3 = wallSwitch(qa[43202], false)
+    keepAll(N3)
+    B.Ledger.put(N3, {})
+    Circuits.placed(sp, { N3 })
+    check(N3.on == true and val(43202, Y3).l == true,
+        "H3 新裝的開關照房間燈 L、那格記 L（" .. tostring(N3.on) .. tostring(val(43202, Y3).l) .. "）")
+    E.hangLoaded = nil
+
+    for _, o in ipairs(gone) do o.gone = true end
+    Store.open = realOpen
     isServer, isClient, getOnlinePlayers, instanceof, getNumActivePlayers, getSpecificPlayer =
         keep[1], keep[2], keep[3], keep[4], keep[5], keep[6]
     handlers.OnTick = ticks

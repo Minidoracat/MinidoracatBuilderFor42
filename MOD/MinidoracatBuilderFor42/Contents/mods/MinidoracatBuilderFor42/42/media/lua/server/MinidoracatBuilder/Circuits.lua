@@ -412,8 +412,10 @@ end
 --   先記下同一個區域裡不在名單上的物件（沿區域走，不受 RANGE、ROOM_MAX 限制），切完後狀態變了的照記下的還原（單機），
 --   燈再照伺服器狀態同步一次（MP 客戶端，封包照順序到）。別條線路的開關在 MP 客戶端上會被蓋掉、沒辦法用封包還原
 --   （開關的同步又會再改整間房），伺服器的狀態是對的，下一次按照伺服器算。
+-- 地下室的牆上開關切完後，那一間的房間燈 L 記成 v（Basement.setLit，開關那格記進帳本）；寫在最後：switchLight 丟錯時
+-- L 不前進，下次按是同方向重試
 local function apply(list, v)
-    local switches, lamps, done = {}, {}, {}
+    local switches, lamps, done, under = {}, {}, {}, {}
     for _, o in ipairs(list) do
         if not done[o] then
             done[o] = true
@@ -423,6 +425,7 @@ local function apply(list, v)
             else
                 o:setActivated(v)
                 remember(o)
+                if underSwitch(o) then under[#under + 1] = o:getSquare() end
                 switches[#switches + 1] = o
             end
         end
@@ -463,6 +466,7 @@ local function apply(list, v)
         end
         if lit(o) then o:syncIsoObject(false, was and 1 or 0, nil, nil) end
     end
+    for _, sq in ipairs(under) do B.Basement.setLit(sq:getX(), sq:getY(), v, true) end
 end
 
 -- 併進線路的開關跟 ref（線路上原有的開關）同一個狀態：按的時候新狀態＝不是被按的那個開關的狀態，不對齊的話
@@ -511,6 +515,7 @@ function Circuits.press(player, obj, id, ...)
     end
     if useDenied(player, x, y, z) then return false end
     local t = now()
+    local L
     if rid then
         local ok = Ledger.key(obj) -- 圖沒有名稱（別的 MOD 用 setSprite(String) 換的）時沒有鍵：不先擋，照樣重分房
         if ok then
@@ -519,6 +524,7 @@ function Circuits.press(player, obj, id, ...)
         end
         B.Basement.resplit(x, y, z, true)
         rid = roomOf(x, y, z, false)
+        L = rid and B.Basement.litAt(x, y)
     else
         B.Basement.growNow(x, y, z)
     end
@@ -537,7 +543,9 @@ function Circuits.press(player, obj, id, ...)
     else
         list = pieces(obj)
     end
+    -- 地下室沒接燈的開關照那一間的房間燈 L 反轉（各開關的值可能過時：原版裝的、chunk 沒載入時沒跟到的）；沒記過照這個開關
     local v = not obj:isActivated()
+    if L ~= nil then v = not L end
     apply(list, v)
     print(LOG .. "CIRCUIT press user=" .. server().who(player) .. " at=" .. x .. "," .. y .. "," .. z .. " id=" .. tostring(id or rid)
         .. " on=" .. tostring(v) .. " objects=" .. #list .. " skipped=" .. skipped)
@@ -806,17 +814,25 @@ local function refuse(player, q, code, ...)
     return false
 end
 
--- 地下室新裝、沒接燈的牆上開關跟同一間已有的同一種開關同一個狀態（那幾個是一起切的，Circuits.press）
+-- 地下室新裝、沒接燈的牆上開關跟那一間的房間燈 L 同一個狀態；沒記過 L 就跟同一間已有的同一種開關（那幾個是一起切的，
+-- Circuits.press）。之後 L 記成這個開關的狀態（單機建構子照房間燈抄，IsoLightSwitch.java:90-96）
 local function matchRoom(o)
     local sq, d = o:getSquare(), data()
     local rid = sq and underSwitch(o) and not wiredId(d, o) and roomOf(sq:getX(), sq:getY(), sq:getZ(), false)
     if not rid then return end
-    for _, s in ipairs(roomSwitches(d, sq, rid)) do
-        if s ~= o then
-            if s:isActivated() ~= o:isActivated() then apply({ o }, s:isActivated()) end
-            return
+    local x, y = sq:getX(), sq:getY()
+    local L = B.Basement.litAt(x, y)
+    if L ~= nil then
+        if o:isActivated() ~= L then apply({ o }, L) end
+    else
+        for _, s in ipairs(roomSwitches(d, sq, rid)) do
+            if s ~= o then
+                if s:isActivated() ~= o:isActivated() then apply({ o }, s:isActivated()) end
+                break
+            end
         end
     end
+    B.Basement.setLit(x, y, o:isActivated(), true)
 end
 
 -- 放好一項燈（Server.complete 收尾後）：開關自動接線，燈接進房間裡唯一的線路；結果推給蓋的人（燈沒接上也說原因）
@@ -1039,13 +1055,16 @@ function Circuits.command(player, cmd, args)
 end
 
 -- 原版切了地下室房間裡的燈（本工具的招牌交回原版）：原版 switchLight 連同房的牆上開關一起改（IsoLightSwitch.java:514-524），
--- 照新狀態重記 builderOn。招牌本身不是牆上開關，remember 不記它
-function Circuits.vanillaToggled(obj)
+-- 照新狀態重記 builderOn。招牌本身不是牆上開關，remember 不記它。was＝原版切之前的狀態：切房間燈的（沒有 lightR）真的變了
+-- 才把那一間的 L 改掉（不記成開關格：招牌那格掉出伺服器的房間就切不動，IsoLightSwitch.java:498-499；沒電沒切成不改）
+function Circuits.vanillaToggled(obj, was)
     local sq = obj and obj:getSquare()
     local room = sq and sq:getZ() < 0 and sq:getRoom()
     if not (room and B.Basement and room:getName() == B.Basement.ROOM) then return end
     local list = room:getLightSwitches()
     for i = 0, list:size() - 1 do remember(list:get(i)) end
+    local now, p = obj:isActivated(), props(obj)
+    if was ~= nil and now ~= was and not (p and p:has("lightR")) then B.Basement.setLit(sq:getX(), sq:getY(), now, nil) end
 end
 
 -- 包原版開關燈動作（設計稿：只包這一個）。在類別上換 complete，伺服器照 rawget→metatable 取得到
@@ -1054,6 +1073,8 @@ end
 if ISToggleLightAction and not B.toggleComplete then
     B.toggleComplete = ISToggleLightAction.complete
     ISToggleLightAction.complete = function(self)
+        local o = self.object
+        local got, was = pcall(function() return o:isActivated() end)
         local ok, r = pcall(MinidoracatBuilder.Circuits.onToggle, self)
         if ok and r ~= nil then return r end
         if not ok then
@@ -1062,14 +1083,14 @@ if ISToggleLightAction and not B.toggleComplete then
         end
         local done = MinidoracatBuilder.toggleComplete(self)
         if done then
-            local fine, e = pcall(MinidoracatBuilder.Circuits.vanillaToggled, self.object)
+            local fine, e = pcall(MinidoracatBuilder.Circuits.vanillaToggled, o, got and was or nil)
             if not fine then print(LOG .. "circuit remember failed: " .. tostring(e)) end
         end
         return done
     end
 end
 
--- 地下室的牆上開關拆掉時：那格沒有別的牆上開關了就不再當開關格（之後的登錄照常把它算進房間）
+-- 地下室的牆上開關拆掉時：那格沒有別的牆上開關了就不再當開關格（之後的登錄照常把它算進房間），也不再記 L
 function Circuits.unmount(obj)
     if not underSwitch(obj) then return end
     local sq = obj:getSquare()
@@ -1078,7 +1099,9 @@ function Circuits.unmount(obj)
         local o = objs:get(i)
         if o ~= obj and instanceof(o, "IsoLightSwitch") and underSwitch(o) then return end
     end
-    if B.Basement.setSwitchTile then B.Basement.setSwitchTile(sq:getX(), sq:getY(), false) end
+    local Basement = B.Basement
+    if Basement.setSwitchTile then Basement.setSwitchTile(sq:getX(), sq:getY(), false) end
+    if Basement.clearLit then Basement.clearLit(sq:getX(), sq:getY()) end
 end
 
 Events.OnObjectAboutToBeRemoved.Add(function(obj)
@@ -1087,5 +1110,8 @@ Events.OnObjectAboutToBeRemoved.Add(function(obj)
         MinidoracatBuilder.Circuits.unmount(obj)
     end
 end)
+
+-- 給 Basement.onChunk：這個開關接了有燈的線路（狀態歸線路，不跟房間燈 L）。多人客戶端這個檔案開頭就 return，那邊是 nil
+B.Basement.wired = function(o) return wiredId(data(), o) ~= nil end
 
 return Circuits

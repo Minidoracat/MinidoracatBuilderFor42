@@ -1294,10 +1294,11 @@ end
 --   專用伺服器當下照 metaGrid 逐格掛（同 hang；開關格跳過），不叫引擎、不送東西給客戶端。
 --   客戶端與單機不能逐格掛（Lua 加不回房間燈；房間 ID 是 long、Lua 只有 double），那一棟記上這塊 chunk 的中心（unhung），
 --   叫 Basement.onUnhung（Client 排到這一次更新的 OnTick），有本機玩家走進那一點 REHANG 格內才整棟重登錄
---   單機另外補回這一塊掛著房間的格子上的牆上開關：引擎讀檔先照 metaGrid 掛房間再讀物件，房間開關的狀態被蓋成房間的
---   lightsActive（IsoChunk.java:3588-3591；IsoLightSwitch.java:356-358），而這一場的 RoomDef 是本 MOD 新建的（暗），存檔
---   時開著的開關讀進來就變關。照開關自己記的 builderOn（Circuits 按開關、裝開關時寫）設回去，整塊補完再交給
---   Basement.onSwitches（Client 切房間燈）。多人客戶端照伺服器送來的狀態，伺服器的開關格不掛房間，都不補
+--   掛著房間的格子（伺服器是開關格）上的牆上開關照那一間的房間燈 L（帳本，Basement.setLit）：引擎讀檔先照 metaGrid 掛房間
+--   再讀物件，房間開關的狀態被蓋成房間的 lightsActive（IsoChunk.java:3588-3591；IsoLightSwitch.java:356-358），而這一場的
+--   RoomDef 是本 MOD 新建的（暗），存檔時開著的開關讀進來就變關。專用伺服器把沒接燈的設成 L；單機沒接燈的設成 L，接了燈的
+--   與 L 沒記過的照開關自己記的 builderOn（Circuits 按開關、裝開關時寫），整塊補完再交給 Basement.onSwitches（Client 切
+--   房間燈）；多人客戶端不改值（照伺服器），L 記過的照樣交給 onSwitches
 Basement.REHANG = 64 -- 量到讀進的 chunk 中心（不量整塊包圍盒）：比 chunkMap 半寬 76 少一個 chunk 以上，在那塊反覆卸載、
 -- 載入的距離來回走不重登錄；寬的塊玩家站在近端、遠端在載入邊緣時也一樣
 function Basement.onChunk(chunk)
@@ -1312,14 +1313,15 @@ function Basement.onChunk(chunk)
     end
     if not x0 then return end
     local server, grid, found = isServer(), nil, false
-    local single, sws = not server and not isClient(), nil
+    local single, sws, lits = not server and not isClient(), nil, nil
     for i = 0, 63 do
         local lx, ly = i % 8, math.floor(i / 8)
         local k = key(x0 + lx, y0 + ly)
         local r = bof[k]
-        if r and not (server and swTiles[k]) then
+        local swTile = server and swTiles[k]
+        if r or swTile then
             local sq = chunk:getGridSquare(lx, ly, Z)
-            if sq and not sq:getRoom() then
+            if sq and not sq:getRoom() and not swTile then
                 if server then
                     grid = grid or getWorld():getMetaGrid()
                     local def = grid:getRoomAt(x0 + lx, y0 + ly, Z)
@@ -1339,19 +1341,48 @@ function Basement.onChunk(chunk)
                     if not ps[c] then ps[c] = { x0 + 4, y0 + 4 } end
                     found = true
                 end
-            elseif sq and single then
-                local objs = sq:getObjects()
+            elseif sq and (swTile or not server) then
+                -- 牆上開關照那一間的房間燈 L（帳本）：伺服器把沒接燈的設成 L（chunk 沒載入時沒跟到的；之後才送給客戶端，
+                -- ServerMap.java:944-966）；單機沒接燈的設成 L，接了燈的與 L 沒記過的照記號 builderOn；多人客戶端不改值。
+                -- 單機與客戶端有改的、L 記過的交給 onSwitches 切房間燈。伺服器的開關格上已經沒有牆上開關就不再算開關格
+                local objs, L, any = sq:getObjects(), nil, false
                 for j = 0, objs:size() - 1 do
                     local o = objs:get(j)
                     local spr = instanceof(o, "IsoLightSwitch") and o:getSprite()
-                    if spr and o:hasModData() and MinidoracatBuilder.Rules.switchProps(spr:getProperties()) then
-                        local on = o:getModData().builderOn
-                        if type(on) == "boolean" and on ~= o:isActivated() then -- 壞值（別的 MOD 寫的）略過，setActivated 會丟錯
-                            o:setActivated(on)
-                            sws = sws or {}
-                            sws[#sws + 1] = o
+                    if spr and MinidoracatBuilder.Rules.switchProps(spr:getProperties()) then
+                        if not any then -- 每格只查一次；伺服器與單機每塊只掃一次（Basement.lits）
+                            any = true
+                            local id = cells[k]
+                            if not (server or single) then
+                                L = roomLit[k]
+                            elseif id then
+                                lits = lits or {}
+                                lits[id] = lits[id] or Basement.lits(id)
+                                L = lits[id][blocks[id].room[k]]
+                            end
+                        end
+                        local wired = Basement.wired
+                        if server then
+                            if L ~= nil and wired and not wired(o) and L ~= o:isActivated() then o:setActivated(L) end
+                        else
+                            local want = L
+                            if single and (L == nil or (wired and wired(o))) then
+                                want = nil
+                                if o:hasModData() then want = o:getModData().builderOn end
+                            end
+                            -- 壞值（別的 MOD 寫的）略過，setActivated 會丟錯
+                            local set = single and type(want) == "boolean" and want ~= o:isActivated()
+                            if set then o:setActivated(want) end
+                            if set or L ~= nil then
+                                sws = sws or {}
+                                sws[#sws + 1] = o
+                            end
                         end
                     end
+                end
+                if swTile and not any then
+                    Basement.setSwitchTile(x0 + lx, y0 + ly, false)
+                    Basement.clearLit(x0 + lx, y0 + ly)
                 end
             end
         end
@@ -1489,13 +1520,14 @@ function Basement.litAt(x, y)
     return Basement.lits(id)[blocks[id].room[k]]
 end
 
--- 伺服器：那一間的 L 變了，整塊推給附近的玩家（同 refresh）
+-- 伺服器：那一間的 L 變了，整塊推給附近的玩家（同 refresh）。推不出去只記 log（帳本已經記了，下一份快照帶到）
 local function pushLit(id)
     local L = isServer() and MinidoracatBuilder.BasementLedger
     if not L then return end
     local all = {}
     for _, t in pairs(blocks[id].tiles) do all[#all + 1] = t end
-    L.sendBlock(Basement.byRoom(all))
+    local fine, e = pcall(L.sendBlock, Basement.byRoom(all))
+    if not fine then print(LOG .. "light push failed: " .. tostring(e)) end
 end
 
 -- 伺服器與單機：(x, y) 那一間的房間燈切成 on。mark＝這一格是牆上開關那格，也記下來（伺服器上同時記成開關格）；同一間記過的
@@ -1513,7 +1545,7 @@ function Basement.setLit(x, y, on, mark)
             roomLit[kk], any = on, true
             local fine, done = true, true
             if saved then fine, done = pcall(saved.lit, t[1], t[2], on) end
-            if not (fine and done) then print(LOG .. "basement light not recorded at " .. t[1] .. "," .. t[2] .. " " .. tostring(done)) end
+            if not (fine and done) then print(LOG .. "light not recorded at " .. t[1] .. "," .. t[2] .. " " .. tostring(done)) end
         end
     end
     local changed = any and was ~= on
@@ -1531,7 +1563,7 @@ function Basement.clearLit(x, y)
     local saved = Basement.saved
     if saved then
         local fine, done = pcall(saved.lit, x, y, nil)
-        if not (fine and done) then print(LOG .. "basement light not cleared at " .. x .. "," .. y .. " " .. tostring(done)) end
+        if not (fine and done) then print(LOG .. "light not cleared at " .. x .. "," .. y .. " " .. tostring(done)) end
     end
     if id and Basement.litAt(x, y) ~= was then pushLit(id) end
 end
