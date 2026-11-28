@@ -40,7 +40,6 @@ local mode, live, fresh = "off", false, false
 -- 換著的那一次：{ spr、g = 這次真的掛上的 sprite 與 grid, sq、n = 這次真的 set 了 SpriteGridPos 的格與掃描時的物件數,
 -- obj = 這次真的關掉 doRender 的天花板片, s = 哪一份, q = idle 換上那一幀標髒的格 }；UR.off 換回
 local swap
-local posting = false -- UR.draw（OnPostRender，世界畫完了）自己換回中
 local grids = {} -- sprite → 它的假 grid（離開「真的屋頂」才清）
 
 local function getOpt(id)
@@ -571,9 +570,10 @@ end
 
 -- 換回 UR.on 換上的；可重複叫。grid 被別人換掉的不清；格上物件數跟掃描時不同、又多了自帶 SpriteGridPos 的物件
 -- （窗口內 RecalcProperties 從物件重算過）時旗標留著
-function UR.off()
+function UR.off(...)
     local w = swap
     if not w then return end
+    local after = ...
     for i = 1, #w.spr do
         if w.spr[i]:getSpriteGrid() == w.g[i] then w.spr[i]:setSpriteGrid(nil) end
     end
@@ -584,13 +584,9 @@ function UR.off()
     end
     for i = 1, #w.obj do w.obj[i]:setDoRender(true) end
     swap = nil
-    -- idle 換上、這一幀標過髒，卻在世界繪製前就被換回（晚掛的 OnTick 處理器第一次執行先 RS.restore）：引擎這一幀烤的是
-    -- 原版，下一次換上同一批再標一次，這一幀照畫虛影。世界繪製前沒有 Lua 事件，用「RoofShow 還沒等到 OnPostRender、也不是
-    -- UR.draw 自己換回」判；比 RoofShow 早註冊的 OnPostRender 讀者（PlanGhost.draw 等）換回也算進來，多標一次、疊畫一幀
-    if w.q and not posting then
-        local RS = B.RoofShow
-        if RS and not RS.posted() then w.s.redo, w.s.swapped = w.q, false end
-    end
+    -- idle 換上、這一幀標過髒，卻在世界繪製前就被換回（晚掛的 OnTick 處理器第一次執行先 RS.restore；after 不是 true）：
+    -- 引擎這一幀烤的是原版，下一次換上同一批再標一次，這一幀照畫虛影
+    if w.q and not after then w.s.redo, w.s.swapped = w.q, false end
 end
 
 -- 白天 1、夜裡往 NIGHT 降（ClimateManager.getAmbient，ClimateManager.java:518）；不用格子的 getLightInfo（實機整片變黑）
@@ -606,9 +602,7 @@ end
 function UR.draw()
     local RS = B.RoofShow
     if not RS then return end
-    posting = true
-    RS.restore()
-    posting = false
+    RS.restore(true)
     local p = getPlayer()
     if not p then return end
     local pn = p:getPlayerNum()

@@ -36315,6 +36315,20 @@ end)()
     step()
     check(cancelDirt == REAL4 and redoDirt == REAL4 and #dirt == 0,
         "剛換上就在繪前被換回：下一次換上同一批再標一次（" .. redoDirt .. "），之後不標（" .. #dirt .. "）")
+    -- 比 RoofShow 早註冊的 OnPostRender 讀者（Queue.draw 等，世界畫完了）先換回：不算繪前，下一幀不再標
+    drag = {}
+    step()
+    drag = nil
+    dirt = {}
+    tickRS()
+    rsFn("OnTick")()
+    RS.restore(true)
+    renderedRS()
+    render()
+    local postDirt = #dirt
+    dirt = {}
+    step()
+    check(postDirt == 4 and #dirt == 0, "世界畫完後才被 OnPostRender 讀者換回：下一幀不再標（" .. #dirt .. "）")
     -- real 格變了：只標髒進出 real 的格
     W[key(303, 303, 1)].objs = {}
     RS.touch()

@@ -179,7 +179,7 @@ end
 local overlay
 
 function PG.draw()
-    local R = B.RoofShow if R then R.restore() end -- 比 RoofShow 早註冊的 OnPostRender：查不到種類會寫進快取 G.parts
+    local R = B.RoofShow if R then R.restore(true) end -- 比 RoofShow 早註冊的 OnPostRender：查不到種類會寫進快取 G.parts
     local PM = B.PlanMode
     local plan = PM and PM.plan()
     PG.lastDrawn = 0
