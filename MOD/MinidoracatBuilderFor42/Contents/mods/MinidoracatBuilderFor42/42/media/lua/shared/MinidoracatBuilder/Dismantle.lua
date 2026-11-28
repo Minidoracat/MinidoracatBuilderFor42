@@ -440,22 +440,31 @@ local function walled(f, north)
     return math.floor(f / 2) % 2 == 1 and math.floor(f / 8) % 2 == 0
 end
 
--- (x, y, -1) 是不是走得出去的入口：有樓梯頂片（往北爬 TN、往西爬 TW，原版蓋的也算），中、底片都在（往北爬 (x, y+1)、(x, y+2)；
--- 往西爬 (x+1, y)、(x+2, y)），三片正上方 z=0 都沒地板（洞開著），平台那格站得上去（同建造時 Basement.checkCell 的
--- platform：有地板、不是 solid／solidtrans，家具擋著也不算），頂片上方那格朝平台的那條邊沒有實牆。有一格沒載入就不算
+-- (x, y, -1) 是不是一座地下三片齊全的樓梯的頂片：有樓梯頂片（往北爬 TN、往西爬 TW，原版蓋的也算），中、底片都在（往北爬
+-- (x, y+1)、(x, y+2)；往西爬 (x+1, y)、(x+2, y)）。有一格沒載入就不算。回 west（往西爬）, dx, dy；不是回 nil。
+-- isEntry 與回填的切斷判斷（Basement.fillPre、fillOrder 的第二組起點：缺片的殘梯不是樓梯）共用
 local STAIR_PARTS = { [false] = { IsoObjectType.stairsMN, IsoObjectType.stairsBN },
     [true] = { IsoObjectType.stairsMW, IsoObjectType.stairsBW } }
-function Dismantle.isEntry(cell, x, y)
+function Dismantle.isStair(cell, x, y)
     local top = cell:getGridSquare(x, y, -1)
-    if not top then return false end
+    if not top then return nil end
     local west = top:has(IsoObjectType.stairsTW)
-    if not (west or top:has(IsoObjectType.stairsTN)) then return false end
+    if not (west or top:has(IsoObjectType.stairsTN)) then return nil end
     local dx, dy = west and 1 or 0, west and 0 or 1
     local parts = STAIR_PARTS[west]
     for i = 1, 2 do
         local sq = cell:getGridSquare(x + i * dx, y + i * dy, -1)
-        if not (sq and sq:has(parts[i])) then return false end
+        if not (sq and sq:has(parts[i])) then return nil end
     end
+    return west, dx, dy
+end
+
+-- (x, y, -1) 是不是走得出去的入口：一座三片齊全的樓梯（Dismantle.isStair），三片正上方 z=0 都沒地板（洞開著），平台那格站得上去
+-- （同建造時 Basement.checkCell 的 platform：有地板、不是 solid／solidtrans，家具擋著也不算），頂片上方那格朝平台的那條邊沒有
+-- 實牆。有一格沒載入就不算
+function Dismantle.isEntry(cell, x, y)
+    local west, dx, dy = Dismantle.isStair(cell, x, y)
+    if west == nil then return false end
     for i = 0, 2 do
         local sq = cell:getGridSquare(x + i * dx, y + i * dy, 0)
         if not sq or sq:has(IsoFlagType.solidfloor) then return false end
