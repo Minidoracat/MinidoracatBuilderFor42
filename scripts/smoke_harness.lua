@@ -32974,6 +32974,28 @@ print("回填：集合拿掉格子（Basement.remove、快照的 drop）、少�
     check(dtFill < 0.005 and splitOk and SB.blockOf(50020, 50000, Z) == nil,
         "回填 remove（伺服器）：全服 20,000 格時填一格低於 5 ms（只重建被打到的塊）、那塊照樣切成兩塊（"
         .. string.format("%.2f ms", dtFill * 1000) .. "）")
+    -- 回填走廊中段、角格還在（fill.md §8.4 F-5）：一棟切成兩塊，角那塊留在舊棟；另一塊的格子離開舊棟、不再算登錄過，
+    -- 下一次登錄另起新棟（改前另一塊一直留在舊棟，重建時跟著角那塊登錄）
+    local cX, cY = 41000, 41000
+    local hall = {}
+    for x = cX, cX + 4 do hall[#hall + 1] = { x, cY } end
+    SB.add(hall)
+    SB.registerAll()
+    local bofH = up(SB.registerAll, "bof")
+    local hk = function(x) return SB.key and SB.key(x, cY) or B.Place.key(x, cY, Z) end
+    local one = E.tile[tk(cX, cY)] ~= nil and E.tile[tk(cX + 4, cY)] == E.tile[tk(cX, cY)]
+    local oldR = bofH[hk(cX)]
+    SB.remove({ { cX + 2, cY } })
+    local cutOut = bofH[hk(cX + 4)] == nil and bofH[hk(cX)] == oldR and not oldR.tiles[hk(cX + 4)]
+    flush()
+    local dA, dB = E.tile[tk(cX, cY)], E.tile[tk(cX + 4, cY)]
+    local twoDefs = dA ~= nil and dB ~= nil and dA ~= dB and E.tile[tk(cX + 3, cY)] == dB and E.tile[tk(cX + 1, cY)] == dA
+        and bofH[hk(cX + 4)] ~= nil and bofH[hk(cX + 4)] ~= oldR
+    SB.remove({ { cX, cY }, { cX + 1, cY }, { cX + 3, cY }, { cX + 4, cY } })
+    flush()
+    check(one and cutOut and twoDefs,
+        "回填 remove（伺服器）：走廊中段填掉、角格還在 → 另一塊離開舊棟、下一次登錄另起新棟，角那塊留在舊棟（"
+        .. tostring(one) .. " " .. tostring(cutOut) .. " " .. tostring(twoDefs) .. "）")
 
     -- 客戶端快照拿掉格子（另一份 Basement）：拿掉的格子摘房間；少了角的棟剩下的格子變回沒登錄、整塊排登錄（todo）
     MinidoracatBuilder.Basement = nil

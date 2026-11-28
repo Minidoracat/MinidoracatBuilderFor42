@@ -161,9 +161,11 @@ end
 -- 修訂號 v：客戶端已套用較新 block 的塊不被較舊的快照蓋回；全服的塊整份重建的話，伺服器每填一格的成本跟著全服格數長）；
 -- 拿掉的格子摘房間、不再算開關格、從它登錄進的那一棟移除、不再算登錄過（之後又挖回來要重新登錄），那一棟下一次登錄整棟
 -- 重建；角那一格被拿掉的棟換不回原本的角（重建會換 metaID），剩下的格子全部當成沒登錄過、照新格子另起新棟（探針 P3：單機、
--- 多人都換成新棟，原地重挖也不撞殘棟）。回這樣清掉的格子
+-- 多人都換成新棟，原地重挖也不撞殘棟）。角還在、但這一棟被切成好幾塊的（回填走廊中段），不在角那一塊的格子同樣移出、當成沒
+-- 登錄過：一棟只跨一塊（棟的格子本來連通，只有拿掉它自己的格子才切得開），之後的重建、掛回、併格子都只看角那一塊。回這樣
+-- 清掉的格子
 local function drop(gone)
-    local was, dead, reborn, hit = {}, {}, {}, {}
+    local was, dead, reborn, hit, cut = {}, {}, {}, {}, {}
     for _, k in ipairs(gone) do hit[cells[k]] = true end
     for id in pairs(hit) do
         local b = blocks[id]
@@ -174,7 +176,7 @@ local function drop(gone)
         dead[k], swTiles[k], roomLit[k] = true, nil, nil
         unhang(t[1], t[2])
         local r = bof[k]
-        if r then r.tiles[k], bof[k], redo[r] = nil, nil, true end
+        if r then r.tiles[k], bof[k], redo[r], cut[r] = nil, nil, true, true end
     end
     -- 塊是連通塊（Basement.add 遇到相鄰的就併），被打到的塊剩下的格子不會和別的塊相鄰，重加時只會併成自己的新塊
     local rest = {}
@@ -191,6 +193,15 @@ local function drop(gone)
             redo[r], unhung[r] = nil, nil
             for k, t in pairs(r.tiles) do
                 if bof[k] == r then bof[k], reborn[#reborn + 1] = nil, t end
+            end
+        end
+    end
+    for r in pairs(cut) do
+        local home = redo[r] and cells[key(r.cx, r.cy)]
+        for k, t in pairs(home and r.tiles or {}) do
+            if cells[k] ~= home then
+                r.tiles[k], reborn[#reborn + 1] = nil, t
+                if bof[k] == r then bof[k] = nil end
             end
         end
     end
