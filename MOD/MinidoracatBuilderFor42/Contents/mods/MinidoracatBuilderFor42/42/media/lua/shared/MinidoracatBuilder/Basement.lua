@@ -1994,7 +1994,7 @@ function Basement.pre(player, entry, cells, anchor, planned, preview)
         for _, c in ipairs(cells) do
             if STAIR[c.role] then shut[Place.key(c.x, c.y, Z)] = true end
         end
-        local _, reached = MinidoracatBuilder.Dismantle.reach(fx, fy, shut)
+        local _, reached = MinidoracatBuilder.Dismantle.reach({ fx, fy }, shut)
         if #reached <= 2 then return "DIG_SHUT", { x = fx, y = fy, z = Z } end
     end
     local grid = getWorld():getMetaGrid()
@@ -2095,9 +2095,12 @@ end
 
 -- 回填（Entry.DIG_FILL）：Check.item 補格子之前跑。cells＝{ 這一格 }；這格有入口樓梯的片時，整組另外兩格（角色 fill，圖同這一格）
 -- 補進 cells 與 sprites（只填一片會留下半截樓梯）。只准填本 MOD 挖的格子（集合裡的）、那一塊整塊載入（要算填了會不會切斷）、
--- 填完還走得到入口的格子照樣走得到（從塊裡的入口——地下一層有樓梯頂片的格子，同 Dismantle.entryLeft——沿四鄰走；最後一座
--- 入口只有整塊只剩這座樓梯時才填得掉）、格上沒有人與東西、只剩本 MOD 挖出來的（fillOk）、會跟著拆掉的土牆與柱上沒掛東西
--- （這格自己的土牆都會拆掉，fillOk 已經擋）、有拆除權限（安全屋同 Basement.opens）。回 code, extra 或 nil。順序就是回報的優先序：
+-- 填完還走得到入口的格子照樣走得到（從塊裡走得出去的入口 Dismantle.isEntry 照入口的走法 Dismantle.reach 走：不跨實牆、不走
+-- 樓梯側面，同拆入口的 Dismantle.entryLeft，拆會回 LAST_STAIR 的入口填也回 FILL_CUT；最後一座入口只有它走得到的範圍只剩
+-- 這座樓梯時才填得掉）、格上沒有人與東西、只剩本 MOD 挖出來的（fillOk）、會跟著拆掉的土牆與柱上沒掛東西
+-- （這格自己的土牆都會拆掉，fillOk 已經擋）、有拆除權限（安全屋只查要填的格子本身，和 Basement.opens 查已挖鄰格不同：回填後
+-- fixAround 改到的東、南、東南鄰格的土牆與柱其實是被填格自己的邊與角（牆記在格子的北、西邊），只封不開，不必查鄰格權限）。
+-- 回 code, extra 或 nil。順序就是回報的優先序：
 -- 安全屋排在切斷之前（別人安全屋底下整片都不能動，先說切斷會讓人改填遠的格子、再被安全屋擋）。
 -- planned＝游標預覽同一次拖曳前面可填的格子（Cursor.preview 照格鍵記）：算成已經填掉。cells[1] 點在洞上的已經由
 -- Basement.fillHole 改成正下方那片（Check.item 量距離之前）
@@ -2131,25 +2134,17 @@ function Basement.fillPre(player, list, sprites, preview, ...)
         local code = Check.safehouse(player, { x = f.x, y = f.y, z = Z, sq = cell:getGridSquare(f.x, f.y, Z) }, preview, "dismantle")
         if code then return code, at(f) end
     end
+    local D = MinidoracatBuilder.Dismantle
     local fill = {}
     for _, f in ipairs(list) do fill[key(f.x, f.y)] = true end
     local function reach(skip)
-        local seen, queue, i = {}, {}, 1
+        local starts, shut = {}, {}
+        for k in pairs(gone) do shut[k] = true end
+        for k in pairs(skip) do shut[k] = true end
         for k, t in pairs(b.tiles) do
-            local o = not skip[k] and not gone[k] and Entry.digStairOn(cell:getGridSquare(t[1], t[2], Z))
-            local ty = o and o:getSprite():getType()
-            if ty == T.stairsTN or ty == T.stairsTW then seen[k], queue[#queue + 1] = true, t end
+            if not shut[k] and D.isEntry(cell, t[1], t[2]) then starts[#starts + 1], starts[#starts + 2] = t[1], t[2] end
         end
-        while queue[i] do
-            local q = queue[i]
-            i = i + 1
-            for _, d in ipairs(DIRS) do
-                local k = key(q[1] + d[1], q[2] + d[2])
-                local t = b.tiles[k]
-                if t and not seen[k] and not skip[k] and not gone[k] then seen[k], queue[#queue + 1] = true, t end
-            end
-        end
-        return seen
+        return (D.reach(starts, shut))
     end
     local after = reach(fill)
     for k in pairs(reach(none)) do
@@ -2178,29 +2173,19 @@ end
 
 -- 回填的順序（游標拖一片、右鍵回填整座、收回剛挖的共用）：離入口遠的先填（先填近的會切斷遠的，fillPre 回 FILL_CUT），
 -- 走不到入口的最先，入口樓梯最後；同一組樓梯只留一個錨點（fillPre 整組一起填），有頂片就留頂片（填入口的站位照頂片旁的平台找，
--- Client 的 fillStand；留中、底片時入口兩旁貼著別的東西就找不到）。步數沿四鄰從塊裡的樓梯頂片算（同
--- fillPre 的 reach）。不在集合裡的照原順序放最後（預覽標 FILL_NONE）。錨點 { x, y, z, ... } 的 z 是 0（點在洞上）照正下方
+-- Client 的 fillStand；留中、底片時入口兩旁貼著別的東西就找不到）。步數照 fillPre 同一套走法（Dismantle.reach，從塊裡走得出去的
+-- 入口 Dismantle.isEntry 出發，不跨實牆）算。不在集合裡的照原順序放最後（預覽標 FILL_NONE）。錨點 { x, y, z, ... } 的 z 是 0（點在洞上）照正下方
 -- 那格算。回新陣列，錨點本身不複製。照步數分桶排，同一桶照原順序（不用 table.sort：Kahlua 的是遞迴快排，大陣列會溢位）
 function Basement.fillOrder(list)
-    local cell, Entry = getCell(), MinidoracatBuilder.Entry
+    local cell, Entry, D = getCell(), MinidoracatBuilder.Entry, MinidoracatBuilder.Dismantle
     local steps, groups, bucket, out, top = {}, {}, {}, {}, -2
     local function stepsOf(b)
         if steps[b] then return steps[b] end
-        local d, queue, i = {}, {}, 1
-        for k, t in pairs(b.tiles) do
-            local o = Entry.digStairOn(cell:getGridSquare(t[1], t[2], Z))
-            local ty = o and o:getSprite():getType()
-            if ty == T.stairsTN or ty == T.stairsTW then d[k], queue[#queue + 1] = 0, t end
+        local starts = {}
+        for _, t in pairs(b.tiles) do
+            if D.isEntry(cell, t[1], t[2]) then starts[#starts + 1], starts[#starts + 2] = t[1], t[2] end
         end
-        while queue[i] do
-            local q = queue[i]
-            i = i + 1
-            for _, dir in ipairs(DIRS) do
-                local k = key(q[1] + dir[1], q[2] + dir[2])
-                local t = b.tiles[k]
-                if t and not d[k] then d[k], queue[#queue + 1] = d[key(q[1], q[2])] + 1, t end
-            end
-        end
+        local d = D.reach(starts, nil) -- 鍵 Place.key(x, y, -1) 就是這裡的 key(x, y)
         steps[b] = d
         return d
     end

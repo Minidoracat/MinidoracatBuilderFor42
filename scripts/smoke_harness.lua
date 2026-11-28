@@ -315,8 +315,18 @@ square = function(x, y, z, o)
     function sq:getObjects() return javaList(self.objects) end
     function sq:HasStairs() return o.stairs == true end
     function sq:HasStairsBelow() return false end
+    -- 照引擎：has(IsoObjectType) 看格上物件的種類（IsoGridSquare.hasTypes，加物件時 RecalcProperties 設）；旗標表照舊也算
     function sq:has(k)
-        if type(k) == "table" then return flags[k.name] == true end
+        if type(k) == "table" then
+            if flags[k.name] == true then return true end
+            if rawget(IsoObjectType, k.name) == k then
+                for _, ob in ipairs(self.objects) do
+                    local s = type(ob) == "table" and ob.getSprite and ob:getSprite()
+                    if type(s) == "table" and s.getType and s:getType() == k then return true end
+                end
+            end
+            return false
+        end
         return flags[k] == true
     end
     function sq:hasRainBlockingTile() return flags.solidfloor == true or flags.BlockRain == true end
@@ -12933,7 +12943,19 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
             local oFull, uFull, preFull = probe()
             local oMid, _, preMid = probe(function() extra(W.sq[1], { [T2.stairsMW] = false }) end)
             local oCov = probe(function() extra(W.holes[1], { [IsoFlagType.solidfloor] = true }) end)
-            local oLand = probe(function() extra(W.land, { [IsoFlagType.solidfloor] = false }) end)
+            -- 暫時換掉那格的方法（平台沒地板、有家具擋著）；undo 一起還原
+            local function swap(sq, name, fn)
+                local keep = sq[name]
+                sq[name] = fn
+                restores[#restores + 1] = function() sq[name] = keep end
+            end
+            local oLand = probe(function()
+                extra(W.land, { [IsoFlagType.solidfloor] = false })
+                swap(W.land, "getFloor", function() return nil end)
+            end)
+            -- 平台有地板但被家具擋著（solid／solidtrans，同建造時 Basement.checkCell 的 platform）：不算，拆這座回 LAST_STAIR
+            local oFurn, _, preFurn = probe(function() swap(W.land, "isSolid", function() return true end) end)
+            local oTrans = probe(function() swap(W.land, "isSolidTrans", function() return true end) end)
             local oExit = probe(function() extra(W.holes[0], { [IsoFlagType.cutW] = true }) end)
             -- 只能從樓梯側面上去的不算（樓梯兩側引擎當牆，CollideWithObstaclesPoly.java:894-896,913-915,932-962）：
             -- 西座拿掉，改一座往西爬的蓋在室的南排 (x-1..x+1, Y0+4) 上，底片前面 (x+2, Y0+4) 沒挖
@@ -12959,13 +12981,42 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
             undo(base)
             getOnlinePlayers, buildUtil.getStairObjects = keepOn, keepStairs
             check(landS and oFull == 1 and uFull == true and preFull == nil and oMid == 0 and preMid == "LAST_STAIR" and oCov == 0
-                and oLand == 0 and oExit == 0 and oSide == 0 and oWall == 0 and preWall == "LAST_STAIR" and oDoor == 1
-                and oFar == 0 and uFar == false,
-                "E5 別座入口要走得出去、走得到：完整的算 1 座；少中片、洞被蓋、平台沒地板、出口邊有牆、只能從樓梯側面上去都不算；"
-                .. "隔著實牆走不到不算（LAST_STAIR）、隔著門口算；隔牆那邊的人不算塊裡有人（" .. table.concat({ tostring(oFull),
-                    tostring(oMid), tostring(oCov), tostring(oLand), tostring(oExit), tostring(oSide), tostring(oWall),
-                    tostring(oDoor), tostring(oFar) }, ",")
-                .. " pre=" .. tostring(preFull) .. "/" .. tostring(preMid) .. "/" .. tostring(preWall) .. "）")
+                and oLand == 0 and oFurn == 0 and preFurn == "LAST_STAIR" and oTrans == 0 and oExit == 0 and oSide == 0
+                and oWall == 0 and preWall == "LAST_STAIR" and oDoor == 1 and oFar == 0 and uFar == false,
+                "E5 別座入口要走得出去、走得到：完整的算 1 座；少中片、洞被蓋、平台沒地板、平台被家具擋著（LAST_STAIR）、出口邊有牆、"
+                .. "只能從樓梯側面上去都不算；隔著實牆走不到不算（LAST_STAIR）、隔著門口算；隔牆那邊的人不算塊裡有人（"
+                .. table.concat({ tostring(oFull), tostring(oMid), tostring(oCov), tostring(oLand), tostring(oFurn), tostring(oTrans),
+                    tostring(oExit), tostring(oSide), tostring(oWall), tostring(oDoor), tostring(oFar) }, ",")
+                .. " pre=" .. tostring(preFull) .. "/" .. tostring(preMid) .. "/" .. tostring(preFurn) .. "/" .. tostring(preWall) .. "）")
+
+            -- 拆與回填同一套連通判斷（Dismantle.reach）：西座也是本 MOD 挖的（樓梯片在格上、格子在集合裡），中間隔著實牆、
+            -- 這間有人：拆這座回 LAST_STAIR，回填這座也回 FILL_CUT，樓梯、洞、集合、帳本都不動
+            ;(function()
+                local names = { "carpentry_02_90", "carpentry_02_89", "carpentry_02_88" }
+                for i = 0, 2 do
+                    local spr = spriteMap[names[i + 1]]
+                    table.insert(W.sq[i].objects, { getSprite = function() return spr end })
+                end
+                local westTiles = { { x - 4, Y0 + 3 }, { x - 3, Y0 + 3 }, { x - 2, Y0 + 3 } }
+                local addedW = Basement.add(westTiles)
+                wallN(false)()
+                buildUtil.getStairObjects = function() return parts end
+                getOnlinePlayers = function() return javaList({ under }) end
+                local preD = B.Dismantle.check(r.p, "stairs", plan, true)
+                -- 伺服器回填入口只靠 fillPre 判（Server.fillStairs 不查 Dismantle.check）：preview＝false 照伺服器那一份
+                local n0 = Ledger.stats().n
+                -- pcall：沒回 FILL_CUT 時會往下查格上物件（這裡的假物件不齊會丟錯），照記成失敗
+                local _, fillCode = pcall(Basement.fillPre, r.p, { { x = x, y = Y0, z = Z, spr = Entry.DIG_FILL, role = "fill" } },
+                    { Entry.DIG_FILL }, false)
+                local left, open, kept, same = stairsLeft(x), holesOpen(r.hs), Basement.has(x, Y0, Z), Ledger.stats().n == n0
+                undo(base)
+                getOnlinePlayers, buildUtil.getStairObjects = keepOn, keepStairs
+                for i = 0, 2 do table.remove(W.sq[i].objects) end
+                Basement.remove(westTiles)
+                check(#addedW == 3 and preD == "LAST_STAIR" and fillCode == "FILL_CUT" and left == 3 and open and kept and same,
+                    "E5 隔牆兩間各一座入口、這間有人：拆這座 LAST_STAIR、回填這座（伺服器那一份）也 FILL_CUT，樓梯、洞、集合、帳本都不動（拆="
+                    .. tostring(preD) .. " 填=" .. tostring(fillCode) .. " left=" .. left .. "）")
+            end)()
 
             -- 樓梯上有人（別座在、不是最後一座）：預覽不算自己、伺服器回 OCCUPIED，樓梯、洞都不動
             local onStair = player({ id = 7144, x = x + 0.5, y = Y0 + 1.5, z = -0.5 })
@@ -32981,6 +33032,22 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
         "回填拒絕：不是挖的格子 FILL_NONE、填了會切斷 FILL_CUT、那一塊有格子沒載入 PART_UNLOADED、格上有人 OCCUPIED、"
         .. "格上有物品 FILL_CLEAR、南鄰格會拆掉的土牆上掛著東西 FILL_CLEAR；清掉就過（" .. none .. " " .. cut .. " " .. unloaded
         .. " " .. occupied .. " " .. clear .. " " .. hung .. " " .. okNow .. "）")
+
+    -- 隔牆的房間：(X0−1, Y0+3) 和樓梯前面那格 (X0, Y0+3) 中間是實牆，只能從門口格 (X0−1, Y0+4) 繞進去。填門口格會把那間封死：
+    -- FILL_CUT（同拆入口的 Dismantle.reach 走法，不跨實牆）；回填順序的步數也照牆算，牆後那格比門口格遠、先填
+    local front = at(X0, Y0 + 3)
+    local frontHas = front.has
+    function front:has(k)
+        if k == IsoFlagType.cutW then return true end
+        return frontHas(self, k)
+    end
+    local doorCut = code(X0 - 1, Y0 + 4)
+    local wOrd = {}
+    for i, a in ipairs(Basement.fillOrder({ { X0 - 1, Y0 + 4, Z }, { X0 - 1, Y0 + 3, Z } })) do wOrd[i] = (a[1] - X0) .. "," .. (a[2] - Y0) end
+    wOrd = table.concat(wOrd, " ")
+    front.has = frontHas
+    check(doorCut == "FILL_CUT" and wOrd == "-1,3 -1,4",
+        "回填隔牆房間的門口格：牆後那間只剩這條路，FILL_CUT；回填順序照牆算步數，牆後那格先填（" .. doorCut .. " " .. wOrd .. "）")
 
     -- 拖一片／回填整座的順序：遠的先、樓梯一組只留一個錨點且排最後（有頂片留頂片，agy-review-4 F-8；點在洞上的 z=0 也算
     -- 同一組）、不在集合裡的在最尾；同一次拖曳前面的格子算已填（planned）就不報切斷；點在洞上（z=0）照樓梯填；tilesAt 從格子或洞找整座
