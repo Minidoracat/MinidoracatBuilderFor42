@@ -918,7 +918,7 @@
   "IGUI_MBLD_Refuse_DIG_ENTRY": "Pour une entrée supplémentaire, les 3 cases de l'escalier et la case devant le pied de l'escalier doivent déjà être creusées : creusez-les d'abord avec \"Creuser une case de sous-sol\". Pour un nouveau sous-sol, gardez tout l'escalier à au moins une case de celui-ci.",
   "IGUI_MBLD_Basement_Partial": "Une partie de ce creusement n'a pas été terminée (par exemple l'ouverture de l'entrée ou les murs de terre extérieurs). Les matériaux ont quand même été utilisés. Indiquez à un admin quand c'est arrivé : le log contient une ligne \"basement ... failed\" (en multijoueur, dans le log du serveur).",
   "IGUI_MBLD_Refuse_DIG_HUNG": "Quelque chose est fixé sur ce mur de terre (un tableau, un interrupteur, une décoration murale ou de la peinture). Décrochez-le ou retirez-le avant de creuser par ici.",
-  "IGUI_MBLD_Roof_NoSet": "Ce lot ne forme pas un toit complet, mais vous pouvez le poser pièce par pièce. Ensuite, clic droit sur « Est-ce l'intérieur ici ? » pour boucher les trous.",
+  "IGUI_MBLD_Roof_NoSet": "Ce lot ne forme pas un toit complet, mais vous pouvez le poser pièce par pièce. Ensuite, clic droit sur « Est-ce que ça compte comme intérieur ? » pour boucher les trous.",
   "IGUI_MBLD_Roof_Added": "Toit ajouté au plan : %1 pièces. Mettez les matériaux dans une caisse de matériaux et appuyez sur Construire le plan. Une annulation le retire entièrement.",
   "IGUI_MBLD_Start_Title": "Pour commencer",
   "IGUI_MBLD_Start_1": "Choisissez un type à gauche, puis une tile au centre.",

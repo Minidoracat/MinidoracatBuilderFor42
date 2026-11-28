@@ -219,6 +219,21 @@ local function discard(p)
     end
 end
 
+-- 手把右搖桿捲結果（同 Window.lua 的 padScroll）：焦點在捲動區時框架自己捲（Focus.lua:1372），焦點在按鈕或還沒
+-- 按過十字鍵時框架不捲，這裡補；門檻、速度同框架
+local function padScroll(p)
+    local F, box = p.UI.Focus, p.box
+    if not (F and F.holdsJoypad and F.focused and getJoypadAimingAxisY and F.holdsJoypad(p.win)) or F.focused() == box then return end
+    local data = getJoypadData(p.playerNum)
+    local axis = data and getJoypadAimingAxisY(data.id) or 0
+    if axis <= 0.75 and axis >= -0.75 then return end
+    local room = math.max(0, (box:getScrollHeight() or 0) - box.height)
+    if room <= 0 then return end
+    local ms = UIManager and UIManager.getMillisSinceLastRender and UIManager.getMillisSinceLastRender() or 33.3
+    local y = (box:getYScroll() or 0) - (axis > 0 and 20 or -20) * ms / 33.3
+    box:setYScroll(math.max(-room, math.min(0, y)))
+end
+
 function Panel.new(UI, playerNum, res, lines)
     local theme = UI.Theme.create({ variant = "dark" })
     local c = theme.colors
@@ -227,7 +242,7 @@ function Panel.new(UI, playerNum, res, lines)
     local tm = getTextManager()
     local fh = tm:getFontHeight(font)
     local s = fh / 16 -- 字級比例（同 Window.lua 的 W.create）
-    local self = setmetatable({ playerNum = playerNum, res = res }, Panel)
+    local self = setmetatable({ UI = UI, playerNum = playerNum, res = res }, Panel)
     local sx, sy = getPlayerScreenLeft(playerNum), getPlayerScreenTop(playerNum)
     local sw, sh = getPlayerScreenWidth(playerNum), getPlayerScreenHeight(playerNum)
     local w = math.min(sw - 40, math.floor(400 * s))
@@ -261,10 +276,12 @@ function Panel.new(UI, playerNum, res, lines)
     box:setY(top)
     box:setHeight(view)
     win:addChild(box)
+    self.box = box
     local body = ISPanel:new(0, 0, box:contentWidth(), y)
     body:initialise()
     body.background = false
     body.render = function(el)
+        padScroll(self)
         for i = 1, #rows do
             local r = rows[i]
             el:drawText(r.s, PAD, r.y, r.c.r, r.c.g, r.c.b, r.c.a or 1, font)

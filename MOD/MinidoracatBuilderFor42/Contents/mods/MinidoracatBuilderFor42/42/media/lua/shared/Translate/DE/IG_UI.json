@@ -918,7 +918,7 @@
   "IGUI_MBLD_Refuse_DIG_ENTRY": "Für einen zusätzlichen Eingang müssen die 3 Treppenkacheln und die Kachel vor dem Treppenende schon gegraben sein: zuerst mit „Kellerkachel graben“ graben. Für einen neuen Keller muss die ganze Treppe mindestens eine Kachel von diesem entfernt sein.",
   "IGUI_MBLD_Basement_Partial": "Ein Teil dieser Grabung wurde nicht fertig (z. B. die Eingangsöffnung oder die äußeren Erdwände). Das Material wurde trotzdem verbraucht. Sag einem Admin, wann es passiert ist: Im Log steht eine Zeile \"basement ... failed\" (im Mehrspielermodus im Log des Servers).",
   "IGUI_MBLD_Refuse_DIG_HUNG": "An dieser Erdwand hängt etwas (ein Bild, ein Schalter, eine Wanddeko oder Farbe). Erst abnehmen oder entfernen, dann hier durchgraben.",
-  "IGUI_MBLD_Roof_NoSet": "Dieses Set ergibt kein ganzes Dach, du kannst es aber Stück für Stück setzen. Danach per Rechtsklick „Ist das hier drinnen?“ die Lücken schließen.",
+  "IGUI_MBLD_Roof_NoSet": "Dieses Set ergibt kein ganzes Dach, du kannst es aber Stück für Stück setzen. Danach per Rechtsklick „Zählt das hier als drinnen?“ die Lücken schließen.",
   "IGUI_MBLD_Roof_Added": "Dach zum Bauplan hinzugefügt: %1 Teile. Leg das Material in eine Materialkiste und drück „Nach Plan bauen“. „Zurück“ entfernt alles wieder.",
   "IGUI_MBLD_Start_Title": "So geht's",
   "IGUI_MBLD_Start_1": "Links eine Art wählen, in der Mitte eine Kachel.",
