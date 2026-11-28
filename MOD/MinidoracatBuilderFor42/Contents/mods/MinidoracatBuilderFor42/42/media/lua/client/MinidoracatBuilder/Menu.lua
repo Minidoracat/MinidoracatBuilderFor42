@@ -42,8 +42,10 @@ function Menu.targets(worldobjects)
     return out, others
 end
 
+-- 選單開著時那件可能已被別人拆掉（Area.item 回 nil）：什麼都不送
 function Menu.onPick(player, t)
-    Client.dismantleMany(player, { Area.item(t) })
+    local it = Area.item(t)
+    if it then Client.dismantleMany(player, { it }) end
 end
 
 -- 停上去亮出那件的每一片、離開熄（原版 ISDisassembleMenu.createMenu 的 onHighlight 寫法；ISContextMenu.lua:236-240 呼叫）。

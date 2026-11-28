@@ -13076,6 +13076,13 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                 route = "builder", obj = gone } })
             local okItem, it = pcall(MinidoracatBuilder.Area.item, { obj = gone, kind = "stairs", route = "builder",
                 plan = { remove = {} }, name = "carpentry_02_98" })
+            -- 右鍵選單開著時那件被別人拆掉：Menu.onPick 不把空清單交給 dismantleMany
+            local realMany, picks = C.dismantleMany, 0
+            C.dismantleMany = function() picks = picks + 1 end
+            local okPick = pcall(MinidoracatBuilder.Menu.onPick, r.p, { obj = gone, kind = "stairs", route = "builder",
+                plan = { remove = {} }, name = "carpentry_02_98" })
+            C.dismantleMany = realMany
+            check(okPick and picks == 0, "右鍵選單開著時那件被別人拆掉：Menu.onPick 什麼都不送（dismantleMany 呼叫 " .. picks .. " 次）")
             MinidoracatUI, JoypadState, getNumActivePlayers, isServer = keepUI, keepJoy, keepN, keepSrv
             ISTimedActionQueue, ISWalkToTimedAction, luautils, AdjacentFreeTileFinder = keepQ, keepW, keepL, keepF
             buildUtil.getStairObjects, getOnlinePlayers = keepStairs, keepOn
