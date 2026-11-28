@@ -564,23 +564,15 @@ function Dismantle.reach(starts, shut, ...)
     return seen, queue
 end
 
--- 拆本工具挖的地下室入口樓梯（Entry.digStair、在 z=-1）時：從頂片那格照入口的走法（Dismantle.reach）走得到的範圍裡，
+-- 拿掉 (tx, ty, -1) 那座入口樓梯的頂片（拆或回填）會不會把人關住：從頂片照入口的走法（Dismantle.reach）走得到的範圍裡，
 -- 還有幾座別的、走得出去的入口（Dismantle.isEntry，原版蓋的也算），與有沒有活著的玩家在這範圍裡（含下指令的人、樓梯上 z 是
--- 小數的）。隔牆另一邊的人拆了也不會更出不去，不算。
--- 回 others, under, keys（別座入口頂片的 Place.key 清單）, 這一座頂片的 Place.key；不是入口樓梯回 nil。最多 Basement.MAX 格
-function Dismantle.entryLeft(plan)
-    local top
-    for _, o in ipairs(plan.remove) do
-        local sq, spr = o:getSquare(), o:getSprite()
-        local t = spr and spr:getType()
-        if sq and sq:getZ() == -1 and (t == IsoObjectType.stairsTN or t == IsoObjectType.stairsTW)
-            and Entry.digStair(spr:getName()) then
-            top = sq
-        end
-    end
-    if not (top and MinidoracatBuilder.Basement) then return nil end
-    local cell, tx, ty, key = getCell(), top:getX(), top:getY(), Place.key
-    local seen, cells = Dismantle.reach({ tx, ty }, nil)
+-- 小數的）。隔牆另一邊的人拆了也不會更出不去，不算。拆入口（entryLeft）與回填入口（Basement.fillPre）共用，同一座樓梯拆與填
+-- 給同一個結論（others 為 0 且 under：LAST_STAIR）。shut、memo 照 Dismantle.reach（回填時 shut＝同一次拖曳已算填掉的格子）。
+-- 回 others, under, keys（別座入口頂片的 Place.key 清單）。最多 Basement.MAX 格
+function Dismantle.trapCheck(tx, ty, shut, ...)
+    local memo = ...
+    local cell, key = getCell(), Place.key
+    local seen, cells = Dismantle.reach({ tx, ty }, shut, memo)
     local keys = {}
     for i = 3, #cells, 2 do -- 1、2 是起點（這一座自己）
         local x, y = cells[i], cells[i + 1]
@@ -593,7 +585,25 @@ function Dismantle.entryLeft(plan)
             under = true
         end
     end
-    return #keys, under, keys, key(tx, ty, -1)
+    return #keys, under, keys
+end
+
+-- 拆本工具挖的地下室入口樓梯（Entry.digStair、在 z=-1）時照頂片那格查 Dismantle.trapCheck。
+-- 回 others, under, keys, 這一座頂片的 Place.key；不是入口樓梯回 nil
+function Dismantle.entryLeft(plan)
+    local top
+    for _, o in ipairs(plan.remove) do
+        local sq, spr = o:getSquare(), o:getSprite()
+        local t = spr and spr:getType()
+        if sq and sq:getZ() == -1 and (t == IsoObjectType.stairsTN or t == IsoObjectType.stairsTW)
+            and Entry.digStair(spr:getName()) then
+            top = sq
+        end
+    end
+    if not (top and MinidoracatBuilder.Basement) then return nil end
+    local tx, ty = top:getX(), top:getY()
+    local others, under, keys = Dismantle.trapCheck(tx, ty, nil)
+    return others, under, keys, Place.key(tx, ty, -1)
 end
 
 -- 二樓以上的地板格上除了這組自己（plan.remove）還有沒有東西。gone＝{ [物件] = true }：一區拆除預覽時同一批排在前面、

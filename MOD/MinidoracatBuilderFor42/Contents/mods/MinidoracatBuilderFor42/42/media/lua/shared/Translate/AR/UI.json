@@ -22,7 +22,7 @@
   "UI_optionscreen_binding_MinidoracatBuilder_LayerUp": "Cursor de construcción: un nivel arriba",
   "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "Cursor de construcción: este nivel",
   "UI_MinidoracatBuilder_ShowRoofsAlways": "Mostrar siempre los techos de tu planta",
-  "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "Tengas o no una herramienta de Build Anything, los aleros y techos de porche de tu planta no se vuelven transparentes. Solo tu planta; al dormir y en pantalla dividida, como en el juego base. Puedes asignar una tecla para alternarlo en la configuración de teclas.",
+  "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "Tengas o no una herramienta de Build Anything, los aleros y techos de porche de tu planta no se vuelven transparentes. Solo tu planta; sin una herramienta de Build Anything en la mano, al dormir y en pantalla dividida, como en el juego base. Puedes asignar una tecla para alternarlo en la configuración de teclas.",
   "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Alternar: mostrar siempre los techos de tu planta",
   "UI_MinidoracatBuilder_UpperRoofs": "Techos de las plantas de arriba",
   "UI_MinidoracatBuilder_UpperRoofs_Off": "Ocultos",

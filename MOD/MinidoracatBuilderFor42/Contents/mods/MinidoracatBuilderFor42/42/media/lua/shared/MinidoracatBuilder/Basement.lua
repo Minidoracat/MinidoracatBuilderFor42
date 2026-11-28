@@ -2154,13 +2154,15 @@ end
 
 -- 回填（Entry.DIG_FILL）：Check.item 補格子之前跑。cells＝{ 這一格 }；這格有入口樓梯的片時，整組另外兩格（角色 fill，圖同這一格）
 -- 補進 cells 與 sprites（只填一片會留下半截樓梯）。只准填本 MOD 挖的格子（集合裡的）、那一塊整塊載入（要算填了會不會切斷）、
--- 填完還走得到入口的格子照樣走得到（從塊裡走得出去的入口 Dismantle.isEntry 照入口的走法 Dismantle.reach 走：不跨實牆、不走
--- 樓梯側面，同拆入口的 Dismantle.entryLeft，拆會回 LAST_STAIR 的入口填也回 FILL_CUT；最後一座入口只有它走得到的範圍只剩
--- 這座樓梯時才填得掉）、格上沒有人與東西、只剩本 MOD 挖出來的（fillOk）、會跟著拆掉的土牆與柱上沒掛東西
+-- 要填的是入口樓梯時和拆這座同一套（Dismantle.trapCheck：它通到的範圍裡沒有別座走得出去的入口、又有活著的玩家，回 LAST_STAIR；
+-- 平台被擋、走不出去的那座也算，whole 也查）、填完還走得到入口的格子照樣走得到（從塊裡走得出去的入口 Dismantle.isEntry
+-- 照入口的走法 Dismantle.reach 走：不跨實牆、不走樓梯側面；最後一座入口只有它走得到的範圍只剩這座樓梯時才填得掉，
+-- 不然 FILL_CUT）、格上沒有人與東西、只剩本 MOD 挖出來的（fillOk）、會跟著拆掉的土牆與柱上沒掛東西
 -- （這格自己的土牆都會拆掉，fillOk 已經擋）、有拆除權限（安全屋只查要填的格子本身，和 Basement.opens 查已挖鄰格不同：回填後
 -- fixAround 改到的東、南、東南鄰格的土牆與柱其實是被填格自己的邊與角（牆記在格子的北、西邊），只封不開，不必查鄰格權限）。
 -- 回 code, extra 或 nil。順序就是回報的優先序：
--- 安全屋排在切斷之前（別人安全屋底下整片都不能動，先說切斷會讓人改填遠的格子、再被安全屋擋）。
+-- 安全屋排在切斷之前（別人安全屋底下整片都不能動，先說切斷會讓人改填遠的格子、再被安全屋擋）；關人（LAST_STAIR）排在
+-- 切斷之前，和拆同一座的拒絕碼一樣、說得出要等人上來。
 -- planned＝游標預覽同一次拖曳前面可填的格子（Cursor.preview 照格鍵記）：算成已經填掉。cells[1] 點在洞上的已經由
 -- Basement.fillHole 改成正下方那片（Check.item 量距離之前）。whole＝右鍵「回填整座」的客戶端預覽（Check.item 的 opts.whole，
 -- Menu.fillAll 每次點一張空表、整批錨點共用；伺服器不帶）：整座照 Basement.fillOrder 由遠到近填，每一步都不會切斷剩下的，
@@ -2196,8 +2198,9 @@ function Basement.fillPre(player, list, sprites, preview, ...)
     if not loaded then return "PART_UNLOADED", at(c) end
     local piece = Entry.digStairOn(cell:getGridSquare(c.x, c.y, Z))
     local s = piece and STEP[piece:getSprite():getType()]
+    local x0, y0 -- 入口樓梯的頂片
     if s then
-        local x0, y0 = c.x - s[1] * s[3], c.y - s[2] * s[3]
+        x0, y0 = c.x - s[1] * s[3], c.y - s[2] * s[3]
         for i = 0, 2 do
             local x, y = x0 + s[1] * i, y0 + s[2] * i
             if (x ~= c.x or y ~= c.y) and b.tiles[key(x, y)] then
@@ -2212,6 +2215,12 @@ function Basement.fillPre(player, list, sprites, preview, ...)
     for _, f in ipairs(list) do
         local code = Check.safehouse(player, { x = f.x, y = f.y, z = Z, sq = cell:getGridSquare(f.x, f.y, Z) }, preview, "dismantle")
         if code then return code, at(f) end
+    end
+    -- 入口樓梯：和拆這座同一套判斷（Dismantle.trapCheck）：填掉後它通到的範圍裡沒有別座走得出去的入口、又有活著的玩家，
+    -- 不填（whole 也查：整座照順序填，最後填的就是入口）
+    if x0 then
+        local others, under = MinidoracatBuilder.Dismantle.trapCheck(x0, y0, gone, fm and fm.pass)
+        if others == 0 and under then return "LAST_STAIR", at(c) end
     end
     if not whole then
         local D = MinidoracatBuilder.Dismantle

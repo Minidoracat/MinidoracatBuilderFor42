@@ -22,7 +22,7 @@
   "UI_optionscreen_binding_MinidoracatBuilder_LayerUp": "建造游標：改蓋上一層",
   "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "建造游標：改蓋這一層",
   "UI_MinidoracatBuilder_ShowRoofsAlways": "不拿建造工具也顯示同層屋頂",
-  "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "不管手上有沒有建造工具，你這一層的屋簷、門廊屋頂都不會變透明。只管同一層；睡覺時、分割畫面時照原版。可以在按鍵設定綁一個鍵來切換。",
+  "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "不管手上有沒有建造工具，你這一層的屋簷、門廊屋頂都不會變透明。只管同一層；沒拿建造工具時，睡覺、分割畫面照原版。可以在按鍵設定綁一個鍵來切換。",
   "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "切換：一直顯示同層屋頂",
   "UI_MinidoracatBuilder_UpperRoofs": "樓上的屋頂",
   "UI_MinidoracatBuilder_UpperRoofs_Off": "不顯示",

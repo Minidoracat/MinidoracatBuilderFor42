@@ -379,6 +379,17 @@ local function onSquare(obj)
     return sq and sq:getObjects():contains(obj) and sq or nil
 end
 
+-- 拆除項目（Client.dismantleMany 的一件）還是選的時候那一件：物件看格上清單（onSquare）；掛圖（host＝選的時候的宿主）照
+-- 格子與圖名重查（Dismantle.overlay），宿主換了＝拆了重掛，不是同一張（伺服器照座標與圖名拆，會拆到別人的；同 Queue 的 locate）。
+-- 面板、選單、確認框開著時世界會變：送出前（Area.item、confirmLast）都走這裡
+function Client.still(it)
+    if it.obj then return onSquare(it.obj) ~= nil end
+    if not it.host then return true end
+    local sq = getCell():getGridSquare(it.x, it.y, it.z)
+    local ov = sq and MinidoracatBuilder.Dismantle.overlay(sq, it.name)
+    return ov ~= nil and ov.host == it.host
+end
+
 -- 原版拆解（ISDisassembleMenu.disassemble 的做法，ISDisassembleMenu.lua:83-102）排進佇列；退什麼照原版。不能排回原因碼
 local function queueScrap(player, obj)
     local sq = onSquare(obj)
@@ -712,8 +723,8 @@ end
 
 -- 拆最後一座入口前的確認框（拆了就下不去；同「全部拔掉」的 danger 樣式、不擋操作、開在游標旁）。按確認才送；取消照整批
 -- 被拒回 onDone（refused＝CANCELLED：一區拆除不跳總結、復原結束這一輪）。沒有框架回 nil，照送（有人在下面伺服器照擋）。
--- 按確認時重查：開框後有新工作（Client.stale）照取消，不送、不取代新的；物件已經不在格子上的（別人拆了，可能換成同一張圖
--- 的另一件，伺服器照座標與圖名會拆到它）拿掉，都不在了照取消
+-- 按確認時重查：開框後有新工作（Client.stale）照取消，不送、不取代新的；已經不是選的時候那一件的（Client.still：別人拆了，
+-- 可能換成同一張圖的另一件，伺服器照座標與圖名會拆到它）拿掉，都不在了照取消
 local function confirmLast(player, items, onDone)
     local UI = MinidoracatUI and MinidoracatUI.v1
     if not (UI and UI.Dialog and UI.CAPABILITIES and UI.CAPABILITIES.dialog) then return nil end
@@ -727,7 +738,7 @@ local function confirmLast(player, items, onDone)
             local live = {}
             if ok and not Client.stale(player, mark) then
                 for _, it in ipairs(items) do
-                    if not it.obj or onSquare(it.obj) then live[#live + 1] = it end
+                    if Client.still(it) then live[#live + 1] = it end
                 end
             end
             if #live > 0 then
@@ -856,6 +867,7 @@ local function dugTiles(t)
     end
     return out
 end
+Client.dugTiles = dugTiles -- Queue 收 placed 的 dug 照同一套驗
 -- 一間的矩形 { x, y, w, h, ... }（左上角在 x0..x1、y0..y1 內）攤成格子加進 out；回這間幾格，或 nil（壞資料）
 local function rectTiles(r, x0, y0, x1, y1, out)
     local BM = MinidoracatBuilder.Basement
@@ -913,7 +925,7 @@ end
 local function areaTiles(args, out)
     local BM = MinidoracatBuilder.Basement
     local A, ax, ay, list, ls = BM.AREA, args.ax, args.ay, args.b, args.l
-    if not (int(ax, 0, COORD_MAX / A) and int(ay, 0, COORD_MAX / A) and dense(list, #list))
+    if not (int(ax, 0, COORD_MAX / A) and int(ay, 0, COORD_MAX / A) and type(list) == "table" and dense(list, #list))
         or (ls ~= nil and not dense(ls, #list)) then return nil end -- b 是連續陣列；l 和 b 一塊對一塊（b 空時 l 也要空）
     local x0, y0, x1, y1 = (ax - 1) * A, (ay - 1) * A, (ax + 2) * A - 1, (ay + 2) * A - 1
     local rects = 0
@@ -1166,7 +1178,8 @@ Events.OnGameStart.Add(function() Client.rescue() end)
 Events.OnCreatePlayer.Add(function(_, p) Client.rescue(p) end)
 
 -- accepted：{ n }；refused：{ n, i（0＝請求本身被拒）, code, x, y, z, need = { fullType = 數量 }, tools = { ItemTag 欄位名 } }；
--- placed：{ n, i, replaced（原地替換了舊的那件時 true）, partial（挖地下室有一步沒做完時 true）}
+-- placed：{ n, i, replaced（原地替換了舊的那件時 true）, partial（挖地下室有一步沒做完時 true）, dug（挖掘：這次真的新挖的
+-- 地下一層格子 { x1, y1, x2, y2, ... }，收回剛挖的照它填；Queue.onResult 照 Client.dugTiles 驗）}
 -- 目前這筆請求被拒時清掉後面的動作：MP 的 Reject 已清過（再清無害），單機的 complete() 回傳值沒人看，要在這裡清。
 function Client.onServerCommand(cmd, args)
     if UNBUILD[cmd] then return onUnbuild(cmd, args) end

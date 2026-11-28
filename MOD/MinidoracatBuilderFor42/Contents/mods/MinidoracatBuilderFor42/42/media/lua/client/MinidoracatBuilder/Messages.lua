@@ -22,8 +22,8 @@ local Entry, USE = MinidoracatBuilder.Entry, MinidoracatBuilder.Materials.USE
 -- 上掛著東西），Check.item 的 DIG_STAND（挖一格沒站在已挖的
 -- 正交鄰格上；客戶端找不到這種站位時 Queue 也報它）、DIG_PATCH（挖掘開著但土牆圖塊沒載入，Basement.patched）。
 -- 回填（Basement.fillPre）的 FILL_NONE（不是本 MOD 挖的）、FILL_CLEAR（格上或會拆掉的土牆上有東西）、FILL_CUT（填了有
--- 地方走不到入口）、PART_UNLOADED（這座有一部分沒載入）、伺服器的 FILL_DENIED（沙盒 WhoCanFill 不給），客戶端的
--- FILL_STAND（找不到不會一起填掉的站位）。
+-- 地方走不到入口）、LAST_STAIR（填的是那一帶最後一座入口、下面有人；和拆同一座同一碼，字用拆除那句）、PART_UNLOADED
+-- （這座有一部分沒載入）、伺服器的 FILL_DENIED（沙盒 WhoCanFill 不給），客戶端的 FILL_STAND（找不到不會一起填掉的站位）。
 -- 不在表裡的碼退回 IGUI_MBLD_Refuse_Other 並附上碼，玩家回報時看得到。
 Messages.CODES = { OFF = true, NOT_ALLOWED = true, STATE = true, STALE = true, RATE_LIMITED = true,
     BAD_REQUEST = true, NO_INTENT = true, UNKNOWN = true, UNSUPPORTED = true, DISABLED = true, BAD_FACE = true,
@@ -77,6 +77,7 @@ end
 
 function Messages.refusal(code, ...)
     local extra = ...
+    if code == "LAST_STAIR" then return Messages.unbuildRefusal(code) end -- 回填入口會關住人：同拆除那句（等大家上來）
     if not Messages.CODES[code] then return getText("IGUI_MBLD_Refuse_Other", tostring(code)) end
     local key = "IGUI_MBLD_Refuse_" .. code
     -- 疊放的上限照這台最後收到的沙盒值（伺服器只送碼與格子）

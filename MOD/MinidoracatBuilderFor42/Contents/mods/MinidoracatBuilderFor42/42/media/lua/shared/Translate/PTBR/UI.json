@@ -22,7 +22,7 @@
   "UI_optionscreen_binding_MinidoracatBuilder_LayerUp": "Cursor de construção: um andar acima",
   "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "Cursor de construção: este andar",
   "UI_MinidoracatBuilder_ShowRoofsAlways": "Mostrar sempre os telhados do seu andar",
-  "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "Com ou sem uma ferramenta do Build Anything na mão, os beirais e telhados de varanda do seu andar não ficam transparentes. Só o seu andar; dormindo e em tela dividida, como no jogo base. Você pode atribuir uma tecla para alternar nas configurações de teclas.",
+  "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "Com ou sem uma ferramenta do Build Anything na mão, os beirais e telhados de varanda do seu andar não ficam transparentes. Só o seu andar; sem uma ferramenta do Build Anything na mão, dormindo e em tela dividida, como no jogo base. Você pode atribuir uma tecla para alternar nas configurações de teclas.",
   "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Alternar: mostrar sempre os telhados do seu andar",
   "UI_MinidoracatBuilder_UpperRoofs": "Telhados dos andares de cima",
   "UI_MinidoracatBuilder_UpperRoofs_Off": "Ocultos",
