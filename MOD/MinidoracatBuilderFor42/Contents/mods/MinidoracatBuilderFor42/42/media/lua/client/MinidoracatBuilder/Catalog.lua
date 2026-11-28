@@ -141,8 +141,8 @@ local function work(budget)
     return runKeys(budget)
 end
 
--- 地下室三項（Rules.DIG）的 ID 是借來的原版圖，原名、tileset 搜不到用途：入口排前面、挖一格排最後（namedMap 的順序
--- 不固定），再各加一條搜尋鍵「名稱|種類名|挖一格的名稱|basement dig」（搜地下室、挖、basement、dig 都中）
+-- 地下室四項（Rules.DIG）的 ID 是借來的原版圖，原名、tileset 搜不到用途：入口排前面、挖一格與回填排最後（同在 invisible_01；
+-- namedMap 的順序不固定），再各加一條搜尋鍵「名稱|種類名|挖一格的名稱|basement dig」（搜地下室、挖、basement、dig 都中）
 local function digKeys()
     local ks, sets = Index.kindSets.dig, Index.bucket.dig
     if not ks then return end
