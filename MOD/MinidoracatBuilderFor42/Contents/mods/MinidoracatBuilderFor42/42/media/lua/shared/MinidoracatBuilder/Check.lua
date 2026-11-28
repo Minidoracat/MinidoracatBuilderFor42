@@ -185,7 +185,8 @@ end
 -- opts.overlap：疊放模式（Place.check 的 overlap；只對 Place.OVERLAP 的種類有用）。玩家在建造視窗打開，隨請求送到伺服器
 -- （Server.intent 的 o），伺服器只帶這一欄（沒有 preview，照樣補格子、不查摘要）。開著時不找原地替換：玩家要的是疊上去。
 -- opts.memo（配 preview）：游標一次拖曳共用的空表（Cursor.preview 每次拖曳一張），每格都一樣的結果（項目解析、朝向、佔地、
--- 技能、單格的成本）只算一次。別次呼叫不帶它，照當下的設定重算。
+-- 技能、單格的成本；回填的整塊載入、塊裡的入口、格與格走不走得過，Basement.fillPre 的 memo.fill）只算一次。別次呼叫不帶它，
+-- 照當下的設定重算。
 -- opts.whole（配 preview，只有回填）：右鍵回填整座那一批共用的空表（Menu.fillAll 每次點一張；錨點一定是 Basement.fillOrder
 -- 排好的整座）。往下傳給 Basement.fillPre：照遠的先填不會切斷，跳過 FILL_CUT 的連通判斷，整塊的載入檢查每塊只掃一次。
 -- 伺服器 complete 不帶、也不從請求讀：伺服器逐格照全部檢查重算。
@@ -251,7 +252,7 @@ function Check.item(player, name, d, anchor, ...)
     -- 回填（Basement.fillPre）另一套：填的是入口樓梯的一片時整組補進 cells、sprites
     if name == Entry.DIG_FILL then
         local code, extra = MinidoracatBuilder.Basement.fillPre(player, cells, sprites, preview, planned,
-            preview and opts.whole or nil)
+            preview and opts.whole or nil, memo)
         if code then return code, extra, info end
     elseif entry.kind == "dig" then
         local B = MinidoracatBuilder.Basement

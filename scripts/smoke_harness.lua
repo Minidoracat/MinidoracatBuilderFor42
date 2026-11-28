@@ -33250,26 +33250,27 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
     local wOrd = {}
     for i, a in ipairs(Basement.fillOrder({ { X0 - 1, Y0 + 4, Z }, { X0 - 1, Y0 + 3, Z } })) do wOrd[i] = (a[1] - X0) .. "," .. (a[2] - Y0) end
     wOrd = table.concat(wOrd, " ")
-    -- whole＝true（右鍵「回填整座」的客戶端預覽）：不判切斷（整座照 fillOrder 由遠到近填）。memo（Check.item 的 opts.memo）：
-    -- 塊有沒有格子沒載入每塊只掃一次，同一張表第二個錨點照第一次的結果，新的一張表重掃
-    local function wholePre(m)
-        local c = Basement.fillPre(q, { { x = X0 - 1, y = Y0 + 4, z = Z, spr = FILL, role = "fill" } }, { FILL }, true, nil, true, m)
+    -- whole（右鍵「回填整座」的客戶端預覽，整批同一張表）：不判切斷（整座照 fillOrder 由遠到近填），整塊載入記在 whole、每塊只掃一次。
+    -- 游標拖曳不帶 whole、帶 memo（Check.item 的 opts.memo）：照判切斷，整塊載入記在 memo、同一次預覽只掃一次；新的一張表重掃
+    local function wholePre(w, m)
+        local c = Basement.fillPre(q, { { x = X0 - 1, y = Y0 + 4, z = Z, spr = FILL, role = "fill" } }, { FILL }, true, nil, w, m)
         return tostring(c)
     end
-    local wt = {}
-    local wDoor = wholePre(wt)
-    local scanned = wt.fill ~= nil and next(wt.fill.loaded) ~= nil
+    local wt, mt = {}, {}
+    local wDoor, mDoor = wholePre(wt, nil), wholePre(nil, mt)
+    local scanned = next(wt) ~= nil and mt.fill ~= nil and next(mt.fill.loaded) ~= nil
     local wKey = (X0 - 1) .. "," .. (Y0 + 3) .. "," .. Z
     local wSq = squares[wKey]
     squares[wKey] = nil
-    local wSame, wNew = wholePre(wt), wholePre({})
+    local wSame, wNew, mSame, mNew = wholePre(wt, nil), wholePre({}, nil), wholePre(nil, mt), wholePre(nil, {})
     squares[wKey] = wSq
     front.has = frontHas
     check(doorCut == "FILL_CUT" and wOrd == "-1,3 -1,4",
         "回填隔牆房間的門口格：牆後那間只剩這條路，FILL_CUT；回填順序照牆算步數，牆後那格先填（" .. doorCut .. " " .. wOrd .. "）")
-    check(wDoor == "nil" and scanned and wSame == "nil" and wNew == "PART_UNLOADED",
-        "回填整座的預覽（whole）：不判切斷；同一次預覽（memo）沒載入只掃一次、新的一次重掃（" .. wDoor .. " " .. tostring(scanned) .. " "
-        .. wSame .. " " .. wNew .. "）")
+    check(wDoor == "nil" and mDoor == "FILL_CUT" and scanned and wSame == "nil" and wNew == "PART_UNLOADED"
+        and mSame == "FILL_CUT" and mNew == "PART_UNLOADED",
+        "回填預覽：回填整座（whole）不判切斷、拖曳（memo）照判；同一張表沒載入只掃一次、新的一張重掃（"
+        .. table.concat({ wDoor, mDoor, tostring(scanned), wSame, wNew, mSame, mNew }, " ") .. "）")
 
     -- 大塊的預覽成本與 memo 對照：室南邊接一片 20×20（塊共 408 格）。
     -- ① 帶 memo 與不帶，同一批（拖 50 格、前面可填的算已填）逐格的拒絕碼一樣（含 FILL_CUT：室的兩格門口填了第二格就切斷南邊那片）
@@ -33313,14 +33314,16 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
             for gy = Y0 + 22, Y0 + 24 do if #drag < 50 then drag[#drag + 1] = { gx, gy, Z } end end
         end
         drag = Basement.fillOrder(drag)
+        collectgarbage("collect") -- 前面測試留下的垃圾不算進這次（量的是這一次預覽自己的成本）
         local t0 = os.clock()
         local dragCodes = run(drag, nil, {})
         local dragMs = (os.clock() - t0) * 1000
         local whole = {}
         for _, t in pairs(all) do whole[#whole + 1] = { t[1], t[2], Z } end
         whole = Basement.fillOrder(whole)
+        collectgarbage("collect")
         t0 = os.clock()
-        run(whole, true, {})
+        run(whole, {}, {})
         local wholeMs = (os.clock() - t0) * 1000
         Basement.remove(tiles)
         local dragOk = true
