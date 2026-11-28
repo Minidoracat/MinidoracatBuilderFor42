@@ -30,9 +30,19 @@ end
 Entry.STAIR_FLOOR = "carpentry_02_57"
 
 -- 挖地下室的三個項目 ID（使用者 2026-11-25 先照建議用原版引擎內部圖名；蓋出來的不是這張圖，佔地見 Entry.cells）。
--- 項目 ID 只在這裡定義，別處一律用這三個常數：入口（樓梯往南下、往東下，互為配對面）、挖這一格
-Entry.DIG_S, Entry.DIG_E, Entry.DIG_CELL = "underground_01_0", "underground_01_1", "invisible_01_0"
+-- 項目 ID 只在這裡定義，別處一律用這三個常數：入口（樓梯往南下、往東下，互為配對面）、挖這一格。
+-- 挖一格原本借 invisible_01_0，2026-11-28 換成沒有屬性、沒有貼圖的 invisible_01_1，讓出 invisible_01_0 當封頂（Entry.SEAL）
+Entry.DIG_S, Entry.DIG_E, Entry.DIG_CELL = "underground_01_0", "underground_01_1", "invisible_01_1"
 Rules.DIG[Entry.DIG_S], Rules.DIG[Entry.DIG_E], Rules.DIG[Entry.DIG_CELL] = true, true, true
+-- 看不見的封頂：引擎修玻璃屋頂時補的隱形地板（solidfloor，IsoRoofFixer.java:23,242），照一般地板蓋、拆，算進屋頂格數。
+-- 不列進目錄、吸管不收，只由室內檢查的「補封頂」放進藍圖；只准放在二樓以上、正下方有地板的格子（Check.item）
+Entry.SEAL = "invisible_01_0"
+-- 1.5.x 的挖一格（快選列、最愛、最近用過存的舊代號）：讀檔時換成 Entry.DIG_CELL（Favorites.parse）
+Entry.OLD_DIG_CELL = "invisible_01_0"
+-- 回填這一格：同一組隱形圖的下一張 invisible_01_2（tiledef 只寫了 _0 的屬性，其餘照 8×8 建成沒有屬性、沒有貼圖的圖，
+-- IsoWorld.java:707-713）。佔地同挖一格（角色 fill），入口樓梯的一片時整組一起填（Basement.fillPre）
+Entry.DIG_FILL = "invisible_01_2"
+Rules.DIG[Entry.DIG_FILL] = true
 -- 入口的木樓梯（頂、中、底片；原版木樓梯建造配方的圖，entity_carpentry_stairs.txt:21,28-30）：往南下是 N 型、往東下是 W 型
 local DIG_STAIRS = { [Entry.DIG_S] = { "carpentry_02_98", "carpentry_02_97", "carpentry_02_96" },
     [Entry.DIG_E] = { "carpentry_02_90", "carpentry_02_89", "carpentry_02_88" } }
@@ -43,6 +53,16 @@ for _, list in pairs(DIG_STAIRS) do
     for _, n in ipairs(list) do DIG_STAIR_PART[n] = true end
 end
 function Entry.digStair(name) return DIG_STAIR_PART[name] == true end
+-- sq 上的入口樓梯片（照圖認）；沒有回 nil
+function Entry.digStairOn(sq)
+    local objects = sq and sq:getObjects()
+    for i = 0, (objects and objects:size() or 0) - 1 do
+        local o = objects:get(i)
+        local spr = o:getSprite()
+        if spr and DIG_STAIR_PART[spr:getName()] then return o end
+    end
+    return nil
+end
 
 -- 佔一條格邊的種類：要對齊牆線、檢查那條邊空著。柱子不佔邊（NORTH／WEST 是空的；擋邊的圖 Rules 不列），
 -- 走 Place.check 的柱子分支
@@ -146,9 +166,11 @@ function Entry.resolve(name)
     local file = Sources.fileOf(id)
     local mod = Sources.isModFile(file) and Sources.map()[file] or nil
     local s = Entry.settings()
-    -- 挖地下室的三個項目借用原版的圖名，圖塊組、來源對它們沒有意義：只照種類開關（沙盒 KindDig）
+    -- 挖地下室的項目借用原版的圖名，圖塊組、來源對它們沒有意義：只照種類開關（沙盒 KindDig）。回填照拆除不看種類開關
+    -- （關掉挖掘後已經挖好的照樣填得回），只看 WhoCanFill：3（沒有人）當關掉；2（只有管理員）伺服器 notAllowed 擋
+    local on = name == Entry.DIG_FILL and tonumber(s.WhoCanFill) ~= 3 or name ~= Entry.DIG_FILL and Entry.kindSet(kind, s)
     if kind ~= "dig" and ((mod and disabledSources(s.DisabledSources)[mod]) or disabledTilesets(s.DisabledTilesets)[tileset])
-        or not Entry.kindSet(kind, s) then
+        or not on then
         return nil, "DISABLED"
     end
     if kind == "dig" and not MinidoracatBuilder.Basement.patched() then return nil, "DIG_PATCH" end
@@ -766,7 +788,7 @@ function Entry.cells(spr)
         local named = IsoSpriteManager.instance:getNamedMap()
         local dirt = named:get(MinidoracatBuilder.Place.DIRT) or spr
         local stairs = DIG_STAIRS[name]
-        if not stairs then return { { 0, 0, 0, dirt, "dig" } } end
+        if not stairs then return { { 0, 0, 0, dirt, name == Entry.DIG_FILL and "fill" or "dig" } } end
         local dx, dy = 0, 1
         if name == Entry.DIG_E then dx, dy = 1, 0 end
         local px, py = dy, dx
@@ -862,12 +884,17 @@ function Entry.edgeNorth(kind, spr)
 end
 
 -- 一格的施工時間（timed action 的 tick，伺服器每 tick 20 ms）。照原版建造：200 − 木工等級 × 5（BuildAction.java:84-99）。
--- 樓梯一個動作蓋整組；坡道一組 20 片，一個動作的時間照樓梯的兩倍。挖地下室不看技能：挖一格 5 秒、入口 30 秒
--- （第三個參數＝項目 ID，只有 dig 要傳；用 ... 接，其他種類的呼叫端不必補 nil）
+-- 樓梯一個動作蓋整組；坡道一組 20 片，一個動作的時間照樓梯的兩倍。挖地下室不看技能：挖一格 5 秒、入口 30 秒；回填一格 5 秒，
+-- 填的是入口樓梯（整組一起填）30 秒（第三個參數＝項目 ID，只有 dig 要傳；第四個＝原點 { x, y, z }，回填要傳；用 ... 接，
+-- 其他種類的呼叫端不必補 nil）
 local TIME = { floor = 120, wall = 200, windowFrame = 200, doorFrame = 200, fence = 150, door = 150, window = 100,
     stairs = 200, ramp = 400, roof = 120, post = 200 }
 function Entry.duration(kind, player, ...)
-    local name = ...
+    local name, at = ...
+    if kind == "dig" and name == Entry.DIG_FILL then
+        local sq = type(at) == "table" and getCell():getGridSquare(at[1], at[2], at[3])
+        return sq and Entry.digStairOn(sq) and 1500 or 250
+    end
     if kind == "dig" then return name and DIG_STAIRS[name] and 1500 or 250 end
     local level = player and player:getPerkLevel(Perks.Woodwork) or 0
     return math.max(20, (TIME[kind] or 100) - level * 5)

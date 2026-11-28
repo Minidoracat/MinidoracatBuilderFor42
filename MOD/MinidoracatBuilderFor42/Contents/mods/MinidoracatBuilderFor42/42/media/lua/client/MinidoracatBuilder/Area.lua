@@ -1,6 +1,6 @@
 -- 一區拆除（設計稿，使用者 2026-11-01 選「本工具拆的＋原版拆解的」）：右鍵「拆除一區...（建造工坊）」→
 -- 拖長方形（Cursor.startArea，只用滑鼠）→ 放開跳確認面板（照頁籤分種類勾選）→ 一張清單送出（Client.dismantleMany）→
--- 輪完或停下跳總結通知。範圍是玩家那一層，另收正上方那層的屋頂（從屋裡框地板拆得到頭上那片，同 Menu.targets）。
+-- 輪完或停下跳總結通知。範圍是玩家那一層，另收正上方那層的屋頂與封頂（從屋裡框地板拆得到頭上那片，同 Menu.targets）。
 -- 這裡的判斷只給畫面用：能不能拆、退什麼料由伺服器照清單一件一件重查（Server.dismantle）；原版拆解照原版動作自己查。
 require "MinidoracatBuilder/Entry"
 require "MinidoracatBuilder/Dismantle"
@@ -20,7 +20,8 @@ local PAD, GAP = 8, 6
 -- 一區拆除的預覽不再照時間過期：同一個範圍、世界戳記（Area.stamp）沒變就回同一份（游標拖曳中停住才問、按住不動每秒問一次）
 
 -- 拆的順序（設計稿）：先拆掛在上面的，再拆家具、牆，最後拆屋頂、地板（水面跟地板一起填平）；同一順位由上層往下。
--- 二樓地板上有東西時不給拆（FLOOR_IN_USE），照這個順序拆到它時上面已經空了。表外的種類算 2
+-- 二樓地板上有東西時不給拆（FLOOR_IN_USE），照這個順序拆到它時上面已經空了：預覽把同一批排在前面、能送的那幾件
+-- 當作已經拆掉（Area.collect 的 gone），地板記下靠哪幾件（t.needs），那幾件沒勾或沒送就照舊擋（live）。表外的種類算 2
 local ORDER = {
     floorOverlay = 1, wallOverlay = 1, wallObject = 1, windowObject = 1, attached = 1, overlay = 1,
     furniture = 2, container = 2, solid = 2, light = 2,
@@ -49,7 +50,8 @@ function Area.route(obj, ...)
 end
 
 -- sq 上本 MOD 蓋的每一件 → out：{ obj 或 overlay, kind, route, name＝sprite 名稱, plan（builder 才有） }。
--- 同一件（多格、樓梯三片）只收一次（seen）。roof＝true：正上方那層，只收本工具拆的屋頂。memo 見 Dismantle.classOf
+-- 同一件（多格、樓梯三片）只收一次（seen）。roof＝true：正上方那層，只收本工具拆的屋頂與封頂（Entry.SEAL；z >= 1，
+-- 地板分支只查 STAIRS_TOP／FLOOR_IN_USE，不看人）。memo 見 Dismantle.classOf
 function Area.scan(sq, seen, out, roof, ...)
     local memo = ...
     if not sq then return end
@@ -58,7 +60,8 @@ function Area.scan(sq, seen, out, roof, ...)
         local o = objects:get(i)
         if not seen[o] then
             local route, kind = Area.route(o, memo)
-            if route and (not roof or (route == "builder" and kind == "roof")) then
+            if route and (not roof or (route == "builder"
+                and (kind == "roof" or o:getSprite():getName() == Entry.SEAL))) then
                 local t = { obj = o, kind = kind, route = route, name = o:getSprite():getName() }
                 if route == "builder" then
                     t.plan = Dismantle.plan(o, kind)
@@ -115,6 +118,9 @@ Area.sendable = sendable
 -- 範圍內（玩家那一層，含正上方那層的屋頂）本 MOD 蓋的每一件，照 ORDER 與 z 由上往下排（同一順位照掃到的順序；
 -- 照順位、層分桶再接起來，不用 table.sort，家族規則）。每件另有 x, y, z（那件所在的格子）、tab、code／extra（預覽就知道
 -- 拆不了的：builder 照 Dismantle.check 的 preview，scrap 照原版 canScrapObject）。
+-- 排在前面、能送的那幾件拆掉的物件記進 gone，後面的 Dismantle.check 不把它們算成二樓地板上的東西（伺服器照清單順序一件一件
+-- 重查，前面那件真的拆了，輪到地板時格上就空了；沒拆掉照舊 FLOOR_IN_USE、地板不動）。二樓以上的地板因此才放行的，
+-- t.needs＝它靠的那幾件（live 照勾選再判）。
 -- limit：照順序查到這麼多件能送的就停，後面的不查（反正一次只送前 limit 件；游標預覽大範圍不必每件都查）。
 -- 一次 collect 內照圖名記住種類與拆除方式、照圖名組合記住缺的工具（Dismantle.classOf、Dismantle.check 的 toolMemo）：
 -- 結果和每件重算一樣，下一次 collect 重新開始（背包、沙盒變了照新的算）
@@ -142,16 +148,43 @@ function Area.collect(x1, y1, x2, y2, z, player, ...)
         end
         bucket[#bucket + 1] = t
     end
-    local list, ok = {}, 0
+    local list, ok, gone, goneBy = {}, 0, {}, {}
     for b = 2, 13 do
         for _, t in ipairs(buckets[b] or {}) do
             if not limit or ok < limit then
                 if t.route == "builder" then
-                    t.code, t.extra = Dismantle.check(player, t.kind, t.plan, true, tools)
+                    t.code, t.extra = Dismantle.check(player, t.kind, t.plan, true, tools, gone)
                 elseif t.route == "scrap" then
                     t.code = scrapCode(player, t.obj)
                 end
-                if sendable(t) then ok = ok + 1 end
+                if sendable(t) then
+                    ok = ok + 1
+                    if t.kind == "floor" and t.route == "builder" then
+                        local seenNeed = {}
+                        for _, p in ipairs(t.plan.remove) do
+                            local sq = p:getSquare()
+                            local objects = sq and sq:getZ() > 0 and sq:getObjects()
+                            for i = 0, (objects and objects:size() or 0) - 1 do
+                                local by = goneBy[objects:get(i)]
+                                if by and not seenNeed[by] then
+                                    seenNeed[by] = true
+                                    t.needs = t.needs or {}
+                                    t.needs[#t.needs + 1] = by
+                                end
+                            end
+                        end
+                    end
+                    local parts = t.plan and t.plan.remove
+                    if not parts and t.obj then
+                        local grid = t.obj:getSpriteGridObjectsIncludingSelf(ArrayList.new())
+                        parts = {}
+                        for j = 0, grid:size() - 1 do parts[#parts + 1] = grid:get(j) end
+                    end
+                    for _, o in ipairs(parts or {}) do
+                        gone[o] = true
+                        goneBy[o] = t
+                    end
+                end
             end
             list[#list + 1] = t
         end
@@ -159,20 +192,35 @@ function Area.collect(x1, y1, x2, y2, z, player, ...)
     return list
 end
 
+-- 照勾選（on）這件會不會送：能送、頁籤勾著、它靠的前面那幾件（t.needs）也會送。memo＝{ [件] = true/false }，
+-- 同一份清單照順序問（needs 一定排在前面）
+local function live(t, on, memo)
+    local v = memo[t]
+    if v ~= nil then return v end
+    v = sendable(t) and on[t.tab] == true
+    for _, n in ipairs(v and t.needs or {}) do v = v and live(n, on, memo) end
+    memo[t] = v
+    return v
+end
+
 -- 確認面板的數字。on＝{ [頁籤] = 勾著 }。回 { tabs＝每個頁籤勾了幾件, all＝每個頁籤能拆幾件（不看勾選）,
--- n＝勾了幾件, skip＝{ [碼] = 件數 }（預覽就擋下的）, scrap＝能拆的件裡幾件照原版拆解, pickup, smash（只能大錘砸、
--- 原版移除窗簾） }。退多少要拆了才知道（一樓地板、燈的退料只在伺服器帳本），面板不估，拆完的通知才寫實際退了什麼
+-- n＝勾了幾件, skip＝{ [碼] = 件數 }（預覽就擋下的；勾著但靠的前面那幾件沒勾的二樓地板算 FLOOR_IN_USE）,
+-- scrap＝能拆的件裡幾件照原版拆解, pickup, smash（只能大錘砸、原版移除窗簾） }。退多少要拆了才知道（一樓地板、燈的退料
+-- 只在伺服器帳本），面板不估，拆完的通知才寫實際退了什麼
 function Area.summary(list, on)
     local s = { tabs = {}, all = {}, n = 0, skip = {}, scrap = 0, pickup = 0, smash = 0 }
+    local memo = {}
     for _, t in ipairs(list) do
         if t.code then
             s.skip[t.code] = (s.skip[t.code] or 0) + 1
         elseif sendable(t) then
             s.all[t.tab] = (s.all[t.tab] or 0) + 1
             if t.route == "scrap" then s.scrap = s.scrap + 1 end
-            if on[t.tab] then
+            if live(t, on, memo) then
                 s.tabs[t.tab] = (s.tabs[t.tab] or 0) + 1
                 s.n = s.n + 1
+            elseif on[t.tab] then
+                s.skip.FLOOR_IN_USE = (s.skip.FLOOR_IN_USE or 0) + 1
             end
         elseif t.route == "pickup" then
             s.pickup = s.pickup + 1
@@ -187,9 +235,11 @@ local function maxItems()
     return math.max(1, math.floor(tonumber(Entry.settings().MaxCellsPerDrag) or 32))
 end
 
--- 送給 Client.dismantleMany 的一件。t＝Area.scan／Menu.targets 的一項
+-- 送給 Client.dismantleMany 的一件。t＝Area.scan／Menu.targets 的一項。物件已經不在格子上（面板、選單開著時被別人拆掉）
+-- 回 nil（Area.pick 照樣跳過）
 function Area.item(t)
     local sq = t.overlay and t.overlay.sq or t.obj:getSquare()
+    if not sq then return nil end
     local own = {}
     for i, o in ipairs(t.plan and t.plan.remove or {}) do own[i] = o:getSquare() end
     return { x = sq:getX(), y = sq:getY(), z = sq:getZ(), name = t.name, kind = t.kind,
@@ -216,9 +266,9 @@ local cache = { key = nil, stamp = nil, out = nil }
 -- 世界戳記：範圍（玩家那層與上一層）每格的物件數、每件容器裡的件數、每件掛的附加圖張數（地板的地面覆蓋、牆上的疊圖），
 -- 地板防護會看的格子有沒有人站著，加上玩家背包件數與建造作弊。
 -- 拆完、別人蓋了或拆了、容器放進拿出、工具進出背包都會變，預覽照它決定要不要重算。整區 3,200 格約幾毫秒，比重算便宜。
--- 有沒有人站著只看 Dismantle.check 地板分支會查的格子：玩家那一層（上一層 Area.scan 只收屋頂，不走地板分支）、z <= 0、
--- 正下方那一層有格子。用和預覽同一個 me（沒開建造作弊＝玩家本人不算，作弊＝全算），所以「只有自己」和「只有別人」
--- 分得出來；別處（含站在地下室時頭頂的地面）有人走動不重算。
+-- 有沒有人站著只看 Dismantle.check 會查佔用的格子：玩家那一層（上一層 Area.scan 只收屋頂與 z >= 1 的封頂，不看人）、z <= 0、
+-- 正下方那一層有格子（地板分支），或範圍就在地下一層（入口樓梯三片）。用和預覽同一個 me（沒開建造作弊＝玩家本人不算，
+-- 作弊＝全算），所以「只有自己」和「只有別人」分得出來；別處（含站在地下室時頭頂的地面）有人走動不重算。
 -- ponytail：同一格的東西原地換成別款（件數不變）認不出來，要等範圍變了才重算；放開時一律重新 collect、伺服器也一件一件重查
 function Area.stamp(x1, y1, x2, y2, z, player)
     local cell, s = getCell(), 0
@@ -239,7 +289,7 @@ function Area.stamp(x1, y1, x2, y2, z, player)
                         local list = o:getAttachedAnimSprite()
                         if list then n = n + 4096 * list:size() end
                     end
-                    local guarded = dz == 0 and z <= 0 and cell:getGridSquare(x, y, z - 1) ~= nil
+                    local guarded = dz == 0 and z <= 0 and (z == -1 or cell:getGridSquare(x, y, z - 1) ~= nil)
                     n = n * 2 + ((guarded and occupied(sq, me)) and 1 or 0)
                 end
                 s = (s * 31 + n) % 2147483629
@@ -317,12 +367,12 @@ end
 
 -- ---------------------------------------------------------------- 送出與總結
 
--- 照清單順序取勾著的、能送的，最多 MaxCellsPerDrag 件
+-- 照清單順序取會送的（live：勾著、能送、靠的前面那幾件也會送），最多 MaxCellsPerDrag 件（needs 排在前面，先取到）
 function Area.pick(list, on, max)
-    local items = {}
+    local items, memo = {}, {}
     for _, t in ipairs(list) do
         if #items >= max then break end
-        if sendable(t) and on[t.tab] then items[#items + 1] = Area.item(t) end
+        if live(t, on, memo) then items[#items + 1] = Area.item(t) end
     end
     return items
 end
@@ -367,7 +417,7 @@ function Panel:go()
     local items = Area.pick(self.list, self.on, self.max)
     if #items == 0 then return end
     self.win:close()
-    Area.send(getSpecificPlayer(self.playerNum), items, self.skip)
+    Area.send(getSpecificPlayer(self.playerNum), items, Area.summary(self.list, self.on).skip)
 end
 
 local function discard(p)

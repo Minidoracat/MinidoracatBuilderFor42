@@ -84,7 +84,12 @@
     "Sandbox_MinidoracatBuilder_KindPlant": "Rośliny",
     "Sandbox_MinidoracatBuilder_KindPlant_tooltip": "Rośliny ozdobne, trawa i dzikie kwiaty. Tylko ozdoba.\nWyłączone: gracze tego nie widzą i nie mogą tego budować. To, co już zbudowano, zostaje i nadal można to rozmontować.",
     "Sandbox_MinidoracatBuilder_KindDig": "Piwnice",
-    "Sandbox_MinidoracatBuilder_KindDig_tooltip": "Gdy włączone, gracze mogą wykopać piwnicę: na poziomie gruntu zrobić wejście z drewnianymi schodami, a potem poszerzać ją pole po polu. Do kopania wystarczy łopata, która się przy tym zużywa; bez umiejętności. Wejście wymaga też materiałów na drewniane schody. Jeśli zainstalowano Basement Building, kop za jego pomocą. Domyślnie wyłączone.\nWyłączone: gracze nie widzą kopania i nie mogą go używać. Wykopanego miejsca nie da się zasypać; istniejące piwnice zostają bez zmian.",
+    "Sandbox_MinidoracatBuilder_KindDig_tooltip": "Gdy włączone, gracze mogą wykopać piwnicę: na poziomie gruntu zrobić wejście z drewnianymi schodami, a potem poszerzać ją pole po polu. Do kopania wystarczy łopata, która się przy tym zużywa; bez umiejętności. Wejście wymaga też materiałów na drewniane schody. Jeśli zainstalowano Basement Building, kop za jego pomocą. Domyślnie wyłączone.\nWyłączone: gracze nie widzą kopania i nie mogą go używać. Istniejące piwnice zostają bez zmian i nadal można je zasypać (zobacz „Kto może zasypywać piwnice”).",
     "Sandbox_MinidoracatBuilder_KindWater": "Woda",
+    "Sandbox_MinidoracatBuilder_WhoCanFill": "Kto może zasypywać piwnice",
+    "Sandbox_MinidoracatBuilder_WhoCanFill_tooltip": "Kto może zasypać wykopane pola piwnicy.\nJak rozbiórka: każdy, kto może tam rozbierać (Kto może budować i zasady schronień).\nTylko administratorzy: tylko gracze, którym wolno używać cheatów budowania.\nNikt: zasypywanie jest wyłączone.\nDziała też, gdy kopanie piwnic jest wyłączone.",
+    "Sandbox_MinidoracatBuilder_WhoCanFill_option1": "Jak rozbiórka",
+    "Sandbox_MinidoracatBuilder_WhoCanFill_option2": "Tylko administratorzy",
+    "Sandbox_MinidoracatBuilder_WhoCanFill_option3": "Nikt",
     "Sandbox_MinidoracatBuilder_KindWater_tooltip": "Gdy włączone, gracze mogą na poziomie gruntu wykopać wodę w naturalnym podłożu, takim jak trawa lub ziemia. Wystarczy łopata: bez materiałów i bez umiejętności. Woda blokuje ludzi i zombie, daje skażoną wodę i można w niej łowić ryby. Rozmontowanie przywraca pierwotne podłoże. Domyślnie wyłączone.\nWyłączone: gracze tego nie widzą i nie mogą tego budować. To, co już zbudowano, zostaje i nadal można to rozmontować."
 }

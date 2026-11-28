@@ -13,6 +13,7 @@ require "MinidoracatBuilder/Messages"
 require "MinidoracatBuilder/Client"
 require "MinidoracatBuilder/Area"
 require "MinidoracatBuilder/Recipes"
+require "MinidoracatBuilder/Indoor"
 
 local Dismantle, Names = MinidoracatBuilder.Dismantle, MinidoracatBuilder.Names
 local Messages, Client = MinidoracatBuilder.Messages, MinidoracatBuilder.Client
@@ -20,7 +21,7 @@ local Entry, Area, Recipes = MinidoracatBuilder.Entry, MinidoracatBuilder.Area, 
 local Menu = MinidoracatBuilder.Menu or {}
 MinidoracatBuilder.Menu = Menu
 
--- 點到的格子上、以及正上方那格的屋頂（在上一層的屋頂從底下點不到：從屋裡點地板就拆得到頭上那片），本 MOD 蓋的東西，
+-- 點到的格子上、以及正上方那格的屋頂與封頂（在上一層的從底下點不到：從屋裡點地板就拆得到頭上那片），本 MOD 蓋的東西，
 -- 含點到的格子上本 MOD 掛的地面覆蓋與牆上疊圖（Dismantle.overlays）。同一件（多格、樓梯三片）只列一次（Area.scan）。
 -- 回 targets, others：targets＝本工具拆的 { obj 或 overlay, kind, plan, name＝sprite 名稱, route = "builder" }；
 -- others＝不歸本工具拆的（點到的格子上，route＝pickup／scrap／none／sheet，見 Area.route）
@@ -41,8 +42,10 @@ function Menu.targets(worldobjects)
     return out, others
 end
 
+-- 選單開著時那件可能已被別人拆掉（Area.item 回 nil）：什麼都不送
 function Menu.onPick(player, t)
-    Client.dismantleMany(player, { Area.item(t) })
+    local it = Area.item(t)
+    if it then Client.dismantleMany(player, { it }) end
 end
 
 -- 停上去亮出那件的每一片、離開熄（原版 ISDisassembleMenu.createMenu 的 onHighlight 寫法；ISContextMenu.lua:236-240 呼叫）。
@@ -102,9 +105,9 @@ local function addOther(context, label, t)
     return opt
 end
 
--- 能原地換掉的那件（設計稿；和 Dismantle.replaceable 同一份條件）
+-- 能原地換掉的那件（設計稿；和 Dismantle.replaceable 同一份條件）。封頂看不見、只從樓下點得到，站樓下會以為在換腳下的地板：不列
 local function swappable(t)
-    return t.obj ~= nil and Dismantle.replaceableOld(t.kind, t.obj, t.plan)
+    return t.obj ~= nil and t.name ~= Entry.SEAL and Dismantle.replaceableOld(t.kind, t.obj, t.plan)
 end
 
 -- 「換成...」：打開建造視窗，只列和那件同一組、同材料的款式（Window.openReplace）
@@ -202,10 +205,11 @@ function Menu.pickTile(playerNum, name)
     if W and W.open(playerNum) then W.setQuery(name) end
 end
 
--- 挖地下室的三個項目 ID 借用原版的圖名（Rules.DIG）：世界上本來就有同名的物件（引擎補的隱形地板、地圖的地下土塊），
--- 點到的是它們，不是本 MOD 能蓋的東西：照有挖掘之前一樣當不能蓋的原版圖（同 Rules.kindOf 的 UNLISTED：LUA）
+-- 挖地下室的三個項目 ID 借用原版的圖名（Rules.DIG）：世界上本來就有同名的物件（地圖的地下土塊），點到的是它們，
+-- 不是本 MOD 能蓋的東西：照有挖掘之前一樣當不能蓋的原版圖（同 Rules.kindOf 的 UNLISTED：LUA）。
+-- 封頂（Entry.SEAL，引擎補的或本工具補的隱形地板）也不收：只由室內檢查的補封頂放
 local function why(name)
-    if MinidoracatBuilder.Rules.DIG[name] then return "LUA" end
+    if MinidoracatBuilder.Rules.DIG[name] or name == Entry.SEAL then return "LUA" end
     return Entry.why(name)
 end
 
@@ -283,8 +287,32 @@ function Menu.root(context)
     return sub
 end
 
+-- 回填整座：點了才逐格預覽（Cursor.preview：同游標拖一片的順序與檢查，Basement.fillOrder 由遠到近、入口最後），有一格不能填
+-- 就說第一個原因、整座不送；都能填就排成手拖的一組（Queue.push 照 MaxCellsPerDrag 分批，伺服器逐格照現況重驗）
+function Menu.fillAll(player, tiles)
+    local B, anchors = MinidoracatBuilder, {}
+    for _, t in pairs(tiles) do anchors[#anchors + 1] = { t[1], t[2], -1, 0 } end
+    anchors = B.Basement.fillOrder(anchors)
+    for _, r in ipairs(B.Cursor.preview(player, Entry.DIG_FILL, 0, anchors, nil)) do
+        if r.code then return Messages.toast(player, Messages.refusal(r.code, r.extra)) end
+    end
+    B.Queue.push(player, Entry.DIG_FILL, anchors)
+end
+
+-- 點在地下室的格子（或入口的洞）上、回填沒關（Entry.resolve：WhoCanFill 不是「沒有人」）就加「回填整座（N 格）」
+local function addFillAll(context, player, sq)
+    local tiles = Entry.resolve(Entry.DIG_FILL) and MinidoracatBuilder.Basement.tilesAt(sq:getX(), sq:getY(), sq:getZ())
+    if not tiles then return end
+    local n = 0
+    for _ in pairs(tiles) do n = n + 1 end
+    local opt = context:addOption(getText("IGUI_MBLD_Menu_FillAll", tostring(n)), player, Menu.fillAll, tiles)
+    opt.toolTip = ISWorldObjectContextMenu.addToolTip()
+    opt.toolTip.description = getText("IGUI_MBLD_Menu_FillAll_tooltip")
+end
+
 -- 拆除：一件直接列「拆除：名稱」，好幾件時展開成子選單、每件寫名稱（不歸本工具拆的排在後面、變灰）。
--- 有本 MOD 蓋的東西時另加「拆除一區...」（手把不開：長方形游標只用滑鼠）與能原地換的「換成...」。挑圖塊：一律子選單
+-- 有本 MOD 蓋的東西時另加「拆除一區...」（手把不開：長方形游標只用滑鼠）與能原地換的「換成...」。挑圖塊：一律子選單。
+-- 點到格子就加「這裡算室內嗎？」（Indoor.open，空地上也列：自建房子不算室內時從這裡查、補封頂）
 function Menu.fill(playerNum, context, worldobjects, test)
     local player = getSpecificPlayer(playerNum)
     if not player or player:getVehicle() then return end
@@ -292,10 +320,15 @@ function Menu.fill(playerNum, context, worldobjects, test)
     local tiles = MinidoracatBuilder.Window and Menu.tiles(worldobjects) or {}
     local n = #targets + #others
     local boxes = Menu.planBoxes(worldobjects)
-    if n == 0 and #tiles == 0 and #boxes == 0 then return end
+    local isq = worldobjects[1] and worldobjects[1]:getSquare()
+    if n == 0 and #tiles == 0 and #boxes == 0 and not isq then return end
     if test then return ISWorldObjectContextMenu.setTest() end -- 手把：有選項就回報（ISWorldObjectContextMenu.lua:122-125）
     context = Menu.root(context) -- 以下全部加進父項目；原本的子選單變成第二層
     addBoxes(context, playerNum, boxes)
+    if isq then
+        context:addOption(getText("IGUI_MBLD_Menu_Indoor"), playerNum, MinidoracatBuilder.Indoor.open, isq)
+        addFillAll(context, player, isq)
+    end
     if n == 0 and #tiles == 0 then return end
     local left, lines = unbuildLeft(player), {}
     if left > 0 then lines[1] = getText("IGUI_MBLD_Menu_CancelsUnbuild", tostring(left)) end

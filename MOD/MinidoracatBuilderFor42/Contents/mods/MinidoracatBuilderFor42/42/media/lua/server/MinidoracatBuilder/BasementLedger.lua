@@ -112,25 +112,31 @@ SGlobalObjectSystem.RegisterSystemClass(BasementLedger)
 
 local function areaOf(x, y) return math.floor(x / Basement.AREA), math.floor(y / Basement.AREA) end
 
--- 指令推給所在大區與 tiles 任一格的大區相距不到一區（3×3）的連線玩家
-local function sendNear(cmd, args, tiles)
+-- 所在大區與 tiles 任一格的大區相距不到一區（3×3）的連線玩家，每人呼叫一次 fn(玩家)
+local function eachNear(tiles, fn)
     local areas, seen = {}, {}
     for _, t in ipairs(tiles) do
         local ax, ay = areaOf(t[1], t[2])
         local k = ax .. "," .. ay
         if not seen[k] then seen[k], areas[#areas + 1] = true, { ax, ay } end
     end
-    local Server, players = MinidoracatBuilder.Server, getOnlinePlayers()
+    local players = getOnlinePlayers()
     for i = 0, players:size() - 1 do
         local p = players:get(i)
         local px, py = areaOf(p:getX(), p:getY())
         for _, a in ipairs(areas) do
             if math.abs(px - a[1]) <= 1 and math.abs(py - a[2]) <= 1 then
-                Server.send(p, cmd, args)
+                fn(p)
                 break
             end
         end
     end
+end
+
+-- 指令推給所在大區與 tiles 任一格的大區相距不到一區（3×3）的連線玩家
+local function sendNear(cmd, args, tiles)
+    local Server = MinidoracatBuilder.Server
+    eachNear(tiles, function(p) Server.send(p, cmd, args) end)
 end
 
 -- 洞那格：拿掉地板與草、可移除的植物（上下才看得到、走得通），格邊的牆與掛件留著
@@ -157,6 +163,22 @@ local function openHole(sq)
     sq:RecalcAllWithNeighbours(true)
     if gone then Place.repush(sq, nil) end
     return had
+end
+
+-- 補洞（openHole 的反向；拆入口樓梯、回填入口格時用）：sq＝z=0 那格。已經有地板回 true；沒有就鋪泥土地（Place.DIRT），
+-- 確認真的放上去了才算（引擎丟的例外 Kahlua 只記 log、回 nil，同 Place 的 layFloor；半套的拿掉），重算、補推區域資料。
+-- 回 true, 新鋪的地板（本來就有地板時 nil；呼叫端要復原時拆它）或 false, 原因
+function BasementLedger.closeHole(sq)
+    if sq:getFloor() then return true, nil end
+    local obj = sq:addFloor(Place.DIRT)
+    if not (obj and sq:getObjects():contains(obj)) then
+        local left = sq:getFloor()
+        if left then sq:transmitRemoveItemFromSquare(left, false) end
+        return false, "hole not closed at " .. sq:getX() .. "," .. sq:getY() .. "," .. sq:getZ()
+    end
+    sq:RecalcAllWithNeighbours(true)
+    Place.repush(sq, nil)
+    return true, obj
 end
 
 -- 帳本寫好之後的一步：出錯只記 log、不丟錯。回 pcall 的結果
@@ -298,8 +320,10 @@ local rev = 0
 
 -- 這位玩家所在大區與周圍一圈（3×3）的地下室，一塊一個房間清單 { { x, y, w, h, ... }, ... }（每間一組矩形），分段送（指令
 -- basements：{ ax, ay, i＝第幾段, n＝共幾段, v＝修訂號（每段一樣）, b＝這一段的塊 }；沒有地下室也送一段空的 i＝1、n＝1、
--- b＝{}）。位置只用連線玩家自己的座標
-function BasementLedger.send(player)
+-- b＝{}）。位置只用連線玩家自己的座標。選用的第二個參數 filled＝true（回填之後推的）：每段多帶 f＝true，客戶端連還在等 block
+-- 的格子一起照快照換（Basement.reset 的 force）
+function BasementLedger.send(player, ...)
+    local filled = ... == true or nil
     local ax, ay = areaOf(player:getX(), player:getY())
     local segs, cur, count = {}, {}, 0
     for _, list in ipairs(Basement.area(ax, ay)) do
@@ -312,8 +336,50 @@ function BasementLedger.send(player)
     segs[#segs + 1] = cur
     local Server = MinidoracatBuilder.Server
     for i, b in ipairs(segs) do
-        Server.send(player, "basements", { ax = ax, ay = ay, i = i, n = #segs, v = rev, b = b })
+        Server.send(player, "basements", { ax = ax, ay = ay, i = i, n = #segs, v = rev, b = b, f = filled })
     end
+end
+
+-- Server.complete 回填（Basement.fillPre 驗過：格子都在集合、那一塊整塊載入、填了不切斷、格上只剩本 MOD 挖出來的）。
+-- unstair(物件)＝拆這一組入口樓梯（Server 的 fillStairs：照拆除先把正上方的洞補成泥土地、拆三片與平台，回退料表；出錯往上丟）。
+-- 帳本刪掉之前不做別的：拆樓梯出錯往上丟（Server.complete 回 INTERNAL、不磨鏟子）。帳本刪了就算填好：之後每一步（拿掉泥土地、
+-- 集合拿掉、補土牆、同步）出錯只記 log，漏掉的照帳本在下一次開服補上。同步：單機重算畫面高度；專用伺服器修訂號加 1、
+-- 附近的玩家各推一份快照（帶 f，剛挖還在等 block 的格子也照它拿掉；之後到的舊 block 照修訂號丟掉）。回退料表（沒拆樓梯是 nil）
+function BasementLedger.fill(player, cells, unstair)
+    local cell, tiles, piece = getCell(), {}, nil
+    for i, c in ipairs(cells) do
+        tiles[i] = { c.x, c.y }
+        piece = piece or MinidoracatBuilder.Entry.digStairOn(cell:getGridSquare(c.x, c.y, Z))
+    end
+    local refund = piece and unstair(piece) or nil
+    for _, t in ipairs(piece and tiles or {}) do -- 樓梯有一片沒拆掉（不是本工具的）：不填，免得埋在土裡
+        if MinidoracatBuilder.Entry.digStairOn(cell:getGridSquare(t[1], t[2], Z)) then
+            error("entrance stairs left at " .. t[1] .. "," .. t[2])
+        end
+    end
+    for _, t in ipairs(tiles) do
+        local k = Store.pos(t[1], t[2], Z)
+        if k then S:del(k) end
+    end
+    for _, t in ipairs(tiles) do
+        step("unfloor", function() -- 挖的時候鋪的泥土地（fillPre 驗過格上只剩本 MOD 挖出來的）
+            local sq = cell:getGridSquare(t[1], t[2], Z)
+            local objects = sq and sq:getObjects()
+            for i = (objects and objects:size() or 0) - 1, 0, -1 do
+                local o = objects:get(i)
+                local spr = o:getSprite()
+                if spr and spr:getName() == Place.DIRT and o:isFloor() then sq:transmitRemoveItemFromSquare(o) end
+            end
+        end)
+    end
+    step("remove", Basement.remove, tiles)
+    step("edges", Basement.fixAround, tiles)
+    step("sync", function()
+        if not isServer() then return Basement.recalcZ() end
+        rev = rev + 1
+        eachNear(tiles, function(p) BasementLedger.send(p, true) end)
+    end)
+    return refund
 end
 
 -- 一塊有新格子或分房變了、伺服器那一批登錄之後（Basement.growLater／patrol）：修訂號加 1，整塊推給附近的玩家（指令 block：

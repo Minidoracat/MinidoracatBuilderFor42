@@ -133,13 +133,65 @@ local function range(ax, ay)
     return (ax - 1) * A, (ay - 1) * A, (ax + 2) * A, (ay + 2) * A
 end
 
+-- 拿掉的格子 (x, y) 摘房間：引擎重登錄只替新矩形裡、已載入的格子掛房間，不摘舊的（客戶端與單機 BuildingRoomsEditor.updateSquares；
+-- 專用伺服器連掛都是 hang 自己掛），舊格會一直指著已清掉的舊房間（探針 P3、P5：專用伺服器按那格的開關 NPE，客戶端那格算室內）。
+-- 沒載入的不用摘：讀進時沒有本 MOD 的房間會掛到它（onChunk 只掛 bof 的格子）；房號已經是 -1 的也不用（getRoom 照它回 null，
+-- IsoGridSquare.java:9220-9222）
+local function unhang(x, y)
+    local cell = getCell()
+    local sq = cell and cell:getGridSquare(x, y, Z)
+    if not sq or sq:getRoomID() == -1 then return end
+    sq:setRoomID(-1)
+    sq:setRoom(nil)
+    sq:RecalcProperties()
+end
+
+-- 從集合拿掉 gone（鍵的陣列，都在集合裡）：連通塊整份重算（房號照舊分）；拿掉的格子摘房間、不再算開關格、從它登錄進的那一棟
+-- 移除、不再算登錄過（之後又挖回來要重新登錄），那一棟下一次登錄整棟重建；角那一格被拿掉的棟換不回原本的角（重建會換 metaID），
+-- 剩下的格子全部當成沒登錄過、照新格子另起新棟（探針 P3：單機、多人都換成新棟，原地重挖也不撞殘棟）。回這樣清掉的格子
+local function drop(gone)
+    local was, dead, reborn = {}, {}, {}
+    for k, id in pairs(cells) do was[k] = id .. ":" .. blocks[id].room[k] end
+    for _, k in ipairs(gone) do
+        local t = blocks[cells[k]].tiles[k]
+        dead[k], swTiles[k] = true, nil
+        unhang(t[1], t[2])
+        local r = bof[k]
+        if r then r.tiles[k], bof[k], redo[r] = nil, nil, true end
+    end
+    local rest = {}
+    for k, id in pairs(cells) do
+        if not dead[k] then rest[#rest + 1] = blocks[id].tiles[k] end
+    end
+    cells, blocks = {}, {}
+    Basement.add(rest)
+    for r in pairs(redo) do
+        if not cells[key(r.cx, r.cy)] then
+            redo[r], unhung[r] = nil, nil
+            for k, t in pairs(r.tiles) do
+                if bof[k] == r then bof[k], reborn[#reborn + 1] = nil, t end
+            end
+        end
+    end
+    for _, b in pairs(blocks) do
+        local map, n = {}, 0
+        for k in pairs(b.tiles) do
+            local w = was[k]
+            if not map[w] then n, map[w] = n + 1, n + 1 end
+            b.room[k] = map[w]
+        end
+        b.rooms = n
+    end
+    return reborn
+end
+
 -- 客戶端收到 basements：大區 (ax, ay) 周圍 3×3 範圍內的格子整份換成 tiles（範圍外的不動、tiles 裡範圍外的不收）；還在等
 -- block 的格子（fresh，比這份快照新的 dug）留著，範圍內的塊不再等（這一次登錄含它們）。包圍盒碰不到範圍的塊記成範圍外
 -- （stale）：之後收不到它的 dug、block，走回去時手上的可能是舊的，等涵蓋它的快照到了才登錄（Basement.registerNear）。
--- 有格子被拿掉時連通塊整份重算（房號照舊分）；拿掉的格子從它登錄進的那一棟移除、不再算登錄過（之後又挖回來要重新登錄），
--- 那一棟下一次登錄整棟重建；角那一格被拿掉的棟維持原狀（重建會換角，引擎找不到舊的那一棟，拿掉的格子在引擎裡留到下一次
--- 進場）。回真的新增的那幾格
-function Basement.reset(tiles, ax, ay)
+-- 有格子被拿掉（回填、帳本沒了）時照 drop 拿掉。選用的第四個參數 force＝true（回填之後推的快照）：等 block 的格子不在快照裡
+-- 也拿掉（剛挖就填掉的那幾格；挖在快照之後的，它的 block 修訂號比快照新，到了再加回來）。回真的新增的那幾格
+function Basement.reset(tiles, ax, ay, ...)
+    local force = ...
     local x0, y0, x1, y1 = range(ax, ay)
     local keep, inside = {}, {}
     for _, t in ipairs(tiles) do
@@ -148,41 +200,15 @@ function Basement.reset(tiles, ax, ay)
             inside[#inside + 1] = t
         end
     end
-    local rest, gone = {}, {}
+    local gone = {}
     for k, id in pairs(cells) do
         local b = blocks[id]
         local t = b.tiles[k]
-        if keep[k] or (b.fresh and b.fresh[k]) or t[1] < x0 or t[1] >= x1 or t[2] < y0 or t[2] >= y1 then
-            rest[#rest + 1] = t
-        else
+        if not (keep[k] or (b.fresh and b.fresh[k] and force ~= true) or t[1] < x0 or t[1] >= x1 or t[2] < y0 or t[2] >= y1) then
             gone[#gone + 1] = k
         end
     end
-    if #gone > 0 then
-        -- 舊的塊與房號（重算後照它分間）：只在要重算時才走一次，沒有格子被拿掉的快照（大多數）不配
-        local was = {}
-        for k, id in pairs(cells) do was[k] = id .. ":" .. blocks[id].room[k] end
-        for _, k in ipairs(gone) do
-            local r = bof[k]
-            if r then r.tiles[k], bof[k], redo[r] = nil, nil, true end
-        end
-        cells, blocks = {}, {}
-        Basement.add(rest)
-        local frozen = {}
-        for r in pairs(redo) do
-            if not cells[key(r.cx, r.cy)] then frozen[#frozen + 1] = r end
-        end
-        for _, r in ipairs(frozen) do redo[r] = nil end
-        for _, b in pairs(blocks) do
-            local map, n = {}, 0
-            for k in pairs(b.tiles) do
-                local w = was[k]
-                if not map[w] then n, map[w] = n + 1, n + 1 end
-                b.room[k] = map[w]
-            end
-            b.rooms = n
-        end
-    end
+    if #gone > 0 then drop(gone) end
     for _, b in pairs(blocks) do
         local box = b.box
         if box[1] < x1 and box[3] >= x0 and box[2] < y1 and box[4] >= y0 then
@@ -314,10 +340,14 @@ end
 
 local function covers(kind, k) return kind == k or kind == "NW" end
 
+-- 剛回填、已經拿掉的格子（只在 Basement.fixAround 那一次有）：貼著它們的土牆、牆角柱照樣認成本 MOD 的
+local ghost = {}
+local function owned(x, y) return has(x, y, Z) or ghost[key(x, y)] == true end
+
 -- 這格的這條邊貼著集合（邊的兩側有一格在）
 local function mine(x, y, k)
     local d = EDGE[k]
-    return has(x, y, Z) or has(x + d[1], y + d[2], Z)
+    return owned(x, y) or owned(x + d[1], y + d[2])
 end
 
 -- 本 MOD 放的土牆：圖在 Basement.DIRT、不是 IsoThumpable（同一張圖的 IsoThumpable 是玩家蓋的牆），而且佔的邊有一條貼著集合。
@@ -344,7 +374,7 @@ function Basement.isPost(o)
     local sq = spr and spr:getName() == Basement.POST and not instanceof(o, "IsoThumpable") and o:getSquare()
     if not sq or sq:getZ() ~= Z then return false end
     local x, y = sq:getX(), sq:getY()
-    return has(x, y, Z) or has(x - 1, y, Z) or has(x, y - 1, Z) or has(x - 1, y - 1, Z)
+    return owned(x, y) or owned(x - 1, y) or owned(x, y - 1) or owned(x - 1, y - 1)
 end
 
 function Basement.isOuterEdge(x, y, z, k)
@@ -497,6 +527,21 @@ function Basement.fixEdges(x, y, z)
         if not sq then return end
     end
     fix(sq, nil)
+end
+
+-- 只在伺服器與單機（BasementLedger.fill）：回填拿掉 tiles 之後，這幾格與東、南、東南鄰格的土牆、牆角柱照新的外邊重補。
+-- 拿掉的格子已經不在集合裡，只貼著它們的土牆、柱照集合認不出是本 MOD 的（會被當成實牆留著）：這一次把它們也算進去認
+function Basement.fixAround(tiles)
+    for _, t in ipairs(tiles) do ghost[key(t[1], t[2])] = true end
+    local ok, err = pcall(function()
+        for _, t in ipairs(tiles) do
+            for dx = 0, 1 do
+                for dy = 0, 1 do Basement.fixEdges(t[1] + dx, t[2] + dy, Z) end
+            end
+        end
+    end)
+    ghost = {}
+    if not ok then error(err) end
 end
 
 -- 排到下一個 tick 跑 fixEdges（移除事件裡還在拆的物件這時已經不在）；沒有待辦時不掛 OnTick。
@@ -727,14 +772,14 @@ function Basement.byRoom(tiles)
 end
 
 -- 客戶端與單機的一棟（ts＝它的格子，含角 (cx, cy)）：照房號分組、各自切矩形，含角的那間排第一（引擎依序走每間的矩形取角，
--- BuildingDef.java:319-348）。回 { rects, ... }
+-- BuildingDef.java:319-348）。回 { rects, ... }；沒有一間含角（角不在 ts 裡）回 nil，呼叫端整棟重建（register）
 local function roomsOf(ts, cx, cy)
     local out = { false }
     for _, list in ipairs(Basement.byRoom(ts)) do
         local rects = Basement.rects(list, cx, cy)
         if rects[1][1] == cx and rects[1][2] == cy then out[1] = rects else out[#out + 1] = rects end
     end
-    return out
+    return out[1] and out or nil
 end
 
 -- 格上有牆上開關（IsoLightSwitch、圖過 Rules.switchProps）
@@ -917,18 +962,26 @@ local function register(list, ...)
         end
     end
     if #touched == 0 then return true end
-    local plans, sws, cell = {}, {}, server and getCell()
-    for i, r in ipairs(touched) do
+    -- 客戶端與單機一棟沒有一間含角（roomsOf 回 nil）就整棟拆成沒登錄的格子，同一個呼叫裡另起新棟再登錄一次（retry）
+    local plans, sws, cell, keep, retry = {}, {}, server and getCell(), {}, nil
+    for _, r in ipairs(touched) do
         local ts = {}
         for _, t in pairs(r.tiles) do ts[#ts + 1] = t end
         for _, t in ipairs(grown[r]) do ts[#ts + 1] = t end
-        if server then
-            plans[i], sws[i] = serverRoom(ts, r, cell)
+        local plan, sw
+        if server then plan, sw = serverRoom(ts, r, cell) else plan, sw = roomsOf(ts, r.cx, r.cy), {} end
+        if plan then
+            keep[#keep + 1], plans[#plans + 1], sws[#sws + 1] = r, plan, sw
         else
-            plans[i], sws[i] = roomsOf(ts, r.cx, r.cy), {}
+            redo[r], unhung[r], retry = nil, nil, retry or {}
+            for k in pairs(r.tiles) do
+                if bof[k] == r then bof[k] = nil end
+            end
+            for _, t in ipairs(ts) do retry[#retry + 1] = t end
         end
     end
-    local ok, all = apply(plans, sws), true
+    touched = keep
+    local ok, all = #plans > 0 and apply(plans, sws) or {}, true
     for i, r in ipairs(touched) do
         if ok[i] then
             redo[r], unhung[r] = nil, nil
@@ -940,6 +993,7 @@ local function register(list, ...)
             all = false
         end
     end
+    if retry and not register(retry, only) then all = false end
     return all
 end
 
@@ -1157,6 +1211,29 @@ function Basement.growLater(tiles)
         due[k], stale[k] = t, true
     end
     later()
+end
+
+-- 伺服器與單機（BasementLedger.fill 回填）：tiles（{ { x, y }, ... }）從集合拿掉（drop：摘房間、塊重算、少了格子的棟排重建、
+-- 少了角的棟剩下的格子另起新棟），剩下的鄰格那幾塊照牆重算分房、連同要重建的棟與另起的新棟排進延後批次一起登錄（同挖掘）。
+-- 回真的拿掉了幾格
+function Basement.remove(tiles)
+    if isClient() then return 0 end
+    local gone, seen = {}, {}
+    for _, t in ipairs(tiles) do
+        local k = key(t[1], t[2])
+        if cells[k] and not seen[k] then gone[#gone + 1], seen[k] = k, true end
+    end
+    if #gone == 0 then return 0 end
+    local reborn = drop(gone)
+    for _, t in ipairs(tiles) do
+        for _, d in ipairs(DIRS) do
+            local nk = key(t[1] + d[1], t[2] + d[2])
+            if cells[nk] then stale[nk] = true end
+        end
+    end
+    for _, t in ipairs(reborn) do due[key(t[1], t[2])] = t end
+    later()
+    return #gone
 end
 
 -- 客戶端收到 dug：新格子（Basement.add 回的）記成等 block（伺服器延後批次登錄完推來）；塊開始等的時間已經有就不動
@@ -1722,6 +1799,14 @@ function Basement.pre(player, entry, cells, anchor, planned, preview)
         if Basement.blockOf(fx, fy, Z) ~= blk or not fsq or exitBlocked(fsq, east and "W" or "N") then
             return "DIG_ENTRY", { x = fx, y = fy, z = Z }
         end
+        -- 那格還要通到地下室的別處：照拆入口的走法（Dismantle.reach，不跨實牆、不走樓梯側面；樓梯 3 格當走不進去）
+        -- 從那格走得到別的格子，不然下了樓梯出不去，拆最後一座時 Dismantle.entryLeft 也不算它
+        local shut = {}
+        for _, c in ipairs(cells) do
+            if STAIR[c.role] then shut[Place.key(c.x, c.y, Z)] = true end
+        end
+        local _, reached = MinidoracatBuilder.Dismantle.reach(fx, fy, shut)
+        if #reached <= 2 then return "DIG_SHUT", { x = fx, y = fy, z = Z } end
     end
     local grid = getWorld():getMetaGrid()
     for _, c in ipairs(cells) do
@@ -1779,6 +1864,185 @@ function Basement.pre(player, entry, cells, anchor, planned, preview)
     return nil, nil, skip
 end
 
+-- 樓梯片的種類 → { 沿 x, 沿 y, 離頂片幾格 }（入口樓梯往南下是 N 型、往東下是 W 型，頂、中、底片沿下樓方向排，Entry.cells）
+local STEP = { [T.stairsTN] = { 0, 1, 0 }, [T.stairsMN] = { 0, 1, 1 }, [T.stairsBN] = { 0, 1, 2 },
+    [T.stairsTW] = { 1, 0, 0 }, [T.stairsMW] = { 1, 0, 1 }, [T.stairsBW] = { 1, 0, 2 } }
+
+-- 回填的格子上可以留著跟著填掉的：本 MOD 挖的泥土地、土牆、牆角柱、入口樓梯的片，都沒掛東西（附加圖、覆蓋帳本的記號）
+local function fillOk(o)
+    local list = o:getAttachedAnimSprite()
+    if list and list:size() > 0 then return false end
+    local hung = o:hasModData() and o:getModData().builderOverlays
+    if type(hung) == "table" then
+        for _ in pairs(hung) do return false end
+    end
+    if dirtOf(o) or Basement.isPost(o) then return true end
+    local spr = o:getSprite()
+    local name = spr and spr:getName()
+    -- 樓梯片照圖認之外還要有本 MOD 的記號：同圖的原版木樓梯拆除不收（Dismantle.plan 的 foreign），會拆到一半留下來
+    if MinidoracatBuilder.Entry.digStair(name) then return o:hasModData() and o:getModData().builderEntry ~= nil end
+    local p = o:getProperties()
+    return name == Place.DIRT and p ~= nil and p:has(F.solidfloor) and not instanceof(o, "IsoThumpable")
+end
+
+-- 回填那格的東、南、東南鄰格上，填了之後會被拆掉的土牆、牆角柱掛著東西：蓋住 k 邊（"W"／"N"；false＝只看牆角柱）的土牆
+-- 掛在那一面（或認不出哪一面）的附加圖，或牆角柱上的附加圖。回 true＝有
+local function fillHung(sq, k)
+    local objects = sq and sq:getObjects()
+    for i = 0, (objects and objects:size() or 0) - 1 do
+        local o = objects:get(i)
+        local kind = dirtOf(o)
+        local list = (Basement.isPost(o) or (kind and k and covers(kind, k))) and o:getAttachedAnimSprite()
+        for j = 0, (list and list:size() or 0) - 1 do
+            local spr = list:get(j):getParentSprite()
+            local f = spr and faceOf(spr)
+            if not kind or not f or f == k then return true end
+        end
+    end
+    return false
+end
+
+-- 回填（Entry.DIG_FILL）：Check.item 補格子之前跑。cells＝{ 這一格 }；這格有入口樓梯的片時，整組另外兩格（角色 fill，圖同這一格）
+-- 補進 cells 與 sprites（只填一片會留下半截樓梯）。只准填本 MOD 挖的格子（集合裡的）、那一塊整塊載入（要算填了會不會切斷）、
+-- 填完還走得到入口的格子照樣走得到（從塊裡的入口——地下一層有樓梯頂片的格子，同 Dismantle.entryLeft——沿四鄰走；最後一座
+-- 入口只有整塊只剩這座樓梯時才填得掉）、格上沒有人與東西、只剩本 MOD 挖出來的（fillOk）、會跟著拆掉的土牆與柱上沒掛東西
+-- （這格自己的土牆都會拆掉，fillOk 已經擋）、有拆除權限（安全屋同 Basement.opens）。回 code, extra 或 nil。順序就是回報的優先序。
+-- 地面點在入口的洞上（游標只能往上換層，站在平台上填入口就是點洞）照正下方那片樓梯填（cells[1].z 改成 -1）。
+-- planned＝游標預覽同一次拖曳前面可填的格子（Cursor.preview 照格鍵記）：算成已經填掉
+function Basement.fillPre(player, list, sprites, preview, ...)
+    local planned = ...
+    local c, cell = list[1], getCell()
+    local Entry = MinidoracatBuilder.Entry
+    if c.z == 0 and Entry.digStairOn(cell:getGridSquare(c.x, c.y, Z)) then c.z = Z end
+    local none = {}
+    local gone = planned or none -- 格鍵 key(x, y) 就是 Place.key(x, y, -1)，和 planned 同一種鍵
+    if c.z ~= Z or not has(c.x, c.y, Z) or gone[key(c.x, c.y)] then return "FILL_NONE", at(c) end
+    local b = blocks[cells[key(c.x, c.y)]]
+    for _, t in pairs(b.tiles) do
+        if not cell:getGridSquare(t[1], t[2], Z) then return "PART_UNLOADED", at(c) end
+    end
+    local piece = Entry.digStairOn(cell:getGridSquare(c.x, c.y, Z))
+    local s = piece and STEP[piece:getSprite():getType()]
+    if s then
+        local x0, y0 = c.x - s[1] * s[3], c.y - s[2] * s[3]
+        for i = 0, 2 do
+            local x, y = x0 + s[1] * i, y0 + s[2] * i
+            if (x ~= c.x or y ~= c.y) and b.tiles[key(x, y)] then
+                list[#list + 1], sprites[#sprites + 1] = { x = x, y = y, z = Z, spr = c.spr, role = "fill" }, c.spr
+            end
+        end
+    end
+    local fill = {}
+    for _, f in ipairs(list) do fill[key(f.x, f.y)] = true end
+    local function reach(skip)
+        local seen, queue, i = {}, {}, 1
+        for k, t in pairs(b.tiles) do
+            local o = not skip[k] and not gone[k] and Entry.digStairOn(cell:getGridSquare(t[1], t[2], Z))
+            local ty = o and o:getSprite():getType()
+            if ty == T.stairsTN or ty == T.stairsTW then seen[k], queue[#queue + 1] = true, t end
+        end
+        while queue[i] do
+            local q = queue[i]
+            i = i + 1
+            for _, d in ipairs(DIRS) do
+                local k = key(q[1] + d[1], q[2] + d[2])
+                local t = b.tiles[k]
+                if t and not seen[k] and not skip[k] and not gone[k] then seen[k], queue[#queue + 1] = true, t end
+            end
+        end
+        return seen
+    end
+    local after = reach(fill)
+    for k in pairs(reach(none)) do
+        if not fill[k] and not after[k] then return "FILL_CUT", at(c) end
+    end
+    local Check = MinidoracatBuilder.Check
+    for _, f in ipairs(list) do
+        local sq = cell:getGridSquare(f.x, f.y, Z)
+        if sq:isVehicleIntersecting() or Check.occupied(sq, preview and player or nil) then return "OCCUPIED", at(f) end
+        if Entry.digStairOn(sq) then -- 樓梯正上方的洞要補泥土地：沒載入不填、洞口有人或車不填（agy 第二意見 3-1、3-2）
+            local up = cell:getGridSquare(f.x, f.y, 0)
+            if not up then return "PART_UNLOADED", at(f) end
+            if up:isVehicleIntersecting() or Check.occupied(up, preview and player or nil) then return "OCCUPIED", at(f) end
+        end
+        if sq:getWorldObjects():size() > 0 or not sq:getStaticMovingObjects():isEmpty() then return "FILL_CLEAR", at(f) end
+        local objects = sq:getObjects()
+        for i = 0, objects:size() - 1 do
+            if not fillOk(objects:get(i)) then return "FILL_CLEAR", at(f) end
+        end
+        if fillHung(cell:getGridSquare(f.x + 1, f.y, Z), "W") or fillHung(cell:getGridSquare(f.x, f.y + 1, Z), "N")
+            or fillHung(cell:getGridSquare(f.x + 1, f.y + 1, Z), false) then
+            return "FILL_CLEAR", at(f)
+        end
+        local code = Check.safehouse(player, { x = f.x, y = f.y, z = Z, sq = sq }, preview, "dismantle")
+        if code then return code, at(f) end
+    end
+    return nil
+end
+
+-- 回填的順序（游標拖一片、右鍵回填整座、收回剛挖的共用）：離入口遠的先填（先填近的會切斷遠的，fillPre 回 FILL_CUT），
+-- 走不到入口的最先，入口樓梯最後；同一組樓梯只留第一個錨點（fillPre 整組一起填）。步數沿四鄰從塊裡的樓梯頂片算（同
+-- fillPre 的 reach）。不在集合裡的照原順序放最後（預覽標 FILL_NONE）。錨點 { x, y, z, ... } 的 z 是 0（點在洞上）照正下方
+-- 那格算。回新陣列，錨點本身不複製。照步數分桶排，同一桶照原順序（不用 table.sort：Kahlua 的是遞迴快排，大陣列會溢位）
+function Basement.fillOrder(list)
+    local cell, Entry = getCell(), MinidoracatBuilder.Entry
+    local steps, groups, bucket, out, top = {}, {}, {}, {}, -2
+    local function stepsOf(b)
+        if steps[b] then return steps[b] end
+        local d, queue, i = {}, {}, 1
+        for k, t in pairs(b.tiles) do
+            local o = Entry.digStairOn(cell:getGridSquare(t[1], t[2], Z))
+            local ty = o and o:getSprite():getType()
+            if ty == T.stairsTN or ty == T.stairsTW then d[k], queue[#queue + 1] = 0, t end
+        end
+        while queue[i] do
+            local q = queue[i]
+            i = i + 1
+            for _, dir in ipairs(DIRS) do
+                local k = key(q[1] + dir[1], q[2] + dir[2])
+                local t = b.tiles[k]
+                if t and not d[k] then d[k], queue[#queue + 1] = d[key(q[1], q[2])] + 1, t end
+            end
+        end
+        steps[b] = d
+        return d
+    end
+    local CUT = -3 -- 走不到入口的（已經被切斷）：放最前面
+    for _, a in ipairs(list) do
+        local k = key(a[1], a[2])
+        local id = (a[3] == Z or a[3] == 0) and cells[k]
+        local r = -2
+        if id then
+            local piece = Entry.digStairOn(cell:getGridSquare(a[1], a[2], Z))
+            local s = piece and STEP[piece:getSprite():getType()]
+            if s then
+                local g = key(a[1] - s[1] * s[3], a[2] - s[2] * s[3])
+                r = not groups[g] and -1 or nil
+                groups[g] = true
+            else
+                r = stepsOf(blocks[id])[k] or CUT
+            end
+        end
+        if r then
+            bucket[r] = bucket[r] or {}
+            bucket[r][#bucket[r] + 1] = a
+            if r > top then top = r end
+        end
+    end
+    for _, a in ipairs(bucket[CUT] or {}) do out[#out + 1] = a end
+    for r = top, -2, -1 do
+        for _, a in ipairs(bucket[r] or {}) do out[#out + 1] = a end
+    end
+    return out
+end
+
+-- (x, y, z) 那一座的格子 { [鍵]＝{ x, y } }：z＝-1 是集合裡的格子，z＝0 是入口的洞（正下方有樓梯片）。都不是回 nil（右鍵回填整座）
+function Basement.tilesAt(x, y, z)
+    if z == 0 and not MinidoracatBuilder.Entry.digStairOn(getCell():getGridSquare(x, y, Z)) then return nil end
+    local id = (z == Z or z == 0) and cells[key(x, y)]
+    return id and blocks[id].tiles or nil
+end
+
 -- 洞那格上可以跟著拆或留著的：地板（不是水面）、草與可移除的植物、格邊的牆與牆上的掛件。開洞會拆的那幾種（openHole）
 -- 另外不收：多格的一組（引擎整組拆，連沒驗過的格子，IsoGridSquare.java:5929-5960、IsoObjectUtils.isObjectMultiSquare）、
 -- 掛著本工具地面覆蓋的地板（拆了覆蓋和它的退料跟著不見，同水面 waterOk）；地毯是能搬的家具，也不收
@@ -1809,7 +2073,7 @@ end
 
 -- Place.check 的 dig 分支：回 true，或 false 與原因碼
 function Basement.checkCell(sq, role, spr)
-    if role == "dig" then return true end -- 已經有地板也過（帳本缺的格子挖了就重新記）
+    if role == "dig" or role == "fill" then return true end -- 已經有地板也過（帳本缺的格子挖了就重新記）；回填照 fillPre
     if role == "platform" then
         if not sq:getFloor() or sq:isSolid() or sq:isSolidTrans() then return false, "BLOCKED" end
         return true

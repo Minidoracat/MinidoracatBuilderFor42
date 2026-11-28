@@ -241,8 +241,12 @@ function Check.item(player, name, d, anchor, ...)
     end
     -- 地下室（Basement.pre 只讀座標與已有的格子）：加開入口（skip）時兩旁已挖的格子不再挖，從這次的格子拿掉。
     -- 「挖這一格」是從已挖的那一側往外挖：角色要站在地下一層、這格東南西北的鄰格上，那一格已經挖開（Check.near 對 dig
-    -- 不查走得到）。游標預覽（walk：Client.build 會先走過去）與建造作弊（同 Check.near）不查
-    if entry.kind == "dig" then
+    -- 不查走得到）。游標預覽（walk：Client.build 會先走過去）與建造作弊（同 Check.near）不查。
+    -- 回填（Basement.fillPre）另一套：填的是入口樓梯的一片時整組補進 cells、sprites
+    if name == Entry.DIG_FILL then
+        local code, extra = MinidoracatBuilder.Basement.fillPre(player, cells, sprites, preview, planned)
+        if code then return code, extra, info end
+    elseif entry.kind == "dig" then
         local B = MinidoracatBuilder.Basement
         local code, extra, skip = B.pre(player, entry, cells, anchor, planned, preview)
         if code then return code, extra, info end
@@ -265,6 +269,12 @@ function Check.item(player, name, d, anchor, ...)
         end
     end
     local cell = getCell()
+    -- 封頂（Entry.SEAL）只補在房間上面：二樓以上、正下方那格有地板
+    if name == Entry.SEAL then
+        local c = cells[1]
+        local below = c.z >= 1 and cell:getGridSquare(c.x, c.y, c.z - 1)
+        if not (below and below:getFloor()) then return "BLOCKED", { x = c.x, y = c.y, z = c.z }, info end
+    end
     for _, c in ipairs(cells) do
         -- 兩層樓高的物件在上一層的那幾片：那裡要已經有樓層（格子存在而且上面有東西），不然放不下。先查再補格子，
         -- 兩端回同一個原因，伺服器也不會為了被拒的請求在半空補出空格子。樓梯的平台片（role）不算：伺服器會在上面蓋平台

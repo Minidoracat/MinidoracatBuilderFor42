@@ -65,8 +65,9 @@ addRange("constructedobjects_01", 16, 19)
 -- PSR（正式服有裝）與 Immersive Solar Arrays 共用的太陽能 tileset（兩者都是 40 格）：面板接上電池組就照面板數發電，
 -- 認的只是 sprite 名稱（PSR shared/PSR/WorldUtilities.lua 的 PSRTypes、PowerBankObject_Server.lua 的 checkPanels）
 addRange("solarmod_tileset_01", 0, 39)
--- 引擎內部：屋頂修補放的隱形地板（IsoRoofFixer.java:23,242）、地底方塊（IsoGridSquare.java:4821-4831）
-unlist({ "invisible_01_0", "underground_01_0", "underground_01_1" })
+-- 引擎內部：地底方塊（IsoGridSquare.java:4821-4831）、挖一格借的 invisible_01_1、回填借的 invisible_01_2。屋頂修補的隱形地板
+-- invisible_01_0（IsoRoofFixer.java:23,242）照 solidfloor 當地板：它是封頂（Entry.SEAL），目錄另外濾掉
+unlist({ "invisible_01_1", "invisible_01_2", "underground_01_0", "underground_01_1" })
 -- 地下室外凸轉角的牆角柱（Basement.POST）：挖出來時自己長的，補丁給了 WallSE，不列成柱子
 unlist({ "underground_01_11" })
 -- 照原版圖塊名稱給功能的 MOD（Workshop 路徑 content/108600/<ID>）：{ tileset, 起, 迄, ... }
@@ -343,7 +344,7 @@ end
 -- （原版 entity_well.txt，沒有建造配方）也照列：本工具蓋成 IsoThumpable，水是引擎照圖名給的（isWaterInfinite 看 waterAmount）
 local WELL = { camping_01_16 = true, camping_01_64 = true, camping_01_65 = true, camping_01_66 = true, camping_01_67 = true }
 -- 挖地下室的三個項目（種類 dig，使用者 2026-11-25）：名稱只在 Entry（Entry.DIG_S 等）定義，Entry 載入時填進來。
--- 照名稱認，要排在 UNLISTED 前面（:69 把同三張當引擎內部圖不列）
+-- 照名稱認，要排在 UNLISTED 前面（:70 把同三張當引擎內部圖不列）
 Rules.DIG = {}
 
 -- 無限水（waterAmount ≥ 9999）不列（使用者 2026-10-27 決定；水井與手壓水泵另列，見 WELL）：引擎只看這個值，不看停水與房間

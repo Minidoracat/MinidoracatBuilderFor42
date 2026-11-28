@@ -85,16 +85,19 @@ local function layout(x1, y1, x2, y2, z)
 end
 
 -- 示範房（詳情的縮圖）：5×4 的房子，z=0 一圈磚牆（walls_exterior_house_02 的 96 西牆、97 北牆、98 西北角、99 轉角柱；
--- scripts/gen_basement_tiles.py 的註記），屋頂照 Roof.layout 不看世界排在 z=1。天花板片（Roof.FILL）被屋頂蓋住看不到，不畫。
+-- scripts/gen_basement_tiles.py 的註記），屋頂照 Roof.layout 不看世界排在 z=1。天花板片（Roof.FILL）也畫：沒有山牆時從側面
+-- 看得到那一層的天花板，不畫會看進牆裡（f1128roof-ch2 實蓋截圖對照）。
 -- 山牆照面板現在選的（同一族、雙斜或單斜才放；預設不放，使用者裁定）。回 { w, h, [i] = { tex, x, y, w, h } }（貼圖原尺寸的
--- 像素、已照遠到近排好、左上角 0, 0）或 nil（排不出、貼圖都拿不到）。照 (組, 形狀, 方向, 山牆) 記住：換項目或形狀才排一次
+-- 像素、已照遠到近排好、左上角 0, 0）或 nil（排不出、貼圖都拿不到）。照 (組, 形狀, 方向, 山牆, 沙盒摘要) 記住：換項目或形狀
+-- 才排一次；沙盒改了（天花板、山牆組被關掉或開回來）重排
 local DEMO_X, DEMO_Y = 4, 3 -- 房子佔 0..DEMO_X × 0..DEMO_Y
 local WALL = "walls_exterior_house_02_"
 local demo = {}
 function RP.sample(set, shape, dir)
     local g = RP.st.gable
     if not (g and g.fam == set.fam and (shape == "gable" or shape == "shed")) then g = nil end
-    local key = set.ts .. "_" .. set.base .. "|" .. tostring(shape) .. "|" .. tostring(dir) .. "|" .. (g and g.ts or "")
+    local key = set.ts .. "_" .. set.base .. "|" .. tostring(shape) .. "|" .. tostring(dir) .. "|" .. (g and g.ts or "") .. "|"
+        .. tostring(B.Entry.digest())
     if demo[key] ~= nil then return demo[key] or nil end
     local out = {}
     -- 畫的順序照引擎：一層一層，同一層先畫全部地板再畫其他，同一類由遠到近（x＋y 小的先），同一格牆先於屋頂片
@@ -116,8 +119,11 @@ function RP.sample(set, shape, dir)
     put(WALL .. 99, DEMO_X + 1, DEMO_Y + 1, 0, false, true)
     local groups = Roof.layout(set, shape, dir, 0, 0, DEMO_X, DEMO_Y, 1, g, true)
     for _, grp in ipairs(groups or {}) do
-        local spr = grp.id ~= Roof.FILL and B.Entry.sprite(grp.id) or nil
-        local kind = spr and B.Rules.classify(spr)
+        local kind = grp.id == Roof.FILL and "floor" or nil
+        if not kind then
+            local spr = B.Entry.sprite(grp.id)
+            kind = spr and B.Rules.classify(spr)
+        end
         if kind then
             for _, c in ipairs(grp.cells) do put(grp.id, c[1], c[2], c[3], kind == "floor", kind == "wall") end
         end
@@ -335,16 +341,21 @@ function Panel.new(UI, pn)
         win:addChild(ctl)
         y = y + ctl.height + GAP
     end
-    -- 形狀：一排鈕（RP.shapeButtons，和建造視窗詳情同一排）
+    -- 形狀：一排鈕（RP.shapeButtons，和建造視窗詳情同一排）。形狀、方向只有 RP.st 一份，改了叫建造視窗詳情重組（示範房、亮哪顆）
+    local function touch()
+        local W = B.Window
+        if W and W.v then W.v.detailDirty = true end
+    end
     self.shapeBtns, self.shapeH = RP.shapeButtons(UI, theme, win, cx, y, cw, Roof.shapes(st.set), st.shape, function(id)
         RP.st.shape = id
         self:syncDirs()
+        touch()
     end)
     local bh = self.shapeBtns[1] and self.shapeBtns[1].btn.height or fh
     self.rows[#self.rows + 1] = { s = getText("IGUI_MBLD_Roof_Shape"), y = y + math.floor((bh - fh) / 2) }
     y = y + math.max(self.shapeH, fh) + GAP
     self.dirDD = UI.Dropdown.new({ x = cx, y = y, width = cw, options = {}, placeholder = "-", theme = theme, target = self,
-        onChange = function(_, id) RP.st.dir = id end })
+        onChange = function(_, id) RP.st.dir = id; touch() end })
     row("IGUI_MBLD_Roof_Dir", self.dirDD)
     self.gableDD = UI.Dropdown.new({ x = cx, y = y, width = cw, options = gableOptions(), selected = st.gableTs,
         theme = theme, target = self, onChange = function(t, id)
@@ -353,6 +364,7 @@ function Panel.new(UI, pn)
             if t.gableBad then t.gableDD:setSelected("", true) end
         end })
     self.gableTs = st.gableTs -- 下拉現在顯示的；和 RP.st.gableTs 不同＝被再認改掉了（Panel:draw）
+    self.catState = B.Catalog and B.Catalog.state -- 目錄還在整理時開的：清單不全，整理狀態變了重填（Panel:draw）
     row("IGUI_MBLD_Roof_Gable", self.gableDD)
 
     -- 樓層：屋頂排在規劃樓層（PlanMode.level），上一層、下一層鈕直接改規劃的樓層
@@ -418,8 +430,14 @@ function Panel:syncDirs()
     self.gableDD:setEnabled(st.shape == "gable" or st.shape == "shed")
 end
 
--- 每幀：只畫備好的字；樓層字只在樓層變了才重組
+-- 每幀：只畫備好的字；樓層字只在樓層變了才重組；目錄整理狀態變了（開面板時還在整理、沙盒改了重整）重填山牆下拉
 function Panel:draw()
+    local cs = B.Catalog and B.Catalog.state
+    if cs ~= self.catState then
+        self.catState = cs
+        self.gableDD:setOptions(gableOptions())
+        self.gableDD:setSelected(RP.st.gableTs, true)
+    end
     local c, font, b = self.theme.colors, self.font, self.body
     for i = 1, #self.rows do
         local r = self.rows[i]
@@ -462,10 +480,9 @@ end
 
 -- 開面板（同時只開一個，新的取代舊的）：認不出整套、沒有 addMany、沒有框架、建不起來、規劃開不了回 false（後三種跳通知）。
 -- 面板建好才開規劃、把規劃樓層設成玩家那層加 1（屋頂預設蓋在上一層，同建造游標的 LAYERED）：失敗時規劃、樓層、選擇都不動。
--- Panel.new 最後一步才 addToUIManager，建到一半出錯不會留下視窗。第三個參數（選用）＝建造視窗詳情選好的形狀
+-- Panel.new 最後一步才 addToUIManager，建到一半出錯不會留下視窗。形狀、方向照 RP.st（建造視窗詳情按形狀也是寫它）
 local KEEP = { "pn", "set", "shape", "dir", "gable", "gableTs", "gableWait" }
-function RP.open(playerNum, name, ...)
-    local shape = ...
+function RP.open(playerNum, name)
     local PM, W = B.PlanMode, B.Window
     local player = getSpecificPlayer(playerNum)
     if not (player and PM and PM.addMany) then return false end
@@ -484,7 +501,6 @@ function RP.open(playerNum, name, ...)
         return false
     end
     st.pn, st.set = playerNum, set
-    if shape then st.shape = shape end
     if st.gable and st.gable.fam ~= set.fam then st.gable, st.gableTs = nil, "" end
     RP.fix()
     if RP.panel then RP.panel.win:close() end

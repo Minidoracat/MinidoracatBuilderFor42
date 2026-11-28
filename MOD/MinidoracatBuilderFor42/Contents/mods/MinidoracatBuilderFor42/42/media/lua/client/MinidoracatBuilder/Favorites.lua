@@ -7,6 +7,7 @@
 -- 引擎會吞掉讀寫錯誤：檔案在卻打不開時 getFileReader 回 nil（和檔案不存在一樣），讀到一半出錯時 readLine 回 nil
 -- （和讀完一樣，MethodCaller.java:34-42），寫入走 PrintWriter 不丟錯。所以讀要看到最後一行 END 才算完整，
 -- 寫完要讀回來比對；沒讀完整就不寫，免得拿殘缺的清單蓋掉檔裡的最愛。
+require "MinidoracatBuilder/Entry" -- parse 換挖一格舊代號要 Entry；Favorites 比 Entry 先載（字母序）時沒有它就丟錯
 MinidoracatBuilder = MinidoracatBuilder or {}
 local Favorites = MinidoracatBuilder.Favorites or {}
 MinidoracatBuilder.Favorites = Favorites
@@ -17,10 +18,14 @@ local END = "#end"
 local MAX_NAME = 128 -- 同 Entry.sprite 的上限
 
 -- 檔案內容 → list（{ n, 名稱… }，照檔案順序）、set（名稱 → true）。空行、前後空白、重複、過長、# 開頭的略過。
+-- 最近用的（Recent.lua）也走這裡：1.5.x 存的挖一格舊代號（Entry.OLD_DIG_CELL）換成現在的 Entry.DIG_CELL。
+-- 這兩個檔只收得到目錄與吸管選得到的項目，封頂（同一張圖）從來進不來，所以檔裡的舊代號一定是挖一格
 function Favorites.parse(text)
     local list, set = { n = 0 }, {}
+    local E = MinidoracatBuilder.Entry
     for line in (text or ""):gmatch("[^\r\n]+") do
         local name = line:match("^%s*(.-)%s*$")
+        if name == E.OLD_DIG_CELL then name = E.DIG_CELL end
         if name ~= "" and #name <= MAX_NAME and name:sub(1, 1) ~= "#" and not set[name] then
             set[name] = true
             list.n = list.n + 1

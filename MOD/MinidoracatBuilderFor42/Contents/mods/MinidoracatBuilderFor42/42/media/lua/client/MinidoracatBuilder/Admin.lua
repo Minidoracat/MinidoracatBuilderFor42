@@ -41,6 +41,7 @@ Admin.RULES = {
     { key = "Enabled", kind = "bool", default = true },
     { key = "WhoCanUse", kind = "enum", count = 2, default = 1 },
     { key = "WhereCanBuild", kind = "enum", count = 2, default = 1 },
+    { key = "WhoCanFill", kind = "enum", count = 3, default = 1 },
     { key = "MaxDistance", kind = "number", min = 2, max = 8, step = 1, default = 3 },
     { key = "MaxCellsPerDrag", kind = "number", min = 1, max = 64, step = 1, default = 32 },
     { key = "MaxPerSquare", kind = "number", min = 1, max = 5, step = 1, default = 3 },

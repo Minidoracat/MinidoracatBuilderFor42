@@ -77,7 +77,8 @@ local ICON, PAD = 16, 6
 local AT_CELL = { BLOCKED = true, NOT_LOADED = true, SAFEHOUSE = true, PERM_DENIED = true, OUTSIDE_SAFEHOUSE = true,
     UNREACHABLE = true, SAME_TILE = true, VEHICLE = true, OCCUPIED = true, STACK_FULL = true, NOT_SURFACE = true,
     NOT_NATURAL = true, NO_UPPER = true, SQUARE_FULL = true, NOT_EMPTY = true, ATTACHED = true, DIG_ROOM = true,
-    DIG_CLEAR = true, DIG_STAND = true, DIG_DONE = true, DIG_ENTRY = true, DIG_HUNG = true }
+    DIG_CLEAR = true, DIG_STAND = true, DIG_DONE = true, DIG_ENTRY = true, DIG_SHUT = true, DIG_HUNG = true, FILL_NONE = true,
+    FILL_CLEAR = true, FILL_CUT = true, PART_UNLOADED = true }
 local SHORT = { NO_MATERIAL = true, NO_TOOL = true }
 
 -- 從按下那格 (ax, ay) 拉到 (ex, ey) 的一排：同一列或同一欄（取位移大的那一軸），最多 max 格。回 { { x, y, z }, ... }
@@ -330,7 +331,7 @@ function Cursor.new(player, entry, d, overlap)
     -- 欄位不能叫 mirror：實例查不到欄位時會拿到 Cursor.mirror 這個函式，判斷永遠成立（roof1 實踩）
     o.mirrorName = o.states.n == 1 and Cursor.mirror(entry) or nil
     o.canDrag = DRAG[entry.kind] ~= nil and not o.joypad -- 手把只做單格（使用者 10-29、11-01 裁定）
-        and (entry.kind ~= "dig" or entry.name == Entry.DIG_CELL)
+        and (entry.kind ~= "dig" or entry.name == Entry.DIG_CELL or entry.name == Entry.DIG_FILL)
     -- 屋頂預設蓋在上一層：站在下面那層往上蓋。能換層的種類（layerable）都能用 PgUp／PgDn、手把 X 切換（isValid 照它換算）
     o.up = entry.kind == "roof"
     -- 一次送幾格（MaxCellsPerDrag）：拖得更多的放開後分批接著送（Queue.push 照同一個沙盒值切）
@@ -722,6 +723,8 @@ function Cursor:anchors(ax, ay, az, ex, ey)
     end
     if self.entry.kind == "water" then
         list = Cursor.farFirst(list, self.character:getX(), self.character:getY())
+    elseif self.name == Entry.DIG_FILL then
+        list = Basement.fillOrder(list)
     elseif self.entry.kind == "dig" then
         list = Cursor.nearFirst(list)
     end
@@ -762,10 +765,11 @@ local HOLE_SHADE, HOLE_A, ROOM_FRAME_A = { 0.8, 0.6, 0.42 }, 0.85, 0.3
 local function holeShade(o) return HOLE_SHADE[math.abs(o[1]) + math.abs(o[2]) + 1] or 1 end
 
 -- 這次實際會蓋的格子：Check.item 通過時修剪過（加開地下室入口不挖已挖的那幾格）就照它的 info.cells，
--- 回 { [Place.key] = 那一格 }；沒修剪（格數和 Entry.cells 一樣）回 nil＝照 Entry.cells 全畫，info.cells[j] 對第 j 片
+-- 回 { [Place.key] = 那一格 }；沒修剪（格數和 Entry.cells 一樣，或回填入口樓梯補了另外兩片而變多）回 nil＝照 Entry.cells
+-- 全畫，info.cells[j] 對第 j 片
 local function keptOf(r, offs)
     local cells = r.code == nil and r.cells
-    if not cells or #cells == #offs then return nil end
+    if not cells or #cells >= #offs then return nil end
     local kept = {}
     for _, c in ipairs(cells) do kept[B.Place.key(c.x, c.y, c.z)] = c end
     return kept
@@ -841,6 +845,13 @@ function Cursor:refresh(ax, ay, az, ex, ey)
                 elseif gz ~= z then
                     g.fa[i] = ROOM_FRAME_A
                 end
+            end
+        end
+        -- 回填點到入口樓梯的一片：fillPre 補進的另外兩片（info.cells 第 #offs+1 起）同色畫在游標那層，看得出整座會一起填掉
+        if code == nil and self.name == Entry.DIG_FILL then
+            for j = #offs + 1, #(r.cells or NO_OFFS) do
+                local c = r.cells[j]
+                ghost(g, c.x, c.y, a[3], Entry.alternate(offs[1][4], c.x, c.y), 0, WHITE, good)
             end
         end
         -- 拒絕碼指著畫出來的格子以外（要挖穿的土牆在鄰格、鄰格的權限、修剪掉的格子、加開入口樓梯底前面那格）：那一格
@@ -965,14 +976,15 @@ function Cursor:texts()
     self.label = name
     local res, n, ok, swap = self.res, #self.res, self.okN, self.swapN
     local dig = self.entry ~= nil and self.entry.kind == "dig" -- 挖掘說「挖」不說「蓋」
+    local verb = self.name == Entry.DIG_FILL and "Fill" or dig and "Dig" or "" -- 回填說「填」（鍵尾 Fill／Dig）
     -- 跳過＝被擋＋缺料，數字加得起來；有替換時新蓋＋替換＋跳過＝全部
     local label2
     if n > 1 and swap > 0 then
         label2 = ok == n and getText("IGUI_MBLD_DragSwap", tostring(n), tostring(ok - swap), tostring(swap))
             or getText("IGUI_MBLD_DragSwapSkip", tostring(n), tostring(ok - swap), tostring(swap), tostring(n - ok))
     elseif n > 1 then
-        label2 = ok == n and getText(dig and "IGUI_MBLD_DragAllDig" or "IGUI_MBLD_DragAll", tostring(n))
-            or getText(dig and "IGUI_MBLD_DragSummaryDig" or "IGUI_MBLD_DragSummary", tostring(n), tostring(ok), tostring(n - ok))
+        label2 = ok == n and getText("IGUI_MBLD_DragAll" .. verb, tostring(n))
+            or getText("IGUI_MBLD_DragSummary" .. verb, tostring(n), tostring(ok), tostring(n - ok))
     elseif swap > 0 then
         local rep = res[1].info.replace
         local spr = rep.obj and rep.obj:getSprite()
@@ -982,7 +994,7 @@ function Cursor:texts()
     self.label2 = label2
     -- 超過一次上限（MaxCellsPerDrag）：放開後分幾批依序送
     local batches = self.perBatch and math.ceil(ok / self.perBatch) or 1
-    self.batch = batches > 1 and getText(dig and "IGUI_MBLD_BatchesDig" or "IGUI_MBLD_Batches", tostring(batches),
+    self.batch = batches > 1 and getText("IGUI_MBLD_Batches" .. verb, tostring(batches),
         tostring(self.perBatch)) or nil
     local level = n == 1 and ok == 1 and stackLevel(res[1])
     local over, max = nil, nil
@@ -1005,13 +1017,15 @@ function Cursor:texts()
     if run > 0 then
         self.label3, self.label3warn = getText("IGUI_MBLD_PausesRun", tostring(run)), true
     elseif ahead > 0 then
-        self.label3, self.label3warn = getText(dig and "IGUI_MBLD_AppendDig" or "IGUI_MBLD_Append", tostring(ahead)), false
+        self.label3, self.label3warn = getText("IGUI_MBLD_Append" .. verb, tostring(ahead)), false
     else
         self.label3, self.label3warn = cut > 0
             and getText(cut == 1 and "IGUI_MBLD_ReplaceOne" or "IGUI_MBLD_Replace", tostring(cut)) or nil, true
     end
-    -- 挖掘拆不回去：每次放之前都說，和排隊、取代那一行各佔一行（入口另說會拆掉樓梯上方的地板與草）
-    self.digWarn = dig and getText(self.name == Entry.DIG_CELL and "IGUI_MBLD_Refund_dig" or "IGUI_MBLD_Dig_Warn") or nil
+    -- 放之前每次都說，和排隊、取代那一行各佔一行：挖一格說要用回填填回、不退料；入口會拆掉樓梯上方的地板與草；
+    -- 回填只填本 MOD 挖的、遠的先填
+    self.digWarn = dig and getText(self.name == Entry.DIG_FILL and "IGUI_MBLD_Fill_Warn"
+        or self.name == Entry.DIG_CELL and "IGUI_MBLD_Refund_dig" or "IGUI_MBLD_Dig_Warn") or nil
     -- 挖一格：這座地下室挖完這次可挖的格子後有幾格（上限 Basement.MAX），照第一個可挖的格子所在的那座算
     self.digSize = nil
     if dig and self.name == Entry.DIG_CELL and ok > 0 and self.planned then
@@ -1030,7 +1044,7 @@ function Cursor:texts()
         local parts = {}
         if ok > 0 and self.canDrag and self.lineX then -- 已經在拖：說放開會蓋幾格、換幾格，不再教拖
             if swap == 0 then
-                parts[#parts + 1] = getText(dig and "IGUI_MBLD_HintReleaseDig"
+                parts[#parts + 1] = getText(dig and "IGUI_MBLD_HintRelease" .. verb
                     or ok == 1 and "IGUI_MBLD_HintReleaseOne" or "IGUI_MBLD_HintRelease", tostring(ok))
             elseif swap == ok then
                 parts[#parts + 1] = getText("IGUI_MBLD_HintReleaseSwap", tostring(swap))
@@ -1038,7 +1052,8 @@ function Cursor:texts()
                 parts[#parts + 1] = getText("IGUI_MBLD_HintReleaseMix", tostring(ok - swap), tostring(swap))
             end
         elseif ok > 0 then
-            parts[#parts + 1] = getText(swap > 0 and "IGUI_MBLD_HintSwap" or dig and "IGUI_MBLD_HintDig" or "IGUI_MBLD_HintBuild")
+            local hint = dig and (self.name == Entry.DIG_FILL and "IGUI_MBLD_HintFill" or "IGUI_MBLD_HintDig") or "IGUI_MBLD_HintBuild"
+            parts[#parts + 1] = getText(swap > 0 and "IGUI_MBLD_HintSwap" or hint)
             if self.canDrag then parts[#parts + 1] = getText("IGUI_MBLD_HintDrag") end
         end
         if (self.states.n > 1 or self.mirrorName) and self.rotateName then

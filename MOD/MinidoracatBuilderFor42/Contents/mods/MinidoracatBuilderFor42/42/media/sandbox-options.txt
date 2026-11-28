@@ -14,6 +14,10 @@ option MinidoracatBuilder.WhoCanUse
 option MinidoracatBuilder.WhereCanBuild
 {type = enum, numValues = 2, default = 1, page = MinidoracatBuilder, translation = MinidoracatBuilder_WhereCanBuild,}
 
+/* 誰能回填地下室（使用者 2026-11-28 選和拆除同權限、可收緊或關閉）：1 和拆除一樣（誰能用＋安全屋拆除權限）、2 只有管理員、3 關閉。挖掘關掉時照樣能填 */
+option MinidoracatBuilder.WhoCanFill
+{type = enum, numValues = 3, default = 1, page = MinidoracatBuilder, translation = MinidoracatBuilder_WhoCanFill,}
+
 /* 玩家到要蓋的格子最遠幾格（水平；樓層差另限 1 層） */
 option MinidoracatBuilder.MaxDistance
 {type = integer, min = 2, max = 8, default = 3, page = MinidoracatBuilder, translation = MinidoracatBuilder_MaxDistance,}

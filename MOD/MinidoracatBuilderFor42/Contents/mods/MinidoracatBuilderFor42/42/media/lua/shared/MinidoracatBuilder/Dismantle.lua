@@ -420,6 +420,172 @@ local function missingTools(player, kind, plan, memo)
     return m or nil
 end
 
+-- 線上的玩家：伺服器、多人客戶端用 getOnlinePlayers；客戶端與單機再加本機的（單機的 getOnlinePlayers 是空的，
+-- LuaManager.java:4474-4480）。重複無妨
+local function people()
+    local out, list = {}, getOnlinePlayers()
+    for i = 0, (list and list:size() or 0) - 1 do out[#out + 1] = list:get(i) end
+    if not isServer() then
+        for i = 0, getNumActivePlayers() - 1 do out[#out + 1] = getSpecificPlayer(i) end
+    end
+    return out
+end
+
+local DIRS4 = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+
+-- 區域位元（Place.flagsOf）的那條邊擋不擋人走：隔開（1 北、2 西）而且不是門框、窗這類開口（4 北、8 西）。
+-- 門關著、鎖著也算走得過（門從裡面開得了；窗推測爬得過）
+local function walled(f, north)
+    if north then return f % 2 == 1 and math.floor(f / 4) % 2 == 0 end
+    return math.floor(f / 2) % 2 == 1 and math.floor(f / 8) % 2 == 0
+end
+
+-- (x, y, -1) 的樓梯頂片是不是走得出去的入口：中、底片都在（往北爬 (x, y+1)、(x, y+2)；往西爬 (x+1, y)、(x+2, y)），
+-- 三片正上方 z=0 都沒地板（洞開著），平台那格有地板，頂片上方那格朝平台的那條邊沒有實牆。有一格沒載入就不算
+local STAIR_PARTS = { [false] = { IsoObjectType.stairsMN, IsoObjectType.stairsBN },
+    [true] = { IsoObjectType.stairsMW, IsoObjectType.stairsBW } }
+local function usableEntry(cell, x, y, west)
+    local dx, dy = west and 1 or 0, west and 0 or 1
+    local parts = STAIR_PARTS[west]
+    for i = 1, 2 do
+        local sq = cell:getGridSquare(x + i * dx, y + i * dy, -1)
+        if not (sq and sq:has(parts[i])) then return false end
+    end
+    for i = 0, 2 do
+        local sq = cell:getGridSquare(x + i * dx, y + i * dy, 0)
+        if not sq or sq:has(IsoFlagType.solidfloor) then return false end
+    end
+    local land = cell:getGridSquare(x - dx, y - dy, 0)
+    if not (land and land:has(IsoFlagType.solidfloor)) then return false end
+    return not walled(Place.flagsOf(cell:getGridSquare(x, y, 0)), not west)
+end
+
+-- 從 (sx, sy, -1) 照地下室入口的走法走得到的格子：沿 Basement.has 的格子、中間沒隔著實牆（walled；沒載入的格子當走得過）、
+-- 也不從樓梯側面或頂片上坡那一邊上下樓梯（stairBlocks）。shut＝{ [Place.key] = true }：當作走不進去的格子（加開入口時
+-- 還沒蓋的樓梯 3 格：蓋好後從底片前面那格走進去也只能走回來，Basement.pre）。回 seen（{ [Place.key] = true }，含起點）、
+-- cells（x, y 攤平，含起點）
+function Dismantle.reach(sx, sy, shut)
+    local B = MinidoracatBuilder.Basement
+    local cell, key = getCell(), Place.key
+    shut = shut or {}
+    local flags = {}
+    local function flagsAt(x, y)
+        local k = key(x, y, -1)
+        local f = flags[k]
+        if f == nil then
+            local sq = cell:getGridSquare(x, y, -1)
+            f = sq and Place.flagsOf(sq) or 0
+            flags[k] = f
+        end
+        return f
+    end
+    local function open(x, y, dx, dy)
+        if dy == -1 then return not walled(flagsAt(x, y), true) end
+        if dx == -1 then return not walled(flagsAt(x, y), false) end
+        if dx == 1 then return not walled(flagsAt(x + 1, y), false) end
+        return not walled(flagsAt(x, y + 1), true)
+    end
+    -- 那格的樓梯：0 沒有、1 往北爬、2 往西爬，頂片再加 4（同 HasStairsNorth／HasStairsWest，IsoGridSquare.java:2513-2519）
+    local stairs = {}
+    local function stairsAt(x, y)
+        local k = key(x, y, -1)
+        local v = stairs[k]
+        if v == nil then
+            local sq = cell:getGridSquare(x, y, -1)
+            v = 0
+            if sq then
+                if sq:has(IsoObjectType.stairsTN) or sq:has(IsoObjectType.stairsMN) or sq:has(IsoObjectType.stairsBN) then
+                    v = 1
+                elseif sq:has(IsoObjectType.stairsTW) or sq:has(IsoObjectType.stairsMW) or sq:has(IsoObjectType.stairsBW) then
+                    v = 2
+                end
+                if sq:has(IsoObjectType.stairsTN) or sq:has(IsoObjectType.stairsTW) then v = v + 4 end
+            end
+            stairs[k] = v
+        end
+        return v
+    end
+    -- 從 (x, y) 往 (dx, dy) 跨出去那條邊被那格的樓梯擋：樓梯兩側引擎當牆（往北爬的東西兩邊、往西爬的南北兩邊），
+    -- 頂片上坡那一邊（下面沒有樓梯）也擋（CollideWithObstaclesPoly.java:894-896,913-915,932-962）
+    local function stairBlocks(x, y, dx, dy)
+        local v = stairsAt(x, y)
+        local axis = v % 4
+        if axis == 1 then return dx ~= 0 or (v >= 4 and dy == -1) end
+        if axis == 2 then return dy ~= 0 or (v >= 4 and dx == -1) end
+        return false
+    end
+    local function pass(x, y, dx, dy)
+        return open(x, y, dx, dy) and not stairBlocks(x, y, dx, dy) and not stairBlocks(x + dx, y + dy, -dx, -dy)
+    end
+    local seen, queue, h = { [key(sx, sy, -1)] = true }, { sx, sy }, 1
+    while h < #queue do
+        local x, y = queue[h], queue[h + 1]
+        h = h + 2
+        for _, d in ipairs(DIRS4) do
+            local nx, ny = x + d[1], y + d[2]
+            local k = key(nx, ny, -1)
+            if not seen[k] and not shut[k] and B.has(nx, ny, -1) and pass(x, y, d[1], d[2]) then
+                seen[k] = true
+                queue[#queue + 1], queue[#queue + 2] = nx, ny
+            end
+        end
+    end
+    return seen, queue
+end
+
+-- 拆本工具挖的地下室入口樓梯（Entry.digStair、在 z=-1）時：從頂片那格照入口的走法（Dismantle.reach）走得到的範圍裡，
+-- 還有幾座別的、走得出去的入口（usableEntry，原版蓋的也算），與有沒有活著的玩家在這範圍裡（含下指令的人、樓梯上 z 是
+-- 小數的）。隔牆另一邊的人拆了也不會更出不去，不算。
+-- 回 others, under, keys（別座入口頂片的 Place.key 清單）, 這一座頂片的 Place.key；不是入口樓梯回 nil。最多 Basement.MAX 格
+function Dismantle.entryLeft(plan)
+    local top
+    for _, o in ipairs(plan.remove) do
+        local sq, spr = o:getSquare(), o:getSprite()
+        local t = spr and spr:getType()
+        if sq and sq:getZ() == -1 and (t == IsoObjectType.stairsTN or t == IsoObjectType.stairsTW)
+            and Entry.digStair(spr:getName()) then
+            top = sq
+        end
+    end
+    if not (top and MinidoracatBuilder.Basement) then return nil end
+    local cell, tx, ty, key = getCell(), top:getX(), top:getY(), Place.key
+    local seen, cells = Dismantle.reach(tx, ty, nil)
+    local keys = {}
+    for i = 3, #cells, 2 do -- 1、2 是起點（這一座自己）
+        local x, y = cells[i], cells[i + 1]
+        local sq = cell:getGridSquare(x, y, -1)
+        if sq then
+            local west = sq:has(IsoObjectType.stairsTW)
+            if (west or sq:has(IsoObjectType.stairsTN)) and usableEntry(cell, x, y, west) then
+                keys[#keys + 1] = key(x, y, -1)
+            end
+        end
+    end
+    local under = false
+    for _, p in ipairs(people()) do
+        if p and not p:isDead() and math.floor(p:getZ()) == -1
+            and seen[key(math.floor(p:getX()), math.floor(p:getY()), -1)] then
+            under = true
+        end
+    end
+    return #keys, under, keys, key(tx, ty, -1)
+end
+
+-- 二樓以上的地板格上除了這組自己（plan.remove）還有沒有東西。gone＝{ [物件] = true }：一區拆除預覽時同一批排在前面、
+-- 會先拆掉的（Area.collect），不算；伺服器不傳，照格子當下（一件一件照順序重查，前面那件沒拆掉這件照舊 FLOOR_IN_USE）
+local function floorInUse(sq, plan, gone)
+    local objects = sq:getObjects()
+    if objects:size() <= 1 then return false end
+    if not gone then return true end
+    local own = {}
+    for _, o in ipairs(plan.remove) do own[o] = true end
+    for i = 0, objects:size() - 1 do
+        local o = objects:get(i)
+        if not (gone[o] or own[o]) then return true end
+    end
+    return false
+end
+
 -- 能不能拆，回 code, extra 或 nil。順序：
 --   整組門不完整（plan.incomplete：有片沒載入 NOT_LOADED、少了片 NOT_OURS）；同一組有不是本 MOD 蓋的片（plan.foreign）：NOT_OURS。
 --   距離：和蓋一樣（Check.near：MaxDistance、上下差一層、同一層要走得到；在格邊上動手的從哪一側都能拆；建造作弊不查）。
@@ -429,14 +595,18 @@ end
 --     容器要空（isObjectNoContainerOrEmpty；伺服器的移除不倒出內容，IsoObject.java:4534-4542）、桌子上有桌上物件：
 --     NOT_EMPTY（集水的不列，Rules 的 COLLECTOR，所以不查有沒有水）。門框裝著門、窗框裝著窗、框上釘著木板：ATTACHED。
 --     二樓以上、樓梯頂端接著的地板：STAIRS_TOP。
---   二樓以上的地板：格上有別的東西（牆、家具、地上物品）不拆，不然會懸空。
+--   地下室入口樓梯（Dismantle.entryLeft）：最後一座、塊裡有人：LAST_STAIR（拆了出不來）。沒人時放行，客戶端先跳確認框。
+--     三片正上方 z=0 那格沒載入：NOT_LOADED（拆了要補洞，Server 的 removeAll）。三片或正上方的洞有人、殭屍、動物（含樓梯上
+--     z 是小數的）：OCCUPIED（補了洞、拆了樓梯會摔下去或卡在新地板下）；preview 不算下指令的人自己（會走到底片前面或洞口旁，
+--     Client 的 entryNear）。
+--   二樓以上的地板：格上有別的東西（牆、家具、地上物品）不拆，不然會懸空。gone（只有一區拆除預覽傳）裡的不算（floorInUse）。
 --   一樓以下的地板、正下方那一層有格子（地下室正上方）：格上有人、殭屍或動物 OCCUPIED（Check.occupied）。拆了到補泥土
 --     （Server 的 removeAll）之間那格沒有地板，站在上面的會掉下去。preview 不算下指令的人自己（輪到那一件時站在上面會先
 --     走到旁邊，Client 的 unbuildStand），伺服器與建造作弊（原地拆）照算。二樓以上拆樓板不看人（原版同樣）。
 --     一區拆除的游標預覽照同一個條件把佔用併進快取戳記（Area.stamp），改條件要一起改。
 --   工具：和蓋的時候一樣；建造作弊不查（Server.complete 同一條）。toolMemo 見 missingTools（伺服器不傳，照舊每件查）。
 function Dismantle.check(player, kind, plan, ...)
-    local preview, toolMemo = ...
+    local preview, toolMemo, gone = ...
     local cells = {}
     for i, o in ipairs(plan.remove) do
         local sq = o:getSquare()
@@ -460,12 +630,24 @@ function Dismantle.check(player, kind, plan, ...)
     end
     local code, at = Dismantle.blocked(kind, plan)
     if code then return code, at end
+    if kind == "stairs" then
+        local others, under = Dismantle.entryLeft(plan)
+        if others == 0 and under then return "LAST_STAIR", { x = cells[1].x, y = cells[1].y, z = cells[1].z } end
+        if others then
+            local me = preview and not Materials.cheat(player) and player or nil
+            for _, c in ipairs(cells) do
+                local at2, hole = { x = c.x, y = c.y, z = c.z }, getCell():getGridSquare(c.x, c.y, 0)
+                if not hole then return "NOT_LOADED", at2 end
+                if Check.occupied(c.sq, me) or Check.occupied(hole, me) then return "OCCUPIED", at2 end
+            end
+        end
+    end
     if kind == "floor" then
         for _, c in ipairs(cells) do
             local at2 = { x = c.x, y = c.y, z = c.z }
             if c.z > 0 then
                 if stairsTop(c) then return "STAIRS_TOP", at2 end
-                if c.sq:getObjects():size() > 1 then return "FLOOR_IN_USE", at2 end
+                if floorInUse(c.sq, plan, gone) then return "FLOOR_IN_USE", at2 end
             elseif getCell():getGridSquare(c.x, c.y, c.z - 1)
                 and Check.occupied(c.sq, preview and not Materials.cheat(player) and player or nil) then
                 return "OCCUPIED", at2

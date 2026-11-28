@@ -1582,14 +1582,14 @@ local function boxHeight(v, dw)
     return math.min(math.floor(150 * v.s), math.floor(dw * 0.75))
 end
 
--- 詳情的屋頂形狀：選著的（沒選過照屋頂助手上次用的）夾回這一套做得出的；方向照屋頂助手上次用的，不合就第一個。回形狀定義、方向
+-- 詳情的屋頂形狀：形狀只有 RP.st.shape 一份（和屋頂助手面板共用），這裡只夾出這一套做得出的來顯示、不寫回（換到 30 度
+-- 那套時不洗掉 45 度的平頂；RP.fix 開面板時照同一規則夾）；方向照屋頂助手上次用的，不合就第一個。回形狀定義、方向
 local function roofPick(v)
     local def
     for _, d in ipairs(v.roofShapes) do
-        if d.id == v.roofShape then def = d end
+        if d.id == B.RoofPanel.st.shape then def = d end
     end
     def = def or v.roofShapes[1]
-    v.roofShape = def.id
     local dir = def.dirs[1]
     for _, d in ipairs(def.dirs) do
         if d == B.RoofPanel.st.dir then dir = d end
@@ -1699,8 +1699,10 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
     end
     -- 拆除方式放在材料前面：只能砸、不退料的照樣能蓋，不捲動就要看得到（設計稿）
     local refund = Cost.refund and Cost.refund(e.kind, e.spr)
-    if refund == "none" then -- 挖掉的地不能填回，另寫一句（砸也砸不回去）
-        y = warnLines(v, ops, getText(e.kind == "dig" and "IGUI_MBLD_Refund_dig" or "IGUI_MBLD_Refund_none"), y, dw)
+    if refund == "none" then -- 挖掉的地要用回填填回，另寫一句（砸也砸不回去）；回填本身不寫拆除方式
+        if e.name ~= Entry.DIG_FILL then
+            y = warnLines(v, ops, getText(e.kind == "dig" and "IGUI_MBLD_Refund_dig" or "IGUI_MBLD_Refund_none"), y, dw)
+        end
         -- 裝了 Basement Building 時兩邊都挖不了（Basement.pre 回 DIG_BD）：放之前就在詳情說
         if e.kind == "dig" and B.Basement and B.Basement.bd() then
             y = warnLines(v, ops, getText("IGUI_MBLD_Refuse_DIG_BD"), y, dw)
@@ -1708,7 +1710,8 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
         -- 地下室三項的種類說明接在這裡（入口那段約 5 行，放最後預設大小要捲才看得到；使用者 2026-11-27 選）
         if e.kind == "dig" then
             y = y + 4
-            local note = getText(e.name == Entry.DIG_CELL and "IGUI_MBLD_Note_digCell" or "IGUI_MBLD_Note_digEntry")
+            local note = getText(e.name == Entry.DIG_CELL and "IGUI_MBLD_Note_digCell"
+                or e.name == Entry.DIG_FILL and "IGUI_MBLD_Note_digFill" or "IGUI_MBLD_Note_digEntry")
             for _, line in ipairs(Text.wrap(note, dw, v.font)) do
                 text(ops, line, 0, y, c.textMuted, v.font)
                 y = y + lh
@@ -1829,7 +1832,7 @@ local function detailRow(v, ops, e, total, missing, tools)
     local y = math.floor((dh - 2 * fh - 4) / 2)
     -- 只能砸、不退料的在名稱那行右邊標出來（窄版沒有完整詳情）
     local nameW = dw - x
-    if Cost.refund and Cost.refund(e.kind, e.spr) == "none" then
+    if Cost.refund and Cost.refund(e.kind, e.spr) == "none" and e.name ~= Entry.DIG_FILL then
         local s = getText(e.kind == "dig" and "IGUI_MBLD_RefundShort_dig" or "IGUI_MBLD_RefundShort_none")
         add(ops, { t = "textR", s = s, x = dw, y = y, c = c.warning, f = v.font })
         nameW = nameW - getTextManager():MeasureStringX(v.font, s) - GAP
@@ -1972,19 +1975,27 @@ end
 local ROOF_WHY = { NOFAMILY = "IGUI_MBLD_Roof_NoSet", DISABLED = "IGUI_MBLD_Roof_Err_DISABLED", OFF = "IGUI_MBLD_Roof_Err_OFF" }
 
 -- 詳情的形狀鈕（寬、中版，認得出整套的屋頂）：v.detail 的子元件，排在預覽框下面（detailFull 留 v.roofRowH 的高）。
--- 換一套或詳情寬度變了才重建；按了換 v.roofShape、重組詳情（縮圖跟著換）。手把照一般按鈕走焦點
+-- 換一套、形狀清單（沙盒開關天花板）或詳情寬度變了才重建；按了寫 RP.st.shape、重組詳情（縮圖跟著換），面板開著同一套就跟著換。
+-- 手把照一般按鈕走焦點
 local function roofRow(v)
     local dw = v.detail.width
     local want = v.roofShapes ~= nil and v.mode ~= "narrow"
-    local key = want and (v.roofSet.ts .. "_" .. v.roofSet.base .. "|" .. dw) or nil
+    local key
+    if want then
+        local ids = {}
+        for i, d in ipairs(v.roofShapes) do ids[i] = d.id end
+        key = v.roofSet.ts .. "_" .. v.roofSet.base .. "|" .. table.concat(ids, ",") .. "|" .. dw
+    end
     if key == v.roofRowKey then return end
     for _, b in ipairs(v.roofBtns or {}) do v.detail:removeChild(b.btn) end
     v.roofBtns, v.roofRowH, v.roofRowKey = nil, 0, key
     if want then
         v.roofBtns, v.roofRowH = B.RoofPanel.shapeButtons(v.UI, v.theme, v.detail, 0, boxHeight(v, dw) + GAP, dw,
-            v.roofShapes, v.roofShape, function(id)
-                v.roofShape = id
+            v.roofShapes, roofPick(v).id, function(id)
+                local RP = B.RoofPanel
+                RP.st.shape = id
                 v.detailDirty = true
+                if RP.panel and RP.st.set == v.roofSet then RP.panel:syncDirs() end
             end)
     end
     local F = v.UI.Focus
@@ -2021,7 +2032,6 @@ local function prepareDetail(v)
         v.roofWhy = why and ROOF_WHY[why] or nil
         v.roofSet = v.roofOn and B.Roof.family(name) or nil
         v.roofShapes = v.roofSet and B.Roof.shapes(v.roofSet) or nil
-        if v.roofShape == nil then v.roofShape = RP and RP.st.shape end
     end
     roofRow(v)
     if r then
@@ -2055,7 +2065,8 @@ local function prepareDetail(v)
         local ind = getTextManager():MeasureStringX(v.font, "4.") + 6
         for i = 1, 4 do
             text(ops, i .. ".", 0, y, c.textMuted, v.font)
-            y = para(v, ops, getText("IGUI_MBLD_Start_" .. i), ind, y, dw - ind, c.text, math.huge) + 2
+            local key = "IGUI_MBLD_Start_" .. i .. (i == 3 and W.usingPad() and "_Pad" or "") -- 手把沒有點地與拖一排
+            y = para(v, ops, getText(key), ind, y, dw - ind, c.text, math.huge) + 2
         end
         h = math.max(h, para(v, ops, getText("IGUI_MBLD_Detail_Pick"), 0, y + GAP, dw, c.textMuted, math.huge))
     end
@@ -2066,6 +2077,10 @@ local function prepareDetail(v)
     v.ops = ops
     v.focusName = name
     v.focusText = name and W.tipOf(v, name, short) or nil
+    -- 窄版沒有詳情欄，停用的屋頂助手鈕手把又停不上去（Focus 跳過停用的）：原因接在格子的焦點說明後面
+    if v.focusText and v.mode == "narrow" and isRoof and v.roofWhy then
+        v.focusText = v.focusText .. getText("IGUI_MBLD_Sep") .. getText(v.roofWhy)
+    end
     v.favBtn:setEnabled(name ~= nil)
     -- 沒給寬度建的框架按鈕 setTitle 時會照標題重算寬度（Controls.lua:260-269），排版給的寬度要設回去：
     -- 不然「移除最愛」撐寬後壓到「建造」（E2E ui-mp builder-uilang-1030en3）
@@ -2844,7 +2859,8 @@ function W.pickSwap(playerNum, obj)
     local M = B.Menu
     if not (M and obj) then return end
     local function item(name)
-        if B.Rules.DIG[name] then return nil end -- 挖掘三項借用的原版圖：點到的是地圖上的東西，不是要挖（同 Menu 的 why）
+        -- 挖掘三項借用的原版圖：點到的是地圖上的東西，不是要挖；封頂只由補封頂放（同 Menu 的 why）
+        if B.Rules.DIG[name] or name == Entry.SEAL then return nil end
         local code, _, alt = Entry.why(name)
         if not code then return name end
         if alt then return alt end
@@ -2879,14 +2895,14 @@ function W.nextRecent(playerNum)
     end
 end
 
--- 拆掉剛蓋的（按鍵與視窗按鈕）：最後一次送出的那一批（Queue.undoLast，退料照拆除）；沒有就說一聲（上一批是挖掘時說挖開的拆不回去）
+-- 拆掉剛蓋的（按鍵與視窗按鈕）：最後一次送出的那一批（Queue.undoLast，退料照拆除）；上一批是挖掘時把挖開的回填
+-- （Queue.undoDig）；都沒有就說一聲
 function W.undoLast(playerNum)
     local Q, p = B.Queue, getSpecificPlayer(playerNum or W.playerNum or 0)
     if not (Q and p) then return 0 end
-    local n = Q.last(p) and Q.undoLast(p) or 0
-    if n == 0 then
-        Messages.toast(p, getText(Q.lastDig(p) and "IGUI_MBLD_Refund_dig" or "IGUI_MBLD_Undo_None"), getText("IGUI_MBLD_Title"))
-    end
+    local n = 0
+    if Q.last(p) then n = Q.undoLast(p) elseif Q.lastDig(p) then n = Q.undoDig(p) end
+    if n == 0 then Messages.toast(p, getText("IGUI_MBLD_Undo_None"), getText("IGUI_MBLD_Title")) end
     if W.v then W.syncEntry(W.v) end
     return n
 end
@@ -2924,11 +2940,11 @@ function W.openPlans()
     return opened
 end
 
--- 屋頂助手：照選著的屋頂開面板（RoofPanel.open，晚綁定），帶著詳情選好的形狀。按鈕在 prepareDetail 認得出整套時才能按
+-- 屋頂助手：照選著的屋頂開面板（RoofPanel.open，晚綁定）；形狀照 RP.st.shape（詳情與面板共用）。按鈕在 prepareDetail 認得出整套時才能按
 function W.openRoof()
     local RP, v = B.RoofPanel, W.v
     local name = v and v.selName
-    if name and RP and RP.open then RP.open(W.playerNum, name, v.roofShape) end
+    if name and RP and RP.open then RP.open(W.playerNum, name) end
 end
 
 -- 拆除一區：開長方形游標（Area.start，同右鍵選單），視窗收起
@@ -3399,16 +3415,20 @@ function W.layout()
         v.detail:setWidth(v.detailBox:contentWidth())
     end
     -- 最小尺寸也要放得下一整排格子：多了滑桿那一列、格子多一行名稱以後，窄版在 320×縮放的最小高度只剩 68 px
-    -- （E2E ui-mp `builder-ui-1029c` minSize，一格 104）。差多少就把最小高度加多少，視窗比它矮就拉高再排一次；
-    -- 拉不高（框架照畫面夾住）就照現在的排，不再遞迴
+    -- （E2E ui-mp `builder-ui-1029c` minSize，一格 104）。差多少就把最小高度加多少，視窗比它矮就拉高再排一次。
+    -- 不拉過畫面高（框架只夾位置不夾大小：1280×720 字級 5 撐到 800，底下的詳情與建造鈕在畫面外），夾住時格子變矮、照樣捲；
+    -- 畫面連一格縮圖高都留不下（960×540 字級 5：上面幾列加詳情列就超過畫面）才照舊拉高
     if gh < v.tileH then
-        win.minHeight = math.max(win.minHeight, wh + v.tileH - gh)
+        local want, sh = wh + v.tileH - gh, getPlayerScreenHeight(W.playerNum)
+        if sh - (wh - gh) >= v.iconH then want = math.min(want, sh) end
+        win.minHeight = math.max(win.minHeight, want)
         win:setHeight(win.minHeight)
         if win.height ~= wh then return W.layout() end
     end
     W.placeGrid(v, gx, y, gw, gh)
     v.detailDirty = true
     prepareEmpty(v)
+    roofRow(v) -- 換版、詳情寬度變了當場重排形狀鈕（窄版收掉），不等下一幀重組詳情：焦點清單不留舊鈕
     local F = v.UI.Focus
     if F and F.invalidate then F.invalidate(win) end
 end
@@ -3439,6 +3459,7 @@ function W.create(UI)
     if want > half then want = math.max(half, math.floor(560 * s)) end
     local w = math.max(math.floor(360 * s), math.min(sw - 40, want))
     local h = math.max(math.floor(320 * s), math.min(sh - 80, math.max(math.floor(420 * s), math.floor(sh * 0.7))))
+    h = math.min(h, sh) -- 字級大、畫面矮時 320×縮放就超過畫面（W.layout 再看放不放得下）
     local v = { UI = UI, theme = theme, colors = theme.colors, font = font, fh = fh, s = s,
         tex = {}, texN = 0, text = {}, textN = 0, dim = {}, dimN = 0, rot = {}, rotN = 0, mat = {}, subs = {}, ops = EMPTY,
         sumAt = 0 }
@@ -3447,7 +3468,7 @@ function W.create(UI)
     st.perRow = st.perRow or W.loadPerRow() -- 第一次開窗才讀檔
     local opts = { x = math.max(sx, sx + sw - w - 20), y = sy + 60, width = w, height = h,
         title = getText("IGUI_MBLD_Title"), icon = "house", theme = theme, resizable = true,
-        minWidth = math.floor(360 * s), minHeight = math.floor(320 * s),
+        minWidth = math.floor(360 * s), minHeight = math.min(math.floor(320 * s), sh),
         onResize = function() MinidoracatBuilder.Window.layout() end,
         onClose = function() MinidoracatBuilder.Window.onClosed() end }
     -- 疊在別的視窗上時看得清楚（SH/Client.lua:44-47）。opaque 時框架不乘 theme.alpha（Widgets/Window.lua:148-149），調淡時不給
