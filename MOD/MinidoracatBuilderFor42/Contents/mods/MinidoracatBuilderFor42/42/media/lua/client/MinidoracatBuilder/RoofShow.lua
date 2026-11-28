@@ -175,6 +175,9 @@ end
 -- pn 這一幀拿著本工具的游標沒有（游標的 beforeWorldRender 早於同一位玩家的 OnPostRender，IngameState.java:1195-1200）
 function RS.held(pn) return held[pn] == true end
 
+-- 不拿游標那一次換上之後收到 OnPostRender 了沒有（UpperRoofs 判「世界繪製前就被換回」）
+function RS.posted() return drawn end
+
 -- 不拿游標（OnTick，世界更新之後、世界繪製之前）
 local function frame()
     if drawn and before(0, true) then drawn = false end

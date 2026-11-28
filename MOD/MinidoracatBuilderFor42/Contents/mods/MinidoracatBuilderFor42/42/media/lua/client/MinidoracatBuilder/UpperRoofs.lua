@@ -37,7 +37,10 @@ local ALPHA, FASCIA, NIGHT = 0.5, 0.6, 0.3
 -- was（上一次 UR.on 有沒有換）、dq／dsig（已經標髒、烤進繪製快取的那組格）、swapped（這一幀換了，UR.draw 不畫 real 片）
 local per = {}
 local mode, live, fresh = "off", false, false
-local swap -- 換著的那一次：{ spr = sprite 陣列, sq = 這次真的 set 了 SpriteGridPos 的格, obj = 這次真的關掉 doRender 的天花板片 }；UR.off 換回
+-- 換著的那一次：{ spr、g = 這次真的掛上的 sprite 與 grid, sq、n = 這次真的 set 了 SpriteGridPos 的格與掃描時的物件數,
+-- obj = 這次真的關掉 doRender 的天花板片, s = 哪一份, q = idle 換上那一幀標髒的格 }；UR.off 換回
+local swap
+local posting = false -- UR.draw（OnPostRender，世界畫完了）自己換回中
 local grids = {} -- sprite → 它的假 grid（離開「真的屋頂」才清）
 
 local function getOpt(id)
@@ -457,6 +460,7 @@ local function changed(a, b)
         if not kb[a[i] .. "," .. a[i + 1] .. "," .. a[i + 2]] then q[#q + 1], q[#q + 2], q[#q + 3] = a[i], a[i + 1], a[i + 2] end
     end
     dirty(q)
+    return q
 end
 
 -- RS.before 換上同層屋頂時叫（同一個時機、同一個換回 RS.restore → UR.off）。「真的屋頂」：real 格的屋頂片 sprite 暫時掛
@@ -516,18 +520,24 @@ function UR.on(pn, idle, restart)
         end
         return nil
     end
-    -- 繪製快取（FBORenderChunk）只在格子髒了才重烤：換上的第一幀標全部，real 格變了的那一幀標進出的
+    -- 繪製快取（FBORenderChunk）只在格子髒了才重烤：換上的第一幀標全部，real 格變了的那一幀標進出的。
+    -- 上一次 idle 換上在世界繪製前就被換回（UR.off 記 redo）：那一幀引擎烤的是原版，同一批再標一次
+    if s.was and s.redo then dirty(s.redo) end
+    s.redo = nil
+    local q
     if not s.was then
-        dirty(s.rc)
+        q = s.rc
+        dirty(q)
         s.dq, s.dsig = s.rc, s.sig
     elseif s.dsig ~= s.sig then
-        changed(s.dq, s.rc)
+        q = changed(s.dq, s.rc)
         s.dq, s.dsig = s.rc, s.sig
     end
-    s.was, s.swapped = true, true
+    -- 全部寫完才算換上：中途出錯時這一幀照畫虛影，下一次換上整批重烤
+    s.was, s.swapped = false, false
     local spr, gs, set, cnt, hid = {}, {}, {}, {}, {}
     -- 先記、只記真的寫過的：中途出錯 UR.off 也換得乾淨，沒輪到的不碰
-    swap = { spr = spr, g = gs, sq = set, n = cnt, obj = hid }
+    swap = { spr = spr, g = gs, sq = set, n = cnt, obj = hid, s = s, q = idle and q or nil }
     for i = 1, #s.rs do
         s.rs[i]:setSpriteGrid(s.rg[i])
         spr[i], gs[i] = s.rs[i], s.rg[i]
@@ -546,6 +556,7 @@ function UR.on(pn, idle, restart)
             hid[#hid + 1] = o
         end
     end
+    s.was, s.swapped = true, true
     return s.zs
 end
 
@@ -573,6 +584,13 @@ function UR.off()
     end
     for i = 1, #w.obj do w.obj[i]:setDoRender(true) end
     swap = nil
+    -- idle 換上、這一幀標過髒，卻在世界繪製前就被換回（晚掛的 OnTick 處理器第一次執行先 RS.restore）：引擎這一幀烤的是
+    -- 原版，下一次換上同一批再標一次，這一幀照畫虛影。世界繪製前沒有 Lua 事件，用「RoofShow 還沒等到 OnPostRender、也不是
+    -- UR.draw 自己換回」判；比 RoofShow 早註冊的 OnPostRender 讀者（PlanGhost.draw 等）換回也算進來，多標一次、疊畫一幀
+    if w.q and not posting then
+        local RS = B.RoofShow
+        if RS and not RS.posted() then w.s.redo, w.s.swapped = w.q, false end
+    end
 end
 
 -- 白天 1、夜裡往 NIGHT 降（ClimateManager.getAmbient，ClimateManager.java:518）；不用格子的 getLightInfo（實機整片變黑）
@@ -588,7 +606,9 @@ end
 function UR.draw()
     local RS = B.RoofShow
     if not RS then return end
+    posting = true
     RS.restore()
+    posting = false
     local p = getPlayer()
     if not p then return end
     local pn = p:getPlayerNum()

@@ -36285,6 +36285,36 @@ end)()
     hB.setSpriteGrid = setB
     check(not okBoom and half and clean(), "換上中途出錯：已經掛上的 grid 換回時照清")
     renderedRS()
+    -- 出錯那一幀引擎烤進快取的是一半的狀態：下一次換上要整批重烤，之後不標
+    dirt = {}
+    step()
+    table.sort(dirt)
+    local afterBoom = table.concat(dirt, " ")
+    step()
+    dirt = {}
+    step()
+    check(afterBoom == REAL4 and #dirt == 0, "換上中途出錯之後：下一次換上四格重烤（" .. afterBoom .. "），之後不標（" .. #dirt .. "）")
+    -- 繪前就被換回（晚掛的 OnTick 處理器第一次執行先 RS.restore）：剛換上、標髒的那一幀引擎烤的是原版，
+    -- 下一次換上把同一批再標一次，之後不標
+    drag = {}
+    step()
+    drag = nil
+    dirt = {}
+    tickRS()
+    rsFn("OnTick")()
+    RS.restore()
+    renderedRS()
+    render()
+    table.sort(dirt)
+    local cancelDirt = table.concat(dirt, " ")
+    dirt = {}
+    step()
+    table.sort(dirt)
+    local redoDirt = table.concat(dirt, " ")
+    dirt = {}
+    step()
+    check(cancelDirt == REAL4 and redoDirt == REAL4 and #dirt == 0,
+        "剛換上就在繪前被換回：下一次換上同一批再標一次（" .. redoDirt .. "），之後不標（" .. #dirt .. "）")
     -- real 格變了：只標髒進出 real 的格
     W[key(303, 303, 1)].objs = {}
     RS.touch()
