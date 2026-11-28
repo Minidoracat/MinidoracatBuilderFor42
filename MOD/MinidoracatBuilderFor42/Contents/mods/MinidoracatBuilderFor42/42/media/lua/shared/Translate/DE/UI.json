@@ -23,5 +23,9 @@
   "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "Bau-Cursor: diese Etage",
   "UI_MinidoracatBuilder_ShowRoofsAlways": "Dächer deiner Etage immer zeigen",
   "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "Ob du ein Build-Anything-Werkzeug hältst oder nicht: Vordächer und Verandadächer auf deiner Etage werden nicht durchsichtig. Nur deine Etage; im Schlaf und im geteilten Bildschirm wie im Grundspiel. In der Tastenbelegung kannst du eine Taste zum Umschalten festlegen.",
-  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Umschalten: Dächer deiner Etage immer zeigen"
+  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Umschalten: Dächer deiner Etage immer zeigen",
+  "UI_MinidoracatBuilder_UpperRoofs": "Dächer der Etagen über dir",
+  "UI_MinidoracatBuilder_UpperRoofs_Off": "Ausblenden",
+  "UI_MinidoracatBuilder_UpperRoofs_Ghost": "Halbtransparent",
+  "UI_MinidoracatBuilder_UpperRoofs_tooltip": "In einem Gebäude, im Keller oder unter einem von Spielern gebauten Bauwerk blendet das Spiel die Etagen über dir aus. „Halbtransparent“ zeichnet deren Dächer als blassen Umriss, damit du die Form des Gebäudes erkennst. Wirkt nur, wenn eine der beiden Dach-Optionen darüber an ist, und folgt deren Zeitpunkt (beim Halten eines Build-Anything-Werkzeugs oder immer). Gezeichnet werden nur Dächer, nicht die Wände oder Böden darüber."
 }

@@ -23,5 +23,9 @@
   "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "Build cursor: this level",
   "UI_MinidoracatBuilder_ShowRoofsAlways": "Always show roofs on your level",
   "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "Whether or not you hold a Build Anything tool, eaves and porch roofs on your level stay solid instead of fading out. Only your own level; while you sleep and in split-screen they fade as usual. You can bind a key to toggle it in Key Bindings.",
-  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Toggle: always show roofs on your level"
+  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Toggle: always show roofs on your level",
+  "UI_MinidoracatBuilder_UpperRoofs": "Roofs above you",
+  "UI_MinidoracatBuilder_UpperRoofs_Off": "Hidden",
+  "UI_MinidoracatBuilder_UpperRoofs_Ghost": "See-through",
+  "UI_MinidoracatBuilder_UpperRoofs_tooltip": "Inside a building, in a basement or under a player-built structure, the game hides the floors above you. See-through draws their roofs as a faint outline so you can see the building's shape. Works only when one of the two roof options above is on, and follows its timing (while holding a Build Anything tool, or always). Only roofs are drawn, not the walls or floors above."
 }

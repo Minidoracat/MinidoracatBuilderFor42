@@ -23,5 +23,9 @@
   "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "Curseur de construction : cet étage",
   "UI_MinidoracatBuilder_ShowRoofsAlways": "Toujours afficher les toits de votre étage",
   "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "Que vous teniez ou non un outil Build Anything, les avant-toits et toits de porche de votre étage ne deviennent plus transparents. Seulement votre étage ; pendant le sommeil et en écran partagé, comme dans le jeu de base. Vous pouvez associer une touche pour l'activer ou le désactiver dans les raccourcis clavier.",
-  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Basculer : toujours afficher les toits de votre étage"
+  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Basculer : toujours afficher les toits de votre étage",
+  "UI_MinidoracatBuilder_UpperRoofs": "Toits des étages au-dessus",
+  "UI_MinidoracatBuilder_UpperRoofs_Off": "Masqués",
+  "UI_MinidoracatBuilder_UpperRoofs_Ghost": "Semi-transparents",
+  "UI_MinidoracatBuilder_UpperRoofs_tooltip": "Dans un bâtiment, dans un sous-sol ou sous une structure construite par des joueurs, le jeu masque les étages au-dessus de vous. « Semi-transparents » dessine leurs toits en contour pâle pour que vous voyiez la forme du bâtiment. Ne fonctionne que si l'une des deux options de toits ci-dessus est activée, et suit son moment (en tenant un outil Build Anything, ou toujours). Seuls les toits sont dessinés, pas les murs ni les sols au-dessus."
 }

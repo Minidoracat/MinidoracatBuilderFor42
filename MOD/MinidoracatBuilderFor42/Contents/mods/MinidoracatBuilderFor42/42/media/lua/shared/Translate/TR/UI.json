@@ -23,5 +23,9 @@
   "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "İnşa imleci: bu kat",
   "UI_MinidoracatBuilder_ShowRoofsAlways": "Katındaki çatıları hep göster",
   "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "Elinde Build Anything aracı olsun ya da olmasın, bulunduğun kattaki saçaklar ve veranda çatıları saydamlaşmaz. Yalnızca kendi katın; uyurken ve bölünmüş ekranda oyunun normal hâli gibi. Tuş ayarlarından açıp kapatmak için bir tuş atayabilirsin.",
-  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Aç/kapat: katındaki çatıları hep göster"
+  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Aç/kapat: katındaki çatıları hep göster",
+  "UI_MinidoracatBuilder_UpperRoofs": "Üst katların çatıları",
+  "UI_MinidoracatBuilder_UpperRoofs_Off": "Gizli",
+  "UI_MinidoracatBuilder_UpperRoofs_Ghost": "Yarı saydam",
+  "UI_MinidoracatBuilder_UpperRoofs_tooltip": "Bir binanın içinde, bodrumda ya da oyuncuların yaptığı bir yapının altında oyun üstteki katları gizler. \"Yarı saydam\" bu katların çatılarını soluk bir taslak olarak çizer, böylece binanın şeklini görürsün. Yalnızca yukarıdaki iki çatı seçeneğinden biri açıkken çalışır ve onun zamanlamasını izler (Build Anything aracını tutarken ya da her zaman). Yalnızca çatılar çizilir; üstteki duvarlar ve zeminler çizilmez."
 }

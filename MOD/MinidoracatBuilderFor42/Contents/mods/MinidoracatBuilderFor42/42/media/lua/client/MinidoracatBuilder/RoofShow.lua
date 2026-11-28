@@ -38,6 +38,14 @@ local block, hooked = false, false
 -- always：選項 ShowRoofsAlways（sync 讀進來）；live：不拿游標那四個回呼掛著沒有；drawn：上一次換了之後收到 OnPostRender 沒有；
 -- fresh：附近可能多了新款屋頂（選項剛開、載入了格子、自己蓋好、多人別人蓋好），站著不動也要重掃一次
 local always, live, drawn, fresh = false, false, true, false
+-- held[pn]：這一幀那位玩家的游標叫過 RS.before（tick 清掉）；樓上的屋頂（UpperRoofs）拿它決定 RS.wanted 的 idle
+local held = {}
+
+-- 斜屋頂片（引擎淡出、換替身認的 WestRoofB/M/T）：是的回原型別，不是回 nil。換著替身時回 nil。樓上的屋頂共用這一份
+function RS.slope(spr)
+    local t = spr and spr:getType()
+    return t and SWAP[t] and t or nil
+end
 
 function RS.restore()
     local s = cur
@@ -66,9 +74,13 @@ end
 function RS.sync()
     always = opt("ShowRoofsAlways")
     fresh = true
+    local U = B.UpperRoofs if U then U.sync() end
 end
 
-function RS.touch() fresh = true end
+function RS.touch()
+    fresh = true
+    local U = B.UpperRoofs if U then U.touch() end
+end
 
 local function scan(s, x, y, z)
     local list, orig, seen, n = {}, {}, {}, 0 -- 每次換一份：清單只有這一次附近的，走遠了不累積
@@ -80,8 +92,7 @@ local function scan(s, x, y, z)
                 local objs = sq:getObjects()
                 for k = 0, objs:size() - 1 do
                     local spr = objs:get(k):getSprite()
-                    local t = spr and spr:getType()
-                    local o = t and SWAP[t] and t -- 掃描前已換回（RS.before 開頭），不會收到自己留下的替身
+                    local o = RS.slope(spr) -- 掃描前已換回（RS.before 開頭），不會收到自己留下的替身
                     if o and not seen[spr] and n < MAX then
                         n = n + 1
                         list[n], orig[n], seen[spr] = spr, o, true
@@ -97,7 +108,7 @@ end
 -- 主執行緒在尋路收進這個 chunk 前發 LoadGridsquare（IsoChunk.java:3834 早於 :3864），這時已換回，重算一次。
 -- 每載入一格叫一次，所以第一次換型別才掛；之後不拿掉：算好的 chunk 何時交付主執行緒（暫停、大量載入）沒有上限
 local function loaded(sq)
-    fresh = true -- 傳送、剛進場：區塊晚到，站著不動也要掃到
+    RS.touch() -- 傳送、剛進場：區塊晚到，站著不動也要掃到（樓上的屋頂一起）
     if sq:has(T.UNUSED9) or sq:has(T.UNUSED10) or sq:has(T.UNUSED24) then sq:RecalcProperties() end
 end
 
@@ -132,7 +143,13 @@ local function before(pn, idle)
     return true
 end
 
-function RS.before(pn) return before(pn, false) end
+function RS.before(pn)
+    held[pn] = true
+    return before(pn, false)
+end
+
+-- pn 這一幀拿著本工具的游標沒有（游標的 beforeWorldRender 早於同一位玩家的 OnPostRender，IngameState.java:1195-1200）
+function RS.held(pn) return held[pn] == true end
 
 -- 不拿游標（OnTick，世界更新之後、世界繪製之前）
 local function frame()
@@ -170,6 +187,7 @@ end
 local function tick()
     RS.restore()
     block = false
+    for k in pairs(held) do held[k] = nil end
     if always ~= live then -- 選項關著時這四個事件沒有本模組的回呼
         live = always
         local f = always and "Add" or "Remove"

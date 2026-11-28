@@ -23,5 +23,9 @@
   "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "Курсор строительства: этот уровень",
   "UI_MinidoracatBuilder_ShowRoofsAlways": "Всегда показывать крыши своего этажа",
   "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "Независимо от того, держите ли вы инструмент Build Anything, карнизы и крыши веранд на вашем этаже не становятся прозрачными. Только ваш этаж; во сне и при разделённом экране — как в обычной игре. В настройках клавиш можно назначить клавишу для переключения.",
-  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Переключить: всегда показывать крыши своего этажа"
+  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Переключить: всегда показывать крыши своего этажа",
+  "UI_MinidoracatBuilder_UpperRoofs": "Крыши верхних этажей",
+  "UI_MinidoracatBuilder_UpperRoofs_Off": "Скрыты",
+  "UI_MinidoracatBuilder_UpperRoofs_Ghost": "Полупрозрачные",
+  "UI_MinidoracatBuilder_UpperRoofs_tooltip": "В здании, в подвале или под постройкой игроков игра скрывает этажи над вами. «Полупрозрачные» рисует их крыши бледным контуром, чтобы была видна форма здания. Работает, только если включена одна из двух настроек крыш выше, и следует её моменту (когда в руках инструмент Build Anything или всегда). Рисуются только крыши, без стен и полов выше."
 }

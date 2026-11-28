@@ -23,5 +23,9 @@
   "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "建造光标：建在这一层",
   "UI_MinidoracatBuilder_ShowRoofsAlways": "不拿建造工具也显示同层屋顶",
   "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "不管手上有没有建造工具，你这一层的屋檐、门廊屋顶都不会变透明。只管同一层；睡觉时、分屏时照原版。可以在按键设置绑一个键来切换。",
-  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "切换：一直显示同层屋顶"
+  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "切换：一直显示同层屋顶",
+  "UI_MinidoracatBuilder_UpperRoofs": "楼上的屋顶",
+  "UI_MinidoracatBuilder_UpperRoofs_Off": "不显示",
+  "UI_MinidoracatBuilder_UpperRoofs_Ghost": "半透明",
+  "UI_MinidoracatBuilder_UpperRoofs_tooltip": "站在屋里、地下室或玩家建的结构下面时，原版会把楼上整层藏起来。选「半透明」会把楼上的屋顶画成淡淡的轮廓，看得出房子的形状。要先开上面两个屋顶选项之一才有作用，时机也跟着它（拿着建造工具时，或一直）。只画屋顶，不画楼上的墙和地板。"
 }

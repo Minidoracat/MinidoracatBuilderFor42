@@ -3836,6 +3836,11 @@ if first then
         o:addTickBox("ShowDock", "UI_MinidoracatBuilder_ShowDock", true, "UI_MinidoracatBuilder_ShowDock_tooltip")
         o:addTickBox("ShowRoofs", "UI_MinidoracatBuilder_ShowRoofs", false, "UI_MinidoracatBuilder_ShowRoofs_tooltip")
         o:addTickBox("ShowRoofsAlways", "UI_MinidoracatBuilder_ShowRoofsAlways", false, "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip")
+        -- 樓上的屋頂（UpperRoofs.MODES）：項目順序就是存檔裡的序號，只往後加
+        local ur = o:addComboBox("UpperRoofs", "UI_MinidoracatBuilder_UpperRoofs")
+        ur:addItem("UI_MinidoracatBuilder_UpperRoofs_Off", false)
+        ur:addItem("UI_MinidoracatBuilder_UpperRoofs_Ghost", true)
+        o:addDescription("UI_MinidoracatBuilder_UpperRoofs_tooltip")
         local op = o:addComboBox("WindowOpacity", "UI_MinidoracatBuilder_Opacity")
         -- addItem 會 getText，getText 對回傳的字做 formatted；字面的 "100%" 格式不合法，引擎印錯誤時又把帶著這個字的訊息
         -- 拿去套格式，例外直接丟出來、整個檔停在這裡，不分開發模式（PZAPI/ModOptions.lua:132；Translator.java:509-531；

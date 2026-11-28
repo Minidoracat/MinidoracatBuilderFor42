@@ -23,5 +23,9 @@
   "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "建築カーソル：この階",
   "UI_MinidoracatBuilder_ShowRoofsAlways": "建築ツールを持っていなくても同じ階の屋根を表示",
   "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "建築ツールを持っているかどうかに関係なく、自分のいる階の軒やポーチの屋根が透けなくなります。同じ階だけです。寝ている間と画面分割のときはバニラどおりです。キー設定で切り替えキーを割り当てられます。",
-  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "切替：同じ階の屋根を常に表示"
+  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "切替：同じ階の屋根を常に表示",
+  "UI_MinidoracatBuilder_UpperRoofs": "上の階の屋根",
+  "UI_MinidoracatBuilder_UpperRoofs_Off": "表示しない",
+  "UI_MinidoracatBuilder_UpperRoofs_Ghost": "半透明",
+  "UI_MinidoracatBuilder_UpperRoofs_tooltip": "建物の中、地下室、プレイヤーが建てた構造物の下にいると、バニラでは上の階がまるごと隠れます。「半透明」にすると上の階の屋根を薄い輪郭で描き、建物の形がわかります。上の屋根オプション2つのどちらかをオンにしたときだけ働き、表示するタイミングもそれに従います（建築ツールを持っているとき、または常に）。描くのは屋根だけで、上の階の壁や床は描きません。"
 }

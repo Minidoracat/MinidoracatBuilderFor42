@@ -1,0 +1,283 @@
+-- 樓上的屋頂（ModOptions「UpperRoofs」，預設半透明）：站在屋裡、地下室或玩家蓋的結構下面時，引擎把玩家那一層以上整層不畫
+-- （FBORenderCutaways.java:801-837 shouldRenderBuildingSquare）。這裡在 OnPostRender 用 RenderGhostTileColor（IsoSprite.java:519-556）
+-- 把那些被藏起來的屋頂片畫成半透明虛影，不改世界、不改型別。
+-- 觸發跟同層屋頂（RoofShow）共用同一個開關與按鍵：RS.wanted(pn, idle)，拿著本工具游標那一幀 idle=false（RS.held）。
+-- 兩個屋頂選項都關、或這個選項是「不顯示」時，回呼全部摘掉（sync）。
+--
+-- 只畫引擎這一幀藏起來的（站屋外時引擎照畫樓上的屋頂，不能再疊一層）。Lua 讀不到引擎的 collapse 名單，照引擎的算法取它一定
+-- 包含的那一部分（下限）：
+-- - 玩家 z < 0：上面每一層都藏（:815-816）。
+-- - 玩家那一格起往右下斜上的四條掃描線（IsoGridOcclusionData.java:93-96 的 _allBuildings，左右兩種濾鏡都含它，:107-110）碰到的
+--   建築：引擎一定 collapse（FBORenderCutaways.java:617-633 → IsoCell.java:3805-3843），格子的 associatedBuilding 是其中一棟、
+--   z 高於玩家就藏（:805）。玩家在屋裡時自己那一棟就在第一條線的第一格。
+-- - 同一組掃描線碰到孤立結構（玩家蓋的地板、整棟空的 roofHide 建築）時全域旗標一定是開的（IsoCell.java:3838），孤立結構格與
+--   它的八個鄰格、z 高於玩家就藏（FBORenderCutaways.java:820-832、1795-1866）。
+-- 漏掉的（引擎有藏、這裡不畫）：只在左或右濾鏡裡的建築、玩家以外的關注點（爬窗、看得到的同棟格）、從窗戶探頭的那一棟。
+-- 屋頂片：斜屋頂（RS.slope，和同層屋頂同一個判定）與依附在被藏格的屋簷封板（isFascia＋getFasciaAttachedSquare，
+-- 引擎藏封板的判定 FBORenderCell.java:4560-4563）。平屋頂（當地板用的屋頂圖）不畫。
+-- 清單照 RoofShow 的節奏重掃：換層立刻、換格或有 touch 滿 500 ms、拿游標時每 500 ms；每幀只走清單。
+require "MinidoracatBuilder/PlanLibrary"
+MinidoracatBuilder = MinidoracatBuilder or {}
+local B = MinidoracatBuilder
+local UR = B.UpperRoofs or {}
+B.UpperRoofs = UR
+
+-- 下拉第幾項（getValue 回 1 起算的序號）→ 模式。只往後加（之後的「真的屋頂」接第三項），存過的序號才不會錯位
+UR.MODES = { "off", "ghost" }
+
+-- 半徑（格）、往上最多看到第幾層（IsoCell.maxHeight，IsoCell.java:121）、清單上限、重掃間隔（ms）
+local R, MAXH, MAX, EVERY = 20, 32, 400, 500
+-- 透明度、屋簷封板（原圖偏白）的亮度倍數、最暗時的亮度
+local ALPHA, FASCIA, NIGHT = 0.5, 0.6, 0.3
+
+-- per[pn]：list[i] = { sprite, x, y, z, 封板 }、n、上次掃描的時間與位置 at、x、y、z
+local per = {}
+local mode, live, fresh = "off", false, false
+
+local function getOpt(id)
+    local o = B.Window and B.Window.options
+    return o and o:getOption(id)
+end
+
+local function ticked(id)
+    local t = getOpt(id)
+    return t ~= nil and t:getValue() == true
+end
+
+-- 引擎「孤立結構」用的玩家蓋的格子（FBORenderCutaways.java:1868-1870）
+local function built(sq)
+    return sq:getPlayerBuiltFloor() ~= nil or sq:HasStairs() or sq:getStairPillar() ~= nil
+end
+
+local function side(sq)
+    return sq ~= nil and sq:getBuilding() == nil and (built(sq) or sq:HasStairsBelow())
+end
+
+-- calculateOrphanStructureSquare（FBORenderCutaways.java:1795-1866）照抄；square.associatedBuilding 由 metagrid 算出來
+-- （IsoChunk.java:3091、WorldRegionToMetaGrid.java:638），這裡直接問 metagrid
+local function orphan(c, sq)
+    if not sq then return false end
+    local hit = c.memo[sq]
+    if hit ~= nil then return hit end
+    local b = sq:getBuilding()
+    local res
+    if not b then
+        b = sq:getRoofHideBuilding()
+        if b and b:isEntirelyEmptyOutside() then res = true end
+    end
+    if res == nil then
+        local x, y = sq:getX(), sq:getY()
+        local d = sq:getZ() - 1
+        while not b and d >= 0 do
+            local u = c.cell:getGridSquare(x, y, d)
+            if u then b = u:getBuilding() or u:getRoofHideBuilding() end
+            d = d - 1
+        end
+        if b or c.mg:getAssociatedBuildingAt(x, y) then
+            res = false
+        elseif built(sq) then
+            res = true
+        else
+            local cell, z = c.cell, sq:getZ()
+            res = side(cell:getGridSquare(x, y - 1, z)) or side(cell:getGridSquare(x - 1, y, z))
+                or (sq:has(IsoFlagType.WallSE) and side(cell:getGridSquare(x - 1, y - 1, z)))
+        end
+    end
+    c.memo[sq] = res
+    return res
+end
+
+-- 引擎這一幀一定藏起來的格子（見檔頭）
+local function hidden(c, sq)
+    if not sq or sq:getZ() <= c.z then return false end
+    if c.all then return true end
+    local x, y = sq:getX(), sq:getY()
+    if c.nd > 0 then
+        local d = c.mg:getAssociatedBuildingAt(x, y)
+        if d and c.defs[d] then return true end
+    end
+    if not c.orphan then return false end
+    if orphan(c, sq) then return true end
+    local z = sq:getZ()
+    for i = x - 1, x + 1 do
+        for j = y - 1, y + 1 do
+            if (i ~= x or j ~= y) and orphan(c, c.cell:getGridSquare(i, j, z)) then return true end
+        end
+    end
+    return false
+end
+
+-- GetBuildingFloorsProjectedOnSquare（IsoGridOcclusionData.java:117-160）照抄：從 (x, y, z) 起每升一層往右下斜走 3 格，
+-- 碰到的建築記進 c.defs；回這條線碰沒碰到孤立結構
+local function project(c, x, y, z)
+    local found = false
+    local cell = c.cell
+    while z < MAXH do
+        local t = cell:getGridSquare(x, y, z)
+        if t then
+            local b = t:getBuilding()
+            if not b then
+                b = t:getRoofHideBuilding()
+                if z > 0 and b and b:isEntirelyEmptyOutside() then b, found = nil, true end
+            end
+            local d = z - 1
+            while not b and d >= 0 do
+                local u = cell:getGridSquare(x, y, d)
+                if u then b = u:getBuilding() or u:getRoofHideBuilding() end
+                d = d - 1
+            end
+            if b then
+                local def = b:getDef()
+                if def and not c.defs[def] then
+                    c.defs[def] = true
+                    c.nd = c.nd + 1
+                end
+            elseif z ~= 0 and t:getPlayerBuiltFloor() then
+                found = true
+            end
+        end
+        z, x, y = z + 1, x + 3, y + 3
+    end
+    return found
+end
+
+local function add(s, spr, x, y, z, dim)
+    if s.n >= MAX then return end
+    s.n = s.n + 1
+    s.list[s.n] = { spr, x, y, z, dim }
+end
+
+-- 依附在被藏格的屋簷封板：封板在依附格的下一層、旁邊一格（IsoObject.java:6633-6700）
+local function fascia(c, s, x, y, z)
+    if z < c.z then return end
+    for i = x - 1, x + 1 do
+        for j = y - 1, y + 1 do
+            local sq = c.cell:getGridSquare(i, j, z)
+            if sq and not c.seen[sq] then
+                c.seen[sq] = true
+                local objs = sq:getObjects()
+                for k = 0, objs:size() - 1 do
+                    local o = objs:get(k)
+                    if o:getSprite() and o:isFascia() and hidden(c, o:getFasciaAttachedSquare()) then
+                        add(s, o:getSprite(), i, j, z, true)
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function order(a, b)
+    if a[4] ~= b[4] then return a[4] < b[4] end
+    local sa, sb = a[2] + a[3], b[2] + b[3]
+    if sa ~= sb then return sa < sb end
+    return a[2] < b[2]
+end
+
+local function scan(s, x, y, z)
+    s.list, s.n = {}, 0 -- 每次換一份
+    local RS = B.RoofShow
+    local c = { cell = getCell(), mg = getWorld():getMetaGrid(), z = z, all = z < 0, defs = {}, nd = 0, orphan = false,
+        memo = {}, seen = {} }
+    if not c.all then
+        for k = 0, 3 do
+            if project(c, x + k, y + k, z) then c.orphan = true end
+        end
+        if c.nd == 0 and not c.orphan then return end -- 引擎沒藏任何一層（站屋外、旁邊沒有孤立結構）
+    end
+    for zz = z + 1, MAXH - 1 do
+        local any = false
+        for i = x - R, x + R do
+            for j = y - R, y + R do
+                local sq = c.cell:getGridSquare(i, j, zz)
+                if sq then
+                    any = true
+                    if sq:HasSlopedRoof() and hidden(c, sq) then
+                        local objs = sq:getObjects()
+                        for k = 0, objs:size() - 1 do
+                            local spr = objs:get(k):getSprite()
+                            if RS.slope(spr) then add(s, spr, i, j, zz, false) end
+                        end
+                        fascia(c, s, i, j, zz - 1)
+                    end
+                end
+            end
+        end
+        -- 地上這一層附近一格都沒有，再上面也不會有（地下室上面那層可能整片沒有格子，照樣往上看）
+        if not any and zz >= 0 then break end
+    end
+    -- 由下往上、由後往前畫，前面的蓋住後面的（家族規則不用 table.sort：Kahlua 的是遞迴快排）
+    B.PlanLibrary.sort(s.list, order)
+end
+
+-- 白天 1、夜裡往 NIGHT 降（ClimateManager.getAmbient，ClimateManager.java:518）；不用格子的 getLightInfo（實機整片變黑）
+local function light()
+    local cm = getClimateManager()
+    local a = cm and cm:getAmbient() or 1
+    if a > 1 then a = 1 elseif a < 0 then a = 0 end
+    return NIGHT + (1 - NIGHT) * a
+end
+
+-- OnPostRender 每位本機玩家各發一次，在那位玩家的世界繪製之後（IngameState.java:1185-1200，renderframe(n) 前
+-- IsoPlayer.setInstance，:1288-1302），所以 getPlayer() 就是這一次畫的那一位
+function UR.draw()
+    local RS = B.RoofShow
+    if not RS then return end
+    RS.restore()
+    local p = getPlayer()
+    if not p then return end
+    local pn = p:getPlayerNum()
+    local idle = not RS.held(pn)
+    if not RS.wanted(pn, idle) then return end
+    local x, y, z = math.floor(p:getX()), math.floor(p:getY()), math.floor(p:getZ())
+    local s = per[pn]
+    if not s then
+        s = { list = {}, n = 0, at = 0 }
+        per[pn] = s
+    end
+    local now = getTimestampMs()
+    if s.z ~= z or (math.abs(now - s.at) >= EVERY and (not idle or fresh or s.x ~= x or s.y ~= y)) then
+        s.at, s.x, s.y, s.z, fresh = now, x, y, z, false
+        scan(s, x, y, z)
+    end
+    if s.n == 0 then return end
+    local v = light()
+    local f = v * FASCIA
+    for i = 1, s.n do
+        local e = s.list[i]
+        local c = e[5] and f or v
+        e[1]:RenderGhostTileColor(e[2], e[3], e[4], c, c, c, ALPHA)
+    end
+end
+
+local function draw() UR.draw() end
+
+-- 附近的屋頂可能變了：自己蓋好（RS.touch ← Queue.onResult）、拆掉（OnTileRemoved，IsoGridSquare.java:5770）、多人別人蓋好
+-- （OnObjectAdded）、載入了格子（RoofShow 的 LoadGridsquare 回呼叫 RS.touch）
+function UR.touch() fresh = true end
+
+-- 讀選項時（RS.sync：進遊戲、套用選項、按切換鍵）叫
+function UR.sync()
+    local t = getOpt("UpperRoofs")
+    mode = t and UR.MODES[t:getValue()] or "off"
+    local on = mode ~= "off" and (ticked("ShowRoofs") or ticked("ShowRoofsAlways"))
+    fresh = true
+    if on ~= live then
+        live = on
+        local f = on and "Add" or "Remove"
+        Events.OnPostRender[f](draw)
+        Events.OnTileRemoved[f](UR.touch)
+        Events.OnObjectAdded[f](UR.touch)
+    end
+    if not on then per = {} end
+end
+
+function UR.mode() return mode end
+
+-- 給檢查用：pn 這一份清單的片數
+function UR.count(pn)
+    local s = per[pn]
+    return s and s.n or 0
+end
+
+return UR

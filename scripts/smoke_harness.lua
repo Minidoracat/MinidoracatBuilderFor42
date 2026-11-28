@@ -35740,6 +35740,249 @@ end)()
     BM.recalcZ, handlers.OnTick = real.z, real.ticks
 end)()
 
+-- ===== 樓上的屋頂（UpperRoofs：引擎藏起來的樓上屋頂畫成半透明虛影） =====
+;(function()
+    print("樓上的屋頂（UpperRoofs：觸發跟同層屋頂共用、只畫引擎一定藏的、選項關零回呼、換格才掃、蓋拆後重掃、夜裡調暗）")
+    local B = MinidoracatBuilder
+    require "MinidoracatBuilder/RoofShow"
+    require "MinidoracatBuilder/UpperRoofs"
+    local RS, UR = B.RoofShow, B.UpperRoofs
+    local real = { cell = getCell, world = getWorld, spec = getSpecificPlayer, player = getPlayer, clock = getTimestampMs,
+        opts = B.Window and B.Window.options, n = getNumActivePlayers, climate = getClimateManager }
+    local drawn = {}
+    local function roof(name, id, t)
+        local o = { type = t or T.WestRoofB }
+        local s = sprite(name, id, o)
+        function s:setTileType(v) o.type = v end
+        function s:RenderGhostTileColor(x, y, z, r, g, b, a) drawn[#drawn + 1] = { name, x, y, z, r, a } end
+        return s
+    end
+    local W, ASSOC = {}, {}
+    local function key(x, y, z) return x .. "," .. y .. "," .. z end
+    local function mk(x, y, z, o)
+        o = o or {}
+        local s = { objs = o.objs or {}, slope = o.slope }
+        function s:getX() return x end
+        function s:getY() return y end
+        function s:getZ() return z end
+        function s:getBuilding() return o.bld end
+        function s:getRoofHideBuilding() return nil end
+        function s:getPlayerBuiltFloor() return o.floor end
+        function s:HasStairs() return false end
+        function s:getStairPillar() return nil end
+        function s:HasStairsBelow() return false end
+        function s:has() return false end
+        function s:HasSlopedRoof() return self.slope == true end
+        function s:getObjects() return javaList(self.objs) end
+        W[key(x, y, z)] = s
+        return s
+    end
+    local function obj(spr) return { getSprite = function() return spr end, isFascia = function() return false end } end
+    local defH, defG = { name = "H" }, { name = "G" }
+    local H = { getDef = function() return defH end, isEntirelyEmptyOutside = function() return false end }
+    local G = { getDef = function() return defG end, isEntirelyEmptyOutside = function() return false end }
+    -- H：一樓 300..305 × 300..305，屋頂 2 片在 z1，封板在 z0（依附 301,301,1）；同層屋頂一片在 z0
+    for x = 300, 305 do for y = 300, 305 do mk(x, y, 0, { bld = H }) end end
+    for x = 299, 306 do for y = 299, 306 do ASSOC[x .. "," .. y] = defH end end
+    local hA, hB, same = roof("urh_01_0", 42100), roof("urh_01_1", 42101, T.WestRoofT), roof("urh_01_2", 42102)
+    local roofH1 = mk(301, 301, 1, { slope = true, objs = { obj(hA) } })
+    mk(303, 303, 1, { slope = true, objs = { obj(hB) } })
+    W[key(302, 302, 0)].objs, W[key(302, 302, 0)].slope = { obj(same) }, true
+    local fasc = roof("urf_01_0", 42103, T.normal)
+    W[key(301, 302, 0)].objs = { { getSprite = function() return fasc end, isFascia = function() return true end,
+        getFasciaAttachedSquare = function() return roofH1 end } }
+    -- G：旁邊另一棟，屋頂 321,301,1
+    for x = 320, 322 do for y = 300, 302 do mk(x, y, 0, { bld = G }) ASSOC[x .. "," .. y] = defG end end
+    local gA = roof("urg_01_0", 42110)
+    mk(321, 301, 1, { slope = true, objs = { obj(gA) } })
+    -- 孤立結構：353,353,1 玩家蓋的地板加屋頂；365,350,1 一片沒有地板、不靠著孤立結構的屋頂
+    local oA, lone = roof("uro_01_0", 42120), roof("uro_01_1", 42121)
+    mk(353, 353, 1, { slope = true, floor = {}, objs = { obj(oA) } })
+    mk(365, 350, 1, { slope = true, objs = { obj(lone) } })
+    -- 站位
+    mk(290, 310, 0) mk(296, 296, 0) mk(350, 350, 0) mk(304, 304, -1)
+
+    local px, py, pz, now, amb = 304, 304, 0, 5000000, 1
+    local scans = 0
+    local p = { getX = function() return px + 0.5 end, getY = function() return py + 0.5 end, getZ = function() return pz end,
+        isAsleep = function() return false end, getPlayerNum = function() return 0 end }
+    local cellObj = {
+        getGridSquare = function(_, x, y, z)
+            if x == px - 20 and y == py - 20 and z == pz + 1 then scans = scans + 1 end
+            return W[key(x, y, z)]
+        end,
+        getChunkMap = function() return nil end,
+    }
+    getCell = function() return cellObj end
+    getWorld = function() return { getMetaGrid = function()
+        return { getAssociatedBuildingAt = function(_, x, y) return ASSOC[x .. "," .. y] end }
+    end } end
+    getSpecificPlayer = function(pn) return pn == 0 and p or nil end
+    getPlayer = function() return p end
+    getTimestampMs = function() return now end
+    getNumActivePlayers = function() return 1 end
+    getClimateManager = function() return { getAmbient = function() return amb end } end
+    local function box(v) return { v = v, getValue = function(t) return t.v end, setValue = function(t, x) t.v = x end } end
+    local showRoofs, always, upper = box(false), box(false), box(2)
+    B.Window = B.Window or {}
+    B.Window.options = { getOption = function(_, id)
+        return (id == "ShowRoofs" and showRoofs) or (id == "ShowRoofsAlways" and always) or (id == "UpperRoofs" and upper) or nil
+    end }
+    local function mine(name)
+        local n, f1 = 0, nil
+        for _, f in ipairs(handlers[name] or {}) do
+            if debug.getinfo(f, "S").source:find("UpperRoofs", 1, true) then n, f1 = n + 1, f1 or f end
+        end
+        return n, f1
+    end
+    local function hooks() return mine("OnPostRender") .. mine("OnTileRemoved") .. mine("OnObjectAdded") end
+    local tickRS
+    for _, f in ipairs(handlers.OnTickEvenPaused or {}) do
+        if debug.getinfo(f, "S").source:find("RoofShow", 1, true) then tickRS = f end
+    end
+    local function names()
+        local t = {}
+        for _, d in ipairs(drawn) do t[#t + 1] = d[1] end
+        table.sort(t)
+        return table.concat(t, " ")
+    end
+    local function render()
+        drawn = {}
+        local _, f = mine("OnPostRender")
+        if f then f() end
+    end
+
+    -- 1. 選項：下拉序號對模式；兩個屋頂選項都關時零回呼
+    check(UR.MODES[1] == "off" and UR.MODES[2] == "ghost", "下拉第 1 項不顯示、第 2 項半透明（只往後加）")
+    RS.sync()
+    check(hooks() == "000" and UR.mode() == "ghost", "預設半透明、兩個屋頂選項都關：OnPostRender、OnTileRemoved、OnObjectAdded 都沒有本模組的回呼（" .. hooks() .. "）")
+    scans = 0
+    UR.draw()
+    check(scans == 0 and #drawn == 0, "兩個屋頂選項都關：直接叫 draw 也不掃不畫")
+
+    -- 2. 開一個屋頂選項才掛；重讀不重複
+    always.v = true
+    RS.sync()
+    check(hooks() == "111", "不拿工具也顯示開、半透明：三個回呼各一個（" .. hooks() .. "）")
+    RS.sync() RS.sync()
+    check(hooks() == "111", "再讀幾次選項不變多（" .. hooks() .. "）")
+    upper.v = 1
+    RS.sync()
+    check(hooks() == "000" and UR.mode() == "off", "選「不顯示」：回呼全摘（" .. hooks() .. "）")
+    upper.v = 2
+    RS.sync()
+
+    -- 3. 站在 H 屋裡：只畫 H 樓上的屋頂與依附在它上面的封板，不畫 G、不畫同層
+    now = now + 600
+    render()
+    check(names() == "urf_01_0 urh_01_0 urh_01_1", "站在屋裡：畫 H 的兩片屋頂與封板，不畫旁邊 G 的、不畫同層的（" .. names() .. "）")
+    local okA = true
+    for _, d in ipairs(drawn) do
+        if d[6] ~= 0.5 then okA = false end
+        if d[1] == "urf_01_0" and math.abs(d[5] - 0.6) > 1e-6 then okA = false end
+        if d[1] ~= "urf_01_0" and math.abs(d[5] - 1) > 1e-6 then okA = false end
+    end
+    check(okA, "白天：透明度 0.5、屋頂亮度 1、封板 0.6")
+    check(drawn[1][4] <= drawn[#drawn][4] and drawn[1][1] == "urf_01_0", "由下往上畫（封板在 z0 先畫）")
+    amb = 0
+    render()
+    local okN = #drawn == 3
+    for _, d in ipairs(drawn) do
+        local want = d[1] == "urf_01_0" and 0.18 or 0.3
+        if math.abs(d[5] - want) > 1e-6 then okN = false end
+    end
+    check(okN, "夜裡（環境光 0）：屋頂亮度 0.3、封板 0.18")
+    amb = 1
+
+    -- 4. 換格才掃
+    scans = 0
+    for _ = 1, 4 do now = now + 600 render() end
+    check(scans == 0, "站著不動、不拿游標：不重掃（" .. scans .. "）")
+    px = 303 now = now + 600 render()
+    check(scans == 1, "換格（距上次掃描超過 500 ms）：掃一次（" .. scans .. "）")
+    px = 302 now = now + 100 render()
+    check(scans == 1, "再換格但離上次掃描不到 500 ms：不掃（" .. scans .. "）")
+    now = now + 600 render()
+    check(scans == 2, "滿 500 ms：補掃（" .. scans .. "）")
+    px = 304 now = now + 600 render()
+
+    -- 5. 拆掉（OnTileRemoved）與蓋好（RS.touch）之後重掃
+    W[key(303, 303, 1)].objs = {}
+    local _, removed = mine("OnTileRemoved")
+    scans = 0
+    removed({})
+    now = now + 600 render()
+    check(scans == 1 and names() == "urf_01_0 urh_01_0", "拆掉一片（OnTileRemoved）：站著不動也重掃、不再畫（" .. names() .. "）")
+    W[key(303, 303, 1)].objs = { obj(hB) }
+    scans = 0
+    RS.touch()
+    now = now + 600 render()
+    check(scans == 1 and names() == "urf_01_0 urh_01_0 urh_01_1", "蓋好（RS.touch ← Queue.onResult）：重掃、新的那片畫出來")
+    scans = 0
+    local _, added = mine("OnObjectAdded")
+    added({})
+    now = now + 600 render()
+    check(scans == 1, "多人別人蓋好（OnObjectAdded）：重掃")
+
+    -- 6. 站在屋外（掃描線碰不到建築、沒有孤立結構）：什麼都不畫，也不逐層掃
+    px, py = 290, 310
+    now = now + 600
+    scans = 0
+    render()
+    check(#drawn == 0 and scans == 0 and UR.count(0) == 0, "站在屋外：不畫、不逐層掃（引擎照畫樓上，不能疊）")
+
+    -- 7. 站在 H 的後面（往右下斜上的掃描線碰到 H 的二樓）：H 一定被 collapse，畫 H
+    px, py = 296, 296
+    now = now + 600 render()
+    check(names() == "urf_01_0 urh_01_0 urh_01_1", "站在 H 後面被擋住：畫 H（" .. names() .. "）")
+
+    -- 8. 地下室：上面每一層都藏，H、G 都畫
+    px, py, pz = 304, 304, -1
+    now = now + 100 render()
+    check(names() == "urf_01_0 urg_01_0 urh_01_0 urh_01_1 urh_01_2",
+        "地下室：換層立刻掃，上面每層（含一樓）的屋頂都畫（" .. names() .. "）")
+    mk(304, 304, -2)
+    W[key(304, 304, -1)] = nil
+    pz = -2
+    now = now + 100 render()
+    check(names() == "urf_01_0 urg_01_0 urh_01_0 urh_01_1 urh_01_2",
+        "地下二樓（上面那層附近一格都沒有）：照樣往上看到一樓與二樓的屋頂（" .. names() .. "）")
+    pz = 0
+
+    -- 9. 孤立結構：掃描線碰到玩家蓋的地板，畫孤立結構上的屋頂；不靠著孤立結構的那片不畫
+    px, py = 350, 350
+    now = now + 600 render()
+    check(names() == "uro_01_0", "站在玩家蓋的結構下：畫結構上的屋頂、不畫不相干的那片（" .. names() .. "）")
+
+    -- 10. 觸發跟同層屋頂共用：只開「建造時顯示」時，拿游標那一幀才畫
+    px, py = 304, 304
+    always.v, showRoofs.v = false, true
+    RS.sync()
+    check(hooks() == "111", "只開建造時顯示：回呼照掛")
+    now = now + 600 render()
+    check(#drawn == 0, "只開建造時顯示、不拿游標：不畫")
+    B.Cursor.beforeWorldRender({ player = 0 })
+    render()
+    check(names() == "urf_01_0 urh_01_0 urh_01_1", "拿著游標那一幀（RS.held）：畫（" .. names() .. "）")
+    scans = 0
+    now = now + 600
+    B.Cursor.beforeWorldRender({ player = 0 })
+    render()
+    check(scans == 1, "拿著游標：站著不動每 500 ms 重掃（" .. scans .. "）")
+    tickRS()
+    render()
+    check(#drawn == 0, "下一幀（tick 清掉 held）收起游標：不畫")
+
+    -- 11. 兩個屋頂選項都關回去：摘掉
+    showRoofs.v = false
+    RS.sync()
+    check(hooks() == "000", "兩個屋頂選項都關：回呼全摘（" .. hooks() .. "）")
+    tickRS()
+
+    getCell, getWorld, getSpecificPlayer, getPlayer, getTimestampMs = real.cell, real.world, real.spec, real.player, real.clock
+    B.Window.options, getNumActivePlayers, getClimateManager = real.opts, real.n, real.climate
+end)()
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")

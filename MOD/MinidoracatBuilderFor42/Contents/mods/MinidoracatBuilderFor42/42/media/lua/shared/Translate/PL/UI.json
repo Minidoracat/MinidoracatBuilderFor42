@@ -23,5 +23,9 @@
   "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "Kursor budowania: ten poziom",
   "UI_MinidoracatBuilder_ShowRoofsAlways": "Zawsze pokazuj dachy na twoim piętrze",
   "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "Niezależnie od tego, czy trzymasz narzędzie Build Anything, okapy i daszki ganków na twoim piętrze nie stają się przezroczyste. Tylko twoje piętro; podczas snu i na podzielonym ekranie jak w podstawowej grze. W ustawieniach klawiszy możesz przypisać klawisz przełączania.",
-  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Przełącz: zawsze pokazuj dachy na twoim piętrze"
+  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Przełącz: zawsze pokazuj dachy na twoim piętrze",
+  "UI_MinidoracatBuilder_UpperRoofs": "Dachy pięter nad tobą",
+  "UI_MinidoracatBuilder_UpperRoofs_Off": "Ukryte",
+  "UI_MinidoracatBuilder_UpperRoofs_Ghost": "Półprzezroczyste",
+  "UI_MinidoracatBuilder_UpperRoofs_tooltip": "W budynku, w piwnicy lub pod konstrukcją zbudowaną przez graczy gra ukrywa piętra nad tobą. „Półprzezroczyste” rysuje ich dachy jako blady zarys, żeby było widać kształt budynku. Działa tylko, gdy włączona jest jedna z dwóch opcji dachów powyżej, i stosuje jej moment (gdy trzymasz narzędzie Build Anything albo zawsze). Rysowane są tylko dachy, nie ściany ani podłogi wyżej."
 }

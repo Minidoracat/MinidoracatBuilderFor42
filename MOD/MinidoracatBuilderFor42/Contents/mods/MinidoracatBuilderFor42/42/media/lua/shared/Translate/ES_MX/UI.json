@@ -23,5 +23,9 @@
   "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "Cursor de construcción: este nivel",
   "UI_MinidoracatBuilder_ShowRoofsAlways": "Mostrar siempre los techos de tu piso",
   "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "Tengas o no una herramienta de Build Anything, los aleros y techos de porche de tu piso no se vuelven transparentes. Solo tu piso; al dormir y en pantalla dividida, como en el juego base. Puedes asignar una tecla para alternarlo en la configuración de teclas.",
-  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Alternar: mostrar siempre los techos de tu piso"
+  "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Alternar: mostrar siempre los techos de tu piso",
+  "UI_MinidoracatBuilder_UpperRoofs": "Techos de los pisos de arriba",
+  "UI_MinidoracatBuilder_UpperRoofs_Off": "Ocultos",
+  "UI_MinidoracatBuilder_UpperRoofs_Ghost": "Semitransparentes",
+  "UI_MinidoracatBuilder_UpperRoofs_tooltip": "Dentro de un edificio, en un sótano o bajo una estructura construida por jugadores, el juego oculta los pisos de arriba. «Semitransparentes» dibuja sus techos como una silueta tenue para que veas la forma del edificio. Solo funciona si está activada una de las dos opciones de techos de arriba, y sigue su momento (al sostener una herramienta de Build Anything, o siempre). Solo se dibujan los techos, no las paredes ni los pisos de arriba."
 }
