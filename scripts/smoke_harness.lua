@@ -10186,6 +10186,12 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                     end
                 end
             end
+            -- eng.throws：還有幾次套用到最後重算房間 ID 時丟例外（建物已經加進 metaGrid，BuildingRoomsEditor.java:252-256；
+            -- 讀 chunk 的執行緒同時改 IsoMetaCell.isoRooms，f1128final-jpls）
+            if (eng.throws or 0) > 0 then
+                eng.throws = eng.throws - 1
+                error("java.lang.NullPointerException: isoRoom is null")
+            end
         end
         return e
     end
@@ -10464,6 +10470,31 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
         local refreshed = Basement.registerAll()
         check(stale == false and refreshed and eng.tile[tk(2109, 2100)] ~= nil,
             "c4 applyChanges 沒改世界、角上還是舊的那間：回失敗不記成已登錄，之後 registerAll 補登錄")
+        -- 引擎套用到一半丟例外（f1128final-jpls）：不冒錯、不算登錄好，排回延後批次再登錄一次（不等下次開服），沒有重疊
+        local a0, ov0 = eng.applies, eng.overlap
+        eng.throws = 1
+        Basement.growLater(Basement.add({ { 2110, 2100 } }))
+        nowMs = nowMs + Basement.GROW_QUIET
+        local quiet = pcall(fire, "OnTick")
+        local a1 = eng.applies
+        nowMs = nowMs + Basement.GROW_QUIET
+        fire("OnTick")
+        check(quiet and a1 == a0 + 1 and eng.applies == a0 + 2 and eng.tile[tk(2110, 2100)] ~= nil and eng.overlap == ov0,
+            "c4 applyChanges 丟一次例外：不冒錯，延後批次排回再登錄一次、沒有重疊（applies " .. (a1 - a0) .. "→"
+                .. (eng.applies - a0) .. "）")
+        -- 一直丟：連續 APPLY_RETRY 次之後不再自己排（不每 10 秒重試下去），之後 registerAll 照常補
+        eng.throws = Basement.APPLY_RETRY + 1
+        local b0 = eng.applies
+        Basement.growLater(Basement.add({ { 2111, 2100 } }))
+        for _ = 1, Basement.APPLY_RETRY + 3 do
+            nowMs = nowMs + Basement.GROW_QUIET
+            fire("OnTick")
+        end
+        local tries = eng.applies - b0
+        eng.throws = nil
+        local healed = Basement.registerAll()
+        check(tries == Basement.APPLY_RETRY + 1 and healed and eng.overlap == ov0,
+            "c4 applyChanges 一直丟：重試 APPLY_RETRY 次就停，registerAll 照常補（" .. tries .. "）")
         -- 只建出含角那一間、別的房間沒建出來：不算登錄好，之後 registerAll 補。一棟多間只在單機與客戶端（伺服器一棟一間）：
         -- 單機挖兩格、中間有牆，延後批次分成兩間再登錄
         ug(2300, 2300, Z)
@@ -34683,7 +34714,16 @@ print("房間燈 L 進地下室帳本（N4＋#7＋#10）：帳本值、記憶體
         "H4 客戶端讀進後 LoadChunk 照 L 切房間燈，開關的值不動（" .. tostring(def4.lightsActive) .. tostring(C1.on) .. "）")
     -- 擴建（多一格、重登錄）照 L（關），不照第一個開著的開關
     CL.onServerCommand("block", blockMsg(120, { 1 }, { { 46000, Y4, 5, 1 } }))
+    -- 這次重登錄引擎丟一次例外（f1128final-jpls）：不冒 Lua 錯誤、不算登錄好；被點名、還在等 block 的塊（Basement.await）
+    -- 下一次（每分鐘的檢查）照樣登錄，不等 WAIT_MS；沒有重疊
+    local a5, ov5 = E.applies, E.overlap
+    Basement.await({ { 46004, Y4 } })
+    E.throws = 1
+    local quiet5 = pcall(Basement.registerNear, { [Basement.blockOf(46001, Y4, Z)] = true })
     reg()
+    check(quiet5 and E.applies == a5 + 2 and E.overlap == ov5,
+        "H4 客戶端 applyChanges 丟一次例外：不冒錯，下一次照樣登錄點名過的塊（" .. tostring(quiet5) .. " " .. (E.applies - a5)
+            .. "）")
     local def5 = E.tile[tk(46001, Y4)]
     check(E.applies > applies0 and def5 ~= nil and def5.lightsActive == false and C1.on == true,
         "H4 擴建重登錄照 L（關），不照開著的開關（" .. tostring(def5 and def5.lightsActive) .. tostring(C1.on) .. "）")

@@ -687,6 +687,14 @@ end
 -- 客戶端與單機有一棟登錄好了就呼叫 Basement.onApplied(rooms, at)（rooms＝這次登錄好的每一間裡第一個已載入、掛著它的格子的
 -- IsoRoom，整間都沒載入的不傳；at[i]＝rooms[i] 那一格 { x, y }；新登錄的房間燈是暗的，BRERoom.java:9-15，由它照開關補）。不對 RoomDef 取 getIsoRoom：
 -- 那會替沒載入的房間建 IsoRoom，擴建時舊的被 clear 卻留在 IsoCell.roomList（IsoRoom.java:672-693）
+-- 第二個回傳值：applyChanges 丟了例外時是連續丟了幾次（沒丟是 nil），這一批全部不算登錄好、呼叫端排重試（register、registerNear）。
+-- 引擎競態：chunk 讀進的執行緒（客戶端與單機 World Streamer，WorldStreamer.java:420-431,322-341 → IsoChunk.java:3591 setRoomID →
+-- IsoGridSquare.java:9418 → IsoMetaGrid.getRoomByID :399 isoRooms.put；伺服器 LoadChunk，ServerChunkLoader.java:37,228）不上鎖改
+-- IsoMetaCell.isoRooms（一般 HashMap，IsoMetaCell.java:40），套用最後重算房間 ID 時把它抄成陣列再逐一讀 def
+-- （BuildingRoomsEditor.java:256,360-365），同時擴表會抄到尾端的 null → NPE（f1128final-jpls 傳送進地下室當下）。那時建物已經
+-- 加進 metaGrid（:252-254），之後的更新格子房間、光照（:257-265）沒跑；下一次成功的登錄同一個角照 metaID 換掉它、全部補上
+Basement.APPLY_RETRY = 3 -- 伺服器與單機連續丟這麼多次就不再自己排重試（之後的挖掘、開服照常登錄）
+local applyFails = 0
 local function apply(plans, sws)
     local ok, applied, at = {}, {}, {}
     if not (BuildingRoomsEditor and BuildingRoomsEditor.getInstance) then
@@ -726,7 +734,13 @@ local function apply(plans, sws)
         local c = plans[i][1][1]
         old[i] = grid:getRoomAt(c[1], c[2], Z) or false
     end
-    editor:applyChanges(false)
+    local fine, why = pcall(function() editor:applyChanges(false) end)
+    if not fine then
+        applyFails = applyFails + 1
+        print(LOG .. "applyChanges failed (" .. applyFails .. " in a row), will retry: " .. tostring(why))
+        return ok, applyFails
+    end
+    applyFails = 0
     local vzm = not isClient() and VirtualZombieManager and VirtualZombieManager.instance or nil
     for _, i in ipairs(done) do
         local c = plans[i][1][1]
@@ -1052,7 +1066,8 @@ local function register(list, ...)
         end
     end
     touched = keep
-    local ok, all = #plans > 0 and apply(plans, sws) or {}, true
+    local ok, threw, all = {}, nil, true
+    if #plans > 0 then ok, threw = apply(plans, sws) end
     for i, r in ipairs(touched) do
         if ok[i] then
             redo[r], unhung[r] = nil, nil
@@ -1064,8 +1079,23 @@ local function register(list, ...)
             all = false
         end
     end
-    if retry and not register(retry, only) then all = false end
-    return all
+    -- 伺服器與單機：引擎丟例外沒登錄好的新格子排回延後批次（沒有新格子的重建棟留在 redo，延後批次的登錄照樣帶上）；
+    -- 客戶端由 registerNear 留著 todo、下一次（每分鐘）再登錄
+    if threw and not client and threw <= Basement.APPLY_RETRY then
+        local back = {}
+        for i, r in ipairs(touched) do
+            if not ok[i] then
+                for _, t in ipairs(grown[r]) do back[#back + 1] = t end
+            end
+        end
+        Basement.retryLater(back)
+    end
+    if retry then
+        local fine, t = register(retry, only)
+        if not fine then all = false end
+        threw = threw or t
+    end
+    return all, threw
 end
 
 -- 集合裡還沒登錄的格子與要重建的棟全部登錄（伺服器與單機開服載入帳本當下；客戶端用 registerNear），一次
@@ -1249,7 +1279,8 @@ end
 -- 加進來之後 GROW_QUIET 毫秒內沒有新的（挖一格 5 秒，Entry.duration），或第一批已經排了 GROW_MAX 毫秒（長的拖曳中途也
 -- 登錄），才把排著、還在集合裡又還沒登錄的格子一次登錄，同一批也重算新格與 Basement.dirty 標過的塊的分房
 -- （牆蓋到一半還沒圍起來時分法沒變，不重登錄）；按那一塊裡的開關或燈時那一塊先登錄（Basement.growNow）。出錯只記 log，
--- 沒登錄的格子下一次開服補上。客戶端不排：等伺服器那一批的 block（Basement.await、Basement.registerNear）；回填快照另有
+-- 沒登錄的格子下一次開服補上；引擎套用丟例外（apply）的排回這裡再登錄（Basement.retryLater）。客戶端不排：等伺服器那一批的
+-- block（Basement.await、Basement.registerNear）；回填快照另有
 -- 延後窗口（Basement.reset）
 Basement.GROW_QUIET, Basement.GROW_MAX = 10000, 60000
 local due, stale, dueFirst, dueLast, dueHooked = {}, {}, 0, 0, false
@@ -1282,6 +1313,11 @@ function Basement.growLater(tiles)
         local k = key(t[1], t[2])
         due[k], stale[k] = t, true
     end
+    later()
+end
+-- 引擎套用丟例外時（register）沒登錄好的新格子排回延後批次；tiles 空的也排：延後批次的登錄帶上要重建的棟（redo）。不重算分房
+function Basement.retryLater(tiles)
+    for _, t in ipairs(tiles) do due[key(t[1], t[2])] = t end
     later()
 end
 
@@ -1325,10 +1361,18 @@ end
 -- 不再等（之後的 dug 從頭等）。在最近一份快照範圍外的塊（stale）不收新格子：玩家走回去時每分鐘的檢查會先要那一區的
 -- 快照，先登錄手上舊的、快照帶來離開期間的變動再登錄一次，同一刻就叫兩次引擎；快照到了它就在範圍內，連同變動一次登錄。
 -- 只因掛回被挑的塊不清 todo（stale 的新格子這次沒收）。回填延後中的棟（Basement.reset）角上那一塊不登錄，ids 點名（伺服器推的
--- block：按開關、分法變了、新格子）或要掛回的照登錄。回成不成功
+-- block：按開關、分法變了、新格子）或要掛回的照登錄。引擎套用丟例外（apply）時這一次登錄的塊記進 again，下一次（每分鐘的
+-- 檢查）當成 ids 點名，不因為還在等 block 再等 WAIT_MS。回成不成功
 local hangPick -- 定義在 Basement.onChunk 之後
 Basement.WAIT_MS = Basement.GROW_MAX + 30000
+local again = {}
 function Basement.registerNear(ids)
+    local carried = again
+    again = {}
+    for id in pairs(carried) do
+        ids = ids or {}
+        ids[id] = true
+    end
     local now, list, todo, near, any, hold = getTimestampMs(), {}, {}, nil, false, nil
     if calm.hooked and not calmOver(now) then
         hold = {}
@@ -1353,7 +1397,10 @@ function Basement.registerNear(ids)
         end
     end
     if not any then return true end
-    local ok = register(list, pick)
+    local ok, threw = register(list, pick)
+    if threw then
+        for id in pairs(todo) do again[id] = true end
+    end
     for id in pairs(todo) do
         local b = blocks[id]
         if ok then b.todo = nil end
