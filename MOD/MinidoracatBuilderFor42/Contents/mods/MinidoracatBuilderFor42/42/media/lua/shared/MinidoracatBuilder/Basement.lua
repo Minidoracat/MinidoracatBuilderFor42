@@ -2103,18 +2103,25 @@ end
 -- 回 code, extra 或 nil。順序就是回報的優先序：
 -- 安全屋排在切斷之前（別人安全屋底下整片都不能動，先說切斷會讓人改填遠的格子、再被安全屋擋）。
 -- planned＝游標預覽同一次拖曳前面可填的格子（Cursor.preview 照格鍵記）：算成已經填掉。cells[1] 點在洞上的已經由
--- Basement.fillHole 改成正下方那片（Check.item 量距離之前）。whole＝右鍵「回填整座」的客戶端預覽（Menu.fillAll 每次點建一張
--- 空表、整批錨點共用；伺服器不帶）：整座照 Basement.fillOrder 由遠到近填，每一步都不會切斷剩下的，所以不判 FILL_CUT；
--- 那一塊有沒有格子沒載入每塊只掃一次（whole[塊]＝這次掃的結果）。其他照逐格查
+-- Basement.fillHole 改成正下方那片（Check.item 量距離之前）。whole＝true：右鍵「回填整座」的客戶端預覽（伺服器不帶）：整座照
+-- Basement.fillOrder 由遠到近填，每一步都不會切斷剩下的，所以不判 FILL_CUT。memo＝Check.item 的 opts.memo（只有客戶端預覽，
+-- 一次拖曳或一次「回填整座」一張表）：塊有沒有格子沒載入、塊裡走得出去的入口、格與格之間走不走得過（Dismantle.reach 的 pass）
+-- 記在 memo.fill，同一次只算一次；照 memo 既有的假設（這一次預覽期間世界不變），過時了也只影響預覽，伺服器 complete 照樣現算。
+-- 其他照逐格查
 function Basement.fillPre(player, list, sprites, preview, ...)
-    local planned, whole = ...
+    local planned, whole, memo = ...
     local c, cell = list[1], getCell()
     local Entry = MinidoracatBuilder.Entry
     local none = {}
     local gone = planned or none -- 格鍵 key(x, y) 就是 Place.key(x, y, -1)，和 planned 同一種鍵
     if c.z ~= Z or not has(c.x, c.y, Z) or gone[key(c.x, c.y)] then return "FILL_NONE", at(c) end
     local b = blocks[cells[key(c.x, c.y)]]
-    local loaded = whole and whole[b]
+    local fm = memo and memo.fill
+    if memo and not fm then
+        fm = { loaded = {}, starts = {}, pass = {} }
+        memo.fill = fm
+    end
+    local loaded = fm and fm.loaded[b]
     if loaded == nil then
         loaded = true
         for _, t in pairs(b.tiles) do
@@ -2123,7 +2130,7 @@ function Basement.fillPre(player, list, sprites, preview, ...)
                 break
             end
         end
-        if whole then whole[b] = loaded end
+        if fm then fm.loaded[b] = loaded end
     end
     if not loaded then return "PART_UNLOADED", at(c) end
     local piece = Entry.digStairOn(cell:getGridSquare(c.x, c.y, Z))
@@ -2145,18 +2152,29 @@ function Basement.fillPre(player, list, sprites, preview, ...)
         local code = Check.safehouse(player, { x = f.x, y = f.y, z = Z, sq = cell:getGridSquare(f.x, f.y, Z) }, preview, "dismantle")
         if code then return code, at(f) end
     end
-    if not whole then
+    if whole ~= true then
         local D = MinidoracatBuilder.Dismantle
+        local entries = fm and fm.starts[b]
+        if not entries then
+            entries = {}
+            for k, t in pairs(b.tiles) do
+                if D.isEntry(cell, t[1], t[2]) then entries[#entries + 1] = k end
+            end
+            if fm then fm.starts[b] = entries end
+        end
         local fill = {}
         for _, f in ipairs(list) do fill[key(f.x, f.y)] = true end
         local function reach(skip)
             local starts, shut = {}, {}
             for k in pairs(gone) do shut[k] = true end
             for k in pairs(skip) do shut[k] = true end
-            for k, t in pairs(b.tiles) do
-                if not shut[k] and D.isEntry(cell, t[1], t[2]) then starts[#starts + 1], starts[#starts + 2] = t[1], t[2] end
+            for _, k in ipairs(entries) do
+                if not shut[k] then
+                    local t = b.tiles[k]
+                    starts[#starts + 1], starts[#starts + 2] = t[1], t[2]
+                end
             end
-            return (D.reach(starts, shut))
+            return (D.reach(starts, shut, fm and fm.pass))
         end
         local after = reach(fill)
         for k in pairs(reach(none)) do

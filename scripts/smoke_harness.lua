@@ -33060,15 +33060,15 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
     local wOrd = {}
     for i, a in ipairs(Basement.fillOrder({ { X0 - 1, Y0 + 4, Z }, { X0 - 1, Y0 + 3, Z } })) do wOrd[i] = (a[1] - X0) .. "," .. (a[2] - Y0) end
     wOrd = table.concat(wOrd, " ")
-    -- whole（右鍵「回填整座」的客戶端預覽，整批錨點共用一張表）：不判切斷（整座照 fillOrder 由遠到近填）；沒載入每塊只掃一次，
-    -- 同一張表第二個錨點照第一次的結果，新的一張表重掃
-    local function wholePre(t)
-        local c = Basement.fillPre(q, { { x = X0 - 1, y = Y0 + 4, z = Z, spr = FILL, role = "fill" } }, { FILL }, true, nil, t)
+    -- whole＝true（右鍵「回填整座」的客戶端預覽）：不判切斷（整座照 fillOrder 由遠到近填）。memo（Check.item 的 opts.memo）：
+    -- 塊有沒有格子沒載入每塊只掃一次，同一張表第二個錨點照第一次的結果，新的一張表重掃
+    local function wholePre(m)
+        local c = Basement.fillPre(q, { { x = X0 - 1, y = Y0 + 4, z = Z, spr = FILL, role = "fill" } }, { FILL }, true, nil, true, m)
         return tostring(c)
     end
     local wt = {}
     local wDoor = wholePre(wt)
-    local scanned = next(wt) ~= nil
+    local scanned = wt.fill ~= nil and next(wt.fill.loaded) ~= nil
     local wKey = (X0 - 1) .. "," .. (Y0 + 3) .. "," .. Z
     local wSq = squares[wKey]
     squares[wKey] = nil
@@ -33078,8 +33078,69 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
     check(doorCut == "FILL_CUT" and wOrd == "-1,3 -1,4",
         "回填隔牆房間的門口格：牆後那間只剩這條路，FILL_CUT；回填順序照牆算步數，牆後那格先填（" .. doorCut .. " " .. wOrd .. "）")
     check(wDoor == "nil" and scanned and wSame == "nil" and wNew == "PART_UNLOADED",
-        "回填整座的預覽（whole）：不判切斷；同一批沒載入只掃一次、新的一批重掃（" .. wDoor .. " " .. tostring(scanned) .. " "
+        "回填整座的預覽（whole）：不判切斷；同一次預覽（memo）沒載入只掃一次、新的一次重掃（" .. wDoor .. " " .. tostring(scanned) .. " "
         .. wSame .. " " .. wNew .. "）")
+
+    -- 大塊的預覽成本與 memo 對照：室南邊接一片 20×20（塊共 408 格）。
+    -- ① 帶 memo 與不帶，同一批（拖 50 格、前面可填的算已填）逐格的拒絕碼一樣（含 FILL_CUT：室的兩格門口填了第二格就切斷南邊那片）
+    -- ② 游標拖 50 格（照 fillOrder、不帶 whole、帶 memo）一次預覽重算、③ 回填整座（whole、memo）全塊，各要在 30 ms 內（桌面 Lua）
+    ;(function()
+        local tiles = {}
+        for gx = X0 - 10, X0 + 9 do
+            for gy = Y0 + 5, Y0 + 24 do
+                if not squares[gx .. "," .. gy .. "," .. Z] then ugp(gx, gy) end
+                tiles[#tiles + 1] = { gx, gy }
+            end
+        end
+        Basement.add(tiles)
+        local all = Basement.tilesAt(X0, Y0 + 3, Z)
+        local n = 0
+        for _ in pairs(all) do n = n + 1 end
+        local function pre(a, planned, whole, memo)
+            return Basement.fillPre(q, { { x = a[1], y = a[2], z = Z, spr = FILL, role = "fill" } }, { FILL }, true, planned, whole, memo)
+        end
+        local function run(list, whole, memo)
+            local planned, codes = {}, {}
+            for i, a in ipairs(list) do
+                local c = pre(a, planned, whole, memo)
+                codes[i] = tostring(c)
+                if c == nil then planned[MinidoracatBuilder.Place.key(a[1], a[2], Z)] = true end
+            end
+            return codes
+        end
+        local mixed = { { X0 - 1, Y0 + 4, Z }, { X0, Y0 + 4, Z } }
+        for gx = X0 - 10, X0 + 9 do
+            for gy = Y0 + 5, Y0 + 7 do if #mixed < 50 then mixed[#mixed + 1] = { gx, gy, Z } end end
+        end
+        local a1, a2 = run(mixed, nil, nil), run(mixed, nil, {})
+        local same, cuts = #a1 == #a2, 0
+        for i = 1, #a1 do
+            same = same and a1[i] == a2[i]
+            if a1[i] == "FILL_CUT" then cuts = cuts + 1 end
+        end
+        local drag = {}
+        for gx = X0 - 10, X0 + 9 do
+            for gy = Y0 + 22, Y0 + 24 do if #drag < 50 then drag[#drag + 1] = { gx, gy, Z } end end
+        end
+        drag = Basement.fillOrder(drag)
+        local t0 = os.clock()
+        local dragCodes = run(drag, nil, {})
+        local dragMs = (os.clock() - t0) * 1000
+        local whole = {}
+        for _, t in pairs(all) do whole[#whole + 1] = { t[1], t[2], Z } end
+        whole = Basement.fillOrder(whole)
+        t0 = os.clock()
+        run(whole, true, {})
+        local wholeMs = (os.clock() - t0) * 1000
+        Basement.remove(tiles)
+        local dragOk = true
+        for _, c in ipairs(dragCodes) do dragOk = dragOk and c == "nil" end
+        check(n == 408 and #mixed == 50 and same and cuts > 0,
+            "回填預覽帶 memo 與不帶，同一批逐格的拒絕碼一樣（" .. n .. " 格、拖 " .. #mixed .. " 格、FILL_CUT " .. cuts .. " 格、"
+            .. table.concat(a2, ",", 1, 3) .. "）")
+        check(#drag == 50 and dragOk and dragMs < 30 and wholeMs < 30,
+            string.format("回填預覽成本：塊 408 格，拖 50 格一次重算 %.1f ms、回填整座 %d 格 %.1f ms，都在 30 ms 內", dragMs, #whole, wholeMs))
+    end)()
 
     -- 拖一片／回填整座的順序：遠的先、樓梯一組只留一個錨點且排最後（有頂片留頂片，agy-review-4 F-8；點在洞上的 z=0 也算
     -- 同一組）、不在集合裡的在最尾；同一次拖曳前面的格子算已填（planned）就不報切斷；點在洞上（z=0）照樓梯填；tilesAt 從格子或洞找整座

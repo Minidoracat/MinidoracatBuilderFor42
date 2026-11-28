@@ -468,8 +468,11 @@ end
 -- 從 starts（{ x1, y1, x2, y2, ... }，z=-1）照地下室入口的走法走得到的格子：沿 Basement.has 的格子、中間沒隔著實牆（walled；
 -- 沒載入的格子當走得過）、也不從樓梯側面或頂片上坡那一邊上下樓梯（stairBlocks）。shut＝{ [Place.key] = true }：當作走不進去的
 -- 格子（加開入口時還沒蓋的樓梯 3 格，Basement.pre；回填時要填掉的格子，Basement.fillPre）。回 seen（{ [Place.key] = 離最近起點
--- 的步數 }，起點是 0）、cells（x, y 攤平，起點在前）。拆入口（entryLeft）、加開入口、回填（fillPre、fillOrder）共用這一套
-function Dismantle.reach(starts, shut)
+-- 的步數 }，起點是 0）、cells（x, y 攤平，起點在前）。拆入口（entryLeft）、加開入口、回填（fillPre、fillOrder）共用這一套。
+-- 選填 memo：一張表，記每格走得過去的鄰格（鍵 Place.key；只看集合、牆與樓梯，和 shut 無關），同一次預覽重複走的時候只查表
+-- （Basement.fillPre 帶 memo.fill.pass）；沒給就現算
+function Dismantle.reach(starts, shut, ...)
+    local memo = ...
     local B = MinidoracatBuilder.Basement
     local cell, key = getCell(), Place.key
     shut = shut or {}
@@ -522,6 +525,20 @@ function Dismantle.reach(starts, shut)
     local function pass(x, y, dx, dy)
         return open(x, y, dx, dy) and not stairBlocks(x, y, dx, dy) and not stairBlocks(x + dx, y + dy, -dx, -dy)
     end
+    -- (x, y) 走得過去的鄰格（集合裡、pass），攤平成 { nx, ny, 鍵, ... }；有 memo 時每格只算一次
+    local function around(x, y, k)
+        local out = memo and memo[k]
+        if out then return out end
+        out = {}
+        for _, d in ipairs(DIRS4) do
+            local nx, ny = x + d[1], y + d[2]
+            if B.has(nx, ny, -1) and pass(x, y, d[1], d[2]) then
+                out[#out + 1], out[#out + 2], out[#out + 3] = nx, ny, key(nx, ny, -1)
+            end
+        end
+        if memo then memo[k] = out end
+        return out
+    end
     local seen, queue, h = {}, {}, 1
     for i = 1, #starts, 2 do
         local k = key(starts[i], starts[i + 1], -1)
@@ -533,13 +550,14 @@ function Dismantle.reach(starts, shut)
     while h < #queue do
         local x, y = queue[h], queue[h + 1]
         h = h + 2
-        local step = seen[key(x, y, -1)] + 1
-        for _, d in ipairs(DIRS4) do
-            local nx, ny = x + d[1], y + d[2]
-            local k = key(nx, ny, -1)
-            if not seen[k] and not shut[k] and B.has(nx, ny, -1) and pass(x, y, d[1], d[2]) then
+        local k0 = key(x, y, -1)
+        local step = seen[k0] + 1
+        local n = around(x, y, k0)
+        for i = 1, #n, 3 do
+            local k = n[i + 2]
+            if not seen[k] and not shut[k] then
                 seen[k] = step
-                queue[#queue + 1], queue[#queue + 2] = nx, ny
+                queue[#queue + 1], queue[#queue + 2] = n[i], n[i + 1]
             end
         end
     end
