@@ -142,10 +142,12 @@ local function range(ax, ay)
     return (ax - 1) * A, (ay - 1) * A, (ax + 2) * A, (ay + 2) * A
 end
 
--- 拿掉的格子 (x, y) 摘房間：引擎重登錄只替新矩形裡、已載入的格子掛房間，不摘舊的（客戶端與單機 BuildingRoomsEditor.updateSquares；
--- 專用伺服器連掛都是 hang 自己掛），舊格會一直指著已清掉的舊房間（探針 P3、P5：專用伺服器按那格的開關 NPE，客戶端那格算室內）。
--- 沒載入的不用摘：讀進時沒有本 MOD 的房間會掛到它（onChunk 只掛 bof 的格子）；房號已經是 -1 的也不用（getRoom 照它回 null，
--- IsoGridSquare.java:9220-9222）
+-- 拿掉的格子 (x, y) 摘房間。專用伺服器連掛都是 hang 自己掛，不摘的話舊格一直指著已清掉的舊房間（探針 P3、P5：按那格的開關
+-- NPE）。客戶端與單機的引擎登錄（BuildingRoomsEditor.updateSquares，BuildingRoomsEditor.java:369-374,413-436）會照 metaGrid
+-- 重設每個已載入的格子，但要等延後批次重建那一棟，這段時間那格還算室內（P3），所以當下摘。角那格被拿掉、或整棟填光的棟沒有
+-- 重建，舊棟留在 metaGrid（殘棟，到這一場結束），之後任何一次登錄的 updateSquares 都會把那格掛回殘棟：讀碼找不到後果（進不去、
+-- 放不了開關、不生殭屍；原地重挖時新棟優先），列已知限制（basement-rooms.md）。沒載入的不用摘：讀進時沒有本 MOD 的房間會掛到它
+-- （onChunk 只掛 bof 的格子）；房號已經是 -1 的也不用（getRoom 照它回 null，IsoGridSquare.java:9220-9222）
 local function unhang(x, y)
     local cell = getCell()
     local sq = cell and cell:getGridSquare(x, y, Z)
@@ -155,14 +157,18 @@ local function unhang(x, y)
     sq:RecalcProperties()
 end
 
--- 從集合拿掉 gone（鍵的陣列，都在集合裡）：連通塊整份重算（房號照舊分）；拿掉的格子摘房間、不再算開關格、從它登錄進的那一棟
--- 移除、不再算登錄過（之後又挖回來要重新登錄），那一棟下一次登錄整棟重建；角那一格被拿掉的棟換不回原本的角（重建會換 metaID），
--- 剩下的格子全部當成沒登錄過、照新格子另起新棟（探針 P3：單機、多人都換成新棟，原地重挖也不撞殘棟）。沒有格子被拿掉的塊
--- 留著修訂號 v（客戶端：已套用較新 block 的塊不被較舊的快照蓋回）。回這樣清掉的格子
+-- 從集合拿掉 gone（鍵的陣列，都在集合裡）：有格子被拿掉的塊（hit）拆掉、剩下的格子重算連通塊（房號照舊分），別的塊不動（連同
+-- 修訂號 v：客戶端已套用較新 block 的塊不被較舊的快照蓋回；全服的塊整份重建的話，伺服器每填一格的成本跟著全服格數長）；
+-- 拿掉的格子摘房間、不再算開關格、從它登錄進的那一棟移除、不再算登錄過（之後又挖回來要重新登錄），那一棟下一次登錄整棟
+-- 重建；角那一格被拿掉的棟換不回原本的角（重建會換 metaID），剩下的格子全部當成沒登錄過、照新格子另起新棟（探針 P3：單機、
+-- 多人都換成新棟，原地重挖也不撞殘棟）。回這樣清掉的格子
 local function drop(gone)
     local was, dead, reborn, hit = {}, {}, {}, {}
-    for k, id in pairs(cells) do was[k] = id .. ":" .. blocks[id].room[k] end
     for _, k in ipairs(gone) do hit[cells[k]] = true end
+    for id in pairs(hit) do
+        local b = blocks[id]
+        for k in pairs(b.tiles) do was[k] = id .. ":" .. b.room[k] end
+    end
     for _, k in ipairs(gone) do
         local t = blocks[cells[k]].tiles[k]
         dead[k], swTiles[k], roomLit[k] = true, nil, nil
@@ -170,12 +176,15 @@ local function drop(gone)
         local r = bof[k]
         if r then r.tiles[k], bof[k], redo[r] = nil, nil, true end
     end
+    -- 塊是連通塊（Basement.add 遇到相鄰的就併），被打到的塊剩下的格子不會和別的塊相鄰，重加時只會併成自己的新塊
     local rest = {}
-    for k, id in pairs(cells) do
-        if not dead[k] then rest[#rest + 1] = blocks[id].tiles[k] end
+    for id in pairs(hit) do
+        for k, t in pairs(blocks[id].tiles) do
+            cells[k] = nil
+            if not dead[k] then rest[#rest + 1] = t end
+        end
+        blocks[id] = nil
     end
-    local oldCells, oldBlocks = cells, blocks
-    cells, blocks = {}, {}
     Basement.add(rest)
     for r in pairs(redo) do
         if not cells[key(r.cx, r.cy)] then
@@ -185,16 +194,16 @@ local function drop(gone)
             end
         end
     end
-    for _, b in pairs(blocks) do
-        local map, n, from = {}, 0, nil
+    local newIds = {}
+    for _, t in ipairs(rest) do newIds[cells[key(t[1], t[2])]] = true end
+    for id in pairs(newIds) do
+        local b, map, n = blocks[id], {}, 0
         for k in pairs(b.tiles) do
             local w = was[k]
             if not map[w] then n, map[w] = n + 1, n + 1 end
             b.room[k] = map[w]
-            from = from == nil and oldCells[k] or (from == oldCells[k] and from or false)
         end
         b.rooms = n
-        if from and not hit[from] then b.v = oldBlocks[from].v end
     end
     return reborn
 end
