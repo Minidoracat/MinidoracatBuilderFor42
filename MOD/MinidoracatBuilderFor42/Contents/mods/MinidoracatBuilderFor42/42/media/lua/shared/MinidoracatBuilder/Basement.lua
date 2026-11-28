@@ -157,10 +157,12 @@ end
 
 -- 從集合拿掉 gone（鍵的陣列，都在集合裡）：連通塊整份重算（房號照舊分）；拿掉的格子摘房間、不再算開關格、從它登錄進的那一棟
 -- 移除、不再算登錄過（之後又挖回來要重新登錄），那一棟下一次登錄整棟重建；角那一格被拿掉的棟換不回原本的角（重建會換 metaID），
--- 剩下的格子全部當成沒登錄過、照新格子另起新棟（探針 P3：單機、多人都換成新棟，原地重挖也不撞殘棟）。回這樣清掉的格子
+-- 剩下的格子全部當成沒登錄過、照新格子另起新棟（探針 P3：單機、多人都換成新棟，原地重挖也不撞殘棟）。沒有格子被拿掉的塊
+-- 留著修訂號 v（客戶端：已套用較新 block 的塊不被較舊的快照蓋回）。回這樣清掉的格子
 local function drop(gone)
-    local was, dead, reborn = {}, {}, {}
+    local was, dead, reborn, hit = {}, {}, {}, {}
     for k, id in pairs(cells) do was[k] = id .. ":" .. blocks[id].room[k] end
+    for _, k in ipairs(gone) do hit[cells[k]] = true end
     for _, k in ipairs(gone) do
         local t = blocks[cells[k]].tiles[k]
         dead[k], swTiles[k], roomLit[k] = true, nil, nil
@@ -172,6 +174,7 @@ local function drop(gone)
     for k, id in pairs(cells) do
         if not dead[k] then rest[#rest + 1] = blocks[id].tiles[k] end
     end
+    local oldCells, oldBlocks = cells, blocks
     cells, blocks = {}, {}
     Basement.add(rest)
     for r in pairs(redo) do
@@ -183,13 +186,15 @@ local function drop(gone)
         end
     end
     for _, b in pairs(blocks) do
-        local map, n = {}, 0
+        local map, n, from = {}, 0, nil
         for k in pairs(b.tiles) do
             local w = was[k]
             if not map[w] then n, map[w] = n + 1, n + 1 end
             b.room[k] = map[w]
+            from = from == nil and oldCells[k] or (from == oldCells[k] and from or false)
         end
         b.rooms = n
+        if from and not hit[from] then b.v = oldBlocks[from].v end
     end
     return reborn
 end
@@ -198,7 +203,8 @@ end
 -- block 的格子（fresh，比這份快照新的 dug）留著，範圍內的塊不再等（這一次登錄含它們）。包圍盒碰不到範圍的塊記成範圍外
 -- （stale）：之後收不到它的 dug、block，走回去時手上的可能是舊的，等涵蓋它的快照到了才登錄（Basement.registerNear）。
 -- 有格子被拿掉（回填、帳本沒了）時照 drop 拿掉。選用的第四個參數 force＝true（回填之後推的快照）：等 block 的格子不在快照裡
--- 也拿掉（剛挖就填掉的那幾格；挖在快照之後的，它的 block 修訂號比快照新，到了再加回來）。回真的新增的那幾格
+-- 也拿掉（剛挖就填掉的那幾格；挖在快照之後的，它的 block 修訂號比快照新，到了再加回來）。回真的新增的那幾格，與有格子被拿掉的
+-- 塊記過的最大修訂號（drop 重建後丟掉；比快照新＝已套用過較新的 block，呼叫端再要一份）
 function Basement.reset(tiles, ax, ay, ...)
     local force = ...
     local x0, y0, x1, y1 = range(ax, ay)
@@ -209,12 +215,13 @@ function Basement.reset(tiles, ax, ay, ...)
             inside[#inside + 1] = t
         end
     end
-    local gone = {}
+    local gone, lost = {}, nil
     for k, id in pairs(cells) do
         local b = blocks[id]
         local t = b.tiles[k]
         if not (keep[k] or (b.fresh and b.fresh[k] and force ~= true) or t[1] < x0 or t[1] >= x1 or t[2] < y0 or t[2] >= y1) then
             gone[#gone + 1] = k
+            if b.v then lost = math.max(lost or 0, b.v) end
         end
     end
     if #gone > 0 then drop(gone) end
@@ -226,7 +233,7 @@ function Basement.reset(tiles, ax, ay, ...)
             b.stale = true
         end
     end
-    return Basement.add(inside)
+    return Basement.add(inside), lost
 end
 
 -- 大區 (ax, ay) 周圍 3×3 範圍內的格子，照連通塊分：{ { { x, y }, ... }, ... }。包圍盒碰不到範圍的塊不逐格看
@@ -1546,7 +1553,8 @@ end
 -- 伺服器與單機：(x, y) 那一間的房間燈切成 on。mark＝這一格是牆上開關那格，也記下來（伺服器上同時記成開關格）；同一間記過的
 -- 每一格都寫 on，記憶體與帳本都寫（帳本寫不進只記 log，這一場照記憶體）。記憶體已經是 on 的格不再寫帳本。
 -- 選用的第五個參數 batch（Circuits 的 apply：一次按切到同一間幾個開關，每個都叫）：同一次裡那一間已經整間寫成 on 的，
--- 只補這一格（新記的開關格），不再掃整塊。回 L 有沒有變；伺服器上變了就推 block
+-- 只補這一格（新記的開關格），不再掃整塊；L 變了也先不推，記進 batch.push，切完由 Basement.flushLit 每塊推一次（線路跨同一塊
+-- 幾間時不連推幾則整塊 block）。回 L 有沒有變；伺服器上變了就推 block
 function Basement.setLit(x, y, on, mark, ...)
     local batch = ...
     local k = key(x, y)
@@ -1584,8 +1592,21 @@ function Basement.setLit(x, y, on, mark, ...)
     end
     if rk then batch[rk] = on end
     local changed = any and was ~= on
-    if changed then pushLit(id) end
+    if changed and batch then
+        batch.push = batch.push or {}
+        batch.push[id] = true
+    elseif changed then
+        pushLit(id)
+    end
     return changed
+end
+
+-- 伺服器：Basement.setLit 帶 batch 時記下的塊各推一次 block（Circuits 的 apply 切完叫）
+function Basement.flushLit(batch)
+    for id in pairs(batch.push or {}) do
+        if blocks[id] then pushLit(id) end
+    end
+    batch.push = nil
 end
 
 -- (x, y) 不再是記 L 的格子（最後一個牆上開關拆掉、開關格上已經沒有開關）：記憶體與帳本都清掉，房號留著

@@ -958,7 +958,9 @@ local function onSegment(args)
             end
         end
     end
-    BM.reset(tiles, done.ax, done.ay, done.f) -- f：回填之後推的，還在等 block 的格子不在快照裡也拿掉
+    -- f：回填之後推的，還在等 block 的格子不在快照裡也拿掉。lost＝有格子被拿掉的塊記過的最大修訂號：比快照新＝較新的 block 先套用了，
+    -- drop 重建後丟掉它的修訂號，較舊的分房與 L 會蓋回去，同樣再要一份（下一份是伺服器當下的版本，不會一直要）
+    local _, lost = BM.reset(tiles, done.ax, done.ay, done.f)
     for s = 1, done.n do
         for _, rooms in ipairs(done.seg[s]) do
             local _, changed = BM.setRooms(rooms, done.v)
@@ -966,7 +968,7 @@ local function onSegment(args)
         end
     end
     registerLater(nil)
-    local stale = missed ~= nil and missed > done.v
+    local stale = math.max(missed or 0, lost or 0) > done.v
     synced = { ax = done.ax, ay = done.ay, v = done.v, stale = stale or nil }
     if not stale then missed = nil end -- 還不夠新的快照不能取消再要一份
     return true
@@ -1267,27 +1269,24 @@ end
 -- 地下室登錄好（Basement 換掉房間）的同一個呼叫裡就補切，不等下一秒（rooms＝登錄好、有格子載入的每一間 IsoRoom，at[i]＝
 -- 那一間載入的一格 { x, y }）：先照登記的本工具開關，再每間照房間燈 L 切；沒記過 L 的找第一個開著的牆上開關（別的 MOD 的也算；
 -- 招牌、燈不算）切一次房間燈。新登錄的房間是暗的，沒登記的開關不補就一直暗
+local function relightRoom(room, t)
+    local L = t and MinidoracatBuilder.Basement.litAt(t[1], t[2])
+    local h = L ~= nil and roomHandle(room)
+    if h then return litRoom(room, L, h) end
+    local list = room:getLightSwitches()
+    for j = 0, list:size() - 1 do
+        local o = list:get(j)
+        local spr = o:isActivated() and o:getSprite()
+        if spr and MinidoracatBuilder.Rules.switchProps(spr:getProperties()) then return lightRoom(o) end
+    end
+end
 MinidoracatBuilder.Basement.onApplied = function(rooms, at)
-    -- 舊 IsoRoom 的 def 已清掉時 lightRoom 會丟 NPE（IsoLightSwitch.java:520）：只記 log，不擋下面每間的補切
+    -- 舊 IsoRoom 的 def 已清掉時 lightRoom 會丟 NPE（IsoLightSwitch.java:520）：只記 log，不擋下面每間的補切（每間各自擋）
     local fine, e = pcall(watchNow)
     if not fine then print(LOG .. "watchNow failed: " .. tostring(e)) end
     for i, room in ipairs(rooms) do
-        local t = at and at[i]
-        local L = t and MinidoracatBuilder.Basement.litAt(t[1], t[2])
-        local h = L ~= nil and roomHandle(room)
-        if h then
-            litRoom(room, L, h)
-        else
-            local list = room:getLightSwitches()
-            for j = 0, list:size() - 1 do
-                local o = list:get(j)
-                local spr = o:isActivated() and o:getSprite()
-                if spr and MinidoracatBuilder.Rules.switchProps(spr:getProperties()) then
-                    lightRoom(o)
-                    break
-                end
-            end
-        end
+        fine, e = pcall(relightRoom, room, at and at[i])
+        if not fine then print(LOG .. "relight failed: " .. tostring(e)) end
     end
 end
 -- 沒有 .lotheader 的地圖格重新讀進、登錄過的格子沒掛房間（Basement.onChunk）：排到這一次更新的 OnTick 看要不要掛回

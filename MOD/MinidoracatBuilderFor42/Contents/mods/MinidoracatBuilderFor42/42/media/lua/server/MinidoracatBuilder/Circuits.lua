@@ -466,8 +466,9 @@ local function apply(list, v)
         end
         if lit(o) then o:syncIsoObject(false, was and 1 or 0, nil, nil) end
     end
-    local batch = {} -- 同一間只整間寫一次（Basement.setLit 的 batch）
+    local batch = {} -- 同一間只整間寫一次、同一塊只推一次（Basement.setLit 的 batch、flushLit）
     for _, sq in ipairs(under) do B.Basement.setLit(sq:getX(), sq:getY(), v, true, batch) end
+    B.Basement.flushLit(batch)
 end
 
 -- 併進線路的開關跟 ref（線路上原有的開關）同一個狀態：按的時候新狀態＝不是被按的那個開關的狀態，不對齊的話

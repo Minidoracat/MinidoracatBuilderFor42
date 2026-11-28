@@ -4280,6 +4280,10 @@ local function circuitScenario()
     sent = {}
     Circuits.placed(P, { O.L8 })
     check(last().auto == "lamp" and nL(last()) == 1 and nS(last()) == 1, "房間裡只有一個開關：放燈時建線路接上")
+    -- 地下室 LoadChunk 用的 Basement.wired 走真實線路帳本（H2、H3 把它換成假的，這裡補真實那條；agy 第二意見發現 4）
+    local BW = MinidoracatBuilder.Basement.wired
+    check(BW(O.SW3) == true and BW(O.L8) == false,
+        "Basement.wired 照線路帳本：接了燈的開關算接線、燈本身不算（" .. tostring(BW(O.SW3)) .. tostring(BW(O.L8)) .. "）")
     -- 招牌（引擎也建成 IsoLightSwitch：lightswitch 型別、沒有 lightR）不是開關：帶 streetlight 的招牌、能搬的菜單板放進有線路的
     -- 房間都不接線、不回覆
     for i, keys in ipairs({ { streetlight = "" }, { IsMoveAble = "" } }) do
@@ -33708,6 +33712,21 @@ print("房間燈 L 進地下室帳本（N4＋#7＋#10）：帳本值、記憶體
     Basement.clearLit(43004, Y1)
     check(val(43004, Y1).l == nil and val(43004, Y1).r == 1 and Basement.litAt(43000, Y1) == true,
         "H1 clearLit：那格的 l 清掉、房號留著，同一間別格的 L 照舊")
+    -- 帶 batch（Circuits 的 apply）：L 變了先不推，flushLit 每塊推一次（agy 第二意見發現 2：線路跨同一塊幾間不連推幾則）
+    local realSB, pushed = Ledger.sendBlock, 0
+    Ledger.sendBlock = function() pushed = pushed + 1 end
+    local keepSv = isServer
+    isServer = function() return true end
+    local batchB = {}
+    local chgB = Basement.setLit(43003, Y1, false, true, batchB)
+    local beforeFlush = pushed
+    Basement.flushLit(batchB)
+    local afterFlush = pushed
+    Basement.flushLit(batchB)
+    Basement.setLit(43003, Y1, true)
+    isServer, Ledger.sendBlock = keepSv, realSB
+    check(chgB == true and beforeFlush == 0 and afterFlush == 1 and pushed == 2 and batchB.push == nil,
+        "H1 setLit 帶 batch：L 變了先不推，flushLit 每塊推一次、推完清掉（" .. beforeFlush .. "/" .. afterFlush .. "/" .. pushed .. "）")
 
     local function mount(sq, on) -- 照 Place.newLight：先記開關格再建
         Basement.setSwitchTile(sq:getX(), sq:getY(), true)
@@ -34033,6 +34052,26 @@ print("房間燈 L 進地下室帳本（N4＋#7＋#10）：帳本值、記憶體
     check(litA == true and dA.lightsActive == false and dB.lightsActive == false and C2.on == true,
         "H4 同一間分在兩棟：L 變了兩棟的房間燈都切、開關的值不動（" .. tostring(litA) .. tostring(dA and dA.lightsActive)
             .. tostring(dB.lightsActive) .. tostring(C2.on) .. "）")
+    -- 範圍內較新的 block 先套用、較舊的回填快照（f）後收齊（agy 第二意見發現 1）：快照拿掉了 B2 的格子（drop 整份重建），
+    -- 沒被拿掉格子的塊留著修訂號、較舊的快照不蓋回舊的 L；B2 套用過的 block 比快照新（重建後修訂號丟了），下一分鐘再要一份
+    local B2r = { { 46010, Y4, 2, 1 } }
+    CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 142, b = { wide[1], B2r }, l = { { 1 }, { 1 } } })
+    reg()
+    CL.onServerCommand("block", blockMsg(144, { 2 }, wide[1]))
+    CL.onServerCommand("block", blockMsg(145, { 1 }, B2r))
+    local preFill = Basement.litAt(46001, Y4)
+    local asksF, keepSF = 0, sendClientCommand
+    sendClientCommand = function(_, _, cmd) if cmd == "basements" then asksF = asksF + 1 end end
+    CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 143, b = { wide[1] }, l = { { 1 } }, f = true })
+    local afterFill, b2gone = Basement.litAt(46001, Y4), not Basement.has(46010, Y4, Z)
+    CL.askEveryMinute()
+    local asked = asksF
+    CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 145, b = { wide[1] }, l = { { 2 } } })
+    CL.askEveryMinute()
+    sendClientCommand = keepSF
+    check(preFill == true and afterFill == true and b2gone and asked == 1 and asksF == 1,
+        "H4 較新的 block 先套用、較舊的回填快照後到：別塊被拿掉時這塊留著修訂號、L 不倒退；收齊後再要一份，再收齊就不再要（"
+            .. tostring(preFill) .. tostring(afterFill) .. tostring(b2gone) .. asked .. "/" .. asksF .. "）")
     CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 150, b = {}, l = {} })
     E.hangLoaded, Basement.recalcZ = nil, keepZ4
 
