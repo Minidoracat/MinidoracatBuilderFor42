@@ -1,7 +1,7 @@
 <!-- 指南網址：https://steamcommunity.com/sharedfiles/filedetails/?id=3830047545 -->
 <!-- Steam guide source (English). The full description lives in this guide; the Workshop page only has a summary. Format and sync: pz-family-docs/release.md "完整說明：Steam 指南" -->
 <!-- 標題：📖 Minidoracat Build Anything Mod Guide: Build Window, Blueprints, Materials, Wiring and Dismantling -->
-<!-- 摘要：A picture guide to Minidoracat Build Anything: searching, tabs, sub-kinds, sources and favorites in the build window, the eyedropper and picking a tile with a right-click, full sets, build recipes from vanilla and other mods, placing, dragging rows and batches, turning to all four edges of a tile, the quick pick bar and placing keys, the rules for walls, posts, doors and windows, garage and double doors, curtains, stairs, ramps, roofs, basements, furniture, lights and containers, materials, tools and XP, the hardcore options (skill levels and vanilla recipe materials), switches and wiring, dismantling, blueprints (planning, the Roof Helper, placing, the blueprint panel, building from a blueprint with supply boxes, the library, share codes and import, capturing a building) and gamepad controls, plus the admin panel, the sandbox options, how to turn off other mods' facilities, the API for mod authors, known limitations and what to do before removing the mod. -->
+<!-- 摘要：A picture guide to Minidoracat Build Anything: searching, tabs, sub-kinds, sources and favorites in the build window, the eyedropper and picking a tile with a right-click, full sets, build recipes from vanilla and other mods, placing, dragging rows and batches, turning to all four edges of a tile, the quick pick bar and placing keys, the rules for walls, posts, doors and windows, garage and double doors, curtains, stairs, ramps, roofs, basements (including filling them back in), furniture, lights and containers, materials, tools and XP, the hardcore options (skill levels and vanilla recipe materials), switches and wiring, dismantling, blueprints (planning, the Roof Helper, placing, the blueprint panel, building from a blueprint with supply boxes, the library, share codes and import, capturing a building) and gamepad controls, plus the admin panel, the sandbox options, how to turn off other mods' facilities, the API for mod authors, known limitations and what to do before removing the mod. -->
 <!-- Screenshots: docs/screenshots/steam/en/ -->
 === 🚀 Quick start
 [b]中文版：[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3830047491]Minidoracat Build Anything MOD 完整說明[/url]
@@ -109,6 +109,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [h3]Details[/h3]
 {{img:03-detail-en.jpg}}
 [list]
+[*] [b]Before you pick anything[/b]: the details show Getting started in four steps: pick a kind on the left, then a tile in the middle; its materials and tools are listed there, press Build; click the ground to place it, or hold and drag to place a row (with a gamepad: move the cursor with the D-pad, A places, LB/RB turn, B cancels); for a whole building, press Plan to draw a blueprint first, then Build from blueprint. Not shown in a narrow window.
 [*] [b]Source[/b]: Source: mod name (tileset), and a long tileset name wraps instead of being cut off.
 [*] [b]Tile name[/b]: Tile: shows the full tile name, ready to copy when you report a problem or search.
 [*] [b]Footprint[/b]: how many squares it covers and how many facings it has.
@@ -121,6 +122,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Consumables[/b]: when the server turns on Vanilla recipe materials, clay cement, torch fuel and welding rods are shown as have / need uses.
 [*] [b]Experience[/b]: which skill gets how much XP, or Experience: none.
 [*] [b]Notes[/b]: kinds with extra rules, such as stairs, roofs, lights and curtains, get a note.
+[*] [b]Roofs[/b]: for a sloped roof whose set is recognized, the preview shows that set on a 5×4 sample house, and a row of shape buttons below it (Gable, Hip, Shed, plus Flat for 45-degree sets) lets you pick a shape with the mouse or a gamepad; the preview follows, and Roof helper opens with that shape. A narrow window has no shape buttons.
 [*] [b]Scrolling[/b]: when the details are taller than the window, scroll with the mouse wheel or the scroll bar.
 [*] [b]Admin shortcuts[/b]: see Admin panel.
 [/list]
@@ -128,7 +130,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 {{img:16-set-en.jpg}}
 [list]
 [*] [b]How[/b]: select a wall, post, window frame or door frame, and press Full set above Build in the details.
-[*] [b]Roofs[/b]: when you select a sloped roof piece whose set is recognized, this button becomes Roof helper (icon only in a narrow window), see Blueprints: Roof Helper.
+[*] [b]Roofs[/b]: when you select a sloped roof piece, this button becomes Roof helper (icon only in a narrow window), see Blueprints: Roof Helper. For sets that can't form a whole roof (the military tent, for example) it's disabled, and the details say you can place it piece by piece, then right-click Does this count as indoors? to seal the gaps; when tiles it needs are disabled by the server it's disabled too, with the reason in the details.
 [*] [b]What it lists[/b]: only the walls, posts, window frames and door frames of the same set.
 [*] [b]Cells show the position[/b]: for example Wall W, Wall N, Corner, Post, Window W, Door N.
 [*] [b]Back to your list[/b]: press the ✕ on the filter button above the search bar.
@@ -412,7 +414,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Off by default[/b]: an admin turns on Basements in the sandbox page "what can be built" or in the Manage panel before anyone can dig.
 [*] [b]Where[/b]: the Basements kind in the Stairs & ramps tab, with three items: South Basement Entrance, East Basement Entrance and Dig Basement Tile, plus Fill Basement Tile for filling back in (see Filling back in); while placing an entrance, press R to switch between south and east.
 [*] [b]One level down only[/b]: place the entrance on the ground floor, and use Dig Basement Tile on the level below.
-[*] [b]With Basement Building installed[/b]: the three items are still listed but can't be used, so dig with that mod; basements dug earlier with this tool still count as indoors.
+[*] [b]With Basement Building installed[/b]: the three items are still listed but can't be used, so dig with that mod; basements dug earlier with this tool still count as indoors and can still be filled back in with Fill Basement Tile (tiles dug by that mod can't be).
 [*] [b]Permissions[/b]: the usual building rules apply (Enable building, Who can build, Where players can build, safehouses).
 [/list]
 [h3]Opening an entrance[/h3]
@@ -798,7 +800,8 @@ Draw a whole building on the ground as a blueprint first (only a ghost, nothing 
 [*] [b]Open[/b]: press Plan in the build window, or New blank blueprint in the library. The Plan Blueprint toolbar appears at the top of the screen, and you can drag it elsewhere. Starting from Edit in the blueprint panel or from New blank blueprint opens the build window for you, so you can pick items.
 [*] [b]Draw[/b]: pick items in the window and click or drag rows as usual; what you place is only added to the blueprint as a pale purple ghost, not built and not charged. The box by the mouse says "Planning: release to add N pieces to the blueprint".
 [*] [b]Pick something else[/b]: the quick pick bar and the eyedropper work as usual.
-[*] [b]Build recipes[/b]: recipes can be drawn in too, ignoring materials, tools and skill; only the terrain can block them. Wall paint, wallpaper and plaster can't be added to a blueprint.
+[*] [b]Build recipes[/b]: recipes can be drawn in too, ignoring materials, tools and skill; only the terrain can block them. Recipe facilities show whether they can be built while you plan: any blocked square shows can't build, someone standing there shows Occupied, and inside someone else's safehouse shows can't build; when building from the blueprint, it only counts as built once every square is there. Wall paint, wallpaper and plaster can't be added to a blueprint.
+[*] [b]Multi-tile things[/b]: multi-tile recipe facilities (drying racks, charcoal kilns and so on), multi-tile furniture, double doors and garage doors are drawn whole in the plan.
 [*] [b]Finish[/b]: press Done on the toolbar, or Plan in the window again; the blueprint is saved and the blueprint panel opens. If a saved blueprint was changed, you're asked how to save it first, see Limits and saving. To drop this round of changes, press Cancel.
 [*] [b]One at a time[/b]: only one blueprint can be on the ground.
 [*] [b]A whole roof[/b]: select a sloped roof and press Roof helper, then drag an area to add the whole roof to the blueprint, see Blueprints: Roof Helper.
@@ -816,7 +819,7 @@ Draw a whole building on the ground as a blueprint first (only a ghost, nothing 
 [/list]
 [h3]Select and erase[/h3]
 [list]
-[*] [b]Select[/b]: hold the left button and drag a box; selected pieces turn cyan and the toolbar gets another row: Move, Rotate 90°, Copy, Delete, Save as new. Hold Shift to include every floor.
+[*] [b]Select[/b]: hold the left button and drag a box; selected pieces turn cyan and the toolbar gets another row: Move, Rotate 90°, Copy, Delete, Save as new. Hold Shift to include every floor. Catching any square of a multi-tile thing selects the whole thing.
 [*] [b]Move, Copy[/b]: the selected pieces follow the mouse; click to drop, R to rotate 90°, right-click to cancel. What you drop matches the ghost; if some pieces can't turn, a notice says so as soon as you press R.
 [*] [b]Copy in a row[/b]: after pressing Copy, hold the left button where you want the copy and drag sideways; copies line up one after another along whichever way you dragged further (east-west or north-south), spaced by the width of the selection. Every copy shows a ghost, and the tooltip shows how many copies and pieces.
 [*] [b]Dropping the row[/b]: release to drop them all at once as one step; one Undo removes the whole row. The number of copies is capped to what fits (64 tiles per side, 4,096 pieces); a single click still drops one copy.
@@ -837,19 +840,19 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [h3]Opening it[/h3]
 [list]
 [*] [b]How[/b]: select a sloped roof piece in the build window; the Full set button in the details becomes Roof helper (icon only in a narrow window). Press it to open the Roof Helper panel.
-[*] [b]Which roofs[/b]: only 30-degree and 45-degree roof sets that can be recognized as a full set have the button; others don't. When the server turns ceilings off, 30-degree sets don't have it either. Right after you join a game, the button may take a moment to appear.
+[*] [b]Which roofs[/b]: any sloped roof has the button, but only 30-degree and 45-degree sets that can be recognized as a full set can use it. For sets that can't form a whole roof, or whose tiles are disabled by the server (for example 30-degree sets when the server turns ceilings off), it's greyed out and the details say why. Right after you join a game, the button may take a moment to appear.
 [*] [b]Planning turns on[/b]: if you aren't planning yet, pressing it starts planning, and the roof goes one level above the one you stand on by default.
 [/list]
 [h3]The panel[/h3]
 <!-- 圖：拖到一半的 30 度雙斜 4×5 預覽，右上是屋頂助手面板 -->
 {{img:24-roof-helper-en.jpg}}
 [list]
-[*] [b]Shape[/b]: Gable, Hip or Shed; 45-degree sets also have Flat.
+[*] [b]Shape[/b]: a row of shape buttons: Gable, Hip or Shed; 45-degree sets also have Flat. Opening Roof helper from the details keeps the shape picked with the buttons there.
 [*] [b]Direction[/b]: for Gable, pick Ridge east-west or Ridge north-south; for Shed, pick which way the low side faces: all four for 30-degree sets, only south or east for 45-degree sets.
 [*] [b]Gable walls[/b]: pick a wall set from Gable Walls to close the triangles at both ends of the roof; the default is None. Only Gable and Shed roofs get gable walls: with Hip or Flat the list is disabled, and your pick is kept for when you switch back. If that set isn't a complete gable set or its pitch doesn't match the roof, it goes back to None and says why; while the gable tiles are still loading, the panel asks you to wait before dragging.
 [*] [b]Full walls under the gable[/b]: with gable walls on, the middle of a 45-degree roof spanning 7 tiles or more, and the sides of a Shed roof where it steps up a level, get full walls copied from the house wall one level down on that edge, in the same color as the house. Where no house wall can be found along the whole edge, those tiles are left empty, and the panel and a notice say how many you need to wall yourself.
 [*] [b]Floor[/b]: the panel says "Roof on floor N"; change it with + and -. Roof pieces rest on the walls right below them, so on a taller house raise it to one level above the top walls (support rules: "Roofs" under Rules for each kind: stairs, ramps and roofs).
-[*] [b]Drag an area[/b]: press it, then hold the left mouse button and drag over the house's footprint; the box by the mouse shows the shape, size and piece count. Let go and the roof is added to the blueprint as one batch.
+[*] [b]Drag an area[/b]: press it, then hold the left mouse button and drag over the house's footprint; the box by the mouse shows the shape, size and piece count. Let go and the roof is added to the blueprint as one batch, with a notice giving the piece count and what to do next: put the materials in a supply box and press Build from blueprint, or Undo to take it all back. If the whole roof is already in the blueprint, it says so instead.
 [*] [b]Taking it back[/b]: one planning Undo (Ctrl+Z) removes the whole roof.
 [/list]
 [h3]Rules[/h3]
@@ -909,7 +912,7 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [*] [b]Very large blueprints[/b]: when sorting thousands of floor pieces takes more than 3 seconds, a short stretch near you is built first, then it goes back to the corner and continues row by row.
 [*] [b]Things laid on a floor[/b]: rugs, half-tile floors and the like on the same square wait until that square's floor is built; if the floor is short on materials or can't be built, they wait too.
 [*] [b]A batch[/b]: the next pieces of the same item on the same floor in the order above, up to Most items at once; each garage door is a batch of its own.
-[*] [b]Build recipes[/b]: built square by square as in vanilla; skipped when materials, tools or skill are missing or it's too dark.
+[*] [b]Build recipes[/b]: built square by square as in vanilla; skipped when materials, tools or skill are missing or it's too dark. If your character stands on any square of a multi-tile recipe facility (including the squares that only block movement and have no tile), they step aside first, then build.
 [*] [b]All built[/b]: a notice says it's done, and the blueprint on the ground is put away by itself. If the blueprint can't be saved, it stays on the ground and the notice asks you to check your disk space, then press Put away in the blueprint panel.
 [*] [b]What can't be built this round[/b]: pieces short on materials or skill, blocked, too far or not available here are skipped and the rest go on; when nothing more can be built, one summary says how many are left and why. Fix that and press Build from blueprint again to build only the rest.
 [*] [b]Pieces two or more floors away from you[/b]: count as too far and are skipped this round; go up or down to that floor and press it again.
@@ -1198,7 +1201,7 @@ end)
 [*] [b]Pieces that can't turn when rotating 90°[/b]: wall corners, stairs climbing north and furniture with no other facing keep their facing.
 [*] [b]The server's address changed[/b]: place the blueprint on the ground again from the library; blueprint files aren't affected.
 [*] [b]No area selection with a gamepad[/b]: Capture a building needs a mouse.
-[*] [b]Roof Helper[/b]: roof styles that can't be recognized as a full set don't get the button; 45-degree roofs only draw the south and east slopes; dragging an area needs a mouse; the first time you pick a given roof or gable wall set, the game pauses briefly, once per set; tiles under the gable with no house wall to copy need walls built by hand.
+[*] [b]Roof Helper[/b]: roof styles that can't form a whole roof can't use the button; 45-degree roofs only draw the south and east slopes; dragging an area needs a mouse; the first time you pick a given roof or gable wall set, the game pauses briefly, once per set; tiles under the gable with no house wall to copy need walls built by hand.
 [*] [b]Adding roofs or ceilings while placing a blueprint[/b]: if you add a roof with the Roof Helper or press Fill Ceiling while a blueprint is still following the mouse, you're told the blueprint isn't open and nothing was added, and the blueprint in hand is cancelled; put the blueprint down first.
 [*] [b]Roofs above you[/b]: large flat-topped buildings roofed with ordinary floor tiles (schools, for example) aren't drawn; only the buildings the game is hiding right now are drawn, catching up within about half a second after you move; at most 400 pieces, none farther than 20 tiles; roof tiles from other mods are only recognized as sloped pieces, so flat roofs and gable boards may not be drawn.
 [*] [b]Full-height windows can't take curtains[/b]: curtains can't be hung on full-height windows.
