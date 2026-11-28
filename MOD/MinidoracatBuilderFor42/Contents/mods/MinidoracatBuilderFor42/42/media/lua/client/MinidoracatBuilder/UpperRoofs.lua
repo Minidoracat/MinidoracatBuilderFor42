@@ -261,8 +261,10 @@ end
 
 -- 「真的屋頂」玩家看得到自己：引擎算哪些建築擋住玩家用的那幾條線（IsoGridOcclusionData.java:85-114：玩家格往右下的四條
 -- 共用線，加左、右各三條；每升一層往右下斜走 3 格，同 project）經過的樓上格不收 real，照畫虛影。左右兩邊都算（引擎只取
--- 一邊判哪棟收起；角色的圖左右各佔半格）。玩家格的偏移 x, y 成對排
-local HOLE = { 0, 0, 1, 1, 2, 2, 3, 3 }
+-- 一邊判哪棟收起；角色的圖左右各佔半格）；再往左上多兩格（-1、-2）：角色約兩格高，頭和上身疊在玩家格左上那兩格的畫面
+-- 位置（實機 G2：只有遮擋線時二樓的玩家只露出腿）。玩家格的偏移 x, y 成對排
+local HOLE = { -2, -2, -1, -1, -2, -1, -1, 0, -1, -2, 0, -1 }
+for a = 0, 3 do HOLE[#HOLE + 1], HOLE[#HOLE + 2] = a, a end
 for i = 1, #LEFT do HOLE[#HOLE + 1] = LEFT[i] end
 for i = 1, #RIGHT do HOLE[#HOLE + 1] = RIGHT[i] end
 local function hole(c)

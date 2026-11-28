@@ -36203,6 +36203,18 @@ end)()
     step()
     table.sort(dirt)
     check(table.concat(dirt, " ") == "301,301,1 302,301,1", "走回來：那兩格回 real，只標髒它們（" .. table.concat(dirt, " ") .. "）")
+    -- 頭和上身：站 301,300，遮擋線不經過任何 real 格，但角色疊在左上兩格的畫面位置（302,301／303,303／304,302 那三格）
+    px, py = 301, 300
+    now = now + 600 step()
+    local headOff, headOn
+    step(function()
+        headOff = not sqB.props.SpriteGridPos and not sqF.props.SpriteGridPos and not sqG.props.SpriteGridPos
+        headOn = sqA.props.SpriteGridPos and true or false
+    end)
+    check(headOff and headOn, "頭和上身疊到的樓上格（玩家格左上兩格的畫面位置）也不收 real，只剩 301,301 照換")
+    px, py = 304, 304
+    now = now + 600 step()
+    step()
     -- 格上有一片掛不了（能搬的山牆板）：整格不收，兩片都畫虛影（不然那片 MinusFloor 引擎不畫、也沒虛影）
     local mvG = piece("roofs_urm_01_1", 42131)
     mvG.getProperties = function() return { has = function(_, k) return k == "IsMoveAble" end } end
