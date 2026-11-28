@@ -33713,6 +33713,7 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         spriteOrder, IsoThumpable.new, buildUtil.getStairObjects, handlers.OnTick, getCore, Core, ISTimedActionQueue,
         ISWalkToTimedAction, C.build, Cur.send, getSpecificPlayer, getNumActivePlayers, sb.WhoCanFill, sb.WhereCanBuild,
         Basement.fillPre, Q.push }
+    local pend0 = C.pending
     handlers.OnTick = {}
     local yes, no = function() return true end, function() return false end
     isServer, isClient = yes, no
@@ -33826,10 +33827,26 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     n1.isVehicleIntersecting, n2.isVehicleIntersecting = no, no
     queued = {}
     local freeStand = C.stand(9691, 1)
+    -- 多人同步慢、站位動作等滿還沒收到前一格填掉：也不站同一筆前面排的格子（另一個鄰格被車壓著，只剩前一格）
+    C.pending = { n = 9692, e = FILL, entry = eF, kind = "dig", player = q,
+        cells = { { X0 + 1, Y0 + 3, Z, 0 }, { X0 + 1, Y0 + 4, Z, 0 } } }
+    n2.isVehicleIntersecting = yes
+    queued = {}
+    local staleStand = C.stand(9692, 2)
+    n2.isVehicleIntersecting = no
+    -- 同一層照拆除要走得到：最近的鄰格和要填那格中間有牆（canReachTo 不過）時改站另一個鄰格
+    C.pending = { n = 9693, e = FILL, entry = eF, kind = "dig", player = q, cells = { { X0 + 1, Y0 + 4, Z, 0 } } }
+    local reach1 = n1.canReachTo
+    n1.canReachTo = function() return false end
+    queued = {}
+    local wallStand = C.stand(9693, 1) and queued[1] and queued[1].walk
+    n1.canReachTo = reach1
     C.pending = nil
-    check(shape == "W P1 S2 P2 S3 P3" and carStand == false and freeStand == true,
-        "回填 F-4／F-8：第 2 格起輪到時才找站位；兩個鄰格都被車壓著就沒有站位（" .. shape .. " " .. tostring(carStand) .. " "
-        .. tostring(freeStand) .. "）")
+    check(shape == "W P1 S2 P2 S3 P3" and carStand == false and freeStand == true and staleStand == false
+        and wallStand == n2,
+        "回填 F-4／F-8：第 2 格起輪到時才找站位；兩個鄰格都被車壓著就沒有站位；前一格還沒同步也不站它；隔著牆的鄰格不站（"
+        .. shape .. " " .. tostring(carStand) .. " " .. tostring(freeStand) .. " " .. tostring(staleStand) .. " "
+        .. tostring(wallStand == n2) .. "）")
 
     -- 室填光；F-8：同一組樓梯只留一個錨點，有頂片留頂片
     local rooms = true
@@ -33858,14 +33875,25 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     Basement.fillPre = keep[23]
     local intact = true
     for i = 0, 2 do intact = intact and Entry.digStairOn(at(X0, Y0 + i)) ~= nil and Basement.has(X0, Y0 + i, Z) end
+    -- F-2：安全屋照拆除逐格查（Basement.fillPre），同一組只有非錨點那一片不准也整組不填，世界與集合不動
+    local realSafe = Check.safehouse
+    Check.safehouse = function(pl, c, preview, why)
+        if c.x == X0 and c.y == Y0 + 2 then return "SAFEHOUSE" end
+        return realSafe(pl, c, preview, why)
+    end
+    local denied = fill(p, X0, Y0 + 1)
+    Check.safehouse = realSafe
+    local kept = true
+    for i = 0, 2 do kept = kept and Entry.digStairOn(at(X0, Y0 + i)) ~= nil and Basement.has(X0, Y0 + i, Z) end
     local whole = fill(p, X0, Y0 + 1)
     local left = 0
     for i = 0, 2 do if Entry.digStairOn(at(X0, Y0 + i)) or Basement.has(X0, Y0 + i, Z) then left = left + 1 end end
     check(rooms and ordS == "0,0" and notStair == "FILL_CLEAR" and outC == "FILL_NONE" and outE and outE.y == Y0 + 2
-        and okNow == "nil" and lone == "INTERNAL" and intact and whole == "OK" and left == 0,
-        "回填 F-7／F-8：一組樓梯留頂片當錨點；不是樓梯物件 FILL_CLEAR；同組有片不在集合 FILL_NONE；伺服器只收到一片時拆之前就停"
-        .. "（INTERNAL、三片都在）；整組照常填掉（" .. table.concat({ tostring(rooms), ordS, notStair, tostring(outC),
-            tostring(outE and outE.y - Y0), okNow, lone, tostring(intact), whole, tostring(left) }, " ") .. "）")
+        and okNow == "nil" and lone == "INTERNAL" and intact and denied == "SAFEHOUSE" and kept and whole == "OK" and left == 0,
+        "回填 F-7／F-8／F-2：一組樓梯留頂片當錨點；不是樓梯物件 FILL_CLEAR；同組有片不在集合 FILL_NONE；伺服器只收到一片時拆之前"
+        .. "就停（INTERNAL、三片都在）；底片在別人安全屋裡整組不填（SAFEHOUSE、三片都在）；整組照常填掉（"
+        .. table.concat({ tostring(rooms), ordS, notStair, tostring(outC), tostring(outE and outE.y - Y0), okNow, lone,
+            tostring(intact), denied, tostring(kept), whole, tostring(left) }, " ") .. "）")
 
     -- F-3：游標挖入口送出時記下挖開的地下格子（樓梯 3＋室 6），挖好後「收回剛挖的」照它排回填（樓梯一組一個錨點：7 格）
     local X1, Y1 = 44020, 44000
@@ -33885,6 +33913,15 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     Cur.send = function(_, _, a, ps) sentA, sentP = a, ps end
     cur.kx, cur.ky, cur.kz = X1, Y1, 0
     cur:tryBuild(X1, Y1, 0)
+    local firstA, firstP = sentA, sentP
+    -- 加開入口：樓梯蓋在本來就挖開的格子上，那 3 格不算這次挖的（收回時不能填掉舊的地下室）
+    local realHas = Basement.has
+    Basement.has = function(x, y, z) return x == X1 and y >= Y1 and y <= Y1 + 2 and z == Z or realHas(x, y, z) end
+    sentP = nil
+    cur:tryBuild(X1, Y1, 0)
+    Basement.has = realHas
+    local addN = sentP and sentP[1] and sentP[1].dug and #sentP[1].dug or 0
+    sentA, sentP = firstA, firstP
     Cur.send = keep[18]
     local dugN = sentP and sentP[1] and sentP[1].dug and #sentP[1].dug or 0
     local nonce = 9700
@@ -33906,8 +33943,9 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         Q.undoDig(p2)
         Q.push, Cur.get = keep[24], realGet
     end
-    check(dugN == 9 and undone == 7, "回填 F-3：游標挖入口記下地下 9 格，「收回剛挖的」排 7 個錨點（室 6＋樓梯一組 1）（"
-        .. dugN .. " " .. undone .. "）")
+    check(dugN == 9 and addN == 6 and undone == 7,
+        "回填 F-3：游標挖入口記下地下 9 格（加開入口時本來就挖開的 3 格不算），「收回剛挖的」排 7 個錨點（室 6＋樓梯一組 1）（"
+        .. dugN .. " " .. addN .. " " .. undone .. "）")
 
     -- F-6：建造視窗與右鍵照誰能回填列：挖掘關著時地下室頁籤只剩回填；回填關掉時不列；只有管理員時一般玩家不列
     Index.reset()
@@ -33942,8 +33980,26 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     isClient = no
     local v6 = view(true, 2)
     check(v1 == "T-FM" and v2 == "TS--" and v3 == "----" and v4 == "TS--" and v5 == "TSFM" and v6 == "TSFM",
-        "回填 F-6：挖掘關著只列回填；回填關掉不列（右鍵也不加）；只有管理員時多人一般玩家不列、管理員與單機照列（"
+        "回填 F-6：挖掘關著只列回填；回填關掉不列（右鍵照 Entry.fillShown，M 欄）；只有管理員時多人一般玩家不列、管理員與單機照列（"
         .. table.concat({ v1, v2, v3, v4, v5, v6 }, " ") .. "）")
+    -- 開著的視窗：回填列不列變了（WhoCanFill、權限、有沒有地下室；不在規則摘要裡）也重排頁籤與清單；挖掘關著、集合空了不列
+    local rt, rc = W.refreshTabs, W.refreshCatalog
+    local redo = 0
+    W.refreshTabs, W.refreshCatalog = function() redo = redo + 1 end, function() end
+    sb.KindDig, sb.WhoCanFill = true, 1
+    local win = {}
+    W.syncSettings(win)
+    sb.WhoCanFill = 3
+    W.syncSettings(win)
+    local redo1 = redo
+    W.syncSettings(win)
+    W.refreshTabs, W.refreshCatalog = rt, rc
+    local realNon = Basement.nonEmpty
+    Basement.nonEmpty = no
+    local v7 = view(false, 1)
+    Basement.nonEmpty = realNon
+    check(redo1 == 1 and redo == 1 and v7 == "---M",
+        "回填 F-6：開著的視窗在回填改成列不列時重排一次；挖掘關著、地下室都填光了不列（" .. redo1 .. " " .. redo .. " " .. v7 .. "）")
     Index.reset()
     B.Recipes.shown = realShown
 
@@ -33976,6 +34032,17 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     fire("OnCreatePlayer", 1, r2)
     check(r1.pos.x == X2 + 1.5 and r1.pos.z == 0 and r2.pos.z == 0,
         "回填 F-8：進場救援跳過車壓著的格子；分割畫面加入的玩家也救（" .. r1.pos.x - X2 .. "," .. r1.pos.z .. " " .. r2.pos.z .. "）")
+    -- 分割畫面加入時只救加入的那位，已經在玩的不動
+    put(X2 + 20, Y2, Z)
+    put(X2 + 20, Y2, 0, { flags = { solidfloor = true } })
+    local r3 = sunk(X2 + 20, Y2)
+    put(X2 + 30, Y2, Z)
+    put(X2 + 30, Y2, 0, { flags = { solidfloor = true } })
+    local r4 = sunk(X2 + 30, Y2)
+    getNumActivePlayers, getSpecificPlayer = function() return 2 end, function(i) return i == 0 and r3 or r4 end
+    fire("OnCreatePlayer", 1, r4)
+    check(r3.pos.z == Z and r4.pos.z == 0,
+        "回填 F-8：分割畫面加入時只救加入的那位，已經在玩的不動（" .. r3.pos.z .. " " .. r4.pos.z .. "）")
     for _, k in ipairs(made) do squares[k] = nil end
 
     isServer, isClient, getOnlinePlayers, instanceof = keep[1], keep[2], keep[3], keep[4]
@@ -33983,6 +34050,7 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     IsoThumpable.new, buildUtil.getStairObjects, handlers.OnTick, getCore, Core = keep[10], keep[11], keep[12], keep[13], keep[14]
     ISTimedActionQueue, ISWalkToTimedAction, C.build, Cur.send = keep[15], keep[16], keep[17], keep[18]
     getSpecificPlayer, getNumActivePlayers, sb.WhoCanFill, sb.WhereCanBuild = keep[19], keep[20], keep[21], keep[22]
+    C.pending = pend0
     undo()
 end)()
 

@@ -253,14 +253,17 @@ standBeside = function(player, x, y, z, dug)
     return true
 end
 
--- 回填：伺服器連玩家自己都算佔用（Basement.fillPre），站到不會一起填掉的格子：地下一層四個正交、已挖、站得住的鄰格，
--- 填的是入口樓梯時不站同一組（其他兩片）的樓梯；填樓梯時也可以站在洞旁邊的地面（洞沒有地板，isFree 不收）。車壓著的格子
--- 不站（伺服器照車算佔用，Basement.fillPre）。挑最近的（隔一層的多算幾步）；已經站在其中一格就不走。回 true（不必走或排了走路）
--- 或 false（沒有能站的格子）
+-- 回填：伺服器連玩家自己都算佔用（Basement.fillPre），站到不會一起填掉的格子：地下一層四個正交、已挖、站得住、走得到
+-- 要填那格（canReachTo，中間沒有牆或關著的門：伺服器 Check.near 同一層照拆除查走得到）的鄰格，填的是入口樓梯時不站同一組
+-- （其他兩片）的樓梯；填樓梯時也可以站在洞旁邊的地面（洞沒有地板，isFree 不收）。車壓著的格子不站（伺服器照車算佔用，
+-- Basement.fillPre）。挑最近的（隔一層的多算幾步）；已經站在其中一格就不走。回 true（不必走或排了走路）或 false（沒有能站的
+-- 格子）。gone＝{ ["x,y"]＝true } 同一筆前面排的格子（Client.stand）：多人同步慢、站位動作等滿還沒收到它們填掉時也不站（可省）
 local DIRS4 = { { 0, -1 }, { -1, 0 }, { 1, 0 }, { 0, 1 } }
-fillStand = function(player, x, y)
+fillStand = function(player, x, y, ...)
+    local gone = ... or {}
     local cell, BM = getCell(), MinidoracatBuilder.Basement
-    local stair = Entry.digStairOn(cell:getGridSquare(x, y, -1)) ~= nil
+    local tsq = cell:getGridSquare(x, y, -1)
+    local stair = Entry.digStairOn(tsq) ~= nil
     local here, best, far = player:getCurrentSquare(), nil, math.huge
     local function try(sq)
         if not (sq and sq:isFree(false) and not sq:isVehicleIntersecting()) then return false end
@@ -271,8 +274,9 @@ fillStand = function(player, x, y)
         return false
     end
     for _, d in ipairs(DIRS4) do
-        local sq = BM.has(x + d[1], y + d[2], -1) and cell:getGridSquare(x + d[1], y + d[2], -1)
-        if sq and not (stair and Entry.digStairOn(sq)) and try(sq) then return true end
+        local sq = BM.has(x + d[1], y + d[2], -1) and not gone[(x + d[1]) .. "," .. (y + d[2])]
+            and cell:getGridSquare(x + d[1], y + d[2], -1)
+        if sq and not (stair and Entry.digStairOn(sq)) and not (tsq and not sq:canReachTo(tsq)) and try(sq) then return true end
     end
     for dy = -1, stair and 1 or -2 do
         for dx = -1, 1 do
@@ -294,7 +298,14 @@ function Client.stand(n, i)
     local b = Client.pending
     if not (b and b.n == n) then return false end
     local c = b.cells[i]
-    local r = walkTo(b.player, b.kind, Entry.face(b.entry, c[4]), c)
+    local r
+    if b.e == Entry.DIG_FILL then
+        local gone = {}
+        for j = 1, i - 1 do gone[b.cells[j][1] .. "," .. b.cells[j][2]] = true end
+        r = fillStand(b.player, c[1], c[2], gone)
+    else
+        r = walkTo(b.player, b.kind, Entry.face(b.entry, c[4]), c)
+    end
     if r == nil then r = standBeside(b.player, c[1], c[2], c[3], false) end
     if r then return true end
     if b.e ~= Entry.DIG_CELL and b.e ~= Entry.DIG_FILL
@@ -1033,27 +1044,40 @@ local function rescue(p)
     print(LOG .. "RESCUE at=" .. at .. " to=" .. to:getX() .. "," .. to:getY() .. "," .. tz)
     return true
 end
-local function rescueAll()
-    local done = true
-    for i = 0, getNumActivePlayers() - 1 do
-        local p = getSpecificPlayer(i)
-        if p and not rescue(p) then done = false end
-    end
-    return done
-end
-local rescueLeft = 0
+-- 還要再看的玩家（格子還沒載入）：每 tick 看一次，看完的拿掉，最多 RESCUE_TICKS 個 tick
+local rescueWho, rescueLeft = {}, 0
 local function rescueTick()
     rescueLeft = rescueLeft - 1
-    if rescueAll() or rescueLeft <= 0 then Events.OnTick.Remove(rescueTick) end
+    local left = {}
+    for _, p in ipairs(rescueWho) do
+        if not rescue(p) then left[#left + 1] = p end
+    end
+    rescueWho = left
+    if #left == 0 or rescueLeft <= 0 then
+        rescueWho = {}
+        Events.OnTick.Remove(rescueTick)
+    end
 end
-function Client.rescue()
-    Events.OnTick.Remove(rescueTick)
-    if rescueAll() then return end
+-- 不帶參數＝進場時全部本機玩家；帶一位＝分割畫面剛加入的那位（OnCreatePlayer 的玩家；不動已經在玩的人）
+function Client.rescue(...)
+    local one, list = ..., {}
+    if one then
+        list[1] = one
+    else
+        for i = 0, getNumActivePlayers() - 1 do list[#list + 1] = getSpecificPlayer(i) end
+    end
+    for _, p in ipairs(list) do
+        local wait = p and not rescue(p)
+        for _, q in ipairs(rescueWho) do if q == p then wait = false end end
+        if wait then rescueWho[#rescueWho + 1] = p end
+    end
+    if #rescueWho == 0 then return end
     rescueLeft = RESCUE_TICKS
+    Events.OnTick.Remove(rescueTick)
     Events.OnTick.Add(rescueTick)
 end
-Events.OnGameStart.Add(Client.rescue)
-Events.OnCreatePlayer.Add(function() Client.rescue() end)
+Events.OnGameStart.Add(function() Client.rescue() end)
+Events.OnCreatePlayer.Add(function(_, p) Client.rescue(p) end)
 
 -- accepted：{ n }；refused：{ n, i（0＝請求本身被拒）, code, x, y, z, need = { fullType = 數量 }, tools = { ItemTag 欄位名 } }；
 -- placed：{ n, i, replaced（原地替換了舊的那件時 true）, partial（挖地下室有一步沒做完時 true）}

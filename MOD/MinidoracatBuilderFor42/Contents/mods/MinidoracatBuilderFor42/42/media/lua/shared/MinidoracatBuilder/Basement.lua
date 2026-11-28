@@ -126,6 +126,11 @@ end
 
 -- 加過格子沒有（之後全拿掉也算加過）：Client.askEveryMinute 沒有就不排登錄
 function Basement.any() return anyCell end
+-- 集合現在有格子（客戶端只有已同步的範圍）：建造視窗在挖掘關著時列不列回填（Window 的 W.digShown）
+function Basement.nonEmpty()
+    for _ in pairs(blocks) do return true end
+    return false
+end
 
 -- 大區 (ax, ay) 與周圍一圈（3×3 個大區）的範圍：x0 ≤ x < x1、y0 ≤ y < y1
 local function range(ax, ay)

@@ -261,12 +261,13 @@ local function appendRecipes(out, st, want, fam, rcat, ql)
 end
 
 -- 地下室那一桶的項目列不列：回填照這位玩家能不能填（Entry.fillShown：WhoCanFill，不看 KindDig；伺服器 Entry.resolve、
--- Server.notAllowed 同一套），挖掘關著時只在世界上有地下室（Basement.any）才列；挖的照 KindDig（Entry.kindOn）。
--- fillShown 放最後：挖掘關著又沒有地下室時不問。s＝Entry.settings()（可省）
+-- Server.notAllowed 同一套），挖掘關著時只在集合現在有格子（Basement.nonEmpty；客戶端是已同步的範圍）才列；挖的照 KindDig
+-- （Entry.kindOn）。fillShown 放最後：挖掘關著又沒有地下室時不問。權限與地下室不在規則摘要裡，W.syncSettings 另外比對。
+-- s＝Entry.settings()（可省）
 function W.digShown(name, ...)
     local s = ... or Entry.settings()
     if name ~= Entry.DIG_FILL then return Entry.kindOn("dig", s) end
-    return (Entry.kindOn("dig", s) or MinidoracatBuilder.Basement.any())
+    return (Entry.kindOn("dig", s) or MinidoracatBuilder.Basement.nonEmpty())
         and Entry.fillShown(getSpecificPlayer(W.playerNum), s)
 end
 local function kindShown(k, s) return Entry.kindOn(k, s) or k == "dig" and W.digShown(Entry.DIG_FILL, s) end
@@ -2177,21 +2178,25 @@ local function padScroll(v)
 end
 
 -- 管理員改了沙盒（種類、來源、圖塊組、成本倍率；改了 SandboxVars 會整包轉送，GameClient.java:2547-2554）：重排頁籤、
--- 來源、分類與清單。開窗時比對一次（W.open），開著時每秒比對（W.pump）
+-- 來源、分類與清單。回填列不列（W.digShown：WhoCanFill、這位玩家的權限、有沒有地下室）不在規則摘要裡，另外比，變了只重排
+-- 頁籤與清單。開窗時比對一次（W.open），開著時每秒比對（W.pump）
 function W.syncSettings(v)
     local dg = Entry.digest()
-    if v.digest == dg then return end
-    if v.digest then
+    local fill = W.digShown(Entry.DIG_FILL) == true
+    if v.digest == dg and v.fillShown == fill then return end
+    if v.digest and v.digest ~= dg then
         -- 成本倍率可能變了：缺料標示全部重算（材料摘要沒變也要，Materials.same 管不到成本）
         -- 材料分類照成本怎麼收（照配方收、硬核耗材），一起清
         v.S, v.dim, v.dimN, v.sumAt, v.mat = nil, {}, 0, 0, {}
         v.rot, v.rotN = {}, 0 -- 關掉的種類或來源變了：另一面可能不能蓋了
         W.restartReplace(v) -- 成本倍率、關掉的種類或來源變了：同材料的款式重算
+    end
+    if v.digest then
         W.refreshTabs(v)
         W.refreshCatalog(v)
         v.detailDirty = true
     end
-    v.digest = dg
+    v.digest, v.fillShown = dg, fill
 end
 
 -- ===== 每幀：狀態列面板的 prerender（排在方格前面）=====
