@@ -492,6 +492,8 @@ end }
 ItemTag = { HAMMER = "HAMMER", MASONS_TROWEL = "MASONS_TROWEL", BLOW_TORCH = "BLOW_TORCH", WELDING_MASK = "WELDING_MASK",
     SCREWDRIVER = "SCREWDRIVER", CONCRETE = "CONCRETE" }
 function instanceof() return false end
+-- Kahlua 的字串擴充（原版 SFarmingSystem 用它認溫室）：純文字比對
+function string.contains(s, sub) return string.find(s, sub, 1, true) ~= nil end
 -- 拆除退料的亂數：ZombRand(n) 回 0..n−1；HARNESS_ROLL＝"max"（全退）／"min"（只退 1）切換（拆除情境用）。
 -- 主程式的區域變數快到 200 個上限，這幾個用全域
 HARNESS_ROLL = "max"
@@ -20105,6 +20107,21 @@ end)()
     Plan.remove(pl, { rOff, rFar })
     Plan.remove(pl, { rDone, rTurned })
     B.Recipes = noRecipes
+    -- 補封頂排進藍圖後玩家先鋪了木地板（審查 I5）：封頂那片看格上有沒有地板，有任何地板就算蓋好，照圖蓋不再去換它
+    local sealS = sprite(Entry.SEAL, 1330, { flags = { "solidfloor", "attachedFloor" } })
+    spriteMap[sealS.name] = sealS
+    spriteOrder[#spriteOrder + 1] = sealS
+    local pSeal, pBare = put(Entry.SEAL, 5, 6, 1), put(Entry.SEAL, 5, 7, 1)
+    square(205, 206, 1, { floor = obj("pcf_01_0") })
+    square(205, 207, 1)
+    PC.reset()
+    PC.tick(K)
+    local sealDone, bareS = st(pSeal), st(pBare)
+    Plan.remove(pl, { pSeal, pBare })
+    squares["205,206,1"], squares["205,207,1"] = nil, nil
+    check(sealDone == "done" and bareS ~= "done",
+        "封頂那片：格上已有別的地板就算蓋好（不再照圖去換）；沒有地板的照舊沒蓋好（" .. tostring(sealDone) .. "/"
+        .. tostring(bareS) .. "）")
     -- 沒有地上的藍圖：tick 第一行就離開（不看時鐘）
     B.PlanMode = { plan = function() return nil end }
     clockStep = 1
@@ -32811,6 +32828,32 @@ print("挖一格換代號（invisible_01_0 → invisible_01_1）、封頂 Entry.
     local a1, ax, af = both({ 150, 150, 0 })
     local b1, bx, bf = both({ 151, 150, 1 })
     local c1, _, cf = both({ 152, 150, 1 })
+    -- 排程後那格已鋪了本工具的木地板（審查 I5）：封頂擋下、不帶 replace（不換、不退料）
+    square(153, 150, 0, { floor = {} })
+    local woodSq = square(153, 150, 1, { flags = { solidfloor = true } })
+    local woodSpr = spriteMap["sealtest_01_0"]
+    local wood = { md = { builderEntry = "sealtest_01_0" }, mats = { ["Base.Plank"] = "1", ["Base.Nails"] = "1" } }
+    function wood:getSprite() return woodSpr end
+    function wood:getProperties() return woodSpr:getProperties() end
+    function wood:getSquare() return woodSq end
+    function wood:hasModData() return true end
+    function wood:getModData() return self.md end
+    function wood:isDismantable() return true end
+    function wood:getBuildMaterials() return self.mats end
+    function wood:hasBuildMaterials() return true end
+    function wood:isFloor() return true end
+    function wood:getRenderYOffset() return 0 end
+    function wood:getSpriteGridObjectsIncludingSelf() return javaList({ self }) end
+    function wood:isConnectedSpriteGridObject(y) return y == self end
+    function wood:isObjectNoContainerOrEmpty() return true end
+    function wood:hasFluid() return false end
+    function wood:isBarricaded() return false end
+    function wood:isStairsObject() return false end
+    woodSq.objects[1] = wood
+    function woodSq:getFloor() return wood end
+    local ws, _, wi = Check.item(K, SEAL, 0, { 153, 150, 1 }, WK)
+    local wsS, _, wiS = Check.item(K, SEAL, 0, { 153, 150, 1 }, { walk = true })
+    squares["153,150,0"], squares["153,150,1"] = nil, nil
     squares["152,150,0"] = nil
     B.Place.floorAt = keep.floorAt
     spriteMap, spriteOrder = keep.map, keep.order
@@ -32819,6 +32862,9 @@ print("挖一格換代號（invisible_01_0 → invisible_01_1）、封頂 Entry.
         "Check.item 封頂：一樓擋、二樓正下方沒有地板擋（一般地板不擋）；正下方有地板時和一般地板同一個結果（"
         .. tostring(a1) .. "/" .. tostring(af) .. " " .. tostring(b1) .. "/" .. tostring(bf) .. " "
         .. tostring(c1) .. "/" .. tostring(cf) .. "）")
+    check(ws == "BLOCKED" and wsS == "BLOCKED" and not (wi and wi.replace) and not (wiS and wiS.replace),
+        "Check.item 封頂：那格已有地板（排程後才鋪的木地板）擋下、不原地替換（預覽與伺服器："
+        .. tostring(ws) .. "/" .. tostring(wsS) .. "）")
 end)()
 
 print("回填：集合拿掉格子（Basement.remove、快照的 drop）、少了角的棟另起新棟、拿掉的格子摘房間、N5（2026-11-28 回填）")
@@ -33604,6 +33650,12 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
         sp = getSpecificPlayer, cm = ISContextMenu, wcm = ISWorldObjectContextMenu, targets = Menu.targets,
         tiles = Menu.tiles, boxes = Menu.planBoxes, flags = IsoRegions.getSquareFlags }
     local regions, made, kill, fl = {}, {}, false, {}
+    -- 封頂與一種木地板放進圖表（補封頂先問 Entry.why(SEAL)、藍圖同格的木地板要解析得到）
+    local keepMap, keepOrder, tiles = spriteMap, spriteOrder, {}
+    for i, s in ipairs(spriteOrder) do tiles[i] = s end
+    tiles[#tiles + 1] = sprite(Entry.SEAL, 6141, { flags = { "solidfloor", "attachedFloor" } })
+    tiles[#tiles + 1] = sprite("idrwood_01_0", 6142, { flags = { "solidfloor" } })
+    world(tiles)
     -- 區域自己的格子旗標：fl 有的照 fl（客戶端沒讀進格子、區域資料有的位置），其餘照格子算
     IsoRegions.getSquareFlags = function(x, y, z) return fl[x .. "," .. y .. "," .. z] or keep.flags(x, y, z) end
     IsoRegions.getIsoWorldRegion = function(x, y, z)
@@ -33620,7 +33672,7 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
             getSquareSize = function() return size end, getRoofCnt = function() return roof end,
             isPlayerRoom = function() return enc and roof == size end }
     end
-    -- st＝room／dry／open：引擎的 isInARoom、isOutside；mapRoom＝地圖原本房子的格子
+    -- st＝room／dry／open：引擎的 isInARoom、isOutside；mapRoom＝地圖原本房子的格子（字串＝房名）
     local function cell(x, y, z, o)
         o = o or {}
         local s = square(x, y, z, { floor = o.floor, flags = o.flags, stairs = o.stairs })
@@ -33630,7 +33682,10 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
         function s:isInARoom() return o.st == "room" end
         function s:isOutside() return o.st == "open" end
         function s:isUserDefinedRoom() return false end
-        if o.mapRoom then function s:getRoom() return {} end end
+        if o.mapRoom then
+            local def = { getName = function() return o.mapRoom == true and "bedroom" or o.mapRoom end }
+            function s:getRoom() return { getRoomDef = function() return def end } end
+        end
         return s
     end
     local function has(lines, k)
@@ -33667,6 +33722,20 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     check(has(Indoor.lines(Indoor.check(click)), "IGUI_MBLD_Indoor_Crop_Die") == "bad",
         "室內檢查：不是露天而且沙盒開了室內作物死亡：作物那行警告")
     kill = false
+    -- 地圖的溫室（房名含 greenhouse）：原版不套室內扣血（SFarmingSystem.lua:162-168,221），沙盒開著也說不會死（審查 I6）
+    kill = true
+    local gh = Indoor.lines(Indoor.check(cell(210, 210, 0, { floor = {}, st = "room", mapRoom = "Greenhouse_Shop" })))
+    local kt = Indoor.lines(Indoor.check(cell(211, 210, 0, { floor = {}, st = "room", mapRoom = "kitchen" })))
+    local keepG = isClient
+    isClient = function() return true end
+    local okG, ghM = pcall(function()
+        return Indoor.lines(Indoor.check(cell(210, 210, 0, { floor = {}, st = "room", mapRoom = "greenhouse" })))
+    end)
+    isClient = keepG
+    kill = false
+    check(has(gh, "IGUI_MBLD_Indoor_Crop_House") == "note" and not has(gh, "IGUI_MBLD_Indoor_Crop_Die")
+        and has(kt, "IGUI_MBLD_Indoor_Crop_Die") == "bad" and okG and has(ghM, "IGUI_MBLD_Indoor_Crop_House") == "note",
+        "室內檢查：地圖溫室裡作物照原版不會死（單機、多人都是）；別的地圖房間照舊警告（" .. tostring(ghM) .. "）")
     -- 挑高：中間那層是封閉區才往上找；沒封閉就斷；這格有樓梯算蓋住（DataChunk.recalcRoofs，讀區域的格子旗標）
     regions["180,180,0"], regions["181,180,0"] = region(19, true, 2, 2), region(19, true, 2, 2)
     cell(180, 180, 0)
@@ -33724,7 +33793,7 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     check(has(Lf, "IGUI_MBLD_Indoor_In") == "ok" and not has(Lf, "IGUI_MBLD_Indoor_FillAll")
         and not has(Lf, "IGUI_MBLD_Indoor_Cells") and not has(Lf, "IGUI_MBLD_Indoor_Missing"),
         "室內檢查：每格都蓋住的封閉區：算室內，不列缺格")
-    -- 已算室內但沒蓋滿（單機過半就建房間，P7c）：寫「已經算室內、還有 N 格沒蓋」，不寫「再蓋 N 格才算」
+    -- 已算室內但沒蓋滿（單機蓋住至少一半就建房間，P7c）：寫「已經算室內、還有 N 格沒蓋」，不寫「再蓋 N 格才算」
     regions["186,185,0"] = region(12, true, 2, 1)
     regions["187,185,0"] = regions["186,185,0"]
     cell(186, 185, 1, { flags = { solidfloor = true } })
@@ -33733,7 +33802,7 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     check(has(Lp, "IGUI_MBLD_Indoor_In") == "ok" and has(Lp, "IGUI_MBLD_Indoor_InPart") == "note"
         and not has(Lp, "IGUI_MBLD_Indoor_FillAll") and has(Lp, "IGUI_MBLD_Indoor_Missing"),
         "室內檢查：已算室內但沒蓋滿：寫還有幾格沒蓋，不叫人再蓋才算")
-    -- 多人：客戶端過半建了房間（P7c 多人），伺服器只認全蓋：兩行（你這邊／伺服器）、一句兩邊不一樣，各格與作物照伺服器
+    -- 多人：客戶端蓋住至少一半就建了房間（P7c 多人），伺服器只認全蓋：兩行（你這邊／伺服器）、一句兩邊不一樣，各格與作物照伺服器
     local keepCl = isClient
     isClient = function() return true end
     local okM, rm, Lm = pcall(function()
@@ -33781,9 +33850,22 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
         toggle = function() toggles = toggles + 1; on = toggleOk; return toggleOk end,
         plan = function() return nil end, overflow = function() return ovf end }
     local n = Indoor.fix(0, res)
-    check(n == 5 and lvl == 1 and got and #got == 1 and got[1].id == Entry.SEAL and got[1].cells == res.fix
+    check(n == 5 and lvl == 1 and got and #got == 1 and got[1].id == Entry.SEAL and #got[1].cells == 5
+        and got[1].cells[1] == res.fix[1] and got[1].cells[5] == res.fix[5]
         and toasts[#toasts] == "IGUI_MBLD_Indoor_Added",
         "補封頂：開規劃、換到上一層、5 格封頂一組加進藍圖、說加了幾格（" .. tostring(n) .. " " .. tostring(lvl) .. "）")
+    -- 藍圖同格已排了木地板（審查 I5：排程後才鋪的木地板，照圖蓋會被換成封頂）：那格不排，其餘照排
+    local pl = B.Plan.new("indoor")
+    pl.ox, pl.oy, pl.oz = 170, 170, 0
+    local f1 = res.fix[1]
+    B.Plan.add(pl, f1[1] - 170, f1[2] - 170, f1[3], 0, 0, B.Plan.item(pl, "idrwood_01_0"))
+    B.PlanMode.plan = function() return pl end
+    got = nil
+    local nW = Indoor.fix(0, res)
+    local skipped = got ~= nil and #got[1].cells == 4
+    for _, c in ipairs(got and got[1].cells or {}) do if c == f1 then skipped = false end end
+    B.PlanMode.plan = function() return nil end
+    check(nW == 4 and skipped, "補封頂：藍圖同格已排了木地板的不排（那片蓋好就蓋住了），其餘照排（" .. tostring(nW) .. "）")
     on, toggleOk, got = false, false, nil
     local n2 = Indoor.fix(0, res)
     on, addRet = true, "FULL"
@@ -33801,6 +33883,15 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     check(n4 == nil and t4 == "IGUI_MBLD_PlanTooWide" and toggles == 1 and lvl == 1 and n5 == 0
         and toasts[#toasts] == "IGUI_MBLD_Indoor_InPlan",
         "補封頂：放不下時不開規劃、不換樓層；都已在藍圖裡時說已經在了（" .. toggles .. " " .. tostring(t4) .. "）")
+    -- 管理員關掉 invisible_01 圖塊組（審查 S1）：不開規劃、不加，說同一句被關掉的拒絕
+    local keepTs, added = sb.DisabledTilesets, false
+    sb.DisabledTilesets = "invisible_01"
+    on, toggles = false, 0
+    B.PlanMode.addMany = function() added = true return 1 end
+    local nOff = Indoor.fix(0, res)
+    sb.DisabledTilesets = keepTs
+    check(nOff == nil and not added and toggles == 0 and toasts[#toasts] == "IGUI_MBLD_Refuse_DISABLED",
+        "補封頂：管理員關掉封頂那組圖塊時不開規劃、不加，說被關掉（" .. tostring(toasts[#toasts]) .. "）")
     -- 沒有 UI 框架：結果寫成通知，不丟錯
     local okO, opened = pcall(Indoor.open, 0, click)
     check(okO and opened == false and toasts[#toasts]:find("IGUI_MBLD_Indoor_Closed", 1, true) ~= nil,
@@ -33843,6 +33934,7 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     IsoRegions.getSquareFlags = keep.flags
     getSpecificPlayer, ISContextMenu, ISWorldObjectContextMenu = keep.sp, keep.cm, keep.wcm
     Menu.targets, Menu.tiles, Menu.planBoxes = keep.targets, keep.tiles, keep.boxes
+    spriteMap, spriteOrder = keepMap, keepOrder
 end)()
 
 print("房間燈 L 進地下室帳本（N4＋#7＋#10）：帳本值、記憶體、伺服器與單機的開關、多人客戶端")
