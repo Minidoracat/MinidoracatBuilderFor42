@@ -176,7 +176,8 @@ end
 -- 伺服器收下請求後才走路、排動作：請求與動作走不同通道，先到的動作會被當成沒有請求
 -- 旁邊沒有空位可站的那一格起就不排：原地做動作只會被伺服器以太遠拒絕，訊息會誤導。記下是第幾格（b.noRoom），
 -- 佇列空了以後 Queue.tick 照它提示。第 2 格起排隊當下沒排進走路的（地板、屋頂找不到站位或沒有格子；任何種類「現在就在旁邊」，
--- luautils.lua:136-142，走完前面幾格就不在旁邊了），先排站位動作，輪到時才找（Client.stand）。
+-- luautils.lua:136-142，走完前面幾格就不在旁邊了），先排站位動作，輪到時才找（Client.stand）。回填第 2 格起一律輪到時才找：
+-- 排隊當下挑的鄰格可能正是前面要填掉的格子（填成實心土就站不上去）。
 -- 建造作弊照原版不走過去、原地蓋（ISBuildingObject.lua:212；伺服器也不限距離，Check.near）
 local DEFER = { floor = true, roof = true, dig = true }
 local function queue(b)
@@ -186,8 +187,9 @@ local function queue(b)
     local actions = walk and #b.cells > 1 and ISTimedActionQueue.getTimedActionQueue(b.player).queue
     for i, c in ipairs(b.cells) do
         local before = actions and #actions
-        local r = walk and walkTo(b.player, b.kind, Entry.face(b.entry, c[4]), c)
-        local late = walk and i > 1 and (r == true and #actions == before or r ~= true and DEFER[b.kind])
+        local fillLate = walk and i > 1 and b.e == Entry.DIG_FILL
+        local r = walk and not fillLate and walkTo(b.player, b.kind, Entry.face(b.entry, c[4]), c)
+        local late = fillLate or walk and i > 1 and (r == true and #actions == before or r ~= true and DEFER[b.kind])
         if late then
             ISTimedActionQueue.add(MinidoracatBuilderStandAction:new(b.player, b.n, i))
         elseif walk and r == false then
@@ -252,15 +254,16 @@ standBeside = function(player, x, y, z, dug)
 end
 
 -- 回填：伺服器連玩家自己都算佔用（Basement.fillPre），站到不會一起填掉的格子：地下一層四個正交、已挖、站得住的鄰格，
--- 填的是入口樓梯時不站同一組（其他兩片）的樓梯；填樓梯時也可以站在洞旁邊的地面（洞沒有地板，isFree 不收）。挑最近的
--- （隔一層的多算幾步）；已經站在其中一格就不走。回 true（不必走或排了走路）或 false（沒有能站的格子）
+-- 填的是入口樓梯時不站同一組（其他兩片）的樓梯；填樓梯時也可以站在洞旁邊的地面（洞沒有地板，isFree 不收）。車壓著的格子
+-- 不站（伺服器照車算佔用，Basement.fillPre）。挑最近的（隔一層的多算幾步）；已經站在其中一格就不走。回 true（不必走或排了走路）
+-- 或 false（沒有能站的格子）
 local DIRS4 = { { 0, -1 }, { -1, 0 }, { 1, 0 }, { 0, 1 } }
 fillStand = function(player, x, y)
     local cell, BM = getCell(), MinidoracatBuilder.Basement
     local stair = Entry.digStairOn(cell:getGridSquare(x, y, -1)) ~= nil
     local here, best, far = player:getCurrentSquare(), nil, math.huge
     local function try(sq)
-        if not (sq and sq:isFree(false)) then return false end
+        if not (sq and sq:isFree(false) and not sq:isVehicleIntersecting()) then return false end
         if sq == here then return true end
         local d = math.abs(sq:getX() + 0.5 - player:getX()) + math.abs(sq:getY() + 0.5 - player:getY())
             + math.abs(sq:getZ() - player:getZ()) * 4
@@ -989,9 +992,9 @@ Events.OnGameStart.Add(Client.askEveryMinute)
 Events.EveryOneMinute.Add(Client.askEveryMinute)
 
 -- 進場救援：在回填過的格子（z<0、腳下沒有地板也沒有樓梯）讀檔進場時引擎不會把人放回地面（探針 P4：單機、多人都留在
--- z=-1）。客戶端自己移到正上方或 RESCUE_REACH 格內最近的 z=0 可站格（isFree：有地板、沒有實心的東西），z=0 找不到再找
--- 同一層的；多人伺服器照客戶端的位置走（P4(b)）。進場當下先看一次；格子還沒載入才掛 OnTick 每 tick 再看，最多
--- RESCUE_TICKS 個 tick，看完就摘掉
+-- z=-1）。客戶端自己移到正上方或 RESCUE_REACH 格內最近的 z=0 可站格（isFree：有地板、沒有實心的東西；車壓著的不站），z=0
+-- 找不到再找同一層的；多人伺服器照客戶端的位置走（P4(b)）。進場與分割畫面加入玩家（OnCreatePlayer，AddCoopPlayer.java:162）
+-- 當下先看一次；格子還沒載入才掛 OnTick 每 tick 再看，最多 RESCUE_TICKS 個 tick，看完就摘掉
 local RESCUE_REACH, RESCUE_TICKS = 5, 300
 local function rescueSpot(cell, x, y, z)
     for _, lz in ipairs({ 0, z }) do
@@ -999,7 +1002,7 @@ local function rescueSpot(cell, x, y, z)
             for dx = -r, r do
                 for dy = -r, r do
                     local sq = math.max(math.abs(dx), math.abs(dy)) == r and cell:getGridSquare(x + dx, y + dy, lz)
-                    if sq and sq:isFree(false) then return sq end
+                    if sq and sq:isFree(false) and not sq:isVehicleIntersecting() then return sq end
                 end
             end
         end
@@ -1050,6 +1053,7 @@ function Client.rescue()
     Events.OnTick.Add(rescueTick)
 end
 Events.OnGameStart.Add(Client.rescue)
+Events.OnCreatePlayer.Add(function() Client.rescue() end)
 
 -- accepted：{ n }；refused：{ n, i（0＝請求本身被拒）, code, x, y, z, need = { fullType = 數量 }, tools = { ItemTag 欄位名 } }；
 -- placed：{ n, i, replaced（原地替換了舊的那件時 true）, partial（挖地下室有一步沒做完時 true）}

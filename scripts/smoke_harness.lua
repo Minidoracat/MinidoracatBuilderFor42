@@ -32813,19 +32813,30 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
         function o:isStairsObject() return self.set.setIsStairs == true end
         return o
     end
-    -- 原版 buildUtil.getStairObjects：沿樓梯方向前後兩格內的樓梯片（ISBuildUtil.lua:500-540，skipFloor 不收平台）
-    buildUtil.getStairObjects = function(o)
+    -- 原版 buildUtil.getStairObjects（ISBuildUtil.lua:495-522）：照被點那片的種類取同一座的三格（頂片＝自己、+1、+2；中片
+    -- －1、自己、+1；底片－2、－1、自己；N 型沿 y、W 型沿 x），自己那格放被點的那片，其他兩格上的樓梯物件全收、不看方向
+    -- （addStairObject :395-404，從後往前）。不是樓梯片回空表。全域：後面回填的情境共用（主程式的 local 已到 200 上限）
+    function harnessStairObjects(o)
         local sq, out = o:getSquare(), {}
         local t = o:getSprite():getType()
         local west = t == T.stairsTW or t == T.stairsMW or t == T.stairsBW
-        for d = -2, 2 do
-            local s = getCell():getGridSquare(sq:getX() + (west and d or 0), sq:getY() + (west and 0 or d), sq:getZ())
-            for _, x in ipairs(s and s.objects or {}) do
-                if x.isStairsObject and x:isStairsObject() then out[#out + 1] = x end
+        local i = (t == T.stairsTN or t == T.stairsTW) and 0 or (t == T.stairsMN or t == T.stairsMW) and 1
+            or (t == T.stairsBN or t == T.stairsBW) and 2 or nil
+        for d = -(i or 0), i and 2 - i or -1 do
+            if d == 0 then
+                out[#out + 1] = o
+            else
+                local s = getCell():getGridSquare(sq:getX() + (west and d or 0), sq:getY() + (west and 0 or d), sq:getZ())
+                local objs = s and s.objects or {}
+                for k = #objs, 1, -1 do
+                    local x = objs[k]
+                    if x.isStairsObject and x:isStairsObject() then out[#out + 1] = x end
+                end
             end
         end
         return out
     end
+    buildUtil.getStairObjects = harnessStairObjects
     local function sp(name, id, o) return sprite(name, id, o) end
     world({ sp(D.W, 0, { flags = { "WallW" } }), sp(D.N, 0, { flags = { "WallN" } }), sp(D.NW, 0, { flags = { "WallNW" } }),
         sp(S, 5101, { flags = { "cutW", "solid" } }), sp(Entry.DIG_E, 5102, { flags = { "cutW", "solid" } }),
@@ -32966,8 +32977,8 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
         .. "格上有物品 FILL_CLEAR、南鄰格會拆掉的土牆上掛著東西 FILL_CLEAR；清掉就過（" .. none .. " " .. cut .. " " .. unloaded
         .. " " .. occupied .. " " .. clear .. " " .. hung .. " " .. okNow .. "）")
 
-    -- 拖一片／回填整座的順序：遠的先、樓梯一組只留第一個錨點且排最後（點在洞上的 z=0 也算同一組）、不在集合裡的在最尾；
-    -- 同一次拖曳前面的格子算已填（planned）就不報切斷；點在洞上（z=0）照樓梯填；tilesAt 從格子或洞找整座
+    -- 拖一片／回填整座的順序：遠的先、樓梯一組只留一個錨點且排最後（有頂片留頂片，agy-review-4 F-8；點在洞上的 z=0 也算
+    -- 同一組）、不在集合裡的在最尾；同一次拖曳前面的格子算已填（planned）就不報切斷；點在洞上（z=0）照樓梯填；tilesAt 從格子或洞找整座
     local ord = Basement.fillOrder({ { X0, Y0 + 3, Z }, { X0 + 3, Y0, Z }, { X0, Y0 + 1, Z }, { X0 - 1, Y0 + 4, Z },
         { X0, Y0 + 2, 0 }, { X0 + 1, Y0 + 3, Z }, { X0, Y0, Z } })
     local got = {}
@@ -32982,7 +32993,7 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
     local hole = tostring(Check.item(q, FILL, 0, { X0, Y0 + 1, 0, 0 }))
     local nT = 0
     for _ in pairs(Basement.tilesAt(X0, Y0 + 1, 0) or {}) do nT = nT + 1 end
-    check(got == "-1,4 1,3 0,3 0,1 3,0" and cutNo == "nil" and cutYes == "FILL_CUT" and hole == "FILL_CUT" and nT == 8
+    check(got == "-1,4 1,3 0,3 0,0 3,0" and cutNo == "nil" and cutYes == "FILL_CUT" and hole == "FILL_CUT" and nT == 8
         and Basement.tilesAt(X0 + 3, Y0, 0) == nil,
         "回填順序與預覽：遠的先、樓梯一組一個錨點排最後、不在集合的最尾；planned 前面的算已填；點洞照樓梯填；tilesAt 找整座（"
         .. got .. " " .. cutNo .. " " .. cutYes .. " " .. hole .. " " .. nT .. "）")
@@ -33611,16 +33622,7 @@ print("回填入口：樓梯有一片不是本 MOD 挖的不填（FILL_CLEAR，�
         function o:isStairsObject() return self.set.setIsStairs == true end
         return o
     end
-    buildUtil.getStairObjects = function(o) -- 同上一段：沿樓梯方向前後兩格內的樓梯片
-        local sq, out = o:getSquare(), {}
-        for d = -2, 2 do
-            local s = getCell():getGridSquare(sq:getX(), sq:getY() + d, sq:getZ())
-            for _, x in ipairs(s and s.objects or {}) do
-                if x.isStairsObject and x:isStairsObject() then out[#out + 1] = x end
-            end
-        end
-        return out
-    end
+    buildUtil.getStairObjects = harnessStairObjects -- 同上一段：照原版的位移取同一座的三格
     world({ sprite(D.W, 0, { flags = { "WallW" } }), sprite(D.N, 0, { flags = { "WallN" } }), sprite(D.NW, 0, { flags = { "WallNW" } }),
         sprite(S, 5101, { flags = { "cutW", "solid" } }), sprite(Entry.DIG_CELL, 5103, { flags = { "solidfloor", "attachedFloor" } }),
         sprite(FILL, 5112, {}), sprite("carpentry_02_96", 5104, { type = T.stairsBN, flags = { "EntityScript" } }),
@@ -33698,6 +33700,289 @@ print("回填入口：樓梯有一片不是本 MOD 挖的不填（FILL_CLEAR，�
     isServer, isClient, getOnlinePlayers, instanceof = keep[1], keep[2], keep[3], keep[4]
     sb.KindDig, ItemTag.DIG_GRAVE, HARNESS_ROLL, spriteMap, spriteOrder = keep[5], keep[6], keep[7], keep[8], keep[9]
     IsoThumpable.new, buildUtil.getStairObjects, handlers.OnTick, getCore, Core = keep[10], keep[11], keep[12], keep[13], keep[14]
+    undo()
+end)()
+
+print("回填第二意見核對：洞上的時間與距離、同層走得到、安全屋外照拆除、整組檢查、站位、收回剛挖的、列不列（2026-11-28 FillE2E）")
+;(function()
+    local B = MinidoracatBuilder
+    local Basement, Cur, C, Q, W = B.Basement, B.Cursor, B.Client, B.Queue, MinidoracatBuilder.Window
+    local Z, FILL, S, D = -1, Entry.DIG_FILL, Entry.DIG_S, B.Basement.DIRT
+    local E, undo, ug = HARNESS_ENGINE()
+    local keep = { isServer, isClient, getOnlinePlayers, instanceof, sb.KindDig, ItemTag.DIG_GRAVE, HARNESS_ROLL, spriteMap,
+        spriteOrder, IsoThumpable.new, buildUtil.getStairObjects, handlers.OnTick, getCore, Core, ISTimedActionQueue,
+        ISWalkToTimedAction, C.build, Cur.send, getSpecificPlayer, getNumActivePlayers, sb.WhoCanFill, sb.WhereCanBuild,
+        Basement.fillPre, Q.push }
+    handlers.OnTick = {}
+    local yes, no = function() return true end, function() return false end
+    isServer, isClient = yes, no
+    sb.KindDig, ItemTag.DIG_GRAVE, HARNESS_ROLL = true, "DIG_GRAVE", "max"
+    local realInst, realThump = instanceof, IsoThumpable.new
+    instanceof = function(o, cls)
+        if cls == "IsoThumpable" then return type(o) == "table" and o.thump == true end
+        if cls == "IsoLightSwitch" then return false end
+        return realInst(o, cls)
+    end
+    IsoThumpable.new = function(...)
+        local o = realThump(...)
+        o.thump = true
+        function o:getAttachedAnimSprite() return nil end
+        function o:isStairsObject() return self.set.setIsStairs == true end
+        return o
+    end
+    buildUtil.getStairObjects = harnessStairObjects
+    world({ sprite(D.W, 0, { flags = { "WallW" } }), sprite(D.N, 0, { flags = { "WallN" } }), sprite(D.NW, 0, { flags = { "WallNW" } }),
+        sprite(S, 5101, { flags = { "cutW", "solid" } }), sprite(Entry.DIG_CELL, 5103, { flags = { "solidfloor", "attachedFloor" } }),
+        sprite(FILL, 5112, {}), sprite("carpentry_02_96", 5104, { type = T.stairsBN, flags = { "EntityScript" } }),
+        sprite("carpentry_02_97", 5105, { type = T.stairsMN, flags = { "EntityScript" } }),
+        sprite("carpentry_02_98", 5106, { type = T.stairsTN, flags = { "EntityScript" } }),
+        sprite(Entry.STAIR_FLOOR, 5110, { flags = { "solidfloor" } }), sprite(B.Place.DIRT, 5111, { flags = { "solidfloor" } }) })
+    local function at(x, y, z) return getCell():getGridSquare(x, y, z or Z) end
+    -- 一座往南下的入口的場地：地下一層 x−3..x+3 × y−2..y+7、平台 (x, y−1, 0)、洞 (x, y..y+2, 0)；回平台
+    local function site(x0, y0)
+        for gx = x0 - 3, x0 + 3 do
+            for gy = y0 - 2, y0 + 7 do
+                local sq = ug(gx, gy)
+                local add = sq.addFloor
+                sq.addFloor = function(self, name)
+                    local f = add(self, name)
+                    f.getAttachedAnimSprite, f.hasModData, f.isFloor = function() return nil end, no, yes
+                    return f
+                end
+            end
+        end
+        local plat = ug(x0, y0 - 1, 0, { floor = {}, flags = { solidfloor = true } })
+        function plat:AddWorldInventoryItem() end
+        for i = 0, 2 do ug(x0, y0 + i, 0) end
+        return plat
+    end
+    local function digger(id, x0, y0, plat)
+        local pl = player({ id = id, x = x0 + 0.5, y = y0 - 0.5, here = plat })
+        local sh = pl.inv:add(item("Base.Shovel", { DIG_GRAVE = true }))
+        function sh:damageCheck() return false end
+        pl.inv:add(item("Base.Hammer", { HAMMER = true }))
+        nowMs = nowMs + 6000
+        local ok0, _, a0 = build(pl, id, S, { x0, y0, 0, 0 }) -- 身上沒料：回 NO_MATERIAL 帶需求，照它給
+        give(pl, not ok0 and a0.code == "NO_MATERIAL" and a0.need or {})
+        return pl
+    end
+    local nid = 9600
+    local function fill(pl, x, y, z)
+        nid = nid + 1
+        nowMs = nowMs + 6000
+        local ok, _, a = build(pl, nid, FILL, { x, y, z or Z, 0 })
+        return ok and "OK" or tostring(a and a.code)
+    end
+    local function code(pl, x, y, z) return tostring(Check.item(pl, FILL, 0, { x, y, z or Z, 0 })) end
+    local X0, Y0 = 44000, 44000
+    local plat = site(X0, Y0)
+    local p = digger(9601, X0, Y0, plat)
+    getOnlinePlayers = function() return javaList({ p }) end
+    nowMs = nowMs + 6000
+    local dug, _, da = build(p, 9600, S, { X0, Y0, 0, 0 })
+    local q = player({ id = 9602, x = X0 - 0.5, y = Y0 + 3.5, z = Z })
+    local qs = q.inv:add(item("Base.Shovel", { DIG_GRAVE = true }))
+    function qs:damageCheck() return false end
+
+    -- F-1：點在洞上（z=0）照正下方那片樓梯算時間（30 秒）與樓層差（站二樓 TOO_FAR）；同一層照拆除要走得到
+    local dHole = Entry.duration("dig", p, FILL, { X0, Y0 + 1, 0 })
+    local hi = player({ id = 9603, x = X0 + 0.5, y = Y0 - 0.5, z = 1 })
+    local upCode, platCode = code(hi, X0, Y0 + 1, 0), code(p, X0, Y0 + 1, 0)
+    local far = at(X0 + 1, Y0 + 4)
+    far.noReach = true
+    local walled = code(q, X0 + 1, Y0 + 4)
+    far.noReach = nil
+    local open = code(q, X0 + 1, Y0 + 4)
+    check(dug and dHole == 1500 and upCode == "TOO_FAR" and platCode == "FILL_CUT" and walled == "UNREACHABLE"
+        and open == "nil",
+        "回填 F-1：點洞填入口照樓梯算 30 秒、站二樓點洞太遠、站平台照常判；同一層走不到 UNREACHABLE、走得到放行（"
+        .. table.concat({ tostring(dug or da and da.code), tostring(dHole), upCode, platCode, walled, open }, " ") .. "）")
+
+    -- F-2：只能在安全屋內蓋（WhereCanBuild=2）時，回填照拆除不看它
+    sb.WhereCanBuild = 2
+    local outside = code(q, X0 + 1, Y0 + 4)
+    sb.WhereCanBuild = keep[22]
+    check(outside == "nil", "回填 F-2：只能在安全屋內蓋時，安全屋外照拆除能填（" .. outside .. "）")
+
+    -- F-4：多格回填第 2 格起排站位動作（輪到時才找），不在排隊當下挑；F-8：車壓著的鄰格不站
+    local queued = {}
+    ISTimedActionQueue = { add = function(a) queued[#queued + 1] = a end, clear = function() end,
+        getTimedActionQueue = function() return { queue = queued } end, isPlayerDoingAction = no }
+    ISWalkToTimedAction = { new = function(_, _, sq) return { walk = sq } end }
+    local eF = Entry.resolve(FILL)
+    C.pending = { n = 9690, e = FILL, entry = eF, kind = "dig", player = q,
+        cells = { { X0 + 1, Y0 + 4, Z, 0 }, { X0 + 1, Y0 + 3, Z, 0 }, { X0 - 1, Y0 + 4, Z, 0 } } }
+    C.onServerCommand("accepted", { n = 9690 })
+    local shape = {}
+    for k, a in ipairs(queued) do
+        shape[k] = a.walk and "W" or (a.Type == "MinidoracatBuilderStandAction" and "S" or "P") .. a.i
+    end
+    shape = table.concat(shape, " ")
+    C.pending = { n = 9691, e = FILL, entry = eF, kind = "dig", player = q, cells = { { X0 + 1, Y0 + 4, Z, 0 } } }
+    local n1, n2 = at(X0 + 1, Y0 + 3), at(X0, Y0 + 4)
+    n1.isVehicleIntersecting, n2.isVehicleIntersecting = yes, yes
+    queued = {}
+    local carStand = C.stand(9691, 1)
+    n1.isVehicleIntersecting, n2.isVehicleIntersecting = no, no
+    queued = {}
+    local freeStand = C.stand(9691, 1)
+    C.pending = nil
+    check(shape == "W P1 S2 P2 S3 P3" and carStand == false and freeStand == true,
+        "回填 F-4／F-8：第 2 格起輪到時才找站位；兩個鄰格都被車壓著就沒有站位（" .. shape .. " " .. tostring(carStand) .. " "
+        .. tostring(freeStand) .. "）")
+
+    -- 室填光；F-8：同一組樓梯只留一個錨點，有頂片留頂片
+    local rooms = true
+    for _, t in ipairs({ { -1, 4 }, { 1, 4 }, { 0, 4 }, { -1, 3 }, { 1, 3 }, { 0, 3 } }) do
+        rooms = rooms and fill(q, X0 + t[1], Y0 + t[2]) == "OK"
+    end
+    local ord = Basement.fillOrder({ { X0, Y0 + 2, Z }, { X0, Y0, Z }, { X0, Y0 + 1, Z } })
+    local ordS = {}
+    for i, a in ipairs(ord) do ordS[i] = (a[1] - X0) .. "," .. (a[2] - Y0) end
+    ordS = table.concat(ordS, " ")
+
+    -- F-7：樓梯片不是引擎的樓梯物件不填；同一組有片不在集合裡不填（FILL_NONE，指那一片）；伺服器拆樓梯前查整組都在這次要填的格子
+    local mid
+    for _, o in ipairs(at(X0, Y0 + 1).objects) do
+        if Entry.digStair(o:getSprite():getName()) then mid = o end
+    end
+    mid.thump = false
+    local notStair = code(p, X0, Y0 + 1)
+    mid.thump = true
+    Basement.remove({ { X0, Y0 + 2 } })
+    local outC, outE = Check.item(p, FILL, 0, { X0, Y0 + 1, Z, 0 })
+    Basement.add({ { X0, Y0 + 2 } })
+    local okNow = code(p, X0, Y0 + 1)
+    Basement.fillPre = function() return nil end -- 不補另外兩片：伺服器只收到中間那一格
+    local lone = fill(p, X0, Y0 + 1)
+    Basement.fillPre = keep[23]
+    local intact = true
+    for i = 0, 2 do intact = intact and Entry.digStairOn(at(X0, Y0 + i)) ~= nil and Basement.has(X0, Y0 + i, Z) end
+    local whole = fill(p, X0, Y0 + 1)
+    local left = 0
+    for i = 0, 2 do if Entry.digStairOn(at(X0, Y0 + i)) or Basement.has(X0, Y0 + i, Z) then left = left + 1 end end
+    check(rooms and ordS == "0,0" and notStair == "FILL_CLEAR" and outC == "FILL_NONE" and outE and outE.y == Y0 + 2
+        and okNow == "nil" and lone == "INTERNAL" and intact and whole == "OK" and left == 0,
+        "回填 F-7／F-8：一組樓梯留頂片當錨點；不是樓梯物件 FILL_CLEAR；同組有片不在集合 FILL_NONE；伺服器只收到一片時拆之前就停"
+        .. "（INTERNAL、三片都在）；整組照常填掉（" .. table.concat({ tostring(rooms), ordS, notStair, tostring(outC),
+            tostring(outE and outE.y - Y0), okNow, lone, tostring(intact), whole, tostring(left) }, " ") .. "）")
+
+    -- F-3：游標挖入口送出時記下挖開的地下格子（樓梯 3＋室 6），挖好後「收回剛挖的」照它排回填（樓梯一組一個錨點：7 格）
+    local X1, Y1 = 44020, 44000
+    local plat1 = site(X1, Y1)
+    local p2 = digger(9604, X1, Y1, plat1)
+    function p2:pressedMovement() return false end
+    function p2:pressedCancelAction() return false end
+    getOnlinePlayers = function() return javaList({ p2 }) end
+    local color = { getR = function() return 1 end, getG = function() return 1 end, getB = function() return 1 end }
+    getCore = function() return { getGoodHighlitedColor = function() return color end,
+        getBadHighlitedColor = function() return color end } end
+    Core = { getTileScale = function() return 1 end }
+    local cur = setmetatable({ character = p2, name = S, entry = Entry.resolve(S), d = 0, canDrag = false, offsBy = {},
+        colors = { warning = color }, texts = function() end }, { __index = Cur })
+    cur:refresh(X1, Y1, 0, X1, Y1)
+    local sentA, sentP
+    Cur.send = function(_, _, a, ps) sentA, sentP = a, ps end
+    cur.kx, cur.ky, cur.kz = X1, Y1, 0
+    cur:tryBuild(X1, Y1, 0)
+    Cur.send = keep[18]
+    local dugN = sentP and sentP[1] and sentP[1].dug and #sentP[1].dug or 0
+    local nonce = 9700
+    C.build = function(pl, _, cells)
+        nonce = nonce + 1
+        C.pending = { n = nonce, cells = cells, player = pl }
+        return nonce
+    end
+    local undone = -1
+    if sentA then
+        local realGet = Cur.get
+        Cur.get = function() return nil end
+        local n = Cur.send(p2, S, sentA, sentP)
+        Q.onResult("accepted", { n = n })
+        nowMs = nowMs + 6000
+        build(p2, 9699, S, { X1, Y1, 0, 0 })
+        Q.onResult("placed", { n = n, i = 1 })
+        Q.push = function(_, _, anchors) undone = #anchors end
+        Q.undoDig(p2)
+        Q.push, Cur.get = keep[24], realGet
+    end
+    check(dugN == 9 and undone == 7, "回填 F-3：游標挖入口記下地下 9 格，「收回剛挖的」排 7 個錨點（室 6＋樓梯一組 1）（"
+        .. dugN .. " " .. undone .. "）")
+
+    -- F-6：建造視窗與右鍵照誰能回填列：挖掘關著時地下室頁籤只剩回填；回填關掉時不列；只有管理員時一般玩家不列
+    Index.reset()
+    Index.add("dig", S, "underground_01", 0, 1)
+    Index.add("dig", Entry.DIG_CELL, "invisible_01", 1, 1)
+    Index.add("dig", FILL, "invisible_01", 2, 1)
+    for i = 1, Index.setName.n do
+        Index.addSetKey(i, "")
+        Index.sortSet(Index.setName[i])
+    end
+    local cap = false
+    local viewer = player({ id = 9605 })
+    function viewer:getRole() return { hasCapability = function(_, c) return cap and c == Capability.UseBuildCheat end } end
+    getSpecificPlayer = function() return viewer end
+    local realShown = B.Recipes.shown
+    B.Recipes.shown = function() return { list = { n = 0 } } end -- 配方不在這項的範圍
+    local function view(kindDig, who)
+        sb.KindDig, sb.WhoCanFill = kindDig, who
+        local names = W.filter({ query = "", tab = "all", cat = "all", source = "all", recent = { n = 0 } })
+        local has = {}
+        for i = 1, names.n do has[names[i]] = true end
+        local tab = false
+        for _, k in ipairs(W.tabKinds("stairs")) do if k == "dig" then tab = true end end
+        return (tab and "T" or "-") .. (has[S] and "S" or "-") .. (has[FILL] and "F" or "-")
+            .. (Entry.fillShown(viewer) and "M" or "-")
+    end
+    local v1, v2, v3 = view(false, 1), view(true, 3), view(false, 3)
+    isClient = yes
+    local v4 = view(true, 2)
+    cap = true
+    local v5 = view(true, 2)
+    isClient = no
+    local v6 = view(true, 2)
+    check(v1 == "T-FM" and v2 == "TS--" and v3 == "----" and v4 == "TS--" and v5 == "TSFM" and v6 == "TSFM",
+        "回填 F-6：挖掘關著只列回填；回填關掉不列（右鍵也不加）；只有管理員時多人一般玩家不列、管理員與單機照列（"
+        .. table.concat({ v1, v2, v3, v4, v5, v6 }, " ") .. "）")
+    Index.reset()
+    B.Recipes.shown = realShown
+
+    -- F-8：進場救援不站車壓著的格子；分割畫面加入的玩家（OnCreatePlayer）也救
+    local made = {}
+    local function put(x, y, z, o)
+        made[#made + 1] = x .. "," .. y .. "," .. z
+        return square(x, y, z, o)
+    end
+    local function sunk(x, y)
+        local pl = player({ x = x + 0.5, y = y + 0.5, z = Z })
+        function pl:setX(v) self.pos.x = v end
+        function pl:setY(v) self.pos.y = v end
+        function pl:setZ(v) self.pos.z = v end
+        function pl:setLastX() end
+        function pl:setLastY() end
+        function pl:setLastZ() end
+        getNumActivePlayers, getSpecificPlayer = function() return 1 end, function() return pl end
+        return pl
+    end
+    local X2, Y2 = 47000, 47000
+    put(X2, Y2, Z)
+    put(X2, Y2, 0, { flags = { solidfloor = true } }).isVehicleIntersecting = yes
+    put(X2 + 1, Y2, 0, { flags = { solidfloor = true } })
+    local r1 = sunk(X2, Y2)
+    C.rescue()
+    put(X2 + 10, Y2, Z)
+    put(X2 + 10, Y2, 0, { flags = { solidfloor = true } })
+    local r2 = sunk(X2 + 10, Y2)
+    fire("OnCreatePlayer", 1, r2)
+    check(r1.pos.x == X2 + 1.5 and r1.pos.z == 0 and r2.pos.z == 0,
+        "回填 F-8：進場救援跳過車壓著的格子；分割畫面加入的玩家也救（" .. r1.pos.x - X2 .. "," .. r1.pos.z .. " " .. r2.pos.z .. "）")
+    for _, k in ipairs(made) do squares[k] = nil end
+
+    isServer, isClient, getOnlinePlayers, instanceof = keep[1], keep[2], keep[3], keep[4]
+    sb.KindDig, ItemTag.DIG_GRAVE, HARNESS_ROLL, spriteMap, spriteOrder = keep[5], keep[6], keep[7], keep[8], keep[9]
+    IsoThumpable.new, buildUtil.getStairObjects, handlers.OnTick, getCore, Core = keep[10], keep[11], keep[12], keep[13], keep[14]
+    ISTimedActionQueue, ISWalkToTimedAction, C.build, Cur.send = keep[15], keep[16], keep[17], keep[18]
+    getSpecificPlayer, getNumActivePlayers, sb.WhoCanFill, sb.WhereCanBuild = keep[19], keep[20], keep[21], keep[22]
     undo()
 end)()
 

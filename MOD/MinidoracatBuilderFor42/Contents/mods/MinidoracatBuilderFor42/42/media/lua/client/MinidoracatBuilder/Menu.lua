@@ -299,9 +299,10 @@ function Menu.fillAll(player, tiles)
     B.Queue.push(player, Entry.DIG_FILL, anchors)
 end
 
--- 點在地下室的格子（或入口的洞）上、回填沒關（Entry.resolve：WhoCanFill 不是「沒有人」）就加「回填整座（N 格）」
+-- 點在地下室的格子（或入口的洞）上、這位玩家能回填（Entry.fillShown：WhoCanFill 不是「沒有人」，「只有管理員」時要是管理員）
+-- 就加「回填整座（N 格）」
 local function addFillAll(context, player, sq)
-    local tiles = Entry.resolve(Entry.DIG_FILL) and MinidoracatBuilder.Basement.tilesAt(sq:getX(), sq:getY(), sq:getZ())
+    local tiles = Entry.fillShown(player) and MinidoracatBuilder.Basement.tilesAt(sq:getX(), sq:getY(), sq:getZ())
     if not tiles then return end
     local n = 0
     for _ in pairs(tiles) do n = n + 1 end
