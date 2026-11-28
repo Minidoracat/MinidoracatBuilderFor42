@@ -461,8 +461,9 @@ local function usableEntry(cell, x, y, west)
 end
 
 -- 拆本工具挖的地下室入口樓梯（Entry.digStair、在 z=-1）時：從頂片那格沿 Basement.has 的格子走得到、中間沒隔著實牆
--- （walled；沒載入的格子當走得過）的範圍裡，還有幾座別的、走得出去的入口（usableEntry，原版蓋的也算），與有沒有
--- 活著的玩家在這範圍裡（含下指令的人、樓梯上 z 是小數的）。隔牆另一邊的人拆了也不會更出不去，不算。
+-- （walled；沒載入的格子當走得過）、也不是從樓梯側面或頂片上坡那一邊上下樓梯（stairBlocks）的範圍裡，還有幾座別的、
+-- 走得出去的入口（usableEntry，原版蓋的也算），與有沒有活著的玩家在這範圍裡（含下指令的人、樓梯上 z 是小數的）。
+-- 隔牆另一邊的人拆了也不會更出不去，不算。
 -- 回 others, under, keys（別座入口頂片的 Place.key 清單）, 這一座頂片的 Place.key；不是入口樓梯回 nil。最多 Basement.MAX 格
 function Dismantle.entryLeft(plan)
     local top
@@ -494,6 +495,38 @@ function Dismantle.entryLeft(plan)
         if dx == 1 then return not walled(flagsAt(x + 1, y), false) end
         return not walled(flagsAt(x, y + 1), true)
     end
+    -- 那格的樓梯：0 沒有、1 往北爬、2 往西爬，頂片再加 4（同 HasStairsNorth／HasStairsWest，IsoGridSquare.java:2513-2519）
+    local stairs = {}
+    local function stairsAt(x, y)
+        local k = key(x, y, -1)
+        local v = stairs[k]
+        if v == nil then
+            local sq = cell:getGridSquare(x, y, -1)
+            v = 0
+            if sq then
+                if sq:has(IsoObjectType.stairsTN) or sq:has(IsoObjectType.stairsMN) or sq:has(IsoObjectType.stairsBN) then
+                    v = 1
+                elseif sq:has(IsoObjectType.stairsTW) or sq:has(IsoObjectType.stairsMW) or sq:has(IsoObjectType.stairsBW) then
+                    v = 2
+                end
+                if sq:has(IsoObjectType.stairsTN) or sq:has(IsoObjectType.stairsTW) then v = v + 4 end
+            end
+            stairs[k] = v
+        end
+        return v
+    end
+    -- 從 (x, y) 往 (dx, dy) 跨出去那條邊被那格的樓梯擋：樓梯兩側引擎當牆（往北爬的東西兩邊、往西爬的南北兩邊），
+    -- 頂片上坡那一邊（下面沒有樓梯）也擋（CollideWithObstaclesPoly.java:894-896,913-915,932-962）
+    local function stairBlocks(x, y, dx, dy)
+        local v = stairsAt(x, y)
+        local axis = v % 4
+        if axis == 1 then return dx ~= 0 or (v >= 4 and dy == -1) end
+        if axis == 2 then return dy ~= 0 or (v >= 4 and dx == -1) end
+        return false
+    end
+    local function pass(x, y, dx, dy)
+        return open(x, y, dx, dy) and not stairBlocks(x, y, dx, dy) and not stairBlocks(x + dx, y + dy, -dx, -dy)
+    end
     local seen, queue, h, keys = { [key(tx, ty, -1)] = true }, { tx, ty }, 1, {}
     while h < #queue do
         local x, y = queue[h], queue[h + 1]
@@ -508,7 +541,7 @@ function Dismantle.entryLeft(plan)
         for _, d in ipairs(DIRS4) do
             local nx, ny = x + d[1], y + d[2]
             local k = key(nx, ny, -1)
-            if not seen[k] and B.has(nx, ny, -1) and open(x, y, d[1], d[2]) then
+            if not seen[k] and B.has(nx, ny, -1) and pass(x, y, d[1], d[2]) then
                 seen[k] = true
                 queue[#queue + 1], queue[#queue + 2] = nx, ny
             end
