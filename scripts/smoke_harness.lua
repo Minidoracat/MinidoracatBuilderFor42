@@ -35592,6 +35592,144 @@ end)()
     ISTimedActionQueue = real.iq
 end)()
 
+-- ===== 地下室同步亂序 fuzz（多模型審查第 1 輪 A 塊「可固化」第 3 條） =====
+;(function()
+    print("地下室同步亂序 fuzz：同一段時間線的 basements 分段（含 f）、block、dug 打亂順序重放，收完（必要時照每分鐘檢查再要一份）"
+        .. "後挖開的格子、分房與房間燈 L 和照順序送、和伺服器現況都一樣")
+    -- 打亂的範圍：三種都是 sendServerCommand 送的伺服器指令，同一種封包型別、可靠但不保序（PacketTypes.java:508，
+    -- 16526ec 修快照 stale 時查的），彼此之間、同一種的前後都可能顛倒；同一份快照的各段也一樣（客戶端照段號收）。
+    -- 每分鐘檢查再要的那一份是收完之後才送出的請求的回覆，所以放在最後。原版開關的 SyncIsoObject 亂序（Circuits.lua apply，
+    -- 已裁定不修）不經這三種指令，不在範圍內
+    local B = MinidoracatBuilder
+    local C, BM = B.Client, B.Basement
+    local Z = -1
+    local real = { cli = isClient, srv = isServer, n = getNumActivePlayers, spec = getSpecificPlayer, send = sendClientCommand,
+        z = BM.recalcZ, ticks = handlers.OnTick }
+    handlers.OnTick = {}
+    isClient, isServer = function() return true end, function() return false end
+    getNumActivePlayers = function() return 1 end
+    BM.recalcZ = function() end
+    local px, py, asks = 0, 0, 0
+    getSpecificPlayer = function()
+        return { getX = function() return px end, getY = function() return py end, getZ = function() return 0 end }
+    end
+    sendClientCommand = function(_, _, cmd) if cmd == "basements" then asks = asks + 1 end end
+    local AR = BM.AREA
+    local function snap(ax, ay, v, segs, f)
+        local out = {}
+        for i, s in ipairs(segs) do
+            out[i] = { "basements", { ax = ax, ay = ay, i = i, n = #segs, v = v, b = { s[1] }, l = { s[2] }, f = f } }
+        end
+        return out
+    end
+    -- 一段時間線（修訂號從 R 起；伺服器的修訂號全服一個、只增不減，每一輪接著上一輪清區那份往上）：快照 → 挖一格（dug＋block）
+    -- → 按兩間的開關（block）→ 回填剛挖的那格（帶 f 的快照）→ 另一塊挖一格（dug＋block）→ 再按一次（block）。K1 兩間（A、B），K2 一間
+    local rev = 1000
+    local function timeline(ax, ay)
+        local x0, y0, R = ax * AR + 10, ay * AR + 10, rev
+        rev = rev + 10
+        local msgs = {}
+        local function add(list) for _, m in ipairs(list) do msgs[#msgs + 1] = m end end
+        local k1 = { { x0, y0, 2, 1 }, { x0 + 2, y0, 1, 1 } }
+        local k1t = { { x0, y0, 2, 1 }, { x0 + 2, y0, 2, 1 } }
+        local k2 = { { x0, y0 + 5, 2, 1 } }
+        local k2c = { { x0, y0 + 5, 3, 1 } }
+        add(snap(ax, ay, R, { { k1, { 0, 0 } }, { k2, { 0 } } }))
+        add({ { "dug", { t = { x0 + 3, y0 }, v = R } } })
+        add({ { "block", { v = R + 1, r = k1t, l = { 0, 0 } } } })
+        add({ { "block", { v = R + 2, r = k2, l = { 2 } } } })
+        add({ { "block", { v = R + 3, r = k1t, l = { 2, 0 } } } })
+        add(snap(ax, ay, R + 4, { { k1, { 2, 0 } }, { k2, { 2 } } }, true))
+        add({ { "dug", { t = { x0 + 2, y0 + 5 }, v = R + 4 } } })
+        add({ { "block", { v = R + 5, r = k2c, l = { 2 } } } })
+        add({ { "block", { v = R + 6, r = k2c, l = { 1 } } } })
+        return msgs, snap(ax, ay, R + 6, { { k1, { 2, 0 } }, { k2c, { 1 } } }), snap(ax, ay, R + 7, { {} }, true), x0, y0
+    end
+    -- 窗口裡每格：有沒有、房間燈、同一間的第幾間（照先遇到的編號，不看本機塊號）
+    local function sig(x0, y0)
+        local parts, names, nextN = {}, {}, 0
+        for y = y0 - 1, y0 + 6 do
+            for x = x0 - 1, x0 + 4 do
+                if BM.has(x, y, Z) then
+                    local id, r = BM.roomOf(x, y, Z)
+                    local rk = tostring(id) .. ":" .. tostring(r)
+                    if not names[rk] then nextN = nextN + 1 names[rk] = nextN end
+                    local L = BM.litAt(x, y)
+                    parts[#parts + 1] = names[rk] .. (L == nil and "-" or (L and "+" or "0"))
+                else
+                    parts[#parts + 1] = "."
+                end
+            end
+        end
+        return table.concat(parts)
+    end
+    -- 送完、照每分鐘檢查要就回最新的快照（最多三輪），回窗口簽名與再要了幾次
+    local function play(ax, ay, msgs, final, clean, x0, y0)
+        px, py, asks = ax * AR + 1, ay * AR + 1, 0
+        for _, m in ipairs(msgs) do C.onServerCommand(m[1], m[2]) end
+        local rounds = 0
+        C.askEveryMinute()
+        while asks > rounds and rounds < 3 do
+            rounds = rounds + 1
+            for _, m in ipairs(final) do C.onServerCommand(m[1], m[2]) end
+            C.askEveryMinute()
+        end
+        local s = sig(x0, y0)
+        for _, m in ipairs(clean) do C.onServerCommand(m[1], m[2]) end -- 清掉這一區（帶 f 的空快照）
+        return s, asks
+    end
+    -- 伺服器現況：新的一區只收最後那份快照
+    local slot = 0
+    local function area()
+        local ax, ay = 3 + 3 * (slot % 120), 300 + 3 * math.floor(slot / 120)
+        slot = slot + 1
+        return ax, ay
+    end
+    local ax, ay = area()
+    local _, final, clean, x0, y0 = timeline(ax, ay)
+    local truth = play(ax, ay, {}, final, clean, x0, y0)
+    ax, ay = area()
+    local msgs
+    msgs, final, clean, x0, y0 = timeline(ax, ay)
+    local ordered, orderedAsks = play(ax, ay, msgs, final, clean, x0, y0)
+    -- 固定種子（Park–Miller，不動 math.random）
+    local seed = 20261129
+    local function rnd(n)
+        seed = (seed * 16807) % 2147483647
+        return seed % n + 1
+    end
+    local N, bad, reasked, firstBad = 600, 0, 0, nil
+    for _ = 1, N do
+        ax, ay = area()
+        msgs, final, clean, x0, y0 = timeline(ax, ay)
+        for i = #msgs, 2, -1 do
+            local j = rnd(i)
+            msgs[i], msgs[j] = msgs[j], msgs[i]
+        end
+        local s, a = play(ax, ay, msgs, final, clean, x0, y0)
+        if a > 0 then reasked = reasked + 1 end
+        if s ~= ordered then
+            bad = bad + 1
+            if not firstBad then
+                local order = {}
+                for i, m in ipairs(msgs) do order[i] = m[1] .. "@" .. tostring(m[2].v) .. (m[2].i and ("#" .. m[2].i) or "") end
+                firstBad = s .. " 順序 " .. table.concat(order, ",")
+            end
+        end
+    end
+    -- 伺服器現況：K1 的 A 間兩格開、B 間一格沒記過（剛挖那格已填掉），K2 三格關；共三間
+    local function count(s, c) return select(2, s:gsub(c, "")) end
+    local want = count(truth, "%+") == 2 and count(truth, "%-") == 1 and count(truth, "0") == 3 and truth:find("3") ~= nil
+        and truth:find("4") == nil
+    check(want and ordered == truth and orderedAsks == 0,
+        "亂序 fuzz 基準：伺服器現況（K1 兩間：開 2 格、沒記過 1 格；K2 關 3 格）；照順序送完不用再要、和現況一樣（" .. ordered
+        .. " / " .. truth .. "）")
+    check(bad == 0, "亂序 fuzz：" .. N .. " 種打亂順序都收斂到照順序送的結果（不一致 " .. bad .. "，要再要一份的 " .. reasked
+        .. "）" .. (firstBad and (" 第一個：" .. firstBad) or ""))
+    isClient, isServer, getNumActivePlayers, getSpecificPlayer, sendClientCommand = real.cli, real.srv, real.n, real.spec, real.send
+    BM.recalcZ, handlers.OnTick = real.z, real.ticks
+end)()
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")
