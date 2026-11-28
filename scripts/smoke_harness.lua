@@ -32692,6 +32692,8 @@ print("回填入口：樓梯有一片不是本 MOD 挖的不填（FILL_CLEAR，�
     local preCode = tostring(Check.item(q, FILL, 0, { X0, Y0 + 1, Z, 0 }))
     local sent0 = fill(q, X0, Y0 + 1)
     local kept = Basement.has(X0, Y0, Z) and Basement.has(X0, Y0 + 1, Z) and Basement.has(X0, Y0 + 2, Z)
+    check(dug and rooms and drawn == "0,0 0,1 0,2", "回填入口：點中間那片時預覽畫出整座樓梯三片（" .. tostring(dug) .. " "
+        .. tostring(rooms) .. " drawn=" .. drawn .. "）")
     check(preCode == "FILL_CLEAR" and sent0 == "FILL_CLEAR" and kept,
         "回填入口：有一片不是本 MOD 挖的時預覽與伺服器都回 FILL_CLEAR、三格不動（" .. preCode .. " " .. sent0 .. " "
         .. tostring(kept) .. "）")

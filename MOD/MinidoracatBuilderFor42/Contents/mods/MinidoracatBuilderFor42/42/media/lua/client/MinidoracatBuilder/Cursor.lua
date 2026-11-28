@@ -847,6 +847,13 @@ function Cursor:refresh(ax, ay, az, ex, ey)
                 end
             end
         end
+        -- 回填點到入口樓梯的一片：fillPre 補進的另外兩片（info.cells 第 #offs+1 起）同色畫在游標那層，看得出整座會一起填掉
+        if code == nil and self.name == Entry.DIG_FILL then
+            for j = #offs + 1, #(r.cells or NO_OFFS) do
+                local c = r.cells[j]
+                ghost(g, c.x, c.y, a[3], Entry.alternate(offs[1][4], c.x, c.y), 0, WHITE, good)
+            end
+        end
         -- 拒絕碼指著畫出來的格子以外（要挖穿的土牆在鄰格、鄰格的權限、修剪掉的格子、加開入口樓梯底前面那格）：那一格
         -- 另外畫壞色地框＋記號，不然畫面上看不出是哪裡擋住。在游標那層底下的畫在正上方（同地下的室）
         if at and not marked then
