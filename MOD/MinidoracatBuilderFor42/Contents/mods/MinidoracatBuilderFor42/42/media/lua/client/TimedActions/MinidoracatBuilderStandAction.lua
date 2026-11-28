@@ -10,7 +10,7 @@ MinidoracatBuilderStandAction = ISBaseTimedAction:derive("MinidoracatBuilderStan
 local WAIT_MS = 2000 -- 多人等前一格同步到客戶端最多這麼久，之後照樣找站位
 
 function MinidoracatBuilderStandAction:isValid()
-    return self.character:getVehicle() == nil
+    return not self.character:isDead() and self.character:getVehicle() == nil
 end
 
 local function ready(self)

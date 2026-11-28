@@ -3688,6 +3688,61 @@ local function dismantleScenario()
         local lh, sh = rh()
         check(qh == "S1 S2" and lh == "S1 D1 S2 W265 D2" and gone({ 262, 264 }) and sh and sh.done == 2,
             "拆一排、中間那格有別人站著：站位不挑有人的格子（" .. qh .. " → " .. lh .. "）")
+        -- (i) 自己站的那格也有別人（擠在一起）、四周站不了：自己那格照算站得住（已經站在那裡），原地拆、不 NO_ROOM
+        local qi, ri = go({ 264 }, nil, 263)
+        table.insert(at(263, 261, 0).moving, {})
+        blocked = { [at(265, 261, 0)] = true, [at(264, 260, 0)] = true, [at(264, 262, 0)] = true }
+        local li = ri()
+        check(qi == "S1" and li == "S1 D1" and gone({ 264 }),
+            "自己站的格子也有別人、四周站不了：自己那格照算站得住、原地拆（" .. qi .. " → " .. li .. "）")
+        -- (j) 動作佇列裡排在前面的才算「前一件」：斜面格上的地板留到最後排，下一件不等它（舊版固定等清單上的前一件，
+        -- 等滿 WAIT_MS）
+        local slopeSq = at(262, 261, 0)
+        local keepSlope = slopeSq.hasSlopedSurface
+        function slopeSq:hasSlopedSurface() return true end
+        local qj = go({ 262, 264 }, nil, 261)
+        local uj = C.pendingUnbuild
+        local readyJ = uj and C.standReady(uj.n, 2)
+        slopeSq.hasSlopedSurface = keepSlope
+        check(readyJ == true, "斜面格上的地板排在最後：下一件的站位不等它（" .. qj .. " ready=" .. tostring(readyJ) .. "）")
+        -- (k) 前一件一樓地板伺服器回了拆好，但客戶端格子上還是舊地板（移除還沒同步到）：還不能找站位；拿掉了才行
+        go({ 262, 264 }, nil, 261)
+        local uk = C.pendingUnbuild
+        uk.res[1], uk.result[uk.list[1]] = { cmd = "dismantled" }, true
+        local readyK1 = C.standReady(uk.n, 2)
+        local sqK = at(262, 261, 0)
+        for k, o in ipairs(sqK.objects) do if o == floors[262] then table.remove(sqK.objects, k) break end end
+        local dirtK = ours(sqK, floorS, {})
+        local readyK2 = C.standReady(uk.n, 2)
+        check(readyK1 == false and readyK2 == true and dirtK ~= nil,
+            "前一件拆好但舊地板還在客戶端格子上：站位再等；舊的拿掉、新地板到了才找（" .. tostring(readyK1) .. "/"
+            .. tostring(readyK2) .. "）")
+        -- (l) 二樓一格寬的走道：前一件還沒回結果（多人延遲超過 WAIT_MS），第二輪也不站它（伺服器可能已經拆了）
+        lay()
+        for x = 257, 266 do
+            for y = 260, 262 do square(x, y, 1, { flags = { solidfloor = true } }) end
+        end
+        moveTo(at(258, 261, 1)) -- 離 263 五格：超過 MaxDistance、一定要走
+        local function upper(x)
+            return { x = x, y = 261, z = 1, name = "df_01_0", kind = "floor", route = "builder", own = { at(x, 261, 1) },
+                obj = floors[x] }
+        end
+        nowMs = nowMs + 6000
+        C.dismantleMany(P, { upper(262), upper(263) }, function() end)
+        local ul = C.pendingUnbuild
+        queued = {}
+        blocked = { [at(264, 261, 1)] = true, [at(263, 260, 1)] = true, [at(263, 262, 1)] = true }
+        C.stand(ul.n, 2)
+        local ql = shape()
+        check(not ql:find("W262", 1, true) and ul.result[ul.list[2]] == "NO_ROOM",
+            "二樓一格寬：前一件還沒回結果時第二輪也不站它，找不到站位就 NO_ROOM（" .. ql .. " "
+            .. tostring(ul.result[ul.list[2]]) .. "）")
+        for x = 257, 266 do for y = 260, 262 do squares[x .. "," .. y .. ",1"] = nil end end
+        -- (m) 站位動作：角色死了就不再有效（佇列不卡在等待）
+        local deadP = player({ id = 2299, dead = true })
+        check(MinidoracatBuilderStandAction:new(deadP, 1, 1):isValid() == false
+            and MinidoracatBuilderStandAction:new(P, 1, 1):isValid() == true,
+            "站位動作：角色死了 isValid 回 false，活著照常 true")
         -- 建造作弊照舊原地拆、不走開：伺服器照算自己 OCCUPIED
         local keepMenu = ISBuildMenu
         ISBuildMenu = { cheat = true }
