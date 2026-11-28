@@ -557,6 +557,21 @@ function Dismantle.entryLeft(plan)
     return #keys, under, keys, key(tx, ty, -1)
 end
 
+-- 二樓以上的地板格上除了這組自己（plan.remove）還有沒有東西。gone＝{ [物件] = true }：一區拆除預覽時同一批排在前面、
+-- 會先拆掉的（Area.collect），不算；伺服器不傳，照格子當下（一件一件照順序重查，前面那件沒拆掉這件照舊 FLOOR_IN_USE）
+local function floorInUse(sq, plan, gone)
+    local objects = sq:getObjects()
+    if objects:size() <= 1 then return false end
+    if not gone then return true end
+    local own = {}
+    for _, o in ipairs(plan.remove) do own[o] = true end
+    for i = 0, objects:size() - 1 do
+        local o = objects:get(i)
+        if not (gone[o] or own[o]) then return true end
+    end
+    return false
+end
+
 -- 能不能拆，回 code, extra 或 nil。順序：
 --   整組門不完整（plan.incomplete：有片沒載入 NOT_LOADED、少了片 NOT_OURS）；同一組有不是本 MOD 蓋的片（plan.foreign）：NOT_OURS。
 --   距離：和蓋一樣（Check.near：MaxDistance、上下差一層、同一層要走得到；在格邊上動手的從哪一側都能拆；建造作弊不查）。
@@ -570,14 +585,14 @@ end
 --     三片正上方 z=0 那格沒載入：NOT_LOADED（拆了要補洞，Server 的 removeAll）。三片或正上方的洞有人、殭屍、動物（含樓梯上
 --     z 是小數的）：OCCUPIED（補了洞、拆了樓梯會摔下去或卡在新地板下）；preview 不算下指令的人自己（會走到底片前面或洞口旁，
 --     Client 的 entryNear）。
---   二樓以上的地板：格上有別的東西（牆、家具、地上物品）不拆，不然會懸空。
+--   二樓以上的地板：格上有別的東西（牆、家具、地上物品）不拆，不然會懸空。gone（只有一區拆除預覽傳）裡的不算（floorInUse）。
 --   一樓以下的地板、正下方那一層有格子（地下室正上方）：格上有人、殭屍或動物 OCCUPIED（Check.occupied）。拆了到補泥土
 --     （Server 的 removeAll）之間那格沒有地板，站在上面的會掉下去。preview 不算下指令的人自己（輪到那一件時站在上面會先
 --     走到旁邊，Client 的 unbuildStand），伺服器與建造作弊（原地拆）照算。二樓以上拆樓板不看人（原版同樣）。
 --     一區拆除的游標預覽照同一個條件把佔用併進快取戳記（Area.stamp），改條件要一起改。
 --   工具：和蓋的時候一樣；建造作弊不查（Server.complete 同一條）。toolMemo 見 missingTools（伺服器不傳，照舊每件查）。
 function Dismantle.check(player, kind, plan, ...)
-    local preview, toolMemo = ...
+    local preview, toolMemo, gone = ...
     local cells = {}
     for i, o in ipairs(plan.remove) do
         local sq = o:getSquare()
@@ -618,7 +633,7 @@ function Dismantle.check(player, kind, plan, ...)
             local at2 = { x = c.x, y = c.y, z = c.z }
             if c.z > 0 then
                 if stairsTop(c) then return "STAIRS_TOP", at2 end
-                if c.sq:getObjects():size() > 1 then return "FLOOR_IN_USE", at2 end
+                if floorInUse(c.sq, plan, gone) then return "FLOOR_IN_USE", at2 end
             elseif getCell():getGridSquare(c.x, c.y, c.z - 1)
                 and Check.occupied(c.sq, preview and not Materials.cheat(player) and player or nil) then
                 return "OCCUPIED", at2

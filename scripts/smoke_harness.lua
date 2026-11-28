@@ -32391,6 +32391,105 @@ print("從底下拆封頂：右鍵與一區拆除掃上一層時也收本工具�
         .. tostring(ups[1] and ups[1].code) .. "）")
 end)()
 
+print("一區拆除：同一批排在前面、能送的那幾件預覽當作已拆，同格的封頂／二樓地板一次框完（agy-review-3 A-8、範圍外 3）")
+;(function()
+    local B = MinidoracatBuilder
+    require "MinidoracatBuilder/Area"
+    local Area, Dismantle = B.Area, B.Dismantle
+    local keep = { map = spriteMap, order = spriteOrder, inst = instanceof }
+    local sealS = sprite(Entry.SEAL, 6121, { flags = { "solidfloor", "attachedFloor" } })
+    local floorS = sprite("a8fl_01_0", 6122, { flags = { "solidfloor" } })
+    local roofS = sprite("a8rf_01_0", 6123, { type = T.WestRoofB, keys = { RoofGroup = "1" } })
+    world({ sealS, floorS, roofS })
+    instanceof = function(o, cls) return type(o) == "table" and o.class == cls end
+    local made = {}
+    local function sq(x, y, z)
+        made[#made + 1] = x .. "," .. y .. "," .. z
+        return square(x, y, z)
+    end
+    -- mine＝false：不是本 MOD 蓋的（地上物品、原版家具），不在這一批
+    local function obj(s, spr, mine)
+        local o = { class = "IsoThumpable", md = mine and { builderEntry = spr:getName() } or {} }
+        function o:getSprite() return spr end
+        function o:getSquare() return s end
+        function o:getObjectIndex() return 0 end
+        function o:hasModData() return true end
+        function o:getModData() return self.md end
+        function o:isDismantable() return true end
+        function o:getBuildMaterials() return {} end
+        function o:hasBuildMaterials() return false end
+        function o:isFloor() return spr ~= roofS end
+        function o:getProperties() return spr:getProperties() end
+        function o:getTextureName() return spr:getName() end
+        function o:getType() return spr:getType() end
+        function o:getSpriteGridObjectsIncludingSelf() return javaList({ self }) end
+        function o:isConnectedSpriteGridObject(x) return x == self end
+        function o:isStairsObject() return false end
+        function o:getContainer() return nil end
+        function o:getAttachedAnimSprite() return nil end
+        function o:isObjectNoContainerOrEmpty() return true end
+        function o:isBarricaded() return false end
+        function o:hasFluid() return false end
+        function o:getContainerCount() return 0 end
+        s.objects[#s.objects + 1] = o
+        return o
+    end
+    for x = 170, 173 do sq(x, 170, 0) end
+    -- 170：封頂＋本 MOD 的屋頂（A-8）；171：封頂＋原版的東西（不在這一批，照舊擋）；172：只有封頂
+    local S1, R1 = obj(sq(170, 170, 1), sealS, true), nil
+    R1 = obj(squares["170,170,1"], roofS, true)
+    local S2 = obj(sq(171, 170, 1), sealS, true)
+    obj(squares["171,170,1"], floorS, false)
+    local S3 = obj(sq(172, 170, 1), sealS, true)
+    local K = player({ x = 171.5, y = 171.5, z = 0, cheat = true })
+    local function byObj(list)
+        local m = {}
+        for _, t in ipairs(list) do if t.obj then m[t.obj] = t end end
+        return m
+    end
+    local list = Area.collect(170, 170, 173, 170, 0, K)
+    local m = byObj(list)
+    local tr, t1, t2, t3 = m[R1], m[S1], m[S2], m[S3]
+    local order = 0
+    for i, t in ipairs(list) do if t == tr then order = i elseif t == t1 and order == 0 then order = -1 end end
+    local on = {}
+    for _, t in ipairs(list) do on[t.tab] = true end
+    local picked = {}
+    for _, it in ipairs(Area.pick(list, on, 32)) do picked[#picked + 1] = it end
+    check(tr and t1 and tr.code == nil and t1.code == nil and order > 0 and t1.needs and #t1.needs == 1
+        and t1.needs[1] == tr and t2 and t2.code == "FLOOR_IN_USE" and t3 and t3.code == nil and t3.needs == nil
+        and #picked == 3 and Area.summary(list, on).n == 3,
+        "一區拆除（A-8）：屋頂排在同格封頂前面、預覽當作已拆，封頂一次就能送（needs＝那片屋頂）；同格有不在這一批的東西照舊 "
+        .. "FLOOR_IN_USE；只有封頂的照常（" .. tostring(t1 and t1.code) .. "/" .. tostring(t2 and t2.code) .. "/"
+        .. #picked .. "）")
+    -- 反面：伺服器不傳 gone，照格子當下重查（屋頂還在＝封頂 FLOOR_IN_USE，Server.dismantle 在移除前就跳過，不留半拆）
+    local srv = Dismantle.check(K, "floor", Dismantle.plan(S1, "floor"))
+    local pre = Dismantle.check(K, "floor", Dismantle.plan(S1, "floor"), true, nil, { [R1] = true })
+    check(srv == "FLOOR_IN_USE" and pre == nil,
+        "反面：伺服器（不傳 gone）屋頂還在時封頂照舊 FLOOR_IN_USE；預覽傳了屋頂才放行（" .. tostring(srv) .. "/" .. tostring(pre) .. "）")
+    -- 反面：前面那件不送（頁籤沒勾、被擋），靠它的封頂不送、算進 FLOOR_IN_USE
+    local realTab = tr.tab
+    tr.tab = "a8-off"
+    local s = Area.summary(list, on)
+    local n2 = #Area.pick(list, on, 32)
+    tr.tab = realTab
+    local n3 = #Area.pick(list, on, 1) -- 上限 1：只送屋頂，封頂排在後面本來就不送
+    tr.code = "NO_TOOL"
+    local n4 = #Area.pick(list, on, 32)
+    tr.code = nil
+    check(s.n == 1 and s.skip.FLOOR_IN_USE == 2 and n2 == 1 and n3 == 1 and n4 == 1,
+        "反面：屋頂頁籤沒勾／被擋時封頂不送、面板記 FLOOR_IN_USE（只送只有封頂那格）；上限只夠屋頂時只送屋頂（"
+        .. s.n .. "/" .. tostring(s.skip.FLOOR_IN_USE) .. "/" .. n2 .. "/" .. n3 .. "/" .. n4 .. "）")
+    -- 植入違規：collect 不傳 gone（改前的行為）→ 封頂 FLOOR_IN_USE，上一條抓得到
+    local realCheck = Dismantle.check
+    Dismantle.check = function(p, k, pl, pv, memo) return realCheck(p, k, pl, pv, memo) end
+    local planted = byObj(Area.collect(170, 170, 173, 170, 0, K))[S1]
+    Dismantle.check = realCheck
+    check(planted and planted.code == "FLOOR_IN_USE", "植入違規（預覽不扣前面的）：封頂 FLOOR_IN_USE、要框兩次，抓得到")
+    for _, k in ipairs(made) do squares[k] = nil end
+    instanceof, spriteMap, spriteOrder = keep.inst, keep.map, keep.order
+end)()
+
 print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結果、列缺封頂的格子，補封頂整批加進藍圖（2026-11-28 室內）")
 ;(function()
     local B = MinidoracatBuilder
