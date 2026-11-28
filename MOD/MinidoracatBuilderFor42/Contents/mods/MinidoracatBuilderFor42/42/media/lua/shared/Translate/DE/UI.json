@@ -22,7 +22,7 @@
   "UI_optionscreen_binding_MinidoracatBuilder_LayerUp": "Bau-Cursor: eine Etage höher",
   "UI_optionscreen_binding_MinidoracatBuilder_LayerDown": "Bau-Cursor: diese Etage",
   "UI_MinidoracatBuilder_ShowRoofsAlways": "Dächer deiner Etage immer zeigen",
-  "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "Ob du ein Build-Anything-Werkzeug hältst oder nicht: Vordächer und Verandadächer auf deiner Etage werden nicht durchsichtig. Nur deine Etage; im Schlaf und im geteilten Bildschirm wie im Grundspiel. In der Tastenbelegung kannst du eine Taste zum Umschalten festlegen.",
+  "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip": "Ob du ein Build-Anything-Werkzeug hältst oder nicht: Vordächer und Verandadächer auf deiner Etage werden nicht durchsichtig. Nur deine Etage; ohne Build-Anything-Werkzeug in der Hand im Schlaf und im geteilten Bildschirm wie im Grundspiel. In der Tastenbelegung kannst du eine Taste zum Umschalten festlegen.",
   "UI_optionscreen_binding_MinidoracatBuilder_ShowRoofs": "Umschalten: Dächer deiner Etage immer zeigen",
   "UI_MinidoracatBuilder_UpperRoofs": "Dächer der Etagen über dir",
   "UI_MinidoracatBuilder_UpperRoofs_Off": "Ausblenden",

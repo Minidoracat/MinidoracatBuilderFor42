@@ -180,7 +180,8 @@ end
 
 -- 收回剛挖的：上一組手拖挖開、現在還在地下室集合裡的格子，排成一組手拖的回填（離入口遠的先，Basement.fillOrder），
 -- 照一般回填送（伺服器照樣驗：格上有東西、會切斷別處、沒有權限就停下並說原因）。排進去了才忘掉這一組（再按不會重送）；
--- 排不進去（Queue.push 當場送不出去，它已說原因）這一組留著，再按還收得回。回排進去的格數；沒有可收回的回 0
+-- 排不進去（Queue.push 當場送不出去，它已說原因）這一組留著，再按還收得回。回錨點數（排不進去也照回，W.undoLast 才不
+-- 另跳 Undo_None 蓋掉 push 說的原因）；沒有可收回的回 0
 function Queue.undoDig(player)
     local s = slots[player:getPlayerNum()]
     local dug = s and s.lastDig and s.dug or {}
@@ -419,7 +420,6 @@ function Queue.onResult(cmd, args)
         j.placed, g.placed = j.placed + 1, g.placed + 1
         local R = B.RoofShow if R then R.touch() end -- 站著不動也重掃一次，新蓋的屋頂款式收進來
         local a = args.i and j.anchors[args.i]
-        local ps = args.i and j.parts and j.parts[args.i]
         if args.i and j.parts then j.parts[args.i] = nil end
         local dig = g.owner == "drag" and B.Rules.DIG[g.name] and g.name ~= Entry.DIG_FILL or nil
         local p = a and g.owner == "drag" and not B.Rules.DIG[g.name] and piece(g, a)
@@ -430,11 +430,14 @@ function Queue.onResult(cmd, args)
         if g.owner == "drag" then
             s.lastDig = dig
             -- 挖開的地下一層格子照伺服器 placed 回報的（args.dug＝{ x1, y1, x2, y2, ... }，這次真的新挖的；加開入口時本來
-            -- 就挖開的樓梯格、修剪掉的室格不在裡面），收回剛挖的照它填
+            -- 就挖開的樓梯格、修剪掉的室格不在裡面），收回剛挖的照它填。照快照的 Client.dugTiles 驗，不合格整份不收
             if dig and not g.dug then g.dug = {} end
             s.dug = dig and g.dug or nil
-            local got = dig and args.dug or {}
-            for k = 1, #got - 1, 2 do g.dug[#g.dug + 1] = { got[k], got[k + 1] } end
+            local got = dig and args.dug
+            if type(got) == "table" and #got == 0 then got = nil end
+            local tiles = got and B.Client.dugTiles(got)
+            if got and not tiles then print(LOG .. "placed dug ignored: bad data") end
+            for _, c in ipairs(tiles or {}) do g.dug[#g.dug + 1] = c end
         end
         if B.Rules.DIG[g.name] and g.owner == "drag" then s.last = nil end
         if j.placed >= j.count then

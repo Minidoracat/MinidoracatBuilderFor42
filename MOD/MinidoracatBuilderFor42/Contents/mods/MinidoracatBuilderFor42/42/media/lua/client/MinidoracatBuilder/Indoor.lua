@@ -232,15 +232,19 @@ function Indoor.lines(res)
     return out
 end
 
--- 藍圖同一格已排了別的地板片（照圖蓋缺料中斷後才來查之類）。c＝世界座標 { x, y, z }
-local function plannedFloor(plan, c)
-    for _, q in ipairs(B.Plan.at(plan, c[1] - plan.ox, c[2] - plan.oy, c[3] - plan.oz)) do
-        local item = plan.items[q.it]
+-- 藍圖已排了別的地板片的格子（照圖蓋缺料中斷後才來查之類）：{ ["x,y,z"（藍圖座標）] = true }。多格地板照朝向展開佔地
+-- （Runner.footOf，同照圖蓋算哪幾格會換），錨點不在那格也算
+local function plannedFloors(plan)
+    local out, footOf = {}, B.Runner.footOf
+    B.Plan.each(plan, function(p)
+        local item = plan.items[p.it]
         local id = item and item.id
         local e = type(id) == "string" and id ~= Entry.SEAL and id:sub(1, 7) ~= "recipe:" and Entry.resolve(id)
-        if e and e.kind == "floor" then return true end
-    end
-    return false
+        if e and e.kind == "floor" then
+            for _, f in ipairs(footOf(id, p.d)) do out[(p.x + f[1]) .. "," .. (p.y + f[2]) .. "," .. (p.z + f[3])] = true end
+        end
+    end)
+    return out
 end
 
 -- 補封頂：開規劃（沒開的話）、規劃樓層換到上一層（加進去的白框看得到），缺格整批加進藍圖。回 加了幾片，或 nil。
@@ -265,9 +269,9 @@ function Indoor.fix(playerNum, res)
         plan = B.Plan.new("")
         plan.ox, plan.oy, plan.oz = res.x, res.y, res.z
     end
-    local cells = {}
+    local cells, floors = {}, plannedFloors(plan)
     for _, c in ipairs(res.fix) do
-        if not plannedFloor(plan, c) then cells[#cells + 1] = c end
+        if not floors[(c[1] - plan.ox) .. "," .. (c[2] - plan.oy) .. "," .. (c[3] - plan.oz)] then cells[#cells + 1] = c end
     end
     if #cells == 0 then
         Messages.toast(player, getText("IGUI_MBLD_Indoor_InPlan"), title(res.z))

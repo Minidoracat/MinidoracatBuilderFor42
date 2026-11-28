@@ -29001,7 +29001,8 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
                 sprite("carpentry_02_96", 9943, { type = T.stairsBN }), sprite("carpentry_02_97", 9944, { type = T.stairsMN }),
                 sprite("carpentry_02_98", 9945, { type = T.stairsTN }), sprite("carpentry_02_88", 9946, { type = T.stairsBW }),
                 sprite("carpentry_02_89", 9947, { type = T.stairsMW }), sprite("carpentry_02_90", 9948, { type = T.stairsTW }),
-                sprite(Entry.STAIR_FLOOR, 9949, { flags = { "solidfloor" } }), sprite(D, 9950, { flags = { "solidfloor" } }) }) do
+                sprite(Entry.STAIR_FLOOR, 9949, { flags = { "solidfloor" } }), sprite(D, 9950, { flags = { "solidfloor" } }),
+                sprite(Entry.DIG_FILL, 9951, {}) }) do
                 dl[#dl + 1] = s
             end
             world(dl)
@@ -29052,7 +29053,7 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
             -- 放最後預設大小要捲才看得到；使用者 2026-11-27 選），工具列後多一句鏟子會磨損；寬版、中版都一樣。其他種類的說明
             -- 照舊放最後（使用者 2026-10-30 選的版面）。窄版裝了 Basement Building 時，第二行整行換成 DIG_BD 那句、帶警告圖示
             local realBd, realOrNull = B.Basement.bd, getTextOrNull
-            local layout, narrow = {}, {}
+            local layout, narrow, bdFill = {}, {}, {}
             local okU3, errU3 = pcall(function()
                 world(dl)
                 sb.KindDig = true
@@ -29090,6 +29091,12 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
                         c = digOk(C, "IGUI_MBLD_Note_digCell", "IGUI_MBLD_Note_digEntry"),
                         floorLast = fl[#fl] == "IGUI_MBLD_Note_floor" }
                 end
+                -- 回填不受 Basement Building 影響（DIG_BD 只擋挖）：裝了時寬版詳情只有挖的寫那句，回填不寫
+                B.Basement.bd = function() return true end
+                place(1100, 700)
+                bdFill.wideS = at(lines(S), "IGUI_MBLD_Refuse_DIG_BD") ~= nil
+                bdFill.wideF = at(lines(Entry.DIG_FILL), "IGUI_MBLD_Refuse_DIG_BD") ~= nil
+                B.Basement.bd = function() return false end
                 place(380, 400)
                 for _, on in ipairs({ false, true }) do
                     B.Basement.bd = function() return on end
@@ -29102,6 +29109,13 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
                     end
                     narrow[#narrow + 1] = { mode = v.mode, bd = bdText == true, icon = iconY ~= nil and bdY ~= nil and iconY >= bdY
                         and iconY < bdY + v.fh }
+                end
+                B.Basement.bd = function() return true end
+                detail(Entry.DIG_FILL)
+                bdFill.narrowF = false
+                for i = 1, v.ops.n do
+                    local o = v.ops[i]
+                    if o.t == "text" and o.s == "IGUI_MBLD_Refuse_DIG_BD" then bdFill.narrowF = true end
                 end
             end)
             getText, getTextOrNull, sb.KindDig, W.turnHint, B.Basement.bd = realText, realOrNull, realDig, realTurn, realBd
@@ -29119,6 +29133,9 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
             check(okU3 and narrow[2] and narrow[1].mode == "narrow" and not narrow[1].bd and narrow[2].bd and narrow[2].icon,
                 "窄版：裝了 Basement Building 時地下室那一行換成 DIG_BD 那句、帶警告圖示；沒裝時不寫（"
                 .. tostring(errU3) .. " " .. tostring(narrow[2] and narrow[2].bd) .. tostring(narrow[2] and narrow[2].icon) .. "）")
+            check(okU3 and bdFill.wideS == true and bdFill.wideF == false and bdFill.narrowF == false,
+                "詳情：裝了 Basement Building 時挖的寫 DIG_BD 那句，回填（寬版、窄版）不寫（" .. tostring(errU3) .. " "
+                .. tostring(bdFill.wideS) .. " " .. tostring(bdFill.wideF) .. " " .. tostring(bdFill.narrowF) .. "）")
         end
         -- 找可用的框（使用者 2026-11-23 選；Workshop fairytale：橫條在牆面疊圖裡難找）：選著滑門或全高窗時整套鈕換成
         -- 「找可用的框」，清單只列牆面疊圖、門框兩個種類裡形狀合的框；條件鈕 ✕ 回原本的清單並選回那扇門
@@ -34078,6 +34095,28 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     for _, c in ipairs(got and got[1].cells or {}) do if c == f1 then skipped = false end end
     B.PlanMode.plan = function() return nil end
     check(nW == 4 and skipped, "補封頂：藍圖同格已排了木地板的不排（那片蓋好就蓋住了），其餘照排（" .. tostring(nW) .. "）")
+    -- 多格地板（審查第 2 輪 S4）：錨點在缺格西邊一格、佔地（兩格寬）蓋到缺格的那片也算已排，照 Runner.footOf 展開
+    local realFoot = B.Runner.footOf
+    B.Runner.footOf = function(id, d)
+        if id == "idrwood_01_0" then return { { 0, 0, 0 }, { 1, 0, 0 } } end
+        return realFoot(id, d)
+    end
+    local fw = res.fix[1]
+    local plW = B.Plan.new("indoorWide")
+    plW.ox, plW.oy, plW.oz = 170, 170, 0
+    B.Plan.add(plW, fw[1] - 1 - 170, fw[2] - 170, fw[3], 0, 0, B.Plan.item(plW, "idrwood_01_0"))
+    local covered = 0 -- 錨點那格本身若也是缺格同樣算已排
+    for _, c in ipairs(res.fix) do
+        if c[2] == fw[2] and c[3] == fw[3] and (c[1] == fw[1] or c[1] == fw[1] - 1) then covered = covered + 1 end
+    end
+    B.PlanMode.plan = function() return plW end
+    got = nil
+    local nWide = Indoor.fix(0, res)
+    local wideSkip = got ~= nil
+    for _, c in ipairs(got and got[1].cells or {}) do if c == fw then wideSkip = false end end
+    B.PlanMode.plan, B.Runner.footOf = function() return nil end, realFoot
+    check(nWide == #res.fix - covered and wideSkip,
+        "補封頂：藍圖排了多格地板、錨點不在缺格上，佔地蓋到的缺格也不排（" .. tostring(nWide) .. "/" .. (#res.fix - covered) .. "）")
     on, toggleOk, got = false, false, nil
     local n2 = Indoor.fix(0, res)
     on, addRet = true, "FULL"
@@ -34644,6 +34683,12 @@ print("房間燈 L 進地下室帳本（N4＋#7＋#10）：帳本值、記憶體
     CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 147, b = { wide[1], x = wide[1] }, l = { { 2 } } })
     print = realPrintB
     check(badB, "H4 快照的 b 有非整數鍵：當壞資料丟掉")
+    -- 沒帶 b（伺服器送壞資料）：先判型別再取長度，不丟錯、整則丟（審查第 2 輪 S2）
+    badB = false
+    print = function(s) badB = badB or tostring(s):find("basements: bad data", 1, true) ~= nil end
+    local okNoB = pcall(CL.onServerCommand, "basements", { ax = ax, ay = ay, i = 1, n = 1, v = 148, l = {} })
+    print = realPrintB
+    check(okNoB and badB, "H4 快照沒帶 b：不丟錯，當壞資料丟掉（" .. tostring(okNoB) .. " " .. tostring(badB) .. "）")
     CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 150, b = {}, l = {}, f = true })
     E.hangLoaded, Basement.recalcZ = nil, keepZ4
 
@@ -34962,8 +35007,9 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
             tostring(intact), denied, tostring(kept), whole, tostring(left) }, " ") .. "）")
 
     -- F-3：「收回剛挖的」照伺服器 placed 回報這次真的挖開的地下格子（dug＝{ x1, y1, ... }：樓梯 3＋室 6），排回填（樓梯一組
-    -- 一個錨點：7 格）；排不進去（push 失敗）這一批留著、再按還收得回。預覽時是新開入口、完工時已是加開入口（伺服器一格都沒挖，
-    -- placed 不帶 dug）：收回清單是空的，不照游標送出那一刻的預覽填掉樓梯與先前挖的格子（多模型審查第 1 輪 b-place、c-ui I4）
+    -- 一個錨點：7 格）；排不進去（push 失敗）這一批留著、再按還收得回。預覽時是新開入口、送出後別人先把樓梯格與前面的室挖好
+    -- （完工時伺服器改判加開入口、一格都沒新挖）：照真的伺服器 complete 回的 placed，收回清單是空的，不照游標送出那一刻的預覽
+    -- 填掉樓梯與別人挖的格子（多模型審查第 1 輪 b-place、c-ui I4；第 2 輪 S10 改用真的回覆）
     local X1, Y1 = 44020, 44000
     local plat1 = site(X1, Y1)
     local p2 = digger(9604, X1, Y1, plat1)
@@ -35007,18 +35053,80 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         Q.undoDig(p2)
         after = Q.lastDig(p2)
         Q.push = keep[24]
-        n = Cur.send(p2, S, sentA, sentP)
-        Q.onResult("accepted", { n = n })
-        Q.onResult("placed", { n = n, i = 1 })
-        Q.push = function(_, _, anchors) raced = #anchors return 1 end
-        if Q.lastDig(p2) then Q.undoDig(p2) end
-        if raced == -1 then raced = 0 end
+        -- 競態：第二個場地，游標預覽時這裡還沒有地下室（新開入口），送出前樓梯 3 格與前面 4 格被挖好、登進同一塊
+        local X3, Y3 = 44060, 44000
+        local plat3 = site(X3, Y3)
+        local p3 = digger(9605, X3, Y3, plat3)
+        function p3:pressedMovement() return false end
+        function p3:pressedCancelAction() return false end
+        getOnlinePlayers = function() return javaList({ p2, p3 }) end
+        local cur3 = setmetatable({ character = p3, name = S, entry = Entry.resolve(S), d = 0, canDrag = false, offsBy = {},
+            colors = { warning = color }, texts = function() end }, { __index = Cur })
+        cur3:refresh(X3, Y3, 0, X3, Y3)
+        local sentA3, sentP3
+        Cur.get = realGet
+        Cur.send = function(_, _, a, ps) sentA3, sentP3 = a, ps end
+        cur3.kx, cur3.ky, cur3.kz = X3, Y3, 0
+        cur3:tryBuild(X3, Y3, 0)
+        Cur.send, Cur.get = keep[18], function() return nil end
+        local pre3 = {}
+        for i = 0, 6 do
+            ug(X3, Y3 + i, Z, { floor = {} })
+            pre3[#pre3 + 1] = { X3, Y3 + i }
+        end
+        Basement.add(pre3)
+        local paR
+        if sentA3 then
+            n = Cur.send(p3, S, sentA3, sentP3)
+            Q.onResult("accepted", { n = n })
+            nowMs = nowMs + 6000
+            local okR, _, aR = build(p3, 9698, S, { X3, Y3, 0, 0 })
+            for _, m in ipairs(sent) do if m.cmd == "placed" then paR = m.args end end
+            if not paR then raced = "refused:" .. tostring(okR) .. ":" .. tostring(aR and aR.code) end
+        end
+        if paR then
+            Q.onResult("placed", { n = n, i = 1, dug = paR.dug })
+            Q.push = function(_, _, anchors) raced = #anchors return 1 end
+            if Q.lastDig(p3) then Q.undoDig(p3) end
+            if raced == -1 then raced = paR.dug and #paR.dug or 0 end
+        elseif raced == -1 then
+            raced = "noPlaced:" .. tostring(sentA3 ~= nil)
+        end
         Q.push, Cur.get = keep[24], realGet
     end
     check(dugN == 18 and undone == 7 and kept3 and undone2 == 7 and not after and raced == 0,
         "回填 F-3：伺服器 placed 回報新挖的地下 9 格，「收回剛挖的」排 7 個錨點（室 6＋樓梯一組 1）；排不進去時這批留著、"
-        .. "排進去才忘掉；完工時已是加開入口（placed 沒帶 dug）不填任何格子（" .. table.concat({ dugN, undone, tostring(kept3),
+        .. "排進去才忘掉；預覽新入口、完工時伺服器改判加開入口（真的 complete 回的 placed 沒帶 dug）不填任何格子（"
+        .. table.concat({ dugN, undone, tostring(kept3),
         undone2, tostring(after), raced }, " ") .. "）")
+    -- placed 的 dug 照快照同一套驗（審查第 2 輪 S1）：非整數座標、奇數長度、不是表的整份不收、記一行 log、不丟錯，
+    -- 收回剛挖的沒有可填的；合格的照收
+    do
+    local badDugs, badLog, badOk, badPushed, goodPushed = { { X1, 1.5 }, { X1 }, "x" }, 0, true, 0, -1
+    if sentA then
+        local realGet, realPrintD = Cur.get, print
+        Cur.get = function() return nil end
+        print = function(s) if tostring(s):find("placed dug ignored", 1, true) then badLog = badLog + 1 end end
+        for _, bd in ipairs(badDugs) do
+            local n = Cur.send(p2, S, sentA, sentP)
+            Q.onResult("accepted", { n = n })
+            badOk = pcall(Q.onResult, "placed", { n = n, i = 1, dug = bd }) and badOk
+            Q.push = function(_, _, anchors) badPushed = badPushed + #anchors return 1 end
+            Q.undoDig(p2)
+            Q.push = keep[24]
+        end
+        print = realPrintD
+        local n = Cur.send(p2, S, sentA, sentP)
+        Q.onResult("accepted", { n = n })
+        Q.onResult("placed", { n = n, i = 1, dug = { X1, Y1 + 3 } })
+        Q.push = function(_, _, anchors) goodPushed = #anchors return 1 end
+        Q.undoDig(p2)
+        Q.push, Cur.get = keep[24], realGet
+    end
+    check(badOk and badLog == #badDugs and badPushed == 0 and goodPushed == 1,
+        "回填 F-3：placed 的 dug 壞資料整份不收、記 log、不丟錯；合格的照收（" .. table.concat({ tostring(badOk), badLog,
+        badPushed, goodPushed }, " ") .. "）")
+    end
 
     -- 右鍵回填整座：沒帶鏟子時預覽照游標帶材料摘要，當場說 NO_TOOL、不排；帶著就整座排進去（多模型審查第 1 輪 b-place）
     local Menu = B.Menu
@@ -35026,13 +35134,13 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     local toasts, pushedAll, realToast = {}, -1, B.Messages.toast
     B.Messages.toast = function(_, s) toasts[#toasts + 1] = tostring(s) end
     Q.push = function(_, _, anchors) pushedAll = #anchors return 1 end
-    local tiles1 = Basement.tilesAt(X1, Y1 + 3, Z)
-    Menu.fillAll(nos, tiles1)
+    local at1 = Menu.fillTarget(X1, Y1 + 3, Z)
+    Menu.fillAll(nos, at1)
     local noTool, firstToast = pushedAll, toasts[1]
     local hasShovel = player({ id = 9608, x = X1 + 0.5, y = Y1 + 3.5, z = Z })
     local hs = hasShovel.inv:add(item("Base.Shovel", { DIG_GRAVE = true }))
     function hs:damageCheck() return false end
-    Menu.fillAll(hasShovel, tiles1)
+    Menu.fillAll(hasShovel, at1)
     Q.push, B.Messages.toast = keep[24], realToast
     check(noTool == -1 and firstToast ~= nil and firstToast:find("NO_TOOL", 1, true) ~= nil and pushedAll == 7,
         "右鍵回填整座：沒帶鏟子當場說 NO_TOOL、不排；帶著鏟子整座排 7 個錨點（" .. table.concat({ noTool,
@@ -35045,7 +35153,7 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         return realFP(pl, list, sprites, preview, ...)
     end
     Q.push = function() return 1 end
-    Menu.fillAll(hasShovel, tiles1)
+    Menu.fillAll(hasShovel, at1)
     local nW, sameW = #seenW, type(seenW[1]) == "table"
     for _, w in ipairs(seenW) do sameW = sameW and w == seenW[1] end
     seenW = {}
@@ -35058,6 +35166,37 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     check(nW == 7 and sameW and dragW == false and srvW == false,
         "右鍵回填整座：7 格的預覽都帶同一張 whole 給 fillPre；游標拖一片、伺服器完成都不帶（" .. table.concat({ nW,
         tostring(sameW), tostring(dragW), tostring(srvW) }, " ") .. "）")
+    -- 選單開著時塊變了（審查第 2 輪 S3）：小塊 S（2 格）開選單，接著接上大塊 L（4 格）合成一塊；點下時重查，格子不同就請他
+    -- 重開選單、不預覽不排（✗ 照開選單時的表帶 whole 預覽，略過切斷的預檢）。重開後的那份照常走預覽
+    do
+        local XS, staleToast, stalePush, freshToast = X1 + 25, nil, false, nil
+        local sCells, lCells = {}, {}
+        for i = 0, 1 do ug(XS, Y1 + i); sCells[#sCells + 1] = { XS, Y1 + i } end
+        for i = 3, 6 do ug(XS, Y1 + i); lCells[#lCells + 1] = { XS, Y1 + i } end
+        Basement.add(sCells)
+        Basement.add(lCells)
+        local atS = Menu.fillTarget(XS, Y1, Z)
+        ug(XS, Y1 + 2)
+        Basement.add({ { XS, Y1 + 2 } })
+        B.Messages.toast = function(_, s) staleToast = tostring(s) end
+        Q.push = function() stalePush = true return 1 end
+        Menu.fillAll(hasShovel, atS)
+        local stalePushed, freshPush = stalePush, false
+        local atNow = Menu.fillTarget(XS, Y1, Z)
+        B.Messages.toast = function(_, s) freshToast = tostring(s) end
+        Q.push = function() freshPush = true return 1 end
+        Menu.fillAll(hasShovel, atNow)
+        Q.push, B.Messages.toast = keep[24], realToast
+        local all = { { XS, Y1 + 2 } }
+        for _, c in ipairs(sCells) do all[#all + 1] = c end
+        for _, c in ipairs(lCells) do all[#all + 1] = c end
+        Basement.remove(all)
+        check(atS and atS.n == 2 and atNow and atNow.n == 7 and staleToast == "IGUI_MBLD_Menu_FillAll_Changed"
+            and not stalePushed and (freshPush or freshToast ~= nil) and freshToast ~= "IGUI_MBLD_Menu_FillAll_Changed",
+            "右鍵回填整座：選單開著時小塊併進大塊，點下時說請重開選單、不排；重開的照常（" .. table.concat({
+            tostring(atS and atS.n), tostring(atNow and atNow.n), tostring(staleToast), tostring(stalePushed),
+            tostring(freshPush), tostring(freshToast) }, " ") .. "）")
+    end
 
     -- 成本：右鍵回填整座 400 格（Basement.MAX）的預覽。門檻 20 ms＝桌面 Lua 量到 7 ms（帶 whole：不判切斷、整塊載入每塊掃一次）
     -- 的約 3 倍；沒有 whole 時是 669～706 ms（每格兩次整塊 BFS，格數平方）。遊戲裡的 Kahlua 另外量（temp/impl-1128/fill.md 第 9 節）
@@ -35075,12 +35214,12 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     Basement.add(big)
     local tilesB, nB = Basement.tilesAt(X1, Y1 + 3, Z), 0
     for _ in pairs(tilesB) do nB = nB + 1 end
-    local pushedB = -1
+    local pushedB, atB = -1, Menu.fillTarget(X1, Y1 + 3, Z)
     Q.push = function(_, _, anchors) pushedB = #anchors return 1 end
     local t400 = math.huge
     for _ = 1, 3 do -- 取三次的最小值：單次會被系統排程或 GC 拖到剛好踩線（2026-11-28 同一份碼量到 20.000 ms）
         local t0 = os.clock()
-        Menu.fillAll(hasShovel, tilesB)
+        Menu.fillAll(hasShovel, atB)
         t400 = math.min(t400, os.clock() - t0)
     end
     Q.push = keep[24]

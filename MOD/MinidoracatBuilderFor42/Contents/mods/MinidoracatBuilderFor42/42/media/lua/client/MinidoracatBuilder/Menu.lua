@@ -290,10 +290,17 @@ end
 -- 回填整座：點了才逐格預覽（Cursor.preview 帶材料摘要，同游標拖一片的順序與檢查：工具、距離、格上有東西，Basement.fillOrder
 -- 由遠到近、入口最後；帶 whole：照這個順序整座填不會切斷，Basement.fillPre 不逐格查連通），開始前有一格不能填就說第一個
 -- 原因、整座不送；都能填就排成手拖的一組（Queue.push 照 MaxCellsPerDrag 分批，伺服器逐格照現況全部重驗，施工中被拒就停在
--- 那一格，已填的不回復）
-function Menu.fillAll(player, tiles)
+-- 那一格，已填的不回復）。at＝Menu.fillTarget 開選單時記下的整塊：選單開著時塊可能被併、被切、被填（tilesAt 給的是活的表，
+-- 原地改），點下時重查，格子不同就請他重開選單，不帶過時的 whole（whole 會略過切斷的預檢）
+function Menu.fillAll(player, at)
     local B, anchors = MinidoracatBuilder, {}
-    for _, t in pairs(tiles) do anchors[#anchors + 1] = { t[1], t[2], -1, 0 } end
+    local now = Menu.fillTarget(at.x, at.y, at.z)
+    local same = now and now.n == at.n
+    for k in pairs(same and now.keys or {}) do
+        if not at.keys[k] then same = false break end
+    end
+    if not same then return Messages.toast(player, getText("IGUI_MBLD_Menu_FillAll_Changed")) end
+    for _, t in pairs(now.tiles) do anchors[#anchors + 1] = { t[1], t[2], -1, 0 } end
     anchors = B.Basement.fillOrder(anchors)
     for _, r in ipairs(B.Cursor.preview(player, Entry.DIG_FILL, 0, anchors, B.Materials.summary(player), nil, {})) do
         if r.code then return Messages.toast(player, Messages.refusal(r.code, r.extra)) end
@@ -301,14 +308,21 @@ function Menu.fillAll(player, tiles)
     B.Queue.push(player, Entry.DIG_FILL, anchors)
 end
 
+-- (x, y, z) 所在那一整塊：{ x, y, z, n＝格數, keys＝{ [格鍵] = true }（開選單當時的複本）, tiles＝活的表 }，不在地下室回 nil
+function Menu.fillTarget(x, y, z)
+    local tiles = MinidoracatBuilder.Basement.tilesAt(x, y, z)
+    if not tiles then return nil end
+    local keys, n = {}, 0
+    for k in pairs(tiles) do keys[k], n = true, n + 1 end
+    return { x = x, y = y, z = z, n = n, keys = keys, tiles = tiles }
+end
+
 -- 點在地下室的格子（或入口的洞）上、這位玩家能回填（Entry.fillShown：WhoCanFill 不是「沒有人」，「只有管理員」時要是管理員）
 -- 就加「回填整座（N 格）」
 local function addFillAll(context, player, sq)
-    local tiles = Entry.fillShown(player) and MinidoracatBuilder.Basement.tilesAt(sq:getX(), sq:getY(), sq:getZ())
-    if not tiles then return end
-    local n = 0
-    for _ in pairs(tiles) do n = n + 1 end
-    local opt = context:addOption(getText("IGUI_MBLD_Menu_FillAll", tostring(n)), player, Menu.fillAll, tiles)
+    local at = Entry.fillShown(player) and Menu.fillTarget(sq:getX(), sq:getY(), sq:getZ())
+    if not at then return end
+    local opt = context:addOption(getText("IGUI_MBLD_Menu_FillAll", tostring(at.n)), player, Menu.fillAll, at)
     opt.toolTip = ISWorldObjectContextMenu.addToolTip()
     opt.toolTip.description = getText("IGUI_MBLD_Menu_FillAll_tooltip")
 end

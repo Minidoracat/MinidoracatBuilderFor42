@@ -983,6 +983,7 @@
   "IGUI_MBLD_Refuse_FILL_STAND": "Kein Platz zum Stehen: Zum Zuschütten auf einer gegrabenen Kachel daneben stehen, die nicht mit zugeschüttet wird (beim Eingang auf dem Boden neben dem Loch).",
   "IGUI_MBLD_Menu_FillAll": "Ganzen Keller zuschütten (%1 Kacheln)",
   "IGUI_MBLD_Menu_FillAll_tooltip": "Schüttet ab der vom Eingang am weitesten entfernten Kachel zu; die Eingangstreppe kommt zuletzt. Jede Kachel muss leer sein; lässt sich beim Start eine nicht zuschütten, bleibt alles unverändert und der Grund wird angezeigt. Danach wird Kachel für Kachel zugeschüttet; wird unterwegs eine blockiert, stoppt es dort, und bereits Zugeschüttetes bleibt zu. Die Eingangstreppe gibt Material wie beim Abbauen zurück, das Loch wird mit Erde geschlossen.",
+  "IGUI_MBLD_Menu_FillAll_Changed": "Der Keller hat sich verändert, während das Menü offen war. Rechtsklicke erneut, um die aktuelle Größe zu sehen.",
   "IGUI_MBLD_Refuse_DIG_SHUT": "Für einen zusätzlichen Eingang muss die Kachel vor dem Treppenende in den restlichen Keller führen. Gerade schneiden Wände oder Treppenseiten sie ab, unten käme man nicht heraus. Zuerst zum Keller hin öffnen oder die Treppe woanders setzen.",
   "IGUI_MBLD_OrphanFixed": "In der Nähe wurde der Kachel-Mod entfernt, den Türen oder Vorhänge an %1 Stelle(n) benutzt haben. Die Türen wurden automatisch durch normale Holztüren ersetzt, die Vorhänge liegen als Laken auf dem Boden.",
   "IGUI_MBLD_Roofs_Always": "Dächer deiner Etage: immer sichtbar",

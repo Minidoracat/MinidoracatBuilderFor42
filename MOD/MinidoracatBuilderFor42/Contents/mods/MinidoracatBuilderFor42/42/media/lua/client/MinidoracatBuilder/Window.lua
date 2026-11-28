@@ -1731,8 +1731,8 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
         if e.name ~= Entry.DIG_FILL then
             y = warnLines(v, ops, getText(e.kind == "dig" and "IGUI_MBLD_Refund_dig" or "IGUI_MBLD_Refund_none"), y, dw)
         end
-        -- 裝了 Basement Building 時兩邊都挖不了（Basement.pre 回 DIG_BD）：放之前就在詳情說
-        if e.kind == "dig" and B.Basement and B.Basement.bd() then
+        -- 裝了 Basement Building 時兩邊都挖不了（Basement.pre 回 DIG_BD）：放之前就在詳情說；回填不受影響，不寫
+        if e.kind == "dig" and e.name ~= Entry.DIG_FILL and B.Basement and B.Basement.bd() then
             y = warnLines(v, ops, getText("IGUI_MBLD_Refuse_DIG_BD"), y, dw)
         end
         -- 地下室三項的種類說明接在這裡（入口那段約 5 行，放最後預設大小要捲才看得到；使用者 2026-11-27 選）
@@ -1883,8 +1883,10 @@ local function detailRow(v, ops, e, total, missing, tools)
     end
     local line = getText("IGUI_MBLD_Size", tostring(fw), tostring(fd))
     if #parts > 0 then line = line .. getText("IGUI_MBLD_Sep") .. table.concat(parts, getText("IGUI_MBLD_ListSep")) end
-    -- 裝了 Basement Building 時挖不了（Basement.pre 回 DIG_BD）：窄版沒有完整詳情，這一行換成那句
-    if e.kind == "dig" and B.Basement and B.Basement.bd() then line, short = getText("IGUI_MBLD_Refuse_DIG_BD"), true end
+    -- 裝了 Basement Building 時挖不了（Basement.pre 回 DIG_BD）：窄版沒有完整詳情，這一行換成那句；回填不受影響
+    if e.kind == "dig" and e.name ~= Entry.DIG_FILL and B.Basement and B.Basement.bd() then
+        line, short = getText("IGUI_MBLD_Refuse_DIG_BD"), true
+    end
     if short then add(ops, { t = "icon", key = "warning", x = x, y = y + fh + 4 + math.floor((fh - 16) / 2), size = 16, c = c.warning }) end
     local tx = short and x + 20 or x
     text(ops, Text.fit(line, dw - tx, v.font), tx, y + fh + 4, short and c.warning or c.textMuted, v.font)
