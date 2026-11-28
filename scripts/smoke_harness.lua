@@ -13281,6 +13281,37 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
             check(cSame == "2:true" and cReq == "CANCELLED" and cAct == "CANCELLED" and cGone == "1:true",
                 "E7 最後入口確認框按確認時重查：沒變兩件都送；開框後送過新請求、排了新動作都 CANCELLED 不送；被別人拆掉的那件拿掉（"
                 .. table.concat({ cSame, cReq, cAct, cGone }, " ") .. "）")
+            -- 掛圖（沒有 obj，記選的時候的 host）：按確認時照格子與圖名重查（Client.still），宿主換了（別人拆了、在同格重掛
+            -- 同名圖）拿掉，宿主沒換照送；Area.item（一區拆除面板按下時 Area.pick 走它）同一套
+            local Dm = MinidoracatBuilder.Dismantle
+            local keepOv, hostA, hostB = Dm.overlay, {}, {}
+            local nowHost = hostA
+            Dm.overlay = function(_, name) return name == "harness_ov" and { host = nowHost } or nil end
+            local item3 = { x = x + 1, y = Y0 + 3, z = Z, name = "harness_ov", kind = "floorOverlay", route = "builder",
+                host = hostA }
+            local function confirmOv(h)
+                ask({ item1, item2, item3 })
+                local dlg = shown
+                if not dlg then return "noDialog" end
+                nowHost = h
+                local realMany, sentItems = C.dismantleMany, nil
+                C.dismantleMany = function(_, its) sentItems = its end
+                dlg.onResult(true)
+                C.dismantleMany = realMany
+                nowHost = hostA
+                return sentItems and (#sentItems .. ":" .. tostring(sentItems[#sentItems] == item3)) or "none"
+            end
+            local oSame, oSwap = confirmOv(hostA), confirmOv(hostB)
+            local ovT = { overlay = { sq = at(x + 1, Y0 + 3), host = hostA, spr = {} }, kind = "floorOverlay", route = "builder",
+                plan = { remove = {} }, name = "harness_ov" }
+            local okA1, itSame = pcall(MinidoracatBuilder.Area.item, ovT)
+            nowHost = hostB
+            local okA2, itSwap = pcall(MinidoracatBuilder.Area.item, ovT)
+            Dm.overlay = keepOv
+            check(oSame == "3:true" and oSwap == "2:false" and okA1 and itSame and itSame.host == hostA and okA2 and itSwap == nil,
+                "E7 掛圖按確認時重查宿主：沒換照送、換了宿主（拆了重掛同名圖）拿掉；Area.item 同一套（"
+                .. table.concat({ oSame, oSwap, tostring(okA1) .. ":" .. tostring(itSame and itSame.host == hostA),
+                    tostring(okA2) .. ":" .. tostring(itSwap) }, " ") .. "）")
             local gone = obj(at(x, Y0), "carpentry_02_98", true)
             local okGone, _, errGone = ask({ { x = x, y = Y0, z = Z, name = "carpentry_02_98", kind = "stairs",
                 route = "builder", obj = gone } })
@@ -31477,7 +31508,10 @@ print("情境（貼牆疊圖從牆的任一側動手）：從室內掛東牆、�
         and d4 == "TOO_FAR",
         "拆：掛在牆上的從牆的兩側都能拆（距離照查）；貼牆放在自己那格的隔著牆照樣 UNREACHABLE（"
         .. table.concat({ tostring(d1), tostring(d2), tostring(d3), tostring(d4) }, " ") .. "）")
+    local keepOvW = Dismantle.overlay -- Area.item 照格子與圖名重查掛圖（Client.still）：這張是假的，查回它自己
+    Dismantle.overlay = function() return plan.overlay end
     local itW = Area.item({ overlay = plan.overlay, kind = "wallObject", route = "builder", plan = plan, name = "hangtrim_01_0" })
+    Dismantle.overlay = keepOvW
     east.objects[#east.objects + 1] = lampObj -- Area.item 照格上的物件清單看物件還在不在
     local itL = Area.item({ obj = lampObj, kind = "attached", route = "builder", name = "hanglamp_01_0" })
     table.remove(east.objects)

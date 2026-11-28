@@ -379,6 +379,17 @@ local function onSquare(obj)
     return sq and sq:getObjects():contains(obj) and sq or nil
 end
 
+-- 拆除項目（Client.dismantleMany 的一件）還是選的時候那一件：物件看格上清單（onSquare）；掛圖（host＝選的時候的宿主）照
+-- 格子與圖名重查（Dismantle.overlay），宿主換了＝拆了重掛，不是同一張（伺服器照座標與圖名拆，會拆到別人的；同 Queue 的 locate）。
+-- 面板、選單、確認框開著時世界會變：送出前（Area.item、confirmLast）都走這裡
+function Client.still(it)
+    if it.obj then return onSquare(it.obj) ~= nil end
+    if not it.host then return true end
+    local sq = getCell():getGridSquare(it.x, it.y, it.z)
+    local ov = sq and MinidoracatBuilder.Dismantle.overlay(sq, it.name)
+    return ov ~= nil and ov.host == it.host
+end
+
 -- 原版拆解（ISDisassembleMenu.disassemble 的做法，ISDisassembleMenu.lua:83-102）排進佇列；退什麼照原版。不能排回原因碼
 local function queueScrap(player, obj)
     local sq = onSquare(obj)
@@ -712,8 +723,8 @@ end
 
 -- 拆最後一座入口前的確認框（拆了就下不去；同「全部拔掉」的 danger 樣式、不擋操作、開在游標旁）。按確認才送；取消照整批
 -- 被拒回 onDone（refused＝CANCELLED：一區拆除不跳總結、復原結束這一輪）。沒有框架回 nil，照送（有人在下面伺服器照擋）。
--- 按確認時重查：開框後有新工作（Client.stale）照取消，不送、不取代新的；物件已經不在格子上的（別人拆了，可能換成同一張圖
--- 的另一件，伺服器照座標與圖名會拆到它）拿掉，都不在了照取消
+-- 按確認時重查：開框後有新工作（Client.stale）照取消，不送、不取代新的；已經不是選的時候那一件的（Client.still：別人拆了，
+-- 可能換成同一張圖的另一件，伺服器照座標與圖名會拆到它）拿掉，都不在了照取消
 local function confirmLast(player, items, onDone)
     local UI = MinidoracatUI and MinidoracatUI.v1
     if not (UI and UI.Dialog and UI.CAPABILITIES and UI.CAPABILITIES.dialog) then return nil end
@@ -727,7 +738,7 @@ local function confirmLast(player, items, onDone)
             local live = {}
             if ok and not Client.stale(player, mark) then
                 for _, it in ipairs(items) do
-                    if not it.obj or onSquare(it.obj) then live[#live + 1] = it end
+                    if Client.still(it) then live[#live + 1] = it end
                 end
             end
             if #live > 0 then

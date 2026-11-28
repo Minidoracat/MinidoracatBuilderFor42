@@ -232,17 +232,17 @@ local function maxItems()
     return math.max(1, math.floor(tonumber(Entry.settings().MaxCellsPerDrag) or 32))
 end
 
--- 送給 Client.dismantleMany 的一件。t＝Area.scan／Menu.targets 的一項。物件已經不在格子上（面板、選單開著時被別人拆掉）
--- 回 nil（Area.pick 照樣跳過）。引擎拿掉物件不清 square（removeFromSquare 只從清單拿掉，IsoObject.java:4580-4585；只有
--- reset() 清，:2199），getSquare() 照樣有值：要看格上的物件清單還有沒有它
+-- 送給 Client.dismantleMany 的一件。t＝Area.scan／Menu.targets 的一項。已經不是選的時候那一件（面板、選單開著時被別人拆掉；
+-- 掛圖換了宿主＝拆了重掛）回 nil（Area.pick 照樣跳過），照 Client.still。掛圖記 host（選的時候的宿主）給確認框再查一次
 function Area.item(t)
     local sq = t.overlay and t.overlay.sq or t.obj:getSquare()
-    if not sq or (not t.overlay and not sq:getObjects():contains(t.obj)) then return nil end
+    if not sq then return nil end
     local own = {}
     for i, o in ipairs(t.plan and t.plan.remove or {}) do own[i] = o:getSquare() end
-    return { x = sq:getX(), y = sq:getY(), z = sq:getZ(), name = t.name, kind = t.kind,
+    local it = { x = sq:getX(), y = sq:getY(), z = sq:getZ(), name = t.name, kind = t.kind,
         north = Entry.edgeNorth(t.kind, t.overlay and t.overlay.spr or t.obj:getSprite()), own = own, route = t.route,
-        obj = t.obj }
+        obj = t.obj, host = t.overlay and t.overlay.host }
+    return Client.still(it) and it or nil
 end
 
 -- ---------------------------------------------------------------- 游標預覽
