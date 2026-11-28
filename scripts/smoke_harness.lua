@@ -36173,6 +36173,50 @@ end)()
     for _ = 1, 5 do step() end
     check(#dirt == 0 and gridSets == 20, "站著 5 幀：每幀照換（" .. gridSets .. "）、不再標髒（" .. #dirt .. "）")
     check(pcall(RS.restore) and pcall(RS.restore) and clean(), "換回連叫兩次不出錯")
+    -- 天花板片（solidfloor、不是屋頂片）：real 格上換上時暫時不畫（setDoRender false），換回還原；不是 real 的格、本來就不畫的不碰
+    local function ceil(name, id, dr)
+        local spr = sprite(name, id, { type = T.normal, flags = { "solidfloor" } })
+        local o = obj(spr)
+        o.dr, o.sets = dr, 0
+        function o:getDoRender() return self.dr end
+        function o:setDoRender(v)
+            self.sets = self.sets + 1
+            self.dr = v
+        end
+        return o, spr
+    end
+    local cA, cAs = ceil("ceilings_ur_01_0", 42140, true)
+    local cOff = ceil("ceilings_ur_01_1", 42141, false)
+    local cW = ceil("ceilings_ur_01_2", 42142, true)
+    local sqW = W[key(302, 303, 1)]
+    local wallObjs = sqW.objs
+    sqA.objs, sqW.objs = { obj(hA), cA, cOff }, { wallObjs[1], cW }
+    RS.touch()
+    now = now + 600 step()
+    local hidOn, flatOn
+    step(function()
+        hidOn = on() and cA.dr == false and cOff.dr == false and cW.dr == true
+        flatOn = flatS.grid ~= nil
+    end)
+    check(hidOn and flatOn, "換上：real 格上的天花板片不畫（doRender false）、平屋頂片照掛；不是 real 的格、本來就不畫的不碰")
+    check(cA.dr == true and cA.getSprite() == cAs and cAs:getType() == T.normal and cOff.dr == false and cOff.sets == 0
+        and cW.sets == 0, "OnPostRender 之後：天花板片 doRender 還原、圖與型別跟換上前一樣；不碰的那兩片一次都沒設")
+    tickRS()
+    rsFn("OnTick")()
+    local midHid = cA.dr == false
+    RS.restore()
+    check(midHid and cA.dr == true, "換著時直接 RS.restore：天花板片照樣還原")
+    renderedRS()
+    upper.v = 2
+    RS.sync()
+    cA.sets = 0
+    for _ = 1, 3 do now = now + 600 step() end
+    check(cA.dr == true and cA.sets == 0, "切回半透明：天花板片照畫、setDoRender 0 次（" .. cA.sets .. "）")
+    upper.v = 3
+    RS.sync()
+    sqA.objs, sqW.objs = { obj(hA) }, wallObjs
+    RS.touch()
+    now = now + 600 step() step()
     -- UR.draw 開頭的 RS.restore：換著時直接叫 draw（不經 RoofShow 的 OnPostRender），重掃前先換回，real 格照收
     tickRS()
     rsFn("OnTick")()

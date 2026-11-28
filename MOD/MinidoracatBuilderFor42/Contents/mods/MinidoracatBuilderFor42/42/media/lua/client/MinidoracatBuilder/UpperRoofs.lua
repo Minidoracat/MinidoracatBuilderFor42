@@ -33,11 +33,11 @@ local R, MAXH, MAX, EVERY, NEAR = 20, 32, 400, 500, 8
 local ALPHA, FASCIA, NIGHT = 0.5, 0.6, 0.3
 
 -- per[pn]：list[i] = 清單一片（見 add）、n、上次掃描的時間與位置 at、x、y、z；「真的屋頂」另有 rs／rg（要掛 grid 的 sprite 與它的
--- grid）、rq／rc（real 格與它們的座標 x, y, z, …）、rn（real 格數）、zs（real 格的層）、sig（座標串）、
+-- grid）、rq／rc（real 格與它們的座標 x, y, z, …）、rn（real 格數）、zs（real 格的層）、sig（座標串）、rf（real 格上的天花板片）、
 -- was（上一次 UR.on 有沒有換）、dq／dsig（已經標髒、烤進繪製快取的那組格）、swapped（這一幀換了，UR.draw 不畫 real 片）
 local per = {}
 local mode, live, fresh = "off", false, false
-local swap -- 換著的那一次：{ spr = sprite 陣列, sq = 這次真的 set 了 SpriteGridPos 的格 }；UR.off 換回
+local swap -- 換著的那一次：{ spr = sprite 陣列, sq = 這次真的 set 了 SpriteGridPos 的格, obj = 這次真的關掉 doRender 的天花板片 }；UR.off 換回
 local grids = {} -- sprite → 它的假 grid（離開「真的屋頂」才清）
 
 local function getOpt(id)
@@ -282,7 +282,10 @@ end
 -- 但 MinusFloor 層的物件沒有多層 grid 的不畫（FBORenderCell.java:2463-2484；Floor 層不分照畫），所以格上每一片屋頂片都掛：
 -- sprite 放在 8 層 grid 的第 7 層（第 0 層空著：getAnchorSprite 只看第 0 層），只收比玩家高 7 層以內的。格上有一片掛不了
 -- （本來就有 grid 的多格物件、能搬的：搬動游標讀 grid 判多格）或在玩家的洞（hole）裡，整格不收。依附 real 格的封板引擎
--- 一起畫（FBORenderCell.java:4560-4563）。引擎照畫的片標 e[8]
+-- 一起畫（FBORenderCell.java:4560-4563）。引擎照畫的片標 e[8]。
+-- 格上不是屋頂片的地板（solidfloor：下一層的天花板 ceilings_*）在 Floor 層也照畫（FBORenderCell.java:2259-2271），洞旁邊
+-- 露成黑板（realroof-4 拿掉 68 片 ceilings_01_0 後黑板消失），記進 rf，換上時暫時 setDoRender(false)：getDoRender 為 false
+-- 的物件不分層、不畫（FBORenderCell.java:1696-1697）；doRender 不存檔（IsoObject.java 只有 reset 設回 true）
 local function realize(s, c)
     local h, cells = hole(c), {}
     for i = 1, s.n do
@@ -329,7 +332,16 @@ local function realize(s, c)
         local k = a and (a:getX() .. "," .. a:getY() .. "," .. a:getZ()) or (e[2] .. "," .. e[3] .. "," .. e[4])
         e[8] = keys[k] == true
     end
-    s.rs, s.rg, s.rq, s.rc, s.zs, s.rn, s.sig = rs, rg, rq, rc, zs, #rq, table.concat(rc, ",")
+    local rf, RS = {}, B.RoofShow
+    for i = 1, #rq do
+        local objs = rq[i]:getObjects()
+        for j = 0, objs:size() - 1 do
+            local o = objs:get(j)
+            local spr = o:getSprite()
+            if spr and not RS.piece(spr) and spr:getProperties():has(IsoFlagType.solidfloor) then rf[#rf + 1] = o end
+        end
+    end
+    s.rs, s.rg, s.rq, s.rc, s.zs, s.rn, s.sig, s.rf = rs, rg, rq, rc, zs, #rq, table.concat(rc, ","), rf
 end
 
 local function scan(s, x, y, z)
@@ -441,14 +453,21 @@ function UR.on(pn, idle, restart)
         s.dq, s.dsig = s.rc, s.sig
     end
     s.was, s.swapped = true, true
-    local set = {}
-    swap = { spr = s.rs, sq = set } -- 先記：中途出錯 UR.off 也換得乾淨
+    local set, hid = {}, {}
+    swap = { spr = s.rs, sq = set, obj = hid } -- 先記：中途出錯 UR.off 也換得乾淨
     for i = 1, #s.rs do s.rs[i]:setSpriteGrid(s.rg[i]) end
     for i = 1, #s.rq do
         local sq = s.rq[i]
         if not sq:has("SpriteGridPos") then -- 本來就有的（多格家具）不碰
             sq:set("SpriteGridPos")
             set[#set + 1] = sq
+        end
+    end
+    for i = 1, #s.rf do
+        local o = s.rf[i]
+        if o:getDoRender() then -- 本來就不畫的不碰
+            o:setDoRender(false)
+            hid[#hid + 1] = o
         end
     end
     return s.zs
@@ -460,6 +479,7 @@ function UR.off()
     if not w then return end
     for i = 1, #w.spr do w.spr[i]:setSpriteGrid(nil) end
     for i = 1, #w.sq do w.sq[i]:unset("SpriteGridPos") end
+    for i = 1, #w.obj do w.obj[i]:setDoRender(true) end
     swap = nil
 end
 
