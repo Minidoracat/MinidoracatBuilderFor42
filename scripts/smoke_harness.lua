@@ -34022,6 +34022,17 @@ print("房間燈 L 進地下室帳本（N4＋#7＋#10）：帳本值、記憶體
         "H4 快照收齊前被丟掉的較新 block：收齊後再要一份快照，再收齊就不再要（" .. again .. "/" .. asks .. "）")
     check(snapLit == false, "H4 快照帶的 l 變了：已登錄的房間燈照 L 切（" .. tostring(snapLit) .. "）")
     check(sparseKept, "H4 快照的 l 有稀疏鍵（# 算不到）：整則丟，格子還在")
+    -- 同一間分在兩棟（各有自己的 RoomDef／IsoRoom，46003 掛在另一棟）：L 變了兩邊的房間燈都切，開關的值不動
+    local dA, dB = E.tile[tk(46001, Y4)], E.newDef(Basement.ROOM)
+    dB.lightsActive = true
+    qc[46003]:setRoom(dB:getIsoRoom())
+    local C2 = wallSwitch(qc[46003], true)
+    keepAll(C2)
+    local litA = dA and dA.lightsActive
+    CL.onServerCommand("block", blockMsg(141, { 1 }, wide[1]))
+    check(litA == true and dA.lightsActive == false and dB.lightsActive == false and C2.on == true,
+        "H4 同一間分在兩棟：L 變了兩棟的房間燈都切、開關的值不動（" .. tostring(litA) .. tostring(dA and dA.lightsActive)
+            .. tostring(dB.lightsActive) .. tostring(C2.on) .. "）")
     CL.onServerCommand("basements", { ax = ax, ay = ay, i = 1, n = 1, v = 150, b = {}, l = {} })
     E.hangLoaded, Basement.recalcZ = nil, keepZ4
 

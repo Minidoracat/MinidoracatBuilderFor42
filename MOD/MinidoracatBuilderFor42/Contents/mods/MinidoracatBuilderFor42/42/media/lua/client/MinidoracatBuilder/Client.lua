@@ -1020,8 +1020,10 @@ function Client.onBasement(cmd, args)
     BM.recalcZ()
 end
 
--- 多人：進場當下要一次玩家所在大區的地下室（觸發 OnGameStart 時玩家與連線都已建立，IngameState.java:766）；之後每分鐘看
--- 所在大區不是已收到快照的那一區就再要（伺服器每人 5 秒限一次、限速時不回：被丟掉的、進場那次沒送出去的，下一分鐘再要）。
+-- 多人：進場當下要一次玩家所在大區的地下室（OnGameStart 比 sendPlayerConnect 早觸發，IngameState.java:766-770，但伺服器沒丟：
+-- rooms-mp 實機進場後 0.6–1.8 秒就有地下室、伺服器沒有 receiveClientCommand: player is null）；之後每分鐘看所在大區
+-- 不是已收到快照的那一區、或那份快照收齊前丟過較新的 block（synced.stale，Client.onBasement）就再要
+-- （伺服器每人 5 秒限一次、限速時不回：被丟掉的、進場那次沒送出去的，下一分鐘再要）。
 -- 多人與單機每分鐘都排登錄走近了的、等 block 等太久的（多人）與要掛回的（Basement.registerNear 併掛回（多人）／
 -- Basement.rehang（單機））地下室（registerLater）
 local function askBasements()
