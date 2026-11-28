@@ -920,6 +920,7 @@
   "IGUI_MBLD_Refuse_DIG_HUNG": "Hay algo colgado en esta pared de tierra (un cuadro, un interruptor, una decoración de pared o pintura). Descuélgalo o quítalo antes de cavar por aquí.",
   "IGUI_MBLD_Roof_NoSet": "Este grupo no forma un techo completo, pero puedes ponerlo pieza a pieza. Después, haz clic derecho en «¿Esto cuenta como interior?» para cerrar los huecos.",
   "IGUI_MBLD_Roof_Added": "Techo añadido al plano: %1 piezas. Pon los materiales en una caja de materiales y pulsa Construir según el plano. Deshacer lo quita entero.",
+  "IGUI_MBLD_Roof_InPlan": "Este techo ya está en el plano; construye según el plano para ponerlo",
   "IGUI_MBLD_Start_Title": "Cómo empezar",
   "IGUI_MBLD_Start_1": "Elige un tipo a la izquierda y luego un tile en el centro.",
   "IGUI_MBLD_Start_2": "Aquí verás los materiales y herramientas. Pulsa Construir.",

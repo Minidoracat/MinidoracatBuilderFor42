@@ -25786,6 +25786,12 @@ end)()
         RP.release(100, 200, 105, 207)
         why[#why + 1] = toasts[1]
     end
+    -- 1128 審查 I3：整批都已在藍圖（addMany 回 0，Plan 不記復原步驟）：說「已在藍圖」，✗ 不說「已加進藍圖、按復原整個收回」
+    ret = { 0 }
+    toasts = {}
+    local okZero = RP.release(100, 200, 105, 207)
+    check(okZero == true and #toasts == 1 and toasts[1] == "IGUI_MBLD_Roof_InPlan",
+        "屋頂（RoofPanel）放開：整批都已在藍圖（addMany 回 0）只說已在藍圖；✗ 不跳「已加進藍圖、按復原收回」（" .. tostring(toasts[1]) .. "）")
     ret = { 5 }
     toasts = {}
     local before = calls
@@ -26081,6 +26087,36 @@ end)()
         B.Catalog.state, B.Index.kindSets.wall, B.Window.subOf = keepCat, keepWall, keepSub
         check(nRun == 1 and nReady == 2 and gp.gableDD.selected == st.gableTs,
             "屋頂（RoofPanel）目錄整理中開面板：山牆下拉只有「不放」；整理完下一幀重填（" .. nRun .. " → " .. nReady .. "）、選擇留著")
+
+        -- 1128 審查 I1：面板開著 A 套（45 度），建造視窗詳情對 B 套按形狀只寫 RP.st.shape（Window roofRow 的 onClick），
+        -- 方向留著舊的。預覽、放開不丟錯（✗ Roof.layout: no shape hip/EW 被 Cursor 的 pcall 吞掉、畫面空白），
+        -- 交出去的組合在 A 的 Roof.shapes 裡
+        local function legal()
+            for _, s in ipairs(Roof.shapes(st.set)) do
+                if s.id == st.shape then
+                    if #s.dirs == 0 then return st.dir == nil end
+                    for _, d in ipairs(s.dirs) do if d == st.dir then return true end end
+                end
+            end
+            return false
+        end
+        local function crossSet(from, dir, to)
+            RP.open(0, "roofs_01_3")
+            for _, s in ipairs(RP.panel.shapeBtns) do if s.id == from then s.btn.onClick() end end
+            if dir then RP.panel.dirDD.onChange(RP.panel.dirDD.target, dir) end
+            local was = st.shape .. "/" .. tostring(st.dir)
+            st.shape = to -- 詳情對 B 套按的形狀
+            calls, toasts = 0, {}
+            local okP, pv = pcall(RP.preview, 300, 300, 303, 305)
+            local okR, rel = pcall(RP.release, 300, 300, 303, 305)
+            local good = okP and okR and rel == true and calls == 1 and legal() and #pv.cells > 0
+            RP.panel.win:close()
+            return good, was .. "→" .. tostring(st.shape) .. "/" .. tostring(st.dir) .. (okP and "" or " " .. tostring(pv))
+        end
+        local hipOk, hipWhy = crossSet("gable", "EW", "hip")
+        local gabOk, gabWhy = crossSet("hip", nil, "gable")
+        check(hipOk and gabOk, "屋頂（RoofPanel）面板開著 A 套、詳情對 B 套按形狀：預覽、放開照常，形狀與方向夾回 A 做得出的（雙斜 EW 按四坡："
+            .. hipWhy .. "；四坡按雙斜：" .. gabWhy .. "）")
 
         -- RB8：手把玩家
         JoypadState = { players = { true } }
@@ -26930,6 +26966,7 @@ end)()
         local si = Plan.item(pl, "pp_a")
         for x = 30, 35 do Plan.add(pl, x, 34, 0, 0, 0, si) end
         Plan.add(pl, 30, 36, 0, 0, 0, Plan.item(pl, "pp_ramp"))
+        Plan.add(pl, 30, 38, 0, 0, 0, Plan.item(pl, "pp_ramp")) -- 沒蓋的坡道（世界上沒有片）
         for i, name in ipairs({ "pp_ramp", "pp_ramp_1", "pp_ramp_2" }) do sqAt(OX + 29 + i, OY + 36, 0).objs = { tile(name) } end
         local deck = sqAt(OX + 33, OY + 36, 1)
         deck.objs, deck.floor = {}, true
@@ -26947,6 +26984,8 @@ end)()
         check(s0[1] == "short" and s0[2] == "blocked" and s0[3] == "blocked" and s0[4] == "done"
             and ev(30, 34) == nil and ev(31, 34) == nil and ev(32, 34) == 1 and ev(30, 36) == 1,
             "sweep：缺料、SAME_TILE 的片過了 STALE_MS 不重查（反面）；同一幀 BLOCKED 與蓋好的坡道照樣重查")
+        check(PC.state(Plan.at(pl, 30, 38, 0)[1]) == "ok" and ev(30, 38) == nil,
+            "sweep（審查 S5）：沒蓋的坡道過了 STALE_MS 不重查（只有蓋好的多格組定時重查整組）")
         -- 審查第 5 輪 R5-3：解除時格上物件數不變、也沒有別的通知的原因（被加進安全屋、舊容器清空、上一層蓋好）
         -- 同 BLOCKED 定時重查；原因解除後變回可蓋
         local wokeOnce = ev(33, 34) == 1 and ev(34, 34) == 1 and ev(35, 34) == 1
@@ -28674,6 +28713,14 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
             and not opText("IGUI_MBLD_Roof_NoSet")
         if rowOk then v.roofBtns[nShape].btn.onClick() end
         local pickedShape, lastShape = RPreal.st.shape, v.roofShapes and v.roofShapes[nShape] and v.roofShapes[nShape].id
+        -- 1128 審查 I1：面板開著別的一套（RP.st.set 不是詳情這套）時按詳情的形狀，面板照樣 syncDirs（形狀、方向夾回面板那套，
+        -- 亮的鈕跟著換；✗ 只有同一套才同步，RP.st 留下不合法的組合）
+        local synced, keepPanel, keepSet = 0, RPreal.panel, RPreal.st.set
+        RPreal.panel = { syncDirs = function() synced = synced + 1 end }
+        RPreal.st.set = { ts = "roofs_other", base = 0, fam = "30" }
+        if rowOk then v.roofBtns[1].btn.onClick() end
+        RPreal.panel, RPreal.st.set = keepPanel, keepSet
+        check(okAll and rowOk and synced == 1, "屋頂詳情：面板開著別的一套時按形狀，面板照樣同步（syncDirs " .. synced .. " 次）")
         -- B-3：面板那邊改選雙斜（只改 RP.st），詳情重組後亮雙斜；再按屋頂助手不帶形狀（面板照 RP.st）
         RPreal.st.shape = "gable"
         pcall(W.prepareDetail, v)

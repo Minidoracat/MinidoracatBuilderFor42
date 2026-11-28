@@ -920,6 +920,7 @@
   "IGUI_MBLD_Refuse_DIG_HUNG": "Something is mounted on this dirt wall (a picture, a switch, a wall decoration or paint). Take it down or remove it before digging through here.",
   "IGUI_MBLD_Roof_NoSet": "This set can't form a whole roof, but you can place it piece by piece. Afterwards, right-click \"Does this count as indoors?\" to seal the gaps.",
   "IGUI_MBLD_Roof_Added": "Roof added to the blueprint: %1 pieces. Put the materials in a supply box and press Build from blueprint. Undo removes all of it.",
+  "IGUI_MBLD_Roof_InPlan": "This roof is already in the blueprint; build from the blueprint to put it up",
   "IGUI_MBLD_Start_Title": "Getting started",
   "IGUI_MBLD_Start_1": "Pick a kind on the left, then a tile in the middle.",
   "IGUI_MBLD_Start_2": "Its materials and tools are listed here. Press Build.",
