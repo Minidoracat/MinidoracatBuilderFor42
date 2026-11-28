@@ -929,7 +929,7 @@
   "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "To ostatnie schody wejściowe tej piwnicy, a na dole ktoś jeszcze jest i zostałby uwięziony. Poczekaj, aż wszyscy wyjdą.",
   "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Ostatnie wejście, ktoś na dole",
   "IGUI_MBLD_LastStair_Title": "Rozmontować ostatnie schody wejściowe?",
-  "IGUI_MBLD_LastStair_Text": "To ostatnie schody wejściowe tej piwnicy. Bez nich nie da się zejść na dół, a otwór zostanie zasypany ziemią.",
+  "IGUI_MBLD_LastStair_Text": "To ostatnie schody wejściowe tej piwnicy. Bez nich nie da się zejść na dół, a otwór zostanie zasypany ziemią. Sprawdzani są tylko gracze, którzy są teraz online. Kto wylogował się w piwnicy, po powrocie zostanie w niej uwięziony.",
   "IGUI_MBLD_LastStair_Ok": "Rozmontuj",
   "IGUI_MBLD_Menu_Indoor": "Czy to się liczy jako wnętrze?",
   "IGUI_MBLD_Indoor_Closed": "Zamknięte ze wszystkich stron: tak",

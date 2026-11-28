@@ -929,7 +929,7 @@
   "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "C'est le dernier escalier d'entrée de ce sous-sol et quelqu'un est encore en bas : il serait bloqué. Attendez que tout le monde soit remonté.",
   "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Dernière entrée, quelqu'un en bas",
   "IGUI_MBLD_LastStair_Title": "Démonter le dernier escalier d'entrée ?",
-  "IGUI_MBLD_LastStair_Text": "C'est le dernier escalier d'entrée de ce sous-sol. Une fois démonté, il n'y a plus moyen de descendre, et l'ouverture sera comblée avec de la terre.",
+  "IGUI_MBLD_LastStair_Text": "C'est le dernier escalier d'entrée de ce sous-sol. Une fois démonté, il n'y a plus moyen de descendre, et l'ouverture sera comblée avec de la terre. Seuls les joueurs connectés en ce moment sont vérifiés. Quelqu'un qui s'est déconnecté au sous-sol y sera enfermé à son retour.",
   "IGUI_MBLD_LastStair_Ok": "Démonter",
   "IGUI_MBLD_Menu_Indoor": "Est-ce que ça compte comme intérieur ?",
   "IGUI_MBLD_Indoor_Closed": "Fermé de tous côtés : oui",

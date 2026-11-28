@@ -929,7 +929,7 @@
   "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "Es la última escalera de entrada de este sótano y todavía hay alguien abajo: se quedaría encerrado. Espera a que todos suban.",
   "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Última entrada, alguien abajo",
   "IGUI_MBLD_LastStair_Title": "¿Desarmar la última escalera de entrada?",
-  "IGUI_MBLD_LastStair_Text": "Es la última escalera de entrada de este sótano. Sin ella no hay forma de bajar, y la abertura se rellenará con tierra.",
+  "IGUI_MBLD_LastStair_Text": "Es la última escalera de entrada de este sótano. Sin ella no hay forma de bajar, y la abertura se rellenará con tierra. Solo se comprueba a los jugadores conectados ahora. Quien se haya desconectado en el sótano quedará atrapado al volver.",
   "IGUI_MBLD_LastStair_Ok": "Desarmar",
   "IGUI_MBLD_Menu_Indoor": "¿Esto cuenta como interior?",
   "IGUI_MBLD_Indoor_Closed": "Cerrado por todos lados: sí",

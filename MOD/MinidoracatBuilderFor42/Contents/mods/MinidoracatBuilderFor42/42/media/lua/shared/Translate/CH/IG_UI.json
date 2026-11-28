@@ -929,7 +929,7 @@
   "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "這是這個地下室最後一座入口樓梯，下面還有人，拆了就出不來。等大家上來再拆。",
   "IGUI_MBLD_UnbuildShort_LAST_STAIR": "最後一座入口、下面有人",
   "IGUI_MBLD_LastStair_Title": "拆掉最後一座入口樓梯？",
-  "IGUI_MBLD_LastStair_Text": "這是這個地下室最後一座入口樓梯。拆了以後就沒有路下去，洞口會補成泥土地。",
+  "IGUI_MBLD_LastStair_Text": "這是這個地下室最後一座入口樓梯。拆了以後就沒有路下去，洞口會補成泥土地。只會檢查目前在線上的玩家。有人在地下室下線的話，回來會被關在裡面。",
   "IGUI_MBLD_LastStair_Ok": "拆除",
   "IGUI_MBLD_Menu_Indoor": "這裡算室內嗎？",
   "IGUI_MBLD_Indoor_Closed": "四周有沒有圍起來：有",

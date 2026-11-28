@@ -929,7 +929,7 @@
   "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "この地下室の最後の入口階段で、まだ下に人がいます。取り壊すと出られなくなります。全員が上がってから取り壊してください。",
   "IGUI_MBLD_UnbuildShort_LAST_STAIR": "最後の入口、下に人がいる",
   "IGUI_MBLD_LastStair_Title": "最後の入口階段を取り壊しますか？",
-  "IGUI_MBLD_LastStair_Text": "この地下室の最後の入口階段です。取り壊すと下りる道がなくなり、穴は土で埋められます。",
+  "IGUI_MBLD_LastStair_Text": "この地下室の最後の入口階段です。取り壊すと下りる道がなくなり、穴は土で埋められます。確認するのは今オンラインのプレイヤーだけです。地下室でログアウトした人は、戻ったときに閉じ込められます。",
   "IGUI_MBLD_LastStair_Ok": "取り壊す",
   "IGUI_MBLD_Menu_Indoor": "ここは屋内？",
   "IGUI_MBLD_Indoor_Closed": "四方が囲まれているか：はい",

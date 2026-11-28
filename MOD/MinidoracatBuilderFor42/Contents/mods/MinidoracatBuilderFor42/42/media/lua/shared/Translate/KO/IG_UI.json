@@ -929,7 +929,7 @@
   "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "이 지하실의 마지막 입구 계단이고 아래에 아직 사람이 있습니다. 해체하면 나올 수 없습니다. 모두 올라온 뒤 해체하세요.",
   "IGUI_MBLD_UnbuildShort_LAST_STAIR": "마지막 입구, 아래에 사람 있음",
   "IGUI_MBLD_LastStair_Title": "마지막 입구 계단을 해체할까요?",
-  "IGUI_MBLD_LastStair_Text": "이 지하실의 마지막 입구 계단입니다. 해체하면 내려갈 길이 없어지고, 구멍은 흙으로 메워집니다.",
+  "IGUI_MBLD_LastStair_Text": "이 지하실의 마지막 입구 계단입니다. 해체하면 내려갈 길이 없어지고, 구멍은 흙으로 메워집니다. 지금 접속 중인 플레이어만 확인합니다. 지하실에서 접속을 끊은 사람은 돌아오면 그 안에 갇힙니다.",
   "IGUI_MBLD_LastStair_Ok": "해체",
   "IGUI_MBLD_Menu_Indoor": "여기는 실내인가요?",
   "IGUI_MBLD_Indoor_Closed": "사방이 막혀 있는지: 예",

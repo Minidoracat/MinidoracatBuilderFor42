@@ -929,7 +929,7 @@
   "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "Esta é a última escada de entrada deste porão e ainda há alguém lá embaixo, que ficaria preso. Espere todos subirem.",
   "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Última entrada, alguém embaixo",
   "IGUI_MBLD_LastStair_Title": "Desmontar a última escada de entrada?",
-  "IGUI_MBLD_LastStair_Text": "Esta é a última escada de entrada deste porão. Sem ela não há como descer, e a abertura será preenchida com terra.",
+  "IGUI_MBLD_LastStair_Text": "Esta é a última escada de entrada deste porão. Sem ela não há como descer, e a abertura será preenchida com terra. Só são verificados os jogadores online neste momento. Quem tiver saído do jogo no porão ficará lá preso ao voltar.",
   "IGUI_MBLD_LastStair_Ok": "Desmontar",
   "IGUI_MBLD_Menu_Indoor": "Isto conta como interior?",
   "IGUI_MBLD_Indoor_Closed": "Fechado por todos os lados: sim",

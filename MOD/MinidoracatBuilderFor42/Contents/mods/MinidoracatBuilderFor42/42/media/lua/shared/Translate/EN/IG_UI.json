@@ -929,7 +929,7 @@
   "IGUI_MBLD_UnbuildRefuse_LAST_STAIR": "This is the last entrance stair of this basement and someone is still down there. They would be trapped. Wait until everyone is out.",
   "IGUI_MBLD_UnbuildShort_LAST_STAIR": "Last entrance, someone below",
   "IGUI_MBLD_LastStair_Title": "Dismantle the last entrance stair?",
-  "IGUI_MBLD_LastStair_Text": "This is the last entrance stair of this basement. Once it is gone there is no way down, and the opening will be filled with dirt.",
+  "IGUI_MBLD_LastStair_Text": "This is the last entrance stair of this basement. Once it is gone there is no way down, and the opening will be filled with dirt. Only players who are online right now are checked. Anyone who logged out in the basement will be trapped there when they return.",
   "IGUI_MBLD_LastStair_Ok": "Dismantle",
   "IGUI_MBLD_Menu_Indoor": "Does this count as indoors?",
   "IGUI_MBLD_Indoor_Closed": "Enclosed on all sides: yes",
