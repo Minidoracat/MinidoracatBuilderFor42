@@ -277,9 +277,11 @@ local function footprint(entry, spr, w)
 end
 
 -- 一片佔的形狀，給轉向比對：{ { 種類, dx, dy, dz }… }（相對錨點），種類 "C"＝整格、"N"＝那格北邊那條邊、"W"＝西邊那條邊。
--- 配方：那一面每格的圖都是只佔一條格邊的（牆、門、窗這類，照配方的種類認那條邊，Entry.edges）就照邊，其他照那一面
--- 整塊（Recipes.span，和虛影外框、拖一排間距同一塊）。圖塊照 footprint 每格，佔格邊的種類照那條邊。沒有那一面回 nil
-local function outline(item, d, w)
+-- 配方：那一面每格的圖都是只佔一條格邊的（牆、門、窗這類，照配方的種類認那條邊，Entry.edges）就照邊；其他 whole 時照那一面
+-- 整塊（Recipes.span，和虛影外框、拖一排間距同一塊：有下一面時對位、turnExtent 的範圍），不是 whole 照每一格
+-- （Recipes.parts：有圖或會擋的格；沒有下一面時找替代面用：木炭窯左上空著，L 形轉過去和自己不一樣＝轉不了。照整塊比，
+-- 2×2 轉過去還是自己，會默默轉成同一面、沒有提示，E2E f1128plan5-sp3）。圖塊照 footprint 每格，佔格邊的種類照那條邊。沒有那一面回 nil
+local function outline(item, d, w, whole)
     local id, out = item.id, {}
     if id:sub(1, 7) == "recipe:" then
         local R = B.Recipes
@@ -297,9 +299,13 @@ local function outline(item, d, w)
             out[#out + 1] = { n and "N" or "W", c[1], c[2], c[3] }
         end
         if out then return out end
+        out = {}
+        if not whole then
+            for i, c in ipairs(parts) do out[i] = { "C", c[1], c[2], c[3] } end
+            return out
+        end
         local sw, sh = R.span(id, d)
         if not sw then return nil end
-        out = {}
         for x = 0, sw - 1 do
             for y = 0, sh - 1 do out[#out + 1] = { "C", x, y, 0 } end
         end
@@ -444,10 +450,10 @@ function PM.turnPiece(p, item)
         local pair = p.d == 5 and 0 or 5
         others[#others + 1], rets[#rets + 1] = pair, pair
     end
-    local from = outline(item, p.d, p.w)
+    local from = outline(item, p.d, p.w, true)
     if not from then return nil end
     local want = turned(from)
-    local to = nominal and outline(item, nominal, p.w)
+    local to = nominal and outline(item, nominal, p.w, true)
     if to then
         local dx, dy = shift(want, to)
         if dx then return nominal, dx, dy end
@@ -455,8 +461,10 @@ function PM.turnPiece(p, item)
         local bx, by = bounds(to)
         return nominal, ax - bx, ay - by
     end
+    -- 沒有下一面：照每一格找形狀一模一樣的面（配方照有圖或會擋的格；整塊比，左上空著的木炭窯會轉成自己）
+    want = turned(outline(item, p.d, p.w, false))
     for i, d in ipairs(others) do
-        to = outline(item, d, p.w)
+        to = outline(item, d, p.w, false)
         if to then
             local dx, dy = shift(want, to)
             if dx then return rets[i], dx, dy end
@@ -474,7 +482,7 @@ function PM.turnExtent(p, item)
         local entry = Entry.resolve(id)
         if not entry or entry.kind == "ramp" then return nil end
     end
-    local list = outline(item, p.d, p.w)
+    local list = outline(item, p.d, p.w, true)
     if not list or not list[1] then return nil end
     return bounds(list)
 end

@@ -21209,6 +21209,23 @@ end)()
         span = function(_, d) if d == 1 or d == 3 then return 1, 1 end end }
     check(PM.turnPiece({ d = 1 }, { id = "recipe:x" }) == 3 and PM.turnPiece({ d = 3 }, { id = "recipe:x" }) == 1
         and PM.turnPiece({ d = 2 }, { id = "recipe:x" }) == nil, "配方片照 Recipes.faces 循環；沒有的面回 nil")
+    -- 只有一面的 2×2 配方：左上空著（木炭窯，L 形）轉過去和自己不一樣＝轉不了；四格都有（照整塊）轉過去還是自己＝原面
+    -- （E2E f1128plan5-sp3：照整塊比時木炭窯默默轉成同一面、沒有「轉不了」提示）；範圍（turnExtent）仍照整塊
+    local blank = true
+    B.Recipes = { faces = function() return { n = 1, 2 } end, get = function() return { kind = "furniture" } end,
+        parts = function(_, d)
+            if d ~= 2 then return nil end
+            local out = { { 1, 0, 0, "pm_nope" }, { 0, 1, 0, "pm_nope" }, { 1, 1, 0, "pm_nope" } }
+            if not blank then table.insert(out, 1, { 0, 0, 0, "pm_nope" }) end
+            return out
+        end,
+        span = function(_, d) if d == 2 then return 2, 2 end end }
+    local pitD = PM.turnPiece({ d = 2 }, { id = "recipe:pit" })
+    local ex0, ey0, ex1, ey1 = PM.turnExtent({ d = 2 }, { id = "recipe:pit" })
+    blank = false
+    local fullD = PM.turnPiece({ d = 2 }, { id = "recipe:pit" })
+    check(pitD == nil and fullD == 2 and ex0 == 0 and ey0 == 0 and ex1 == 2 and ey1 == 2,
+        "配方只有一面：左上空著的 L 形轉不了（回 nil）、四格都有的轉回原面；範圍照整塊 2×2")
     B.Recipes = { faces = function() return nil end }
 
     -- 虛影：一幀最多 512 片、近的先；完成的不畫；隱藏時只畫閃的
