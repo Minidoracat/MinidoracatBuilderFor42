@@ -35779,7 +35779,12 @@ end)()
         return s
     end
     local function obj(spr) return { getSprite = function() return spr end, isFascia = function() return false end } end
-    local defH, defG = { name = "H" }, { name = "G" }
+    -- BuildingDef 外框：getAssociatedBuildingAt 的範圍是 x-1..x2、y-1..y2（IsoMetaChunk.java:312-329）
+    local function bdef(name, x, y, x2, y2)
+        return { name = name, getX = function() return x end, getY = function() return y end,
+            getX2 = function() return x2 end, getY2 = function() return y2 end }
+    end
+    local defH, defG = bdef("H", 300, 300, 306, 306), bdef("G", 321, 301, 322, 302)
     local H = { getDef = function() return defH end, isEntirelyEmptyOutside = function() return false end }
     local G = { getDef = function() return defG end, isEntirelyEmptyOutside = function() return false end }
     -- H：一樓 300..305 × 300..305，屋頂 2 片在 z1，封板在 z0（依附 301,301,1）；同層屋頂一片在 z0
@@ -35820,13 +35825,14 @@ end)()
     mk(290, 310, 0) mk(296, 296, 0) mk(350, 350, 0) mk(304, 304, -1)
 
     local px, py, pz, now, amb = 304, 304, 0, 5000000, 1
-    local scans, deep = 0, 0
+    local scans, deep, corner = 0, 0, 0
     local p = { getX = function() return px + 0.5 end, getY = function() return py + 0.5 end, getZ = function() return pz end,
         isAsleep = function() return false end, getPlayerNum = function() return 0 end }
     local cellObj = {
         getGridSquare = function(_, x, y, z)
-            if x == px - 20 and y == py - 20 and z == pz + 1 then scans = scans + 1 end
-            if x == px - 20 and y == py - 20 and z == pz + 3 then deep = deep + 1 end
+            if x == px and y == py and z == pz + 1 then scans = scans + 1 end
+            if x == px and y == py and z == pz + 3 then deep = deep + 1 end
+            if x == px - 20 and y == py - 20 and z == pz + 1 then corner = corner + 1 end
             return W[key(x, y, z)]
         end,
         getChunkMap = function() return nil end,
@@ -35915,7 +35921,7 @@ end)()
     amb = 1
 
     -- 4. 換格才掃
-    scans = 0
+    scans, corner = 0, 0
     for _ = 1, 4 do now = now + 600 render() end
     check(scans == 0, "站著不動、不拿游標：不重掃（" .. scans .. "）")
     px = 303 now = now + 600 render()
@@ -35924,6 +35930,7 @@ end)()
     check(scans == 1, "再換格但離上次掃描不到 500 ms：不掃（" .. scans .. "）")
     now = now + 600 render()
     check(scans == 2, "滿 500 ms：補掃（" .. scans .. "）")
+    check(corner == 0, "只收起建築：那幾棟關聯範圍外的格不拿出來看（" .. corner .. "）")
     px = 304 now = now + 600 render()
 
     -- 5. 拆掉（OnTileRemoved）與蓋好（RS.touch）之後重掃
@@ -36006,7 +36013,7 @@ end)()
     W[key(303, 303, 1)].has = hasB
 
     -- 9e. 清單滿 400 片：留下離玩家近的，不是掃描順序前面的
-    local defK = { name = "K" }
+    local defK = bdef("K", 401, 401, 430, 430)
     local K = { getDef = function() return defK end, isEntirelyEmptyOutside = function() return false end }
     local kSpr = piece("roofs_urk_01_0", 42130, { "solidfloor" })
     for x = 400, 430 do
@@ -36027,11 +36034,13 @@ end)()
     mk(470, 470, 0)
     mk(471, 471, 1, { slope = true, floor = {}, objs = { obj(roof("uro_01_8", 42128)) } })
     px, py = 470, 470
+    corner = 0
     now = now + 600 render()
     check(names() == "uro_01_8" and whys("orphan"), "孤立結構在玩家上一層右下一格：畫（" .. names() .. "）")
+    check(corner == 1, "有孤立結構：整個半徑都看（" .. corner .. "）")
 
     -- 9g. 左濾鏡碰到建築就不算右濾鏡（FBORenderCutaways.java:621-626）：只在右邊掃描線上的那棟，左邊沒有建築時才畫
-    local defR, defL = { name = "R" }, { name = "L" }
+    local defR, defL = bdef("R", 521, 520, 521, 520), bdef("L", 520, 521, 520, 521)
     local Rb = { getDef = function() return defR end, isEntirelyEmptyOutside = function() return false end }
     local Lb = { getDef = function() return defL end, isEntirelyEmptyOutside = function() return false end }
     mk(520, 520, 0)
