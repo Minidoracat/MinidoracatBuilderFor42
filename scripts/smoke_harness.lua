@@ -38358,6 +38358,36 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
     set({ Items = "pc_chair_01_0|Base.Plank:5;pc_chair_01_1|Base.Plank:7" })
     check(Policy.override(ch[2], "pc_chair_01_0").items["Base.Plank"] == 7
         and Policy.override(ch[3], "pc_chair_01_0").items["Base.Plank"] == 5, "覆寫：先照放的那張、沒有再照請求的那張")
+    -- 管理頁驗草稿（Policy.check）：每次重算、不動現行設定的快取
+    local live = Policy.parse(sb.Items)
+    local draft, dbad = Policy.check("pw_wall_01_0|admin;bogus_01_0|admin")
+    check(draft["pw_wall_01_0"].who == "admin" and #dbad == 1 and dbad[1].why == "NAME", "草稿：合法的收、壞的列出")
+    check(Policy.parse(sb.Items) == live, "驗過草稿後現行設定的快取還是同一份")
+    local again = Policy.check(sb.Items)
+    check(again ~= live and again["pc_chair_01_1"].items["Base.Plank"] == 7, "Policy.check 每次給新表、內容同現行")
+    -- 拆除預覽（拿不到退料表時照現在的價估）也照覆寫
+    set({ Items = "pw_wall_01_0|Base.Plank:3+Base.Nails:2" })
+    sb.CostMultiplier = 2
+    local est, guessed = MinidoracatBuilder.Dismantle.estimateRefund({ getSprite = function() return wA end }, "wall")
+    check(guessed and est["Base.Plank"] == 6 and est["Base.Nails"] == 4, "拆除預覽：照覆寫 × 倍率 2 估 6＋4")
+    local auto = Cost.forCells("wall", { wB }, 2)[1].items
+    est = MinidoracatBuilder.Dismantle.estimateRefund({ getSprite = function() return wB end }, "wall")
+    check(est["Base.Plank"] == auto["Base.Plank"], "拆除預覽：沒覆寫的照自動價")
+    sb.CostMultiplier = 1
+    -- 藍圖規劃：非管理員看只給管理員的項目＝歸「關掉」那組、細節 ADMIN_ONLY；管理員照常（角色變了快取重算）
+    set({ Items = "pw_wall_01_0|admin" })
+    local keepC, keepS, keepSP, cap = isClient, isServer, getSpecificPlayer, false
+    isClient, isServer = function() return true end, function() return false end
+    getSpecificPlayer = function()
+        return { getRole = function() return { hasCapability = function(_, c) return cap and c == Capability.UseBuildCheat end } end }
+    end
+    local PC = MinidoracatBuilder.PlanCheck
+    local pst, pcode = PC.item("pw_wall_01_0")
+    check(pst == "off" and pcode == "ADMIN_ONLY" and PC.item("po_wall_01_0") == "ok",
+        "藍圖：非管理員的只給管理員項目歸關掉那組（ADMIN_ONLY），別張照常")
+    cap = true
+    check(PC.item("pw_wall_01_0") == "ok", "藍圖：是管理員就照常算可以蓋")
+    isClient, isServer, getSpecificPlayer = keepC, keepS, keepSP
 
     set({})
     for _, k in ipairs(KEYS) do sb[k] = saved[k] end

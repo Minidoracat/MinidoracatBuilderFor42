@@ -108,31 +108,41 @@ function Policy.floorOf(kind, sprites)
     return Cost.sum(Cost.forCells(kind, sprites, 0)).items
 end
 
--- 整份字串 → map＝{ [圖名]＝rec }（只收合法的）, bad＝{ { part, why, detail }… }（給管理頁標出來）。
--- 依字串快取：沙盒沒變就回同一份
-local lastRaw, lastMap, lastBad
-function Policy.parse(raw)
-    raw = raw or ""
-    if raw == lastRaw then return lastMap, lastBad end
+-- 整份字串 → map＝{ [圖名]＝rec }（只收合法的）, bad＝{ { part, why, detail }… }（給管理頁標出來）。log＝壞筆、重複各記一行
+local function build(raw, log)
     local map, bad = {}, {}
-    for part in raw:gmatch("[^;]+") do
+    for part in (raw or ""):gmatch("[^;]+") do
         part = trim(part)
         if part ~= "" then
             local rec, why = Policy.read(part)
             local ok, detail
             if rec then ok, why, detail = Policy.validate(rec) end
             if ok then
-                if map[rec.name] then print(LOG .. "duplicate " .. rec.name .. ", the later one wins") end
+                if log and map[rec.name] then print(LOG .. "duplicate " .. rec.name .. ", the later one wins") end
                 map[rec.name] = rec
             else
                 bad[#bad + 1] = { part = part, why = why, detail = detail }
-                print(LOG .. "skipped '" .. part .. "' (" .. tostring(why) .. (detail and (" " .. tostring(detail)) or "") .. ")")
+                if log then
+                    print(LOG .. "skipped '" .. part .. "' (" .. tostring(why) .. (detail and (" " .. tostring(detail)) or "") .. ")")
+                end
             end
         end
     end
-    lastRaw, lastMap, lastBad = raw, map, bad
     return map, bad
 end
+
+-- 現行設定用：依字串快取（沙盒沒變就回同一份，別改回傳的表）
+local lastRaw, lastMap, lastBad
+function Policy.parse(raw)
+    raw = raw or ""
+    if raw == lastRaw then return lastMap, lastBad end
+    lastMap, lastBad = build(raw, true)
+    lastRaw = raw
+    return lastMap, lastBad
+end
+
+-- 管理頁驗草稿用：每次重算、不動 parse 的快取、不記 log（回傳的表可以改）
+function Policy.check(raw) return build(raw, false) end
 
 -- 表的鍵照字串排好（Kahlua 不用 table.sort，同 Store.sorted；管理頁存檔時才跑，幾百筆插入排序夠快）
 local function sortedKeys(t)
