@@ -987,5 +987,6 @@
   "IGUI_MBLD_Refuse_DIG_SHUT": "Pour une entrée supplémentaire, la case devant le pied de l'escalier doit mener au reste du sous-sol. Des murs ou des côtés d'escalier la coupent, et en bas on ne pourrait pas sortir. Ouvrez-la d'abord vers le sous-sol, ou placez l'escalier ailleurs.",
   "IGUI_MBLD_OrphanFixed": "À proximité, le mod de tiles utilisé par des portes ou rideaux à %1 endroit(s) a été retiré. Les portes ont été remplacées automatiquement par des portes en bois du jeu de base, et les rideaux sont tombés au sol sous forme de draps.",
   "IGUI_MBLD_Roofs_Always": "Toits de votre étage : toujours affichés",
-  "IGUI_MBLD_Roofs_Default": "Toits de votre étage : comme dans le jeu de base"
+  "IGUI_MBLD_Roofs_Default": "Toits de votre étage : comme dans le jeu de base",
+  "IGUI_MBLD_PlanFloorSwap": "Un seul sol par case : %1 pièces de sol prévues avant ont été retirées."
 }
