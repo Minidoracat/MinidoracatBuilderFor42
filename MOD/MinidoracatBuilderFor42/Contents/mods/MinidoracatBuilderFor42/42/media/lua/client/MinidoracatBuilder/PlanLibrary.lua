@@ -590,7 +590,7 @@ function L.details(e)
     if not h then return { { getText("IGUI_MBLD_Lib_Reading"), "textMuted" } } end
     local out = { { getText("IGUI_MBLD_Lib_Line", h.name ~= "" and h.name or e.file, tostring(h.n), e.file), "text" } }
     if h.pos then
-        out[#out + 1] = { getText("IGUI_MBLD_Lib_Pos", tostring(h.pos[1]), tostring(h.pos[2]), tostring(h.pos[3])), "textMuted" }
+        out[#out + 1] = { getText("IGUI_MBLD_Lib_Pos", tostring(h.pos[1]), tostring(h.pos[2]), Messages.floor(h.pos[3])), "textMuted" }
     end
     for _, ln in ipairs(L.describe(L.summary(h.items), false)) do out[#out + 1] = ln end
     return out

@@ -1812,7 +1812,7 @@ local function buildBar(UI)
         btn("IGUI_MBLD_PlanUndo", PM.undo)
         btn("IGUI_MBLD_PlanRedo", PM.redo)
         btn("IGUI_MBLD_PlanDown", function() PM.setLevel((S.level or 0) - 1) end)
-        text(getText("IGUI_MBLD_PlanFloor", "-32"), function() return getText("IGUI_MBLD_PlanFloor", tostring((S.level or 0) + 1)) end)
+        text(Messages.floor(-32), function() return Messages.floor(S.level or 0) end)
         btn("IGUI_MBLD_PlanUp", function() PM.setLevel((S.level or 0) + 1) end)
         newRow()
         -- 快到單張上限變色（九成）

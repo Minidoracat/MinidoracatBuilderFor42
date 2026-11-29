@@ -9578,6 +9578,24 @@ print("情境四十：2026-11-07 Workshop 回饋：拖一排原版兩張一組�
     Cursor.hook.layer = realLayer
     Joypad = realPad
     check(edgeOk and others, "格邊種類能換層（換層鍵換到上一層、手把 X 換回來、X 提示有字）；家具、窗簾、牆面疊圖、容器不能")
+    -- 樓層一律寫「N 樓」（世界層＋1）；地下寫「地下 N 層」，不出現 0 或負數樓。換層提示寫按下去會蓋到幾樓
+    local realText = getText
+    getText = function(k, ...)
+        local a = { ... }
+        return #a == 0 and k or k .. "(" .. table.concat(a, ",") .. ")"
+    end
+    local M = MinidoracatBuilder.Messages
+    local fl = setmetatable({ entry = { kind = "wall" }, up = false, kz = 1, kdz = 0 }, { __index = Cursor })
+    local pUp = fl:getXPrompt()
+    fl.up, fl.kdz = true, 1
+    local pHere = fl:getXPrompt()
+    local fresh = setmetatable({ entry = { kind = "wall" }, up = true, character = { getZ = function() return 2.4 end } },
+        { __index = Cursor })
+    check(M.floor(0) == "IGUI_MBLD_PlanFloor(1)" and M.floor(-1) == "IGUI_MBLD_FloorUnder(1)" and M.floor(2.7) == "IGUI_MBLD_PlanFloor(3)"
+        and pUp == "IGUI_MBLD_PadLayerUp(IGUI_MBLD_PlanFloor(3))" and pHere == "IGUI_MBLD_PadLayerHere(IGUI_MBLD_PlanFloor(2))"
+        and fresh:getXPrompt() == "IGUI_MBLD_PadLayerHere(IGUI_MBLD_PlanFloor(3))",
+        "樓層字：地面＝1 樓、地下 1 層；站在 2 樓時提示寫改蓋 3 樓、改回 2 樓（" .. tostring(pUp) .. " / " .. tostring(pHere) .. "）")
+    getText = realText
     getCore, getKeyName, Keyboard, KeybindId = realCore2, realKeyName, realKb, realKid
     sb.MaxCellsPerDrag = realMax
 end)()

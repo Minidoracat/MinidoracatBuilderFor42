@@ -538,10 +538,17 @@ function Cursor:onJoypadPressButton(joypadIndex, joypadData, button)
     ISBuildingObject.onJoypadPressButton(self, joypadIndex, joypadData, button)
 end
 
+-- 換層鍵會改蓋到哪一樓：現在蓋在 kz＋kdz（滑鼠那格往上幾層），self.up 時按下回到滑鼠那層，否則往上一層
+local function layerTarget(self)
+    local c, dz = self.character, self.kdz or (self.up and 1 or 0)
+    local z = (self.kz or c and math.floor(c:getZ()) or 0) + dz -- 還沒 isValid 過（手把提示先問）用角色那層
+    return Messages.floor(self.up and z - 1 or z + 1)
+end
+
 -- 原版按鈕提示列照拖曳物件的 getXPrompt 顯示 X（ISButtonPrompt.lua:1012-1013）
 function Cursor:getXPrompt()
     if not (self.entry and layerable(self.entry.kind)) or hook("layer", self) ~= nil then return nil end
-    return getText(self.up and "IGUI_MBLD_PadLayerHere" or "IGUI_MBLD_PadLayerUp")
+    return getText(self.up and "IGUI_MBLD_PadLayerHere" or "IGUI_MBLD_PadLayerUp", layerTarget(self))
 end
 
 function Cursor:getLBPrompt()
@@ -1071,7 +1078,8 @@ function Cursor:texts()
             parts[#parts + 1] = getText("IGUI_MBLD_HintRotate", self.rotateName)
         end
         if layerable(self.entry.kind) then
-            parts[#parts + 1] = Cursor.keyText(getText(self.up and "IGUI_MBLD_HintLayerHere" or "IGUI_MBLD_HintLayerUp"))
+            parts[#parts + 1] = Cursor.keyText(getText(self.up and "IGUI_MBLD_HintLayerHere" or "IGUI_MBLD_HintLayerUp",
+                layerTarget(self)))
         end
         parts[#parts + 1] = getText("IGUI_MBLD_HintCancel")
         hint = table.concat(parts, getText("IGUI_MBLD_HintSep"))
