@@ -987,5 +987,10 @@
   "IGUI_MBLD_Refuse_DIG_SHUT": "Przy dodatkowym wejściu pole przed końcem schodów musi prowadzić do reszty piwnicy. Teraz odcinają je ściany lub boki schodów, więc na dole nie da się wyjść. Najpierw połącz je z piwnicą albo postaw schody gdzie indziej.",
   "IGUI_MBLD_OrphanFixed": "W pobliżu usunięto mod z kafelkami, którego używały drzwi lub zasłony (miejsca: %1). Drzwi zostały automatycznie zamienione na zwykłe drewniane, a zasłony leżą na ziemi jako prześcieradła.",
   "IGUI_MBLD_Roofs_Always": "Dachy na twoim piętrze: zawsze widoczne",
-  "IGUI_MBLD_Roofs_Default": "Dachy na twoim piętrze: jak w podstawowej grze"
+  "IGUI_MBLD_Roofs_Default": "Dachy na twoim piętrze: jak w podstawowej grze",
+  "IGUI_MBLD_From_Carried": "Przy sobie %1",
+  "IGUI_MBLD_From_Ground": "Na ziemi %1",
+  "IGUI_MBLD_From_Boxes": "Pojemniki obok %1",
+  "IGUI_MBLD_From_BoxRule": "Pojemniki obok: pola wokół ciebie, w zasięgu i niezamknięte.",
+  "IGUI_MBLD_From_BoxUse": "Weźmie z pojemników obok: %1"
 }

@@ -987,5 +987,10 @@
   "IGUI_MBLD_Refuse_DIG_SHUT": "Para uma entrada extra, o quadrado à frente do pé da escada tem de dar para o resto do porão. Agora paredes ou lados de escada isolam-no, e lá em baixo não daria para sair. Abra-o primeiro para o porão ou ponha a escada noutro sítio.",
   "IGUI_MBLD_OrphanFixed": "Por perto, foi removido o mod de tiles usado por portas ou cortinas em %1 sítio(s). As portas foram trocadas automaticamente por portas de madeira do jogo base e as cortinas caíram no chão como lençóis.",
   "IGUI_MBLD_Roofs_Always": "Telhados do seu andar: sempre visíveis",
-  "IGUI_MBLD_Roofs_Default": "Telhados do seu andar: como no jogo base"
+  "IGUI_MBLD_Roofs_Default": "Telhados do seu andar: como no jogo base",
+  "IGUI_MBLD_From_Carried": "No inventário %1",
+  "IGUI_MBLD_From_Ground": "No chão %1",
+  "IGUI_MBLD_From_Boxes": "Contentores próximos %1",
+  "IGUI_MBLD_From_BoxRule": "Contentores próximos: as casas à tua volta, ao teu alcance e sem fechadura.",
+  "IGUI_MBLD_From_BoxUse": "Vai usar dos contentores próximos: %1"
 }
