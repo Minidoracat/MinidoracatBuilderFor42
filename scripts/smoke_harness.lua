@@ -6570,6 +6570,43 @@ print("情境二十七：沙盒「殭屍打不壞」「殭屍敲不破門」「�
     check(at115 == 58 and at41[1] == 100 and at41[2] == 62 and lc.boxes[1].cap == 50 and lr.boxes[2].cap == 15,
         "讀檔、容器：.5 邊界照四捨五入進位（50×1.15＝58、冷凍庫 15×4.1＝62）")
 
+    -- issue #9：倍率 1 不接管；別的 MOD 升級過的跳過；改回 1 只還原本 MOD 寫過（builderCap）的
+    engineSq(94, 94)
+    local C1 = put(9, "zp_crate_01_0", 94, 94)
+    local u1 = loaded("IsoThumpable", crateS, { thump = true, boxes = { box("crate", 77) } }) -- 第三個 MOD 改過、沒有認得的記號
+    load({ u1 })
+    check(C1 and C1.sentCaps and C1.sentCaps[1] == 50 and C1.md.builderCap == nil and u1.boxes[1].cap == 77
+        and u1.md.builderCap == nil and lc.md.builderCap == nil,
+        "容器、倍率 1：建造與讀檔都不寫容量、不記號（別人改成 77 的照舊；上面改回 1 的清掉記號）")
+
+    local cc = loaded("IsoThumpable", crateS, { thump = true, boxes = { box("crate", 80) } })
+    cc.md.CCStorageTier, cc.md.CCStorageCapacity = 2, 80 -- Customizable Containers 升級（TieredStorageHandling.lua:1226-1228）
+    local us = loaded("IsoThumpable", fridgeS, { thump = true, boxes = { box("fridge", 40), box("freezer", 30) } })
+    us.md.UpgradeableStorage_Bonus_1, us.md.UpgradeableStorage_BaseCapacity_1 = 1, 15 -- Upgradeable Storage 只升冷凍庫
+    local us0 = loaded("IsoThumpable", crateS, { thump = true, boxes = { box("crate", 50) } })
+    us0.md.UpgradeableStorage_Bonus_0 = 0 -- 獎勵 0、沒有 BaseCapacity：沒升級，照算
+    local usb = loaded("IsoThumpable", crateS, { thump = true, boxes = { box("crate", 60) } })
+    usb.md.UpgradeableStorage_BaseCapacity_0 = 60 -- 只有 BaseCapacity：它包過的 getCapacity 照這個值，也算它管
+    local mc = loaded("IsoThumpable", crateS, { thump = true, boxes = { box("crate", 100) } }) -- 已經是目標值：也要補記號
+    local cl = loaded("IsoThumpable", crateS, { thump = true, boxes = { box("crate", 50) } })
+    sb.ContainerCapacityMultiplier = 2
+    load({ cc, us, us0, mc, usb })
+    local wasClient = isClient
+    isClient = function() return true end
+    load({ cl })
+    isClient = wasClient
+    check(cc.boxes[1].cap == 80 and cc.md.builderCap == nil and us.boxes[1].cap == 40 and us.boxes[2].cap == 30
+        and us.md.builderCap == nil and us0.boxes[1].cap == 100 and us0.md.builderCap == true and usb.boxes[1].cap == 60
+        and mc.boxes[1].cap == 100 and mc.md.builderCap == true and cl.boxes[1].cap == 100 and cl.md.builderCap == nil,
+        "容器、倍率 2：帶 CCStorageTier 或 UpgradeableStorage 升級記號的整個跳過；其餘照寫並記號（等於目標值也記），客戶端不寫記號")
+
+    u1.boxes[1].cap = 77
+    sb.ContainerCapacityMultiplier = nil
+    load({ cc, us, us0, mc, u1 })
+    check(us0.boxes[1].cap == 50 and us0.md.builderCap == nil and mc.boxes[1].cap == 50 and mc.md.builderCap == nil
+        and u1.boxes[1].cap == 77 and cc.boxes[1].cap == 80 and us.boxes[2].cap == 30,
+        "容器、改回 1：有 builderCap 記號的還原成圖塊原值並清記號；沒記號的（77）、別的 MOD 升級過的不動")
+
     -- 插入位置（42.22.2 原版 fenceOrWall／door OnCreate，buildRecipeCode.lua:625-658）：格上已有地板與家具時，牆插在
     -- 最後一個地板後面（和原版蓋的順序一樣），門插在同方向門框後面
     local function obj(spr) return { getProperties = function() return spr:getProperties() end,

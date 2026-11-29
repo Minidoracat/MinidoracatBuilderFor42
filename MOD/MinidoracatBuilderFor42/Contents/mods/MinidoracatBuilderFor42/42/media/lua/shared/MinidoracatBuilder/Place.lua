@@ -2203,15 +2203,35 @@ end
 -- 沙盒「容器容量倍率」（ContainerCapacityMultiplier）：圖塊寫的容量 × 倍率（四捨五入），最多 100：世界容器的 getCapacity 夾在
 -- 100（ItemContainer.java:170），伺服器搬東西照它檢查（TransactionManager.java:247-253,272-278），設更大也放不進去。原本的容量
 -- 照引擎建容器的算法（IsoObject.java:5272-5291；沒寫時一般 50、冷凍庫 15，ItemContainer.java:93）；認不出來的不動，本來就 ≥100 的
--- 算出來也是 100，和 getCapacity 一樣，不動。容量隨存檔（ItemContainer.java:2487,2506）。建造時在送給玩家之前設，讀檔時兩端照目前的值重設
+-- 算出來也是 100，和 getCapacity 一樣，不動。容量隨存檔（ItemContainer.java:2487,2506）。建造時在送給玩家之前設，讀檔時兩端照目前的值重設。
+-- 倍率 1 不接管：不寫容量，只把有 builderCap 記號（本 MOD 照倍率寫過）的改回圖塊原值、清記號。別的 MOD 升級過的容器整個跳過，
+-- 否則每次讀格子都把它們的容量蓋回去（issue #9）。記號只由伺服器（單人那一端）寫：客戶端拿到的是伺服器送來的物件與 modData
+local function upgraded(md, n)
+    -- Customizable Containers（2719850086）：升級時寫 CCStorageTier（TieredStorageHandling.lua:1226-1228），只在開局、讀檔、
+    -- OnObjectAdded 重套（:1952-1954），走遠再回來不重套
+    if md.CCStorageTier ~= nil then return true end
+    -- Upgradeable Storage（3636241120）：每個容器 i 記 _Bonus_<i>、_BaseCapacity_<i>（UpgradeableStorage_Config.lua:79,132）；
+    -- 有 BaseCapacity 時它包過的 getCapacity 就照它算（UpgradeableStorage_Server.lua:184-206）
+    for i = 0, n - 1 do
+        if md["UpgradeableStorage_BaseCapacity_" .. i] ~= nil or (tonumber(md["UpgradeableStorage_Bonus_" .. i]) or 0) > 0 then
+            return true
+        end
+    end
+    return false
+end
+
 function Place.fitContainers(obj)
     local n = obj:getContainerCount()
     if n == 0 then return end
     local spr = obj:getSprite()
     local p = spr and spr:getProperties()
     if not p then return end
+    local md = obj:hasModData() and obj:getModData()
+    if md and upgraded(md, n) then return end
     -- 倍率照百分之一取整、再用整數算四捨五入：二進位存不準的倍率直接乘，會在 .5 邊界少一格（50×1.15、15×4.1；滑桿一格 0.1 也會碰到）
     local m = math.floor((tonumber(Entry.settings().ContainerCapacityMultiplier) or 1) * 100 + 0.5)
+    if m == 100 and not (md and md.builderCap) then return end -- 倍率 1 套下面同一條算式就是圖塊原值
+    local mine = false
     for i = 0, n - 1 do
         local c = obj:getContainerByIndex(i)
         local base
@@ -2221,10 +2241,13 @@ function Place.fitContainers(obj)
             base = tonumber(p:get("FreezerCapacity")) or 15
         end
         if base then
+            mine = true
             local want = math.min(100, math.floor((base * m + 50) / 100))
             if c:getCapacity() ~= want then c:setCapacity(want) end
         end
     end
+    -- 容量本來就等於算出來的值也記：舊存檔讀進來才補得到記號
+    if mine and not isClient() then obj:getModData().builderCap = m ~= 100 or nil end
 end
 
 -- ---------------------------------------------------------------- 空圖門、窗簾（圖塊包拿掉之後）

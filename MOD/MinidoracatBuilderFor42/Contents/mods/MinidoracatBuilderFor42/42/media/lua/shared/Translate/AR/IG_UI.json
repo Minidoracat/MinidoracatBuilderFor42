@@ -987,5 +987,6 @@
   "IGUI_MBLD_Refuse_DIG_SHUT": "Para una entrada adicional, la casilla frente al pie de la escalera tiene que dar al resto del sótano. Ahora la cortan paredes o los lados de una escalera, y abajo no podrías salir. Ábrela primero hacia el sótano o pon la escalera en otro sitio.",
   "IGUI_MBLD_OrphanFixed": "Cerca se quitó el mod de tiles que usaban puertas o cortinas en %1 lugar(es). Las puertas se cambiaron solas por puertas de madera del juego base y las cortinas quedaron en el suelo como sábanas.",
   "IGUI_MBLD_Roofs_Always": "Techos de tu planta: siempre visibles",
-  "IGUI_MBLD_Roofs_Default": "Techos de tu planta: como en el juego base"
+  "IGUI_MBLD_Roofs_Default": "Techos de tu planta: como en el juego base",
+  "IGUI_MBLD_Admin_CapacityNote": "En 1, este mod no administra la capacidad de los contenedores."
 }

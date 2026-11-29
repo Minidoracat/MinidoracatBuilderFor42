@@ -987,5 +987,6 @@
   "IGUI_MBLD_Refuse_DIG_SHUT": "Ek bir giriş için merdiven dibinin önündeki kare bodrumun geri kalanına açılmalı. Şu an duvarlar ya da merdiven yanları onu ayırıyor, aşağıda çıkamazsın. Önce onu bodruma aç ya da merdiveni başka yere koy.",
   "IGUI_MBLD_OrphanFixed": "Yakında, %1 yerdeki kapı veya perdelerin kullandığı tile modu kaldırıldı. Kapılar otomatik olarak oyunun ahşap kapılarıyla değiştirildi, perdeler çarşaf olarak yere düştü.",
   "IGUI_MBLD_Roofs_Always": "Katındaki çatılar: hep görünür",
-  "IGUI_MBLD_Roofs_Default": "Katındaki çatılar: oyunun normal hâli"
+  "IGUI_MBLD_Roofs_Default": "Katındaki çatılar: oyunun normal hâli",
+  "IGUI_MBLD_Admin_CapacityNote": "1 olduğunda bu mod konteyner kapasitesini yönetmez."
 }

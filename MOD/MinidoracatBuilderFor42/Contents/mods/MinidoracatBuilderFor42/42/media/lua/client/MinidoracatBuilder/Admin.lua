@@ -50,7 +50,8 @@ Admin.RULES = {
     { key = "RecipeMaterials", kind = "bool", default = false },
     { key = "ZombieProof", kind = "bool", default = false },
     { key = "ZombieProofDoors", kind = "bool", default = false },
-    { key = "ContainerCapacityMultiplier", kind = "number", min = 1, max = 10, step = 0.1, default = 1 },
+    { key = "ContainerCapacityMultiplier", kind = "number", min = 1, max = 10, step = 0.1, default = 1,
+        note = "IGUI_MBLD_Admin_CapacityNote" }, -- 說明前多一句：設成 1 就不接管
     { key = "AllowAutoBuild", kind = "bool", default = true },
 }
 local TABS = { "kinds", "sources", "tilesets", "rules" }
@@ -627,7 +628,9 @@ function Panel:buildRules(pane)
         box:addChild(ctl)
         self.ruleCtl[key] = ctl
         y = y + ctl.height + 2
-        for _, line in ipairs(paragraphs(UI, getText(name .. "_tooltip"), cw, font)) do
+        local desc = getText(name .. "_tooltip")
+        if r.note then desc = getText(r.note) .. "\n" .. desc end
+        for _, line in ipairs(paragraphs(UI, desc, cw, font)) do
             texts[#texts + 1] = { s = line, y = y, c = self.colors.textMuted }
             y = y + fh
         end

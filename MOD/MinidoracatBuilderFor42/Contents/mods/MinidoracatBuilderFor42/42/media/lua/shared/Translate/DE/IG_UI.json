@@ -987,5 +987,6 @@
   "IGUI_MBLD_Refuse_DIG_SHUT": "Für einen zusätzlichen Eingang muss die Kachel vor dem Treppenende in den restlichen Keller führen. Gerade schneiden Wände oder Treppenseiten sie ab, unten käme man nicht heraus. Zuerst zum Keller hin öffnen oder die Treppe woanders setzen.",
   "IGUI_MBLD_OrphanFixed": "In der Nähe wurde der Kachel-Mod entfernt, den Türen oder Vorhänge an %1 Stelle(n) benutzt haben. Die Türen wurden automatisch durch normale Holztüren ersetzt, die Vorhänge liegen als Laken auf dem Boden.",
   "IGUI_MBLD_Roofs_Always": "Dächer deiner Etage: immer sichtbar",
-  "IGUI_MBLD_Roofs_Default": "Dächer deiner Etage: wie im Grundspiel"
+  "IGUI_MBLD_Roofs_Default": "Dächer deiner Etage: wie im Grundspiel",
+  "IGUI_MBLD_Admin_CapacityNote": "Bei 1 verwaltet dieser Mod die Behälterkapazität nicht."
 }
