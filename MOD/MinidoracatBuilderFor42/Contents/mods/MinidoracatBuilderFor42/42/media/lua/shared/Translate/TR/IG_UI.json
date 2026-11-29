@@ -1004,5 +1004,6 @@
   "IGUI_MBLD_Refuse_ADMIN_ONLY": "Bu öğeyi yalnızca adminler inşa edebilir. Bir adminden inşa etmesini iste ya da başka bir öğe seç.",
   "IGUI_MBLD_Why_ADMIN_ONLY": "Bu öğeyi yalnızca adminler inşa edebilir. Bir adminden inşa etmesini iste ya da başka bir öğe seç.",
   "IGUI_MBLD_Why_DISABLED_ITEM": "Sunucu admini bu öğeyi kapattı. Başka bir öğe seç.",
-  "IGUI_MBLD_Detail_ServerSet": "Bu öğenin malzemelerini veya becerisini sunucu admini belirledi."
+  "IGUI_MBLD_Detail_ServerSet": "Bu öğenin malzemelerini veya becerisini sunucu admini belirledi.",
+  "IGUI_MBLD_Admin_CapacityNote": "1 olduğunda bu mod konteyner kapasitesini yönetmez."
 }

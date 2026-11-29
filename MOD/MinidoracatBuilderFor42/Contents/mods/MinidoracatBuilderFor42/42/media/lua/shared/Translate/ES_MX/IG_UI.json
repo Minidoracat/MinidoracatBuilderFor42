@@ -1004,5 +1004,6 @@
   "IGUI_MBLD_Refuse_ADMIN_ONLY": "Solo los admins pueden construir este elemento. Pide a un admin que lo construya o elige otro elemento.",
   "IGUI_MBLD_Why_ADMIN_ONLY": "Solo los admins pueden construir este elemento. Pide a un admin que lo construya o elige otro elemento.",
   "IGUI_MBLD_Why_DISABLED_ITEM": "El admin del servidor desactivó este elemento. Elige otro elemento.",
-  "IGUI_MBLD_Detail_ServerSet": "Los materiales o la habilidad de este elemento los definió el admin del servidor."
+  "IGUI_MBLD_Detail_ServerSet": "Los materiales o la habilidad de este elemento los definió el admin del servidor.",
+  "IGUI_MBLD_Admin_CapacityNote": "En 1, este mod no administra la capacidad de los contenedores."
 }

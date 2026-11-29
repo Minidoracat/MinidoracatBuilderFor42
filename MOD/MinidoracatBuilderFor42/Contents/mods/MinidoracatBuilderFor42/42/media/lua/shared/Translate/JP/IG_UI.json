@@ -1004,5 +1004,6 @@
   "IGUI_MBLD_Refuse_ADMIN_ONLY": "この項目は管理者だけが建築できます。管理者に建ててもらうか、別の項目を選んでください。",
   "IGUI_MBLD_Why_ADMIN_ONLY": "この項目は管理者だけが建築できます。管理者に建ててもらうか、別の項目を選んでください。",
   "IGUI_MBLD_Why_DISABLED_ITEM": "サーバー管理者がこの項目を無効にしています。別の項目を選んでください。",
-  "IGUI_MBLD_Detail_ServerSet": "この項目の資材またはスキルはサーバー管理者が設定しています。"
+  "IGUI_MBLD_Detail_ServerSet": "この項目の資材またはスキルはサーバー管理者が設定しています。",
+  "IGUI_MBLD_Admin_CapacityNote": "1 にすると、この MOD はコンテナ容量を管理しません。"
 }

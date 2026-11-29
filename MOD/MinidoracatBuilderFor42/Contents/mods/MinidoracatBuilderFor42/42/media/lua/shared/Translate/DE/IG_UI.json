@@ -1004,5 +1004,6 @@
   "IGUI_MBLD_Refuse_ADMIN_ONLY": "Nur Admins können dieses Objekt bauen. Bitte einen Admin, es zu bauen, oder wähle ein anderes Objekt.",
   "IGUI_MBLD_Why_ADMIN_ONLY": "Nur Admins können dieses Objekt bauen. Bitte einen Admin, es zu bauen, oder wähle ein anderes Objekt.",
   "IGUI_MBLD_Why_DISABLED_ITEM": "Der Server-Admin hat dieses Objekt deaktiviert. Wähle ein anderes Objekt.",
-  "IGUI_MBLD_Detail_ServerSet": "Material oder Fertigkeit für dieses Objekt hat der Server-Admin festgelegt."
+  "IGUI_MBLD_Detail_ServerSet": "Material oder Fertigkeit für dieses Objekt hat der Server-Admin festgelegt.",
+  "IGUI_MBLD_Admin_CapacityNote": "Bei 1 verwaltet dieser Mod die Behälterkapazität nicht."
 }
