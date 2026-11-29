@@ -6631,7 +6631,7 @@ print("情境二十七：沙盒「殭屍打不壞」「殭屍敲不破門」「�
     local fakeT = crate({ thump = true, name = "Wooden Crate" })
     local fakeD = loaded("IsoDoor", doorS, { hp = 500, name = false })
     local oldT = crate({ thump = false, dmg = PROOF - 1, name = false }) -- 舊版：殭屍打不壞套過
-    local oldC = crate({ thump = true, cap = 100, name = false }) -- 舊版：倍率 2 時寫過容量、沒有升級記號
+    local oldC = crate({ thump = true, cap = 70, name = false }) -- 只有容量和圖塊原值不同：別的 MOD 也可能這樣改，只照倍率
     local oldD = loaded("IsoDoor", doorS, { hp = DOOR, name = false }) -- 舊版：殭屍敲不破門套過
     Ldg.get = function(o) return o == inLedger and {} or nil end
     sb.ZombieProof, sb.ZombieProofDoors, sb.ContainerCapacityMultiplier = true, true, 2
@@ -6644,9 +6644,9 @@ print("情境二十七：沙盒「殭屍打不壞」「殭屍敲不破門」「�
     check(fakeK.moved == true and fakeK.boxes[1].cap == 50 and fakeK.name == nil and fakeT.thump == true and fakeT.dmg == 8
         and fakeT.boxes[1].cap == 50 and fakeT.name == "Wooden Crate" and fakeD.hp == 500 and fakeD.name == nil,
         "認不得：只有記號（帳本沒有、名稱是原版的或沒有、引擎欄位沒照選項改過）→ 都不套、不補名稱")
-    check(oldT.thump == false and oldT.boxes[1].cap == 100 and oldT.name == "zp_crate_01_0" and oldC.thump == false
-        and oldC.name == "zp_crate_01_0" and oldD.hp == DOOR and oldD.name == "zp_door_01_0",
-        "舊版蓋的（沒有名稱）：thumpDmg 已是打不壞、容量和圖塊原值不同、門已是 10 億耐久 → 照舊生效並補上名稱")
+    check(oldT.thump == false and oldT.boxes[1].cap == 100 and oldT.name == "zp_crate_01_0" and oldD.hp == DOOR
+        and oldD.name == "zp_door_01_0" and oldC.boxes[1].cap == 100 and oldC.thump == true and oldC.name == "",
+        "舊版蓋的（沒有名稱）：thumpDmg 已是打不壞、門已是 10 億耐久 → 照舊生效並補上名稱；只有容量和圖塊原值不同 → 只照倍率")
     sb.ZombieProof, sb.ZombieProofDoors, sb.ContainerCapacityMultiplier = nil, nil, nil
 
     -- 插入位置（42.22.2 原版 fenceOrWall／door OnCreate，buildRecipeCode.lua:625-658）：格上已有地板與家具時，牆插在

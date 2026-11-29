@@ -2258,8 +2258,8 @@ function Place.fitContainers(obj)
     if mine and not isClient() then obj:getModData().builderCap = m ~= 100 or nil end
 end
 
--- 舊版留下、還沒補名稱的本 MOD 物件：引擎欄位已照本 MOD 的選項改過（thumpDmg、門的 10 億耐久、別的 MOD 沒升級過卻和圖塊原值
--- 不同的容量），或伺服器帳本有這一件（燈、家電、整組門）
+-- 舊版留下、還沒補名稱的本 MOD 物件：引擎欄位已照本 MOD 的選項改過（thumpDmg、門的 10 億耐久），或伺服器帳本有這一件（燈、
+-- 家電、整組門）→ true。只有容量和圖塊原值不同（別的 MOD 沒升級過）→ "cap"：別的 MOD 也可能這樣改，只夠讓容量照倍率
 local function legacy(obj)
     if instanceof(obj, "IsoThumpable") and obj:getThumpDmg() >= PROOF_DMG - 3 then return true end
     if instanceof(obj, "IsoDoor") and obj:getHealth() == DOOR_HP then return true end
@@ -2271,14 +2271,14 @@ local function legacy(obj)
     for i = 0, n - 1 do
         local c = obj:getContainerByIndex(i)
         local base = capBase(p, c, i)
-        if base and c:getCapacity() ~= base then return true end
+        if base and c:getCapacity() ~= base then return "cap" end
     end
     return false
 end
 
 -- 這件是不是本 MOD 蓋的（整組門看第一片）。記號（modData）只用來挑候選：伺服器與單機再看物件名稱，本 MOD 蓋好、搬家具放下時
 -- 都設成記號那張圖名（引擎欄位，跟著存檔）；名稱對不上的照 legacy 認，認了補上名稱。客戶端照記號（它算的只給自己看，
--- 伺服器送來的物件為準）。id＝記號（nil＝取物件的頂層記號）
+-- 伺服器送來的物件為準）。id＝記號（nil＝取物件的頂層記號）。第二個回傳值：沒認成，但容量可以照倍率（legacy 的 "cap"）
 function Place.built(obj, ...)
     local id = ...
     if isClient() then return true end
@@ -2287,7 +2287,8 @@ function Place.built(obj, ...)
     id = id or (obj:hasModData() and obj:getModData().builderEntry)
     if not id then return false end
     if obj:getName() == id then return true end
-    if not legacy(obj) then return false end
+    local ev = legacy(obj)
+    if ev ~= true then return false, ev == "cap" end
     obj:setName(id)
     return true
 end
@@ -2721,10 +2722,9 @@ function Place.migrate(obj)
         -- 照目前的倍率補容量
         local moved = md and movedEntry(md)
         if moved then
-            if Place.built(obj, moved) then
-                if Place.keyed(obj) then Place.harden(obj) end -- 撿放過的家電（onAdded）；讀檔早於註冊尋路，不必重推
-                Place.fitContainers(obj)
-            end
+            local ok, cap = Place.built(obj, moved)
+            if ok and Place.keyed(obj) then Place.harden(obj) end -- 撿放過的家電（onAdded）；讀檔早於註冊尋路，不必重推
+            if ok or cap then Place.fitContainers(obj) end
             -- 舊版撿放過的只有巢狀記號：補上，再撿放才認得。客戶端可能已經拿到沒有序號的這一格，所以送一次
             if markMovable(obj, moved) and isServer() then obj:transmitModData() end
         end
@@ -2735,10 +2735,9 @@ function Place.migrate(obj)
         return
     end
     if Place.onLoaded then Place.onLoaded(obj) end -- 客戶端登記開關，房間重建後補切房間燈（Client.lua）
-    if Place.built(obj, md.builderEntry) then
-        Place.harden(obj)
-        Place.fitContainers(obj)
-    end
+    local ok, cap = Place.built(obj, md.builderEntry)
+    if ok then Place.harden(obj) end
+    if ok or cap then Place.fitContainers(obj) end
     local sq = obj:getSquare()
     -- 這一格的區域位元對一次（上面的 recheck）。門也排：車庫門、柵欄門自己帶牆屬性，那格可能沒有本工具別的東西
     if sq and not isClient() then
