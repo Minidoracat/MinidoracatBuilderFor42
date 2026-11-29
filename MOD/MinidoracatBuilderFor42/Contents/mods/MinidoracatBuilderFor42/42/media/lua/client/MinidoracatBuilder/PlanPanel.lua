@@ -110,6 +110,8 @@ function P.groups(mat)
             code = detail == "NO_TOOL" and "NO_TOOL" or "NO_MATERIAL"
         elseif s == "blocked" then
             code = detail or "BLOCKED"
+        elseif s == "off" and detail == "ADMIN_ONLY" then
+            code = detail -- 只給管理員：和關掉的同色，原因句另列（Messages.refusal）
         else
             code = s -- missing／off／closed：項目在這裡的狀態，細節碼是 Entry.why 的
         end
