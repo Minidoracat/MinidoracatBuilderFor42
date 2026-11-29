@@ -79,7 +79,7 @@ local function greenhouse(s)
     return def ~= nil and string.contains(string.lower(def:getName() or ""), "greenhouse")
 end
 
--- 查 sq 所在的區域。回 { x, y, z, under（地下）, enclosed, inroom、outside（這格在客戶端的引擎實際值）,
+-- 查 sq 所在的區域。回 { x, y, z, under（地下：ours／room／wait／adopt／none，見下）, enclosed, inroom、outside（這格在客戶端的引擎實際值）,
 -- mp、srvIn、srvOutside（多人：照伺服器規則算的這格）, kill（沙盒「室內作物死亡」）, greenhouse（原版作物的溫室，多人只認
 -- 地圖房間：伺服器不替自建房建房間）, size, roof（引擎的格數與蓋住格數）,
 -- big（超過 MAX 格，不逐格查）, room、dry、open（同區各格：算室內／擋雨但不算室內／露天的格數，多人照伺服器規則；
@@ -88,9 +88,19 @@ end
 function Indoor.check(sq)
     local x, y, z = sq:getX(), sq:getY(), sq:getZ()
     local res = { x = x, y = y, z = z, missing = {}, fix = {}, room = 0, dry = 0, open = 0, upper = 0, nofloor = 0 }
-    -- 引擎查 z < 0 的區域會陣列越界（Circuits.lua:300）；本工具挖的地下室有房間（Basement）
+    -- 引擎查 z < 0 的區域會陣列越界（Circuits.lua:300），地下只看這一格：有房間就算室內（房名分本工具的與地圖／別的 MOD 的）；
+    -- 沒房間但在本工具的地下室集合＝延後批次還沒登錄（Basement.growLater，停手約 GROW_QUIET 毫秒）；都不是而 z=-1 有地板＝
+    -- 別人留下的地下格，在旁邊挖一格會被收進來（BasementLedger orphans）
     if z < 0 then
-        res.under = true
+        local room = sq:getRoom()
+        local def = room and room:getRoomDef()
+        if def then
+            res.under = def:getName() == B.Basement.ROOM and "ours" or "room"
+        elseif B.Basement.has(x, y, z) then
+            res.under = "wait"
+        else
+            res.under = (z == -1 and sq:getFloor()) and "adopt" or "none"
+        end
         return res
     end
     local r = IsoRegions.getIsoWorldRegion(x, y, z)
@@ -170,7 +180,15 @@ function Indoor.lines(res)
         out[#out + 1] = { s = getText(key, ...), tone = tone }
     end
     if res.under then
-        add("ok", "IGUI_MBLD_Indoor_Under")
+        local u = res.under
+        if u == "ours" or u == "room" then
+            add("ok", u == "ours" and "IGUI_MBLD_Indoor_Under" or "IGUI_MBLD_Indoor_UnderRoom")
+        elseif u == "wait" then
+            add("note", "IGUI_MBLD_Indoor_UnderWait")
+        else
+            add("bad", "IGUI_MBLD_Indoor_UnderNot")
+            if u == "adopt" then add("note", "IGUI_MBLD_Indoor_UnderAdopt", tostring(B.Basement.MAX)) end
+        end
         return out
     end
     add(res.enclosed and "ok" or "bad", res.enclosed and "IGUI_MBLD_Indoor_Closed" or "IGUI_MBLD_Indoor_Open")

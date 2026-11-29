@@ -951,7 +951,7 @@
   "IGUI_MBLD_Indoor_Upper": "其中 %1 格缺在更上面的樓層（挑高或樓上的房間）：到那一層查，或直接鋪地板蓋住",
   "IGUI_MBLD_Indoor_FixHint": "按「補封頂」把缺的格子加進藍圖、標在上一層；照圖蓋才扣材料，按復原可以整批收回",
   "IGUI_MBLD_Indoor_Big": "這一區超過 %1 格，不逐格查：用牆隔小一點再查",
-  "IGUI_MBLD_Indoor_Under": "地下的樓層：本工具挖的地下室一律算室內",
+  "IGUI_MBLD_Indoor_Under": "自由建造挖的地下室：算室內",
   "IGUI_MBLD_Indoor_Rule": "牆圍好的房間：單機蓋住至少一半就算室內，多人伺服器和貼著地圖房子的房間要每一格都蓋住",
   "IGUI_MBLD_Indoor_Note": "封頂是看不見的地板，上一層可以走上去，和屋頂助手補的天花板一樣。擴建的房間沒有原版的頂燈，用自由建造的燈接發電機。",
   "IGUI_MBLD_Indoor_Fix": "補封頂（%1 格）",
@@ -1004,5 +1004,9 @@
   "IGUI_MBLD_Refuse_ADMIN_ONLY": "只有管理員能蓋這個項目。請管理員來蓋，或換一個其他項目。",
   "IGUI_MBLD_Why_ADMIN_ONLY": "只有管理員能蓋這個項目。請管理員來蓋，或換一個其他項目。",
   "IGUI_MBLD_Why_DISABLED_ITEM": "伺服器管理員關掉了這個項目。換一個其他項目。",
-  "IGUI_MBLD_Detail_ServerSet": "這一項的材料或技能由伺服器管理員設定。"
+  "IGUI_MBLD_Detail_ServerSet": "這一項的材料或技能由伺服器管理員設定。",
+  "IGUI_MBLD_Indoor_UnderRoom": "地下的房間（地圖或別的 MOD 的）：算室內",
+  "IGUI_MBLD_Indoor_UnderWait": "自由建造剛挖好、還沒登錄成房間：暫時不算室內。停手約 10 秒後再查一次",
+  "IGUI_MBLD_Indoor_UnderNot": "不是自由建造挖的地下室，也沒有房間：不算室內",
+  "IGUI_MBLD_Indoor_UnderAdopt": "要讓這裡算室內：在旁邊用自由建造挖一格連過去，相連、有地板的地下格會一起收進自由建造的地下室（整片最多 %1 格）"
 }

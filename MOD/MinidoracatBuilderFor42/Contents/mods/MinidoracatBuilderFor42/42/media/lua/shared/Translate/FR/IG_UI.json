@@ -951,7 +951,7 @@
   "IGUI_MBLD_Indoor_Upper": "%1 d'entre elles sont ouvertes plus haut (haut plafond ou pièce au-dessus) : vérifiez depuis cet étage, ou posez un sol pour les couvrir",
   "IGUI_MBLD_Indoor_FixHint": "« Compléter le plafond » ajoute les cases manquantes au plan, marquées à l'étage du dessus ; les matériaux ne sont utilisés qu'en construisant selon le plan, et Annuler retire tout d'un coup",
   "IGUI_MBLD_Indoor_Big": "Cette zone dépasse %1 cases, elle n'est pas vérifiée case par case. Divisez-la avec des murs et vérifiez à nouveau",
-  "IGUI_MBLD_Indoor_Under": "Sous terre : les sous-sols creusés avec cet outil comptent toujours comme intérieur",
+  "IGUI_MBLD_Indoor_Under": "Sous-sol creusé avec Build Anything : compte comme intérieur",
   "IGUI_MBLD_Indoor_Rule": "En solo, une pièce fermée compte comme intérieure si au moins la moitié est couverte ; sur un serveur multijoueur et pour une pièce collée à un bâtiment de la carte, chaque case doit être couverte.",
   "IGUI_MBLD_Indoor_Note": "Un plafond est un sol invisible sur lequel on peut marcher depuis l'étage du dessus, comme les plafonds de l'Assistant toit. Les extensions n'ont pas de plafonnier vanilla ; utilisez les lampes de Build Anything branchées sur un générateur.",
   "IGUI_MBLD_Indoor_Fix": "Compléter le plafond (%1)",
@@ -1004,5 +1004,9 @@
   "IGUI_MBLD_Refuse_ADMIN_ONLY": "Seuls les admins peuvent construire cet élément. Demande à un admin de le construire, ou choisis un autre élément.",
   "IGUI_MBLD_Why_ADMIN_ONLY": "Seuls les admins peuvent construire cet élément. Demande à un admin de le construire, ou choisis un autre élément.",
   "IGUI_MBLD_Why_DISABLED_ITEM": "L'admin du serveur a désactivé cet élément. Choisis un autre élément.",
-  "IGUI_MBLD_Detail_ServerSet": "Les matériaux ou la compétence de cet élément sont définis par l'admin du serveur."
+  "IGUI_MBLD_Detail_ServerSet": "Les matériaux ou la compétence de cet élément sont définis par l'admin du serveur.",
+  "IGUI_MBLD_Indoor_UnderRoom": "Pièce souterraine (de la carte ou d'un autre mod) : compte comme intérieur",
+  "IGUI_MBLD_Indoor_UnderWait": "Tout juste creusé avec Build Anything et pas encore enregistré comme pièce : ne compte pas encore comme intérieur. Arrêtez de creuser une dizaine de secondes, puis vérifiez à nouveau",
+  "IGUI_MBLD_Indoor_UnderNot": "Ni un sous-sol de Build Anything ni une pièce : ne compte pas comme intérieur",
+  "IGUI_MBLD_Indoor_UnderAdopt": "Pour que cela compte comme intérieur, creusez une case à côté avec Build Anything. Les cases souterraines reliées qui ont un sol rejoignent le sous-sol de Build Anything (jusqu'à %1 cases en tout)"
 }
