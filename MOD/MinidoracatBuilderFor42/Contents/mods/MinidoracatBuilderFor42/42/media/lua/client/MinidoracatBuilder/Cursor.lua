@@ -208,7 +208,8 @@ local cautionBroken = false -- Place.caution 丟過錯：印一次、之後不�
 -- 錨點已帶 code（游標自己判斷的 NO_FACE、配方拖一排的 OVER_MAX）的不跑 Check.item，照那個碼。
 -- overlap：疊放模式（Check.item 的 opts.overlap），放開時隨請求送給伺服器。whole：右鍵回填整座才帶（Check.item 的 opts.whole，
 -- 錨點要是 Basement.fillOrder 排好的整座；游標拖一片不帶）。
--- 回 { { a, code, extra, cells, info }, ... }（info 只在可蓋時有）、可蓋格數、缺料格數、planned（挖一格時給 Basement.sizeAt）。
+-- 回 { { a, code, extra, cells, info }, ... }（info 只在可蓋時有）、可蓋格數、缺料格數、planned（挖一格時給 Basement.sizeAt）、
+-- 扣過可蓋格子的摘要副本（沒給 S 時 nil；Materials.fromBoxes 用）。
 -- 每格共用一張 opts（Check.item 的 opts.memo：每格都一樣的結果一次拖曳只算一次）
 function Cursor.preview(player, name, d, anchors, S, ...)
     local overlap, whole = ...
@@ -270,7 +271,7 @@ function Cursor.preview(player, name, d, anchors, S, ...)
         end
         out[i] = { a = a, code = code, extra = extra, cells = info and info.cells, info = code == nil and info or nil }
     end
-    return out, ok, short, planned
+    return out, ok, short, planned, work
 end
 
 -- ---------------------------------------------------------------- 游標物件
@@ -793,7 +794,7 @@ end
 -- ponytail：拖曳時每換一格整片重算（最多 DRAW_MAX 次 Check.item）；量到卡頓再改成只算新增的格子。
 function Cursor:refresh(ax, ay, az, ex, ey)
     local anchors = self:anchors(ax, ay, az, ex, ey)
-    self.res, self.okN, self.shortN, self.planned = Cursor.preview(self.character, self.name, self.d, anchors, self.S,
+    self.res, self.okN, self.shortN, self.planned, self.work = Cursor.preview(self.character, self.name, self.d, anchors, self.S,
         self.overlap)
     -- 標籤框預設在滑鼠右下（panelRender）。地下室入口的洞從原點往東（畫面右下）延伸 2 格以上時改放右上，不蓋住預覽：
     -- 洞與室是平的，往上不會長進框裡。樓梯、坡道、家具的虛影有高度，往東那幾片會往上長進右上那塊，照舊放右下
@@ -1032,6 +1033,9 @@ function Cursor:texts()
         or over and getText("IGUI_MBLD_OverlapLevel", tostring(over), tostring(max))
         or self.overlap and getText("IGUI_MBLD_OverlapOn") or nil -- 疊放鍵切換時看得出開著；關掉就不寫
     self.swap = self:swapText()
+    -- 身上和地上不夠、要用旁邊箱子裡的：放之前說會拿哪些（伺服器照同一個順序扣）。建造作弊不扣，不寫
+    local boxes = ok > 0 and self.work and not self.S.cheat and Materials.fromBoxes(self.S, self.work)
+    self.fromBox = boxes and getText("IGUI_MBLD_From_BoxUse", Messages.items(boxes)) or nil
     -- 前面還有手拖排著、還沒蓋好的：這一排接在後面蓋（使用者 2026-11-16 選 queue=append，改掉 10-29 的「取代前一排」）。
     -- 照圖蓋排著的（Queue 的 owner＝plan、配方的 runCells）放開就取消（Queue.push、Recipes 的 advance），先警告；
     -- 玩家自己拖的配方一排還沒蓋完時，圖塊的請求照舊清掉角色的動作佇列、取代它（Recipes.left），放開前先說
@@ -1109,6 +1113,7 @@ function Cursor:texts()
     add(self.batch, col.text)
     add(self.stack, col.text)
     add(self.swap, col.text)
+    add(self.fromBox, col.text)
     add(self.label3, self.label3warn and col.warning or col.text)
     add(self.digSize, col.text)
     add(self.digWarn, col.warning)

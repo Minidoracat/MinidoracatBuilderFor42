@@ -1005,5 +1005,10 @@
   "IGUI_MBLD_Why_ADMIN_ONLY": "Only admins can build this item. Ask an admin to build it, or pick another item.",
   "IGUI_MBLD_Why_DISABLED_ITEM": "The server admin turned off this item. Pick another item.",
   "IGUI_MBLD_Detail_ServerSet": "The server admin set this item's materials or skill.",
-  "IGUI_MBLD_Admin_CapacityNote": "At 1, this mod stops managing container capacity."
+  "IGUI_MBLD_Admin_CapacityNote": "At 1, this mod stops managing container capacity.",
+  "IGUI_MBLD_From_Carried": "Carried %1",
+  "IGUI_MBLD_From_Ground": "Ground %1",
+  "IGUI_MBLD_From_Boxes": "Nearby containers %1",
+  "IGUI_MBLD_From_BoxRule": "Nearby containers: the tiles right around you, reachable and not locked.",
+  "IGUI_MBLD_From_BoxUse": "Will use from nearby containers: %1"
 }

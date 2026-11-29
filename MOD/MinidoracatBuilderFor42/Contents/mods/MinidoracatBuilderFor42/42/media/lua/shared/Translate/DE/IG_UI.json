@@ -1005,5 +1005,10 @@
   "IGUI_MBLD_Why_ADMIN_ONLY": "Nur Admins können dieses Objekt bauen. Bitte einen Admin, es zu bauen, oder wähle ein anderes Objekt.",
   "IGUI_MBLD_Why_DISABLED_ITEM": "Der Server-Admin hat dieses Objekt deaktiviert. Wähle ein anderes Objekt.",
   "IGUI_MBLD_Detail_ServerSet": "Material oder Fertigkeit für dieses Objekt hat der Server-Admin festgelegt.",
-  "IGUI_MBLD_Admin_CapacityNote": "Bei 1 verwaltet dieser Mod die Behälterkapazität nicht."
+  "IGUI_MBLD_Admin_CapacityNote": "Bei 1 verwaltet dieser Mod die Behälterkapazität nicht.",
+  "IGUI_MBLD_From_Carried": "Inventar %1",
+  "IGUI_MBLD_From_Ground": "Boden %1",
+  "IGUI_MBLD_From_Boxes": "Behälter in der Nähe %1",
+  "IGUI_MBLD_From_BoxRule": "Behälter in der Nähe: die Felder direkt um dich, erreichbar und nicht abgeschlossen.",
+  "IGUI_MBLD_From_BoxUse": "Nimmt aus Behältern in der Nähe: %1"
 }

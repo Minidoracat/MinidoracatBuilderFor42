@@ -1005,5 +1005,10 @@
   "IGUI_MBLD_Why_ADMIN_ONLY": "Seuls les admins peuvent construire cet élément. Demande à un admin de le construire, ou choisis un autre élément.",
   "IGUI_MBLD_Why_DISABLED_ITEM": "L'admin du serveur a désactivé cet élément. Choisis un autre élément.",
   "IGUI_MBLD_Detail_ServerSet": "Les matériaux ou la compétence de cet élément sont définis par l'admin du serveur.",
-  "IGUI_MBLD_Admin_CapacityNote": "À 1, ce mod ne gère pas la capacité des conteneurs."
+  "IGUI_MBLD_Admin_CapacityNote": "À 1, ce mod ne gère pas la capacité des conteneurs.",
+  "IGUI_MBLD_From_Carried": "Sur vous %1",
+  "IGUI_MBLD_From_Ground": "Au sol %1",
+  "IGUI_MBLD_From_Boxes": "Conteneurs proches %1",
+  "IGUI_MBLD_From_BoxRule": "Conteneurs proches : les cases autour de vous, accessibles et non verrouillés.",
+  "IGUI_MBLD_From_BoxUse": "Prendra dans les conteneurs proches : %1"
 }

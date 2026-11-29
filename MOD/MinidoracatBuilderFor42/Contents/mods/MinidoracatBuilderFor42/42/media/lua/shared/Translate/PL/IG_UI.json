@@ -1005,5 +1005,10 @@
   "IGUI_MBLD_Why_ADMIN_ONLY": "Tylko admini mogą budować ten element. Poproś admina o zbudowanie go albo wybierz inny element.",
   "IGUI_MBLD_Why_DISABLED_ITEM": "Admin serwera wyłączył ten element. Wybierz inny element.",
   "IGUI_MBLD_Detail_ServerSet": "Materiały lub umiejętność tego elementu ustawił admin serwera.",
-  "IGUI_MBLD_Admin_CapacityNote": "Przy 1 mod nie zarządza pojemnością pojemników."
+  "IGUI_MBLD_Admin_CapacityNote": "Przy 1 mod nie zarządza pojemnością pojemników.",
+  "IGUI_MBLD_From_Carried": "Przy sobie %1",
+  "IGUI_MBLD_From_Ground": "Na ziemi %1",
+  "IGUI_MBLD_From_Boxes": "Pojemniki obok %1",
+  "IGUI_MBLD_From_BoxRule": "Pojemniki obok: pola wokół ciebie, w zasięgu i niezamknięte.",
+  "IGUI_MBLD_From_BoxUse": "Weźmie z pojemników obok: %1"
 }

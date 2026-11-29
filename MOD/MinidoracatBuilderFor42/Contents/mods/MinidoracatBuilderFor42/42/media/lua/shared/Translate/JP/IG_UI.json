@@ -1005,5 +1005,10 @@
   "IGUI_MBLD_Why_ADMIN_ONLY": "この項目は管理者だけが建築できます。管理者に建ててもらうか、別の項目を選んでください。",
   "IGUI_MBLD_Why_DISABLED_ITEM": "サーバー管理者がこの項目を無効にしています。別の項目を選んでください。",
   "IGUI_MBLD_Detail_ServerSet": "この項目の資材またはスキルはサーバー管理者が設定しています。",
-  "IGUI_MBLD_Admin_CapacityNote": "1 にすると、この MOD はコンテナ容量を管理しません。"
+  "IGUI_MBLD_Admin_CapacityNote": "1 にすると、この MOD はコンテナ容量を管理しません。",
+  "IGUI_MBLD_From_Carried": "所持 %1",
+  "IGUI_MBLD_From_Ground": "地面 %1",
+  "IGUI_MBLD_From_Boxes": "近くの容器 %1",
+  "IGUI_MBLD_From_BoxRule": "近くの容器：周囲1マス、手が届き、施錠されていないもの。",
+  "IGUI_MBLD_From_BoxUse": "近くの容器から使用：%1"
 }

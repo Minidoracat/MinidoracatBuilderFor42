@@ -33,6 +33,7 @@ function getTimestampMs()
 end
 function isClient() return false end
 function isServer() return true end
+function HARNESS_NO_BOX() return 0 end -- 假格子上沒寫容器的物件（square 的 getObjects 補上）
 -- 引擎 Translator.getText 回傳前一律 text.formatted(args)（Translator.java:509-531）。格式不合法（例 "100%"）時先印錯誤，
 -- 訊息帶著傳進來的字串、又被拿去套格式（DebugType.java:318-320、DebugLogStream.java:409-413），所以傳進來的字串有不成對
 -- 的 % 就丟例外，不分開發模式。查不到翻譯時 text 就是傳進來的字串（:497），翻譯檔的 %1 讀檔時已換成 %1$s（formatFixer）。
@@ -312,7 +313,13 @@ square = function(x, y, z, o)
     function sq:getZ() return z end
     function sq:EnsureSurroundNotNull() end
     function sq:isVehicleIntersecting() return false end
-    function sq:getObjects() return javaList(self.objects) end
+    -- 照引擎：每個 IsoObject 都有容器數（IsoObject.java:5183）；情境沒寫的當沒有容器（旁邊箱子取料會走訪格上每個物件）
+    function sq:getObjects()
+        for _, v in ipairs(self.objects) do
+            if type(v) == "table" and v.getContainerCount == nil then v.getContainerCount = HARNESS_NO_BOX end
+        end
+        return javaList(self.objects)
+    end
     function sq:HasStairs() return o.stairs == true end
     function sq:HasStairsBelow() return false end
     -- 照引擎：has(IsoObjectType) 看格上物件的種類（IsoGridSquare.hasTypes，加物件時 RecalcProperties 設）；旗標表照舊也算
@@ -7934,7 +7941,8 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
         "Quest：建造作弊（背包有料也不扣）不算建造")
     -- 這次拿走的東西從哪來都算（背包、地上、釘子盒、耗材任一）；都沒拿不算；放置出錯不算（審查 1115 Codex）
     local realPlan, realConsume, realBuild, realPrint = Materials.plan, Materials.consume, MinidoracatBuilder.Place.build, print
-    Materials.consume = function() end
+    HARNESS_REAL_HELD = Materials.held -- 這個情境的 local 已到上限
+    Materials.consume, Materials.held = function() end, function() return true end -- 假 plan 沒有真的物品可重驗
     local function shaped(over) -- 回這一次多叫了幾次 built（沒蓋成回 nil）
         local plan = { take = {}, ground = {}, boxes = {}, left = 0, uses = {} }
         for k, v in pairs(over) do plan[k] = v end
@@ -7965,7 +7973,7 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
     local nQuiet = #lines
     check(okCode and okLone and okTrue and nCode == 1 and nQuiet == 1 and lines[1]:find("not_ready", 1, true) ~= nil,
         "Quest 的 built 回 false＋錯誤碼：照樣蓋好、印一行帶錯誤碼；單獨的 false 與 true 不印")
-    Materials.plan, Materials.consume = realPlan, realConsume
+    Materials.plan, Materials.consume, Materials.held = realPlan, realConsume, HARNESS_REAL_HELD
     MinidoracatQuest.v1.built = function() error("boom") end
     local okBoom = fresh(P, 114, true)
     print = realPrint
@@ -38339,6 +38347,261 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
     spriteMap, spriteOrder, Sources.byFile = oldMap, oldOrder, oldByFile
     Perks.FromString, Perks.MAX, Perks.None, getScriptManager = realFS, realMax, realNone, realSM
     scrapDefs.PolWood = nil
+end)()
+
+print("情境：旁邊的箱子取料——同層 3×3、走得到、沒上鎖、安全屋准拿；身上 → 地上 → 容器；扣料前重驗（1130 nearby）")
+;(function()
+    nowMs = nowMs + 180000
+    local Place = MinidoracatBuilder.Place
+    local PLANK, NAILS, TORCH = "Base.Plank", "Base.Nails", "Base.BlowTorch"
+    local realRemove, realStats, realPrint, realBuild = sendRemoveItemFromContainer, sendItemStats, print, Place.build
+    local realGetSH, realUse, realMap, realOrder = SafeHouse.getSafeHouse, buildUtil.useDrainable, spriteMap, spriteOrder
+    world({ wallN })
+    local removed, stats, lines = {}, {}, {}
+    sendRemoveItemFromContainer = function(c, it) removed[#removed + 1] = { c = c, it = it } end
+    sendItemStats = function(it) stats[#stats + 1] = it end
+    print = function(s, ...)
+        if type(s) == "string" and s:find("BOX TAKE", 1, true) then lines[#lines + 1] = s end
+        realPrint(s, ...)
+    end
+    -- 固定家具：n 個容器（預設 1）；locked＝上鎖（ItemContainer.isLockedToCharacter）。容器的查詢不遞迴（頂層）
+    local function furniture(sq, n, locked)
+        local o = { boxes = {}, locked = locked }
+        for k = 1, n or 1 do
+            local c = inventory()
+            function c:getSomeTypeEval(ft, pred, m) return self:getSomeTypeEvalRecurse(ft, pred, m) end
+            function c:getCountTypeEval(ft, pred) return self:getCountTypeEvalRecurse(ft, pred) end
+            function c:getAllType(ft) return self:getAllTypeRecurse(ft) end
+            function c:getAllTag(tag) return self:getAllTagRecurse(tag) end
+            function c:isLockedToCharacter() return o.locked == true end
+            o.boxes[k] = c
+        end
+        function o:getContainerCount() return #self.boxes end
+        function o:getContainerByIndex(k) return self.boxes[k + 1] end
+        function o:getObjectIndex()
+            for i, v in ipairs(sq.objects) do if v == self then return i - 1 end end
+            return -1
+        end
+        sq.objects[#sq.objects + 1] = o
+        return o.boxes[1], o
+    end
+    local function fill(c, ft, n)
+        for _ = 1, n do c:add(item(ft)) end
+        return c
+    end
+    local function grid(cx, cy, r)
+        for y = cy - r, cy + r do for x = cx - r, cx + r do square(x, y, 0) end end
+    end
+    local function who(p, hereSq, name)
+        local q = player({ id = p, x = hereSq:getX() + 0.5, y = hereSq:getY() + 0.5, here = hereSq, name = name })
+        q.inv:add(item("Base.Hammer", { HAMMER = true }))
+        return q
+    end
+    local seq = 0
+    local function put(p, x, y, extra) -- 蓋一片預設牆；回 ok, 回應指令, 回應參數
+        nowMs = nowMs + 5000
+        seq = seq + 1
+        sent = {}
+        local args = { n = seq, e = "walls_test_01_4", c = { x, y, 0, 0 }, v = Entry.digest() }
+        for k, v in pairs(extra or {}) do args[k] = v end
+        Server.intent(p, args)
+        if sent[1] and sent[1].cmd == "refused" then return false, sent[1].cmd, sent[1].args end
+        sent = {}
+        local ok = Server.complete(p, seq, 1)
+        return ok, sent[1] and sent[1].cmd, sent[1] and sent[1].args or {}
+    end
+    local function full(c) return c:count(PLANK) == 9 and c:count(NAILS) == 9 end
+
+    -- 一圈：中心 H（611,611）。不算的：上鎖、隔牆（走不到）、別人的原版安全屋、3×3 外兩格、樓上
+    grid(611, 611, 2)
+    local H, T1 = squares["611,611,0"], squares["611,610,0"]
+    squares["612,612,0"].noReach = true
+    squares["610,612,0"].owner = "other"
+    local out = {
+        fill(fill(furniture(squares["612,610,0"], 1, true), PLANK, 9), NAILS, 9),
+        fill(fill(furniture(squares["612,612,0"]), PLANK, 9), NAILS, 9),
+        fill(fill(furniture(squares["610,612,0"]), PLANK, 9), NAILS, 9),
+        fill(fill(furniture(squares["613,611,0"]), PLANK, 9), NAILS, 9),
+        fill(fill(furniture(squares["611,609,0"]), PLANK, 9), NAILS, 9),
+        fill(fill(furniture(square(611, 611, 1)), PLANK, 9), NAILS, 9),
+    }
+    local P1 = who(1301, H)
+    local S0 = Materials.summary(P1)
+    local ok, cmd, a = put(P1, 611, 610)
+    local untouched = true
+    for _, c in ipairs(out) do untouched = untouched and full(c) end
+    check(S0.items[PLANK] == 0 and S0.items[NAILS] == 0 and not ok and a.code == "NO_MATERIAL" and #T1.objects == 0
+        and untouched and #removed == 0,
+        "旁邊的箱子：上鎖、隔牆、別人的原版安全屋、3×3 外、樓上的都不算（摘要 0、蓋了回缺料、一件都沒動）")
+
+    -- 可拿的：A（610,610）兩個容器（木板 1／釘子 10）、B（612,611）木板 5、地上（610,611）木板 1、身上木板 1
+    local A1, AO = furniture(squares["610,610,0"], 2)
+    local A2 = AO.boxes[2]
+    fill(A1, PLANK, 1)
+    fill(A2, NAILS, 10)
+    local B1, BO = furniture(squares["612,611,0"])
+    fill(B1, PLANK, 5)
+    local groundSq = squares["610,611,0"]
+    local wo = { it = item(PLANK) }
+    function wo:getItem() return self.it end
+    function wo:getSquare() return groundSq end
+    groundSq.world[#groundSq.world + 1] = wo
+    P1.inv:add(item(PLANK))
+    local S = Materials.summary(P1)
+    local pp, pn = S.items[PLANK] and S.parts[PLANK], S.items[NAILS] and S.parts[NAILS]
+    local carried = Materials.summary(P1, true)
+    local work = {}
+    for k, v in pairs(S) do work[k] = v end
+    work.items = setmetatable({}, { __index = S.items })
+    for _, ft in ipairs({ PLANK, NAILS }) do rawset(work.items, ft, S.items[ft]) end
+    Materials.take(work, { items = { [PLANK] = 4, [NAILS] = 6 } })
+    local fb = Materials.fromBoxes(S, work)
+    check(S.items[PLANK] == 8 and pp[1] == 1 and pp[2] == 1 and pp[3] == 6 and S.items[NAILS] == 10 and pn[3] == 10
+        and carried.items[PLANK] == 2 and carried.parts[PLANK][3] == 0 and carried.items[NAILS] == 0,
+        "摘要：木板 8＝身上 1＋地上 1＋旁邊的箱子 6（一件家具兩個容器都算）；照圖蓋用的 carried 摘要不算箱子")
+    check(fb and fb[PLANK] == 2 and fb[NAILS] == 6, "游標：木板 4＋釘子 6，身上與地上先用，要從箱子拿木板 2、釘子 6")
+    ok, cmd, a = put(P1, 611, 610)
+    untouched = true
+    for _, c in ipairs(out) do untouched = untouched and full(c) end
+    check(ok and cmd == "placed" and P1.inv:count(PLANK) == 0 and #groundSq.world == 0 and A1:count(PLANK) == 0
+        and A2:count(NAILS) == 4 and B1:count(PLANK) == 4 and untouched,
+        "扣料順序：身上 1 → 地上 1 → 容器照北到南、西到東（A 的木板 1 與釘子 6，再 B 的木板 1）；不算的箱子一件不動")
+    local syncA1, syncA2, syncB = 0, 0, 0
+    for _, r in ipairs(removed) do
+        if r.c == A1 then syncA1 = syncA1 + 1 elseif r.c == A2 then syncA2 = syncA2 + 1 elseif r.c == B1 then syncB = syncB + 1 end
+    end
+    check(syncA1 == 1 and syncA2 == 6 and syncB == 1, "從容器拿的每一件都送移除封包給附近的客戶端（sendRemoveItemFromContainer）")
+    local segA = lines[1] and lines[1]:match("from=610,610,0:([^;]+);612,611,0:Base%.Plankx1$") -- 同一格內照拿的順序
+    check(#lines == 1 and lines[1]:find("user=tester", 1, true) ~= nil and segA ~= nil and #segA == #"Base.Nailsx6+Base.Plankx1"
+        and segA:find("Base.Nailsx6", 1, true) ~= nil and segA:find("Base.Plankx1", 1, true) ~= nil,
+        "伺服器 log：誰、哪幾格的容器、各拿了什麼（BOX TAKE）")
+
+    -- 家族安全屋：API 沒有拿取位元時，在它的安全屋裡只給屋主拿；有拿取位元就照 denies 問
+    SafeHouse.getSafeHouse = function(sq)
+        local owner = sq.fam or sq.owner
+        if owner then return { getOwner = function() return owner end } end
+        return realGetSH(sq)
+    end
+    squares["612,611,0"].fam = "other"
+    MinidoracatSafehouse = { v1 = { API_MAJOR = 1, CAPABILITIES = { denies = true }, BITS = { BUILD = 4, USE = 1 },
+        denies = function() return false end } }
+    local P2 = who(1302, H, "other") -- 也是（610,612）原版安全屋的主人：那格的 9 片照原版給他拿
+    local s1, s2 = Materials.summary(P1), Materials.summary(P2)
+    local b1, b2 = s1.items[PLANK] and s1.parts[PLANK], s2.items[PLANK] and s2.parts[PLANK]
+    local calls = {}
+    MinidoracatSafehouse.v1.BITS.TAKE = 128
+    MinidoracatSafehouse.v1.denies = function(p, x, y, z, bit, opts)
+        calls[#calls + 1] = { bit = bit, preview = opts and opts.preview }
+        return p:getUsername() == "other" and x == 612 and y == 611
+    end
+    local S1, S2 = Materials.summary(P1), Materials.summary(P2)
+    local t1, t2 = S1.items[PLANK], S2.items[PLANK]
+    check(b1 and b1[3] == 0 and b2[3] == 13,
+        "家族安全屋 API 沒有拿取位元：分不出能不能拿就不拿，那格的箱子只給屋主")
+    check(t1 == 4 and t2 == 9 and #calls > 0 and calls[1].bit == 128 and calls[1].preview == true,
+        "家族安全屋 API 有拿取位元：照 denies(拿取位元, preview) 問，屋主被拒也不拿、別人准了就拿")
+    MinidoracatSafehouse, SafeHouse.getSafeHouse = nil, realGetSH
+    squares["612,611,0"].fam = nil
+
+    -- 原子性：物件放好、扣料之前，箱子裡的被別人拿走（或家具被搬走）→ 整項撤回、回缺料、一件不扣
+    fill(B1, NAILS, 2) -- 現在剛好夠一片：A2 釘子 4＋B 釘子 2、B 木板 4
+    local P3 = who(1303, H)
+    local before = #removed
+    Place.build = function(...)
+        local r = table.pack(realBuild(...))
+        B1:Remove(B1.items[1])
+        return table.unpack(r, 1, r.n)
+    end
+    local T2 = squares["611,612,0"]
+    ok, cmd, a = put(P3, 611, 612)
+    check(not ok and a.code == "NO_MATERIAL" and a.need and a.need[PLANK] == 1 and #T2.objects == 0
+        and B1:count(PLANK) == 3 and B1:count(NAILS) == 2 and A2:count(NAILS) == 4 and #removed == before,
+        "原子性：放好之後、扣料之前少了一件 → 撤回這一片、回缺料（缺 1）、別的一件不扣")
+    fill(B1, PLANK, 1)
+    Place.build = function(...)
+        local r = table.pack(realBuild(...))
+        table.remove(squares["612,611,0"].objects, BO:getObjectIndex() + 1)
+        return table.unpack(r, 1, r.n)
+    end
+    ok, cmd, a = put(P3, 611, 612)
+    check(not ok and a.code == "NO_MATERIAL" and #T2.objects == 0 and B1:count(PLANK) == 4 and #removed == before,
+        "原子性：扣料之前那件家具被搬走（物品還在它的容器裡）→ 同樣撤回、回缺料、不扣")
+    Place.build = realBuild
+    squares["612,611,0"].objects[#squares["612,611,0"].objects + 1] = BO
+
+    -- 兩個人同時要同一箱的最後一份：先完成的拿到，後到的那一筆缺料
+    grid(632, 631, 2)
+    local K = fill(fill(furniture(squares["632,631,0"]), PLANK, 4), NAILS, 6)
+    local P4, P5 = who(1304, squares["631,631,0"]), who(1305, squares["633,631,0"])
+    nowMs = nowMs + 5000
+    sent = {}
+    Server.intent(P4, { n = 1, e = "walls_test_01_4", c = { 631, 630, 0, 0 }, v = Entry.digest() })
+    Server.intent(P5, { n = 1, e = "walls_test_01_4", c = { 633, 630, 0, 0 }, v = Entry.digest() })
+    local ok4 = Server.complete(P4, 1, 1)
+    local ok5 = Server.complete(P5, 1, 1)
+    local refused5
+    for _, s in ipairs(sent) do
+        if s.player == P5 and s.cmd == "refused" then refused5 = s.args.code end
+    end
+    check(ok4 and not ok5 and refused5 == "NO_MATERIAL" and K:count(PLANK) == 0 and K:count(NAILS) == 0
+        and #squares["631,630,0"].objects == 1 and #squares["633,630,0"].objects == 0,
+        "兩人同時用同一箱：一份只算一次，先完成的蓋好、後到的回缺料且沒蓋")
+
+    -- 客戶端指定來源沒用：請求多帶的欄位不影響伺服器找料（3×3 外的箱子照樣不拿）
+    local far = fill(fill(furniture(squares["634,633,0"]), PLANK, 9), NAILS, 9)
+    local P6 = who(1306, squares["631,632,0"])
+    ok, cmd, a = put(P6, 630, 633, { from = { { 634, 633, 0 } }, boxes = { { x = 634, y = 633, z = 0 } } })
+    check(not ok and (a.code == "NO_MATERIAL" or a.code == "BAD_REQUEST") and full(far) and #squares["630,633,0"].objects == 0,
+        "客戶端不能指定容器：請求裡寫了 3×3 外的箱子也不拿")
+
+    -- 耗材在旁邊的箱子：照次數用、送物品狀態給附近的客戶端；重驗看次數
+    buildUtil.useDrainable = function(it, n) it.uses = it.uses - n end
+    local tb = furniture(squares["630,631,0"])
+    local torch = tb:add(item(TORCH))
+    torch.uses = 10
+    local P7 = who(1307, squares["631,631,0"])
+    local need = { items = {}, tools = {}, uses = { [TORCH] = 3 } }
+    local plan = Materials.plan(P7, need)
+    torch.uses = 2
+    local stale = Materials.held(plan)
+    torch.uses = 10
+    local fresh = Materials.held(plan)
+    local line = Materials.boxLine(plan)
+    Materials.consume(P7, plan)
+    check(plan and plan.nearby and plan.uses[1].o ~= nil and not stale and fresh and torch.uses == 7 and stats[#stats] == torch
+        and line == "630,631,0:" .. Materials.USE .. TORCH .. "x3"
+        and Materials.summary(P7).uses[TORCH] == 7 and Materials.summary(P7, true).uses[TORCH] == 0,
+        "耗材從箱子用：次數不夠就重驗失敗、用掉 3 次並送 sendItemStats、log 寫 use:；carried 摘要不算")
+
+    -- 效能（只量 Lua 這一側）：9 格各放 3 件家具 × 2 個容器 × 40 件
+    grid(651, 651, 1)
+    for y = 650, 652 do
+        for x = 650, 652 do
+            for _ = 1, 3 do
+                local _, o = furniture(squares[x .. "," .. y .. ",0"], 2)
+                for _, c in ipairs(o.boxes) do
+                    fill(c, "Base.Rag", 30)
+                    fill(c, PLANK, 5)
+                    fill(c, NAILS, 5)
+                end
+            end
+        end
+    end
+    local P9 = who(1309, squares["651,651,0"])
+    local t0 = os.clock()
+    for _ = 1, 100 do
+        local s = Materials.summary(P9)
+        local _ = s.items[PLANK] + s.items[NAILS] + s.items["Base.Rag"] + s.items["Base.Screws"] + s.items["Base.SheetMetal"]
+    end
+    local tS = (os.clock() - t0) * 10
+    t0 = os.clock()
+    for _ = 1, 100 do Materials.plan(P9, { items = { [PLANK] = 40, [NAILS] = 60 }, tools = {} }) end
+    local tP = (os.clock() - t0) * 10
+    realPrint(string.format("  耗時（harness，Lua 側）：摘要 5 種材料 %.3f ms／次；plan 木板 40＋釘子 60 %.3f ms／次", tS, tP))
+    check(tS < 50 and tP < 50, "9 格放滿容器：摘要與 plan 各一次在 50 ms 內（harness）")
+
+    sendRemoveItemFromContainer, sendItemStats, print, buildUtil.useDrainable = realRemove, realStats, realPrint, realUse
+    spriteMap, spriteOrder = realMap, realOrder
 end)()
 
 print()

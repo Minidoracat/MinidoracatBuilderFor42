@@ -530,6 +530,9 @@ function Server.complete(player, n, i)
     if ok and rep then ok, err = pcall(removeOld, rep) end
     -- 地下室 MOD 外邊的土牆（Place.check 放行了才蓋得到這裡）：拆不掉就和蓋到一半出錯一樣撤回、不扣料
     if ok then ok, err = pcall(Place.clearDirt, entry.kind, cells) end
+    -- 扣料前重驗 plan 找到的材料還在原處（放的過程會拆掉被替換的那件、清掉土牆）：不在就整項撤回、回缺料
+    local gone = ok and plan ~= nil and not Materials.held(plan)
+    if gone then ok, err = false, "materials moved" end
     -- 挖地下室：新挖的格數（磨鏟子用）要在記進集合之前數；帳本記不進去照蓋到一半出錯撤回（commit 自己拿掉寫了一半的）。
     -- 新挖的座標另收成 got＝{ x1, y1, x2, y2, ... }（z 都是 -1）隨 placed 回傳：客戶端「收回剛挖的」只照這份填，
     -- 不照游標送出那一刻的預覽（送出到完成之間入口範圍被挖通時，新開入口會變成加開入口，一格都沒挖）
@@ -557,6 +560,10 @@ function Server.complete(player, n, i)
         end
         for j, c in ipairs(cells) do rehang(player, c.sq, saved[j]) end -- 替換只有單格，舊的就在 cells[1]
         print(LOG .. (rep and "replace" or "build") .. " failed e=" .. it.e .. ": " .. tostring(err))
+        if gone then
+            local _, miss, mt = Materials.plan(player, { items = pay, tools = tools, uses = total.uses })
+            return Server.refuse(player, n, i, "NO_MATERIAL", { need = miss or {}, tools = mt })
+        end
         return Server.refuse(player, n, i, "INTERNAL")
     end
     for j, c in ipairs(cells) do rehang(player, c.sq, saved[j]) end
@@ -567,6 +574,10 @@ function Server.complete(player, n, i)
     local xp = ""
     if plan then
         Materials.consume(player, plan)
+        if plan.nearby then
+            print(LOG .. "BOX TAKE user=" .. who(player) .. " id=" .. tostring(player:getOnlineID()) .. " e=" .. spr:getName()
+                .. " from=" .. Materials.boxLine(plan))
+        end
         xp = giveXp(player, rep and { paidCost(costs[1], pay) } or costs)
         if entry.kind == "dig" then Materials.wear(player, "DIG_GRAVE", math.max(1, dug)) end
         -- Quests & Achievements（選用，不寫 require）：付料的新建算 1 個建造；沒扣到任何東西（倍率 0）、原地替換不算，

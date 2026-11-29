@@ -1005,5 +1005,10 @@
   "IGUI_MBLD_Why_ADMIN_ONLY": "只有管理员能建造这个项目。请管理员来建造，或换一个其他项目。",
   "IGUI_MBLD_Why_DISABLED_ITEM": "服务器管理员关闭了这个项目。换一个其他项目。",
   "IGUI_MBLD_Detail_ServerSet": "这一项的材料或技能由服务器管理员设置。",
-  "IGUI_MBLD_Admin_CapacityNote": "设成 1 就不接管容量。"
+  "IGUI_MBLD_Admin_CapacityNote": "设成 1 就不接管容量。",
+  "IGUI_MBLD_From_Carried": "身上 %1",
+  "IGUI_MBLD_From_Ground": "地上 %1",
+  "IGUI_MBLD_From_Boxes": "旁边的箱子 %1",
+  "IGUI_MBLD_From_BoxRule": "旁边的箱子：身边一圈、走得到、没上锁。",
+  "IGUI_MBLD_From_BoxUse": "会用旁边箱子里的：%1"
 }

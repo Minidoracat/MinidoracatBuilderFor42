@@ -1005,5 +1005,10 @@
   "IGUI_MBLD_Why_ADMIN_ONLY": "只有管理員能蓋這個項目。請管理員來蓋，或換一個其他項目。",
   "IGUI_MBLD_Why_DISABLED_ITEM": "伺服器管理員關掉了這個項目。換一個其他項目。",
   "IGUI_MBLD_Detail_ServerSet": "這一項的材料或技能由伺服器管理員設定。",
-  "IGUI_MBLD_Admin_CapacityNote": "設成 1 就不接管容量。"
+  "IGUI_MBLD_Admin_CapacityNote": "設成 1 就不接管容量。",
+  "IGUI_MBLD_From_Carried": "身上 %1",
+  "IGUI_MBLD_From_Ground": "地上 %1",
+  "IGUI_MBLD_From_Boxes": "旁邊的箱子 %1",
+  "IGUI_MBLD_From_BoxRule": "旁邊的箱子：身邊一圈、走得到、沒上鎖。",
+  "IGUI_MBLD_From_BoxUse": "會用旁邊箱子裡的：%1"
 }

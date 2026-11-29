@@ -1005,5 +1005,10 @@
   "IGUI_MBLD_Why_ADMIN_ONLY": "이 항목은 관리자만 건설할 수 있습니다. 관리자에게 부탁하거나 다른 항목을 고르세요.",
   "IGUI_MBLD_Why_DISABLED_ITEM": "서버 관리자가 이 항목을 껐습니다. 다른 항목을 고르세요.",
   "IGUI_MBLD_Detail_ServerSet": "이 항목의 재료나 기술은 서버 관리자가 정했습니다.",
-  "IGUI_MBLD_Admin_CapacityNote": "1로 두면 이 모드가 보관함 용량을 관리하지 않습니다."
+  "IGUI_MBLD_Admin_CapacityNote": "1로 두면 이 모드가 보관함 용량을 관리하지 않습니다.",
+  "IGUI_MBLD_From_Carried": "소지 %1",
+  "IGUI_MBLD_From_Ground": "바닥 %1",
+  "IGUI_MBLD_From_Boxes": "근처 보관함 %1",
+  "IGUI_MBLD_From_BoxRule": "근처 보관함: 주변 한 칸, 손이 닿고 잠기지 않은 것.",
+  "IGUI_MBLD_From_BoxUse": "근처 보관함에서 사용: %1"
 }

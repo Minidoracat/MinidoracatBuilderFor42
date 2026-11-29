@@ -1005,5 +1005,10 @@
   "IGUI_MBLD_Why_ADMIN_ONLY": "Só admins podem construir este item. Peça a um admin para construí-lo ou escolha outro item.",
   "IGUI_MBLD_Why_DISABLED_ITEM": "O admin do servidor desativou este item. Escolha outro item.",
   "IGUI_MBLD_Detail_ServerSet": "Os materiais ou a habilidade deste item foram definidos pelo admin do servidor.",
-  "IGUI_MBLD_Admin_CapacityNote": "Em 1, este mod não controla a capacidade dos recipientes."
+  "IGUI_MBLD_Admin_CapacityNote": "Em 1, este mod não controla a capacidade dos recipientes.",
+  "IGUI_MBLD_From_Carried": "No inventário %1",
+  "IGUI_MBLD_From_Ground": "No chão %1",
+  "IGUI_MBLD_From_Boxes": "Contêineres próximos %1",
+  "IGUI_MBLD_From_BoxRule": "Contêineres próximos: os quadrados ao seu redor, ao seu alcance e sem tranca.",
+  "IGUI_MBLD_From_BoxUse": "Vai usar dos contêineres próximos: %1"
 }

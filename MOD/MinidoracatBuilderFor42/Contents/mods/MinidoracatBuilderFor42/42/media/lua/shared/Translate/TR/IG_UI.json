@@ -1005,5 +1005,10 @@
   "IGUI_MBLD_Why_ADMIN_ONLY": "Bu öğeyi yalnızca adminler inşa edebilir. Bir adminden inşa etmesini iste ya da başka bir öğe seç.",
   "IGUI_MBLD_Why_DISABLED_ITEM": "Sunucu admini bu öğeyi kapattı. Başka bir öğe seç.",
   "IGUI_MBLD_Detail_ServerSet": "Bu öğenin malzemelerini veya becerisini sunucu admini belirledi.",
-  "IGUI_MBLD_Admin_CapacityNote": "1 olduğunda bu mod konteyner kapasitesini yönetmez."
+  "IGUI_MBLD_Admin_CapacityNote": "1 olduğunda bu mod konteyner kapasitesini yönetmez.",
+  "IGUI_MBLD_From_Carried": "Üzerinde %1",
+  "IGUI_MBLD_From_Ground": "Yerde %1",
+  "IGUI_MBLD_From_Boxes": "Yakındaki kaplar %1",
+  "IGUI_MBLD_From_BoxRule": "Yakındaki kaplar: çevrendeki kareler, ulaşılabilir ve kilitsiz.",
+  "IGUI_MBLD_From_BoxUse": "Yakındaki kaplardan kullanılacak: %1"
 }
