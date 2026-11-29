@@ -1164,8 +1164,10 @@ function Cursor:areaRefresh(x1, y1, x2, y2, z)
     self:areaShow(res, x1, y1, x2, y2, z)
 end
 
--- Area 的 cells 每格接受 { x, y, z, bad } 或 { x = , y = , z = , bad = , over = }：bad＝灰框，bad 而且不是 over（只是超過
--- 一次上限）的加警告三角，最多 AREA_MARKS 個（記號層每幀每個三角都要畫，整區 3,000 多個時一幀 20 ms，temp/area-perf 實測）
+-- Area 的 cells 每格接受 { x, y, z, bad } 或 { x = , y = , z = , bad = , over = , good = , spr = , bare = }：bad＝灰框，bad 而且
+-- 不是 over（只是超過一次上限）的加警告三角，最多 AREA_MARKS 個（記號層每幀每個三角都要畫，整區 3,000 多個時一幀 20 ms，
+-- temp/area-perf 實測）；good＝可蓋的地框色，spr（圖名）另畫那張圖的虛影（屋頂助手），bare＝不畫地框（同一格第二片）。
+-- lines 的一行可以是 { 字, 色票名 }（屋頂助手的警告行）
 function Cursor:areaShow(res, x1, y1, x2, y2, z)
     local g, seen, marks = newGhosts(), {}, 0
     local good, bad = coreColors()
@@ -1174,7 +1176,10 @@ function Cursor:areaShow(res, x1, y1, x2, y2, z)
         local x, y, cz, skip = c.x or c[1], c.y or c[2], c.z or c[3], c.bad
         if skip == nil then skip = c[4] end
         seen[B.Place.key(x, y, cz)] = true
-        if not skip then
+        if c.good then
+            ghost(g, x, y, cz, c.spr and getSprite(c.spr) or nil, 0, WHITE, good)
+            if c.bare then g.fa[g.n] = 0 end
+        elseif not skip then
             ghost(g, x, y, cz, nil, 0, WHITE, bad)
         elseif not c.over and marks < AREA_MARKS then
             marks = marks + 1
@@ -1190,8 +1195,9 @@ function Cursor:areaShow(res, x1, y1, x2, y2, z)
     self.g, self.gn = g, g.n
     local col, src, lines = self.colors, {}, res.lines or {}
     for i, t in ipairs(lines) do
-        src[#src + 1] = tostring(t)
-        src[#src + 1] = (i == #lines and i > 1) and col.textMuted or col.text
+        local tone = type(t) == "table" and col[t[2]] or nil
+        src[#src + 1] = tostring(type(t) == "table" and t[1] or t)
+        src[#src + 1] = tone or ((i == #lines and i > 1) and col.textMuted or col.text)
     end
     self.src = src
     self:layout()
@@ -1334,7 +1340,7 @@ function Cursor:render(x, y, z, square)
     for i = 1, g.n do
         local spr = gspr[i]
         if spr then spr:RenderGhostTileColor(gx[i], gy[i], gz[i], 0, gyoff[i], g.tr[i], g.tg[i], g.tb[i], ta[i]) end
-        floor:RenderGhostTileColor(gx[i], gy[i], gz[i], g.fr[i], g.fg[i], g.fb[i], fa[i])
+        if fa[i] > 0 then floor:RenderGhostTileColor(gx[i], gy[i], gz[i], g.fr[i], g.fg[i], g.fb[i], fa[i]) end
     end
 end
 
