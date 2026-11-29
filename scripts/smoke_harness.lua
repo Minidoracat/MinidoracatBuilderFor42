@@ -37644,6 +37644,270 @@ print("情境（1130 #7、#8）：沒寫 MaterialType 的照主材料 Material �
     check(only(dp.items, { [PLANK] = 1, [NAILS] = 1 }) and tools(dp) == "HAMMER", "細柱照疊圖價：木板 1＋釘子 1、鐵鎚（磚石沒有疊圖價，照木頭）")
 end)()
 
+print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆寫（Policy）")
+;(function()
+    local Policy = MinidoracatBuilder.Policy
+    nowMs = nowMs + 180000
+    local KEYS = { "AdminKinds", "AdminSources", "AdminTilesets", "OpenTilesets", "NewTilesets", "Items", "DisabledSources",
+        "DisabledTilesets", "CostMultiplier", "RequireSkill", "MaxCellsPerDrag", "WhoCanUse" }
+    local saved = {}
+    for _, k in ipairs(KEYS) do saved[k] = sb[k] end
+    local oldMap, oldOrder, oldByFile = spriteMap, spriteOrder, Sources.byFile
+    local realFS, realMax, realNone, realSM = Perks.FromString, Perks.MAX, Perks.None, getScriptManager
+    -- 照引擎：認不得的技能 ID 回 Perks.MAX（PerkFactory.java:383）；物品照 ScriptManager.FindItem
+    local PERKS = { Woodwork = true, Electricity = true, MetalWelding = true }
+    Perks.MAX, Perks.None = "perk:MAX", "perk:None"
+    Perks.FromString = function(s) return PERKS[s] and ("perk:" .. s) or Perks.MAX end
+    local ITEMS = { ["Base.Plank"] = true, ["Base.Nails"] = true, ["Base.Hinge"] = true, ["Base.Doorknob"] = true,
+        ["Base.ScrapMetal"] = true, ["Base.Screws"] = true, ["Base.MetalBar"] = true }
+    getScriptManager = function() return { FindItem = function(_, ft) return ITEMS[ft] and {} or nil end } end
+    for _, k in ipairs(KEYS) do if k ~= "CostMultiplier" and k ~= "MaxCellsPerDrag" and k ~= "WhoCanUse" then sb[k] = nil end end
+    sb.CostMultiplier, sb.MaxCellsPerDrag, sb.WhoCanUse = 1, 8, 1
+
+    scrapDefs.PolWood = { perk = perkObj("Woodwork"), tools = { "Base.Hammer" },
+        returnItemsStatic = { { returnItem = "Base.Plank", maxAmount = 2 } } }
+    local wA = sprite("pw_wall_01_0", 7100, { flags = { "WallN" }, keys = { WallN = "" } })
+    local wB = sprite("po_wall_01_0", 7101, { flags = { "WallN" }, keys = { WallN = "" } })
+    local mf = sprite("pm_floor_01_0", MOD_ID_BASE + 50, { flags = { "solidfloor" } })
+    local tb = sprite("pf_table_01_0", 7102, { keys = { Material = "PolWood", IsMoveAble = "" } })
+    local ch = {}
+    for i, f in ipairs({ "E", "N", "S", "W" }) do
+        local keys = { IsMoveAble = "", Facing = f, GroupName = "PG", CustomName = "PChair" }
+        for j, g in ipairs({ "E", "N", "S", "W" }) do
+            if g ~= f then keys[g .. "offset"] = tostring(j - i) end
+        end
+        ch[i] = sprite("pc_chair_01_" .. (i - 1), 7110 + i, { keys = keys })
+    end
+    local function fence(name, id)
+        return sprite(name, id, { flags = { "TallHoppableN", "collideN", "cutN", "WallN" },
+            keys = { WallN = "", CanScrap = "", Material = "Wood", HitByCar = "" } })
+    end
+    local f8, f9 = fence("fencing_01_8", 7120), fence("fencing_01_9", 7121)
+    world({ wA, wB, mf, tb, ch[1], ch[2], ch[3], ch[4], f8, f9 })
+    Sources.byFile = { [7001] = "UMCTP" }
+    local function code(name) return select(2, Entry.resolve(name)) end
+    local function tier(name)
+        local e, c = Entry.resolve(name)
+        return e and (e.admin and "admin" or "open") or (c == "DISABLED" and "off" or c)
+    end
+    local function set(o)
+        for _, k in ipairs({ "AdminKinds", "AdminSources", "AdminTilesets", "OpenTilesets", "NewTilesets", "Items",
+            "DisabledSources", "DisabledTilesets" }) do sb[k] = o[k] end
+    end
+
+    -- 格式與每一類壞資料：整筆略過、記 log，不丟錯
+    local r = Policy.read("pw_wall_01_0 | Woodwork:6 | Base.Plank:3+Base.Nails:2")
+    check(r and r.name == "pw_wall_01_0" and r.perk == "Woodwork" and r.level == 6 and r.items["Base.Plank"] == 3
+        and r.items["Base.Nails"] == 2 and r.n == 2 and r.who == nil, "讀一筆：圖名、技能、材料；欄位順序不拘、去空白")
+    local r2 = Policy.read("pw_wall_01_0|Base.Plank:3|admin")
+    check(r2 and r2.who == "admin" and r2.items["Base.Plank"] == 3 and r2.perk == nil, "讀一筆：材料在前、給誰在後也行")
+    local formats = { "pw_wall_01_0|admin|open", "pw_wall_01_0||admin", "pw_wall_01_0|foo", "pw_wall_01_0|Base.Plank:3+",
+        "pw wall|admin", "pw_wall_01_0|Woodwork:3|Woodwork:4", "pw_wall_01_0|Base.Plank:2+Base.Plank:3",
+        "pw_wall_01_0|Base.Plank:x", "|admin" }
+    local allFormat = true
+    for _, part in ipairs(formats) do
+        local rr, why = Policy.read(part)
+        allFormat = allFormat and rr == nil and why == "FORMAT"
+    end
+    check(allFormat, "寫法錯（給誰兩次、空欄、認不得的欄、材料結尾多「+」、圖名有空白、同類欄位兩次、數量不是數字、沒有圖名）：FORMAT")
+    local function bad(part)
+        local rr, why = Policy.read(part)
+        if not rr then return why end
+        local ok, c2, d2 = Policy.validate(rr)
+        return ok and "OK" or c2, d2
+    end
+    check(bad("nope_99_0|admin") == "NAME" and bad(Entry.DIG_FILL .. "|admin") == "NAME", "圖名不存在、回填：NAME")
+    check(bad("pw_wall_01_0|Nope:3") == "PERK", "技能不是有效的 Perk（Perks.FromString 回 MAX）：PERK")
+    check(bad("pw_wall_01_0|Woodwork:11") == "LEVEL" and bad("pw_wall_01_0|Woodwork:0") == "OK"
+        and bad("pw_wall_01_0|Woodwork:10") == "OK", "等級 0–10：11 是 LEVEL，0 與 10 可以")
+    check(bad("pw_wall_01_0|Base.Plank:1+Base.Nails:1+Base.Hinge:1+Base.Doorknob:1+Base.ScrapMetal:1+Base.Screws:1+Base.MetalBar:1")
+        == "TOO_MANY" and bad("pw_wall_01_0|Base.Plank:1+Base.Nails:1+Base.Hinge:1+Base.Doorknob:1+Base.ScrapMetal:1+Base.Screws:1")
+        == "OK", "材料 7 種：TOO_MANY；6 種可以")
+    local bi, bd = bad("pw_wall_01_0|Base.Nope:1")
+    check(bi == "ITEM" and bd == "Base.Nope", "物品不存在（ScriptManager）：ITEM，細節是 fullType")
+    check(bad("pw_wall_01_0|Base.Plank:0") == "COUNT" and bad("pw_wall_01_0|Base.Plank:101") == "COUNT"
+        and bad("pw_wall_01_0|Base.Plank:100") == "OK", "數量 1–100：0、101 是 COUNT，100 可以")
+    check(Policy.floorOf("furniture", { tb })["Base.Plank"] == 2, "下限：拆解產出（倍率 0 也照收）木板 2")
+    check(bad("pf_table_01_0|Base.Plank:1") == "FLOOR" and bad("pf_table_01_0|Base.Nails:3") == "FLOOR"
+        and bad("pf_table_01_0|Base.Plank:2+Base.Nails:1") == "OK" and bad("pw_wall_01_0|Base.Nails:1") == "OK",
+        "覆寫低於拆掉拿得回的（少寫或沒寫木板）：FLOOR 整筆不生效；沒有拆解產出的牆不設下限")
+    local realFloor = Policy.floorOf
+    Policy.floorOf = function() return {} end
+    check(bad("pf_table_01_0|Base.Plank:1") == "OK", "反面：拿掉下限，同一筆就收（上一則抓得到）")
+    Policy.floorOf = realFloor
+    local map, badList = Policy.parse("nope_99_0|admin; pw_wall_01_0|admin ;pw_wall_01_0|open;pw_wall_01_0|Woodwork:99;")
+    check(map.pw_wall_01_0 and map.pw_wall_01_0.who == "open" and #badList == 2 and badList[1].why == "NAME"
+        and badList[2].why == "LEVEL", "整份：壞的兩筆略過、記下原因；同一張圖寫兩次後面的贏")
+    check(select(1, Policy.parse("nope_99_0|admin; pw_wall_01_0|admin ;pw_wall_01_0|open;pw_wall_01_0|Woodwork:99;")) == map,
+        "同一份字串：回快取的同一張表，不重算")
+    local raw = "pw_wall_01_0|Woodwork:6|Base.Plank:3+Base.Nails:2;pc_chair_01_1|admin;pf_table_01_0|off|Base.Plank:2;"
+    local enc = Policy.encode((Policy.parse(raw)))
+    local back = Policy.parse(enc)
+    check(enc == "pc_chair_01_1|admin;pf_table_01_0|off|Base.Plank:2;pw_wall_01_0|Woodwork:6|Base.Nails:2+Base.Plank:3;"
+        and back.pw_wall_01_0.items["Base.Plank"] == 3 and back.pc_chair_01_1.who == "admin"
+        and Policy.encode(back) == enc, "編回字串：照圖名、物品名排序，解析再編一樣（" .. enc .. "）")
+    check(Policy.remaining(enc) == Policy.MAX - #enc and Policy.remaining(nil) == Policy.MAX, "剩餘容量＝上限－已寫的位元組")
+
+    -- 優先序：每一格
+    set({})
+    check(tier("pw_wall_01_0") == "open" and tier("pm_floor_01_0") == "open", "預設：所有人")
+    set({ AdminKinds = "wall" })
+    check(tier("pw_wall_01_0") == "admin" and tier("pf_table_01_0") == "open", "只給管理員的種類：牆 admin，家具照舊")
+    set({ AdminKinds = "wall", Items = "pw_wall_01_0|open" })
+    check(tier("pw_wall_01_0") == "open" and tier("po_wall_01_0") == "admin", "單張寫了給誰照單張（open 蓋過種類）；別張照種類")
+    set({ Items = "pw_wall_01_0|admin" })
+    check(tier("pw_wall_01_0") == "admin" and tier("po_wall_01_0") == "open", "單張 admin")
+    set({ AdminSources = " Foo ;UMCTP" })
+    check(tier("pm_floor_01_0") == "admin" and tier("pw_wall_01_0") == "open", "只給管理員的來源（MOD ID）：那個 MOD 的圖 admin")
+    set({ AdminTilesets = "pw_wall_01" })
+    check(tier("pw_wall_01_0") == "admin" and tier("po_wall_01_0") == "open", "只給管理員的圖塊組")
+    set({ NewTilesets = 2 })
+    check(tier("pw_wall_01_0") == "admin" and tier("pf_table_01_0") == "admin", "其他圖塊組＝只給管理員：沒列的都 admin")
+    set({ NewTilesets = 2, OpenTilesets = "pw_wall_01" })
+    check(tier("pw_wall_01_0") == "open" and tier("po_wall_01_0") == "admin", "只開放幾組：NewTilesets 2＋OpenTilesets")
+    set({ AdminKinds = "wall", OpenTilesets = "pw_wall_01" })
+    check(tier("pw_wall_01_0") == "admin", "三者取最嚴：開放的圖塊組蓋不過只給管理員的種類")
+    set({ AdminSources = "UMCTP", OpenTilesets = "pm_floor_01" })
+    check(tier("pm_floor_01_0") == "admin", "三者取最嚴：開放的圖塊組蓋不過只給管理員的來源")
+    check(Policy.tier("x_01_0", "dig", "pw_wall_01", "UMCTP", { AdminTilesets = "pw_wall_01", AdminSources = "UMCTP", NewTilesets = 2 })
+        == "open" and Policy.tier("x_01_0", "dig", nil, nil, { AdminKinds = "dig" }) == "admin",
+        "挖地下室不看來源、圖塊組（同 Entry.resolve），只看種類")
+    set({ Items = "pw_wall_01_0|off" })
+    check(code("pw_wall_01_0") == "DISABLED" and Entry.why("pw_wall_01_0") == "DISABLED_ITEM" and tier("po_wall_01_0") == "open",
+        "單張 off：DISABLED，原因 DISABLED_ITEM")
+    set({ DisabledTilesets = "pw_wall_01", Items = "pw_wall_01_0|open" })
+    check(code("pw_wall_01_0") == "DISABLED" and Entry.why("pw_wall_01_0") == "DISABLED_TILESET", "「關」最大：單張 open 蓋不過關掉的圖塊組")
+    set({ KindWall = false })
+    sb.KindWall = false
+    set({ Items = "pw_wall_01_0|open" })
+    check(code("pw_wall_01_0") == "DISABLED", "「關」最大：單張 open 蓋不過關掉的種類")
+    sb.KindWall = nil
+    set({ AdminKinds = "wall", Items = "pw_wall_01_0|off" })
+    check(code("pw_wall_01_0") == "DISABLED", "單張 off 蓋過只給管理員")
+
+    -- 改設定：舊報價 STALE
+    set({})
+    local P = player({ id = 6001 })
+    for _, k in ipairs({ "AdminKinds", "AdminSources", "AdminTilesets", "OpenTilesets", "Items" }) do
+        set({})
+        local v0 = Entry.digest()
+        sb[k] = "pw_wall_01"
+        check(intent(P, { n = 6100 + #k, e = "pw_wall_01_0", v = v0 }) == "STALE", "改了 " .. k .. "：舊設定摘要 STALE")
+        nowMs = nowMs + 6000
+    end
+    set({})
+    local v1 = Entry.digest()
+    sb.NewTilesets = 2
+    check(intent(P, { n = 6200, e = "pw_wall_01_0", v = v1 }) == "STALE", "改了 NewTilesets：舊設定摘要 STALE")
+
+    -- 非管理員：請求就擋；管理員照收
+    set({ Items = "pw_wall_01_0|admin" })
+    local N, A = player({ id = 6002 }), player({ id = 6003, admin = true })
+    check(intent(N, { n = 6201, e = "pw_wall_01_0" }) == "ADMIN_ONLY", "非管理員直接請求只給管理員的：ADMIN_ONLY")
+    check(intent(A, { n = 6202, e = "pw_wall_01_0" }) == nil, "管理員照收")
+    check(intent(N, { n = 6203, e = "po_wall_01_0" }) == nil, "非管理員蓋開放的：照收")
+    local realLocked = Policy.locked
+    Policy.locked = function() return false end
+    check(intent(N, { n = 6204, e = "pw_wall_01_0" }) == nil, "反面：拿掉鎖，同一個請求就被收（上面的 ADMIN_ONLY 抓得到）")
+    Policy.locked = realLocked
+    set({ Items = "pw_wall_01_0|off" })
+    check(intent(A, { n = 6205, e = "pw_wall_01_0" }) == "DISABLED", "單張 off：管理員也不能蓋")
+
+    -- 伺服器施工：放下前 Check.item 再驗（朝向換面、交替柵欄、請求後才改成 admin）
+    for x = 238, 250 do for y = 238, 250 do square(x, y, 0) end end
+    local function at(p, x, y) p.pos.x, p.pos.y = x + 0.5, y + 1.5 end
+    set({ Items = "pc_chair_01_1|admin" })
+    local C1 = player({ id = 6010 })
+    at(C1, 240, 240)
+    local ok, _, a = build(C1, 6301, "pc_chair_01_0", { 240, 240, 0, 1 })
+    check(not ok and a.code == "ADMIN_ONLY" and #squares["240,240,0"].objects == 0,
+        "朝向 d 換到另一面（那一面只給管理員）：ADMIN_ONLY、沒放")
+    ok, _, a = build(C1, 6302, "pc_chair_01_0", { 240, 240, 0, 0 })
+    check(a.code ~= "ADMIN_ONLY", "同一張原本那面（開放）：不是 ADMIN_ONLY（" .. tostring(a.code) .. "）")
+    local CA = player({ id = 6011, admin = true })
+    at(CA, 242, 240)
+    ok, _, a = build(CA, 6303, "pc_chair_01_0", { 242, 240, 0, 1 })
+    check(a.code ~= "ADMIN_ONLY", "管理員換到那一面：不擋（" .. tostring(a.code) .. "）")
+    local realTierOf = Policy.tierOf
+    Policy.tierOf = function() return "open" end
+    nowMs = nowMs + 6000
+    ok, _, a = build(C1, 6304, "pc_chair_01_0", { 240, 240, 0, 1 })
+    check(a.code ~= "ADMIN_ONLY", "反面：不查放的那張，換面就繞過（上面的斷言抓得到）")
+    Policy.tierOf = realTierOf
+    set({ Items = "pc_chair_01_1|off" })
+    nowMs = nowMs + 6000
+    ok, _, a = build(C1, 6305, "pc_chair_01_0", { 240, 240, 0, 1 })
+    check(not ok and (a.code == "BAD_FACE" or a.code == "DISABLED"), "另一面單張 off：不給換（" .. tostring(a.code) .. "）")
+
+    set({ Items = "fencing_01_9|admin" })
+    local F1 = player({ id = 6012 })
+    at(F1, 245, 244)
+    ok, _, a = build(F1, 6306, "fencing_01_8", { 245, 244, 0, 0 }) -- 245＋244 奇數：放 B（9）
+    check(not ok and a.code == "ADMIN_ONLY" and #squares["245,244,0"].objects == 0, "交替柵欄換到只給管理員的 B 片：ADMIN_ONLY")
+    at(F1, 244, 244)
+    ok, _, a = build(F1, 6307, "fencing_01_8", { 244, 244, 0, 0 })
+    check(a.code ~= "ADMIN_ONLY", "偶數格放 A（開放）：不擋（" .. tostring(a.code) .. "）")
+
+    -- 請求時開放、施工前改成 admin：complete 照當下重驗
+    set({})
+    local W1 = player({ id = 6013 })
+    W1.inv:add(item("Base.Hammer", { HAMMER = true }))
+    give(W1, { ["Base.Plank"] = 20, ["Base.Nails"] = 20 })
+    at(W1, 247, 240)
+    sent = {}
+    Server.intent(W1, { n = 6308, e = "pw_wall_01_0", c = { 247, 240, 0, 0 }, v = Entry.digest() })
+    sb.Items = "pw_wall_01_0|admin"
+    sent = {}
+    check(Server.complete(W1, 6308, 1) == false and sent[1] and sent[1].cmd == "refused" and #squares["247,240,0"].objects == 0,
+        "請求後才改成只給管理員：施工時拒絕（" .. tostring(sent[1] and sent[1].args.code) .. "）、沒放")
+
+    -- 覆寫價：伺服器算、照倍率扣、退料表照付的
+    set({ Items = "pw_wall_01_0|Base.Plank:3+Base.Nails:2" })
+    sb.CostMultiplier = 2
+    local B1 = player({ id = 6014 })
+    B1.inv:add(item("Base.Hammer", { HAMMER = true }))
+    give(B1, { ["Base.Plank"] = 7, ["Base.Nails"] = 5 })
+    at(B1, 249, 240)
+    nowMs = nowMs + 6000
+    ok, _, a = build(B1, 6309, "pw_wall_01_0", { 249, 240, 0, 0 })
+    local o = squares["249,240,0"].objects[1]
+    check(ok and B1.inv:count("Base.Plank") == 1 and B1.inv:count("Base.Nails") == 1 and o
+        and tostring(o.mats["Base.Plank"]) == "6" and tostring(o.mats["Base.Nails"]) == "4",
+        "覆寫材料木板 3＋釘子 2、倍率 2：扣 6＋4（自動價是 8＋12），退料表也是 6＋4（" .. tostring(a and a.code) .. "）")
+    sb.CostMultiplier = 1
+    local c1 = Cost.sum(Policy.costs("wall", { wA }, 1, wA, "pw_wall_01_0"))
+    check(c1.items["Base.Plank"] == 3 and c1.items["Base.Nails"] == 2 and c1.tools[1] == "HAMMER",
+        "倍率 1：照寫的；工具照自動算的")
+    check(Cost.sum(Policy.costs("wall", { wB }, 1, wB, "po_wall_01_0")).items["Base.Plank"] == 4, "沒覆寫的照自動價")
+    -- 車庫門這類寬度可變的：照實際格數 ÷ 目錄格數放大；只第一格收
+    local g = Policy.costs("wall", { wA, wA, wA, wA }, 1.5, nil, nil)
+    local gi = Cost.forItem("wall", { wA, wA, wA, wA }, 1.5, { items = { ["Base.Plank"] = 3 }, cells = 2 })
+    check(#g == 4 and Cost.sum(gi).items["Base.Plank"] == 9 and next(gi[2].items) == nil and #gi == 4,
+        "寬度 4、目錄 2 格、倍率 1.5：木板 3×2×1.5＝9，整項放第一格")
+    local fl = Cost.forItem("furniture", { tb }, 0, { items = { ["Base.Plank"] = 2, ["Base.Nails"] = 1 }, cells = 1 })
+    check(fl[1].items["Base.Plank"] == 2 and fl[1].items["Base.Nails"] == nil, "倍率 0：覆寫的免，但下限（拆解產出）照收")
+    -- 技能覆寫：照 RequireSkill
+    set({ Items = "pw_wall_01_0|Woodwork:6" })
+    local S3 = player({ id = 6015, woodwork = 3 })
+    check(Check.skill(S3, "wall", wA, nil, "pw_wall_01_0") == nil, "RequireSkill 關：覆寫的技能也不要求")
+    sb.RequireSkill = true
+    local pk, lv, have, enough = Check.skill(S3, "wall", wA, nil, "pw_wall_01_0")
+    check(pk == "Woodwork" and lv == 6 and have == 3 and enough == false, "RequireSkill 開：照覆寫的木工 6")
+    pk, lv = Check.skill(S3, "wall", wB, nil, "po_wall_01_0")
+    check(pk == "Woodwork" and lv ~= 6, "沒覆寫的照自動的等級")
+    sb.RequireSkill = nil
+    -- 放的那張優先：朝向換面時照那一面自己的覆寫
+    set({ Items = "pc_chair_01_0|Base.Plank:5;pc_chair_01_1|Base.Plank:7" })
+    check(Policy.override(ch[2], "pc_chair_01_0").items["Base.Plank"] == 7
+        and Policy.override(ch[3], "pc_chair_01_0").items["Base.Plank"] == 5, "覆寫：先照放的那張、沒有再照請求的那張")
+
+    set({})
+    for _, k in ipairs(KEYS) do sb[k] = saved[k] end
+    spriteMap, spriteOrder, Sources.byFile = oldMap, oldOrder, oldByFile
+    Perks.FromString, Perks.MAX, Perks.None, getScriptManager = realFS, realMax, realNone, realSM
+    scrapDefs.PolWood = nil
+end)()
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")
