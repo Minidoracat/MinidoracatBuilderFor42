@@ -42,6 +42,13 @@ function Messages.useName(key)
     return getItemName(key) or key
 end
 
+-- 世界層 z（0＝地面）→「N 樓」；地下照地下室的寫法「地下 N 層」，不印 0 或負數樓
+function Messages.floor(z)
+    z = math.floor(z)
+    if z < 0 then return getText("IGUI_MBLD_FloorUnder", tostring(-z)) end
+    return getText("IGUI_MBLD_PlanFloor", tostring(z + 1))
+end
+
 -- need＝{ [fullType] = 數量 } → 「木板 ×2、釘子 ×4」。物品名照玩家語言（getItemName，LuaManager.java:8685；verify_mod 規定用它）。
 -- 缺的耗材（鍵是 Materials.USE＋耗材鍵）寫次數：「焊條 2 次」
 function Messages.items(need)

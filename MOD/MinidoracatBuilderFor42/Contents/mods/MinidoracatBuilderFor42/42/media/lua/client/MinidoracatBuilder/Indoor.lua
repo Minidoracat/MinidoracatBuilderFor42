@@ -28,7 +28,7 @@ local DX, DY = { 1, -1, 0, 0 }, { 0, 0, 1, -1 }
 local ADD_WHY = { FULL = "IGUI_MBLD_PlanFull", TOO_WIDE = "IGUI_MBLD_PlanTooWide", TOO_HIGH = "IGUI_MBLD_PlanTooHigh",
     OFF = "IGUI_MBLD_Indoor_Err_OFF" }
 
-local function title(z) return getText("IGUI_MBLD_Menu_Indoor") .. " " .. getText("IGUI_MBLD_PlanFloor", tostring(z + 1)) end
+local function title(z) return getText("IGUI_MBLD_Menu_Indoor") .. " " .. Messages.floor(z) end
 
 local function bit(f, b) return f > 0 and math.floor(f / b) % 2 == 1 end
 

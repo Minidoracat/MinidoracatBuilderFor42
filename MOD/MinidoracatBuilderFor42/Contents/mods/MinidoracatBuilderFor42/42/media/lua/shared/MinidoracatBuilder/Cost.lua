@@ -161,10 +161,22 @@ local WATER_PRICE = { items = {}, tools = { "DIG_GRAVE" } }
 -- 挖地下室（kind dig，使用者 2026-11-25）：每格只要鏟子、不給經驗、不要技能；入口的木樓梯另照樓梯收（Cost.forCells）
 local DIG_PRICE = { items = {}, tools = { "DIG_GRAVE" } }
 local GRASS_PRICE = { items = { ["Base.GrassTuft"] = 3 }, tools = {}, floor = true }
+-- 粗圓木柵欄（crafted_04_114、_117、_118；issue #7）：屬性寫木頭＋螺絲（Material=Wood、Material2=Screws），照拆解價會收
+--   木板、螺絲。照原版同款 LogFence（entities/fences_low/entity_logfence.txt：圓木 2＋綁料 2、BuildWallNoTool、沒有
+--   SkillRequired）收圓木 2；綁料同圓木牆（LOG）不收。不要工具、不要技能，經驗照本工具拆除的規則給木工
+-- 金屬框的窗（fixtures_windows_metal_*，分類是窗的；issue #7）：屬性只寫 MaterialType=Glass，照木窗會收木板、釘子。原版
+--   沒有配方：玻璃板 4（同木窗）＋鐵條 2、工具、技能、硬核耗材照金屬柵欄（METAL.fence）
+local LOG_FENCE = { crafted_04_114 = true, crafted_04_117 = true, crafted_04_118 = true }
+local LOG_FENCE_PRICE = { items = { ["Base.Log"] = 2 }, tools = {}, perk = PERK.log }
+local METAL_WINDOW_PRICE = { items = { ["Base.GlassPanel"] = 4, ["Base.MetalBar"] = 2 }, tools = TOOLS.metal,
+    perk = PERK.metal, level = SKILL.metal.fence, uses = USES.metal.fence }
 local function fixedPrice(kind, spr)
     if kind == "well" then return spr:getName() == "camping_01_16" and WELL_PRICE or PUMP_PRICE end
     if kind == "water" then return WATER_PRICE end
     if kind == "dig" then return DIG_PRICE end
+    local name = spr:getName()
+    if LOG_FENCE[name] then return LOG_FENCE_PRICE end
+    if kind == "window" and name and name:sub(1, 23) == "fixtures_windows_metal_" then return METAL_WINDOW_PRICE end
     if MinidoracatBuilder.Rules.isGrass(kind, spr:getProperties()) then return GRASS_PRICE end
     return nil
 end
@@ -205,6 +217,8 @@ setMaterial("Brick", "location_shop_mall_01", { { 28, 31 }, 56, 57 }) -- 磚花�
 setMaterial("Cinderblock", "location_shop_mall_01", { 16, 17 })
 setMaterial("Log", "walls_logs", { { 16, 33 }, { 56, 73 } }) -- 圓木屋、立木屋的山牆（窗框、門框照拆解價，不動）
 setMaterial("Metal", "fixtures_railings_01", { 16, 17, 19, 20, 22, 23, 38 }) -- 鐵欄杆（39 是柱子，照牆價不動）
+-- 工地管欄杆（issue #7）：沒有 Material、MaterialType，照金屬柵欄
+setMaterial("Metal", "construction_01", { { 32, 39 }, { 44, 47 } })
 local EMPTY = {}
 -- 能撿起的地磚、地毯（地板、能搬、MoveType=FloorTile；使用者 2026-11-12 選 tiles=mat）：原版撿起時那一格留下木底板
 -- （ISMoveableSpriteProps.lua:1465-1477），所以分兩部分收：木底板（木地板價，照一般地板寫進退料，倍率低於 1 也照 1 收）
@@ -235,13 +249,20 @@ end
 
 -- MaterialType（撞擊與腳步聲用的材質，iso/enums/MaterialType.java）→ wood／masonry／metal／ground／log；回 族, MaterialType。
 -- 先查補表 MATERIAL。同一套的柱子、窗框、門框沒有 MaterialType 時照同一套牆的（Sets.wallMaterial；使用者 2026-11-01 選
--- 兩種模式都照：原版 46 套磚牆、金屬牆的 174 件原本照木頭收）。玻璃照 GLASS 那一種的 as，GLASS 沒有的種類照木頭
+-- 兩種模式都照：原版 46 套磚牆、金屬牆的 174 件原本照木頭收）。都沒有時看拆解用的主材料 Material（issue #7：損壞鐵絲網
+-- 只寫 Material=MetalBars，照木頭要木工）：名稱帶 Metal 的歸金屬、Brick／Stone 歸磚石，同原版拆解定義的技能
+-- （ISMoveableDefinitions：Metal* 全是噴槍＋焊接，Brick 石工）；Material2／3 是螺絲這類次要材料，不看。
+-- 玻璃照 GLASS 那一種的 as，GLASS 沒有的種類照木頭
 local INHERIT = { post = true, windowFrame = true, doorFrame = true }
 local function family(kind, spr)
     local name = spr:getName()
     local tileset = name and name:match("^(.*)_%d+$")
     local mt = name and MATERIAL[name] or tileset and MATERIAL[tileset] or spr:getProperties():get("MaterialType")
     if not mt and INHERIT[kind] then mt = MinidoracatBuilder.Sets.wallMaterial(name) end
+    if not mt then -- SmallMetalPlates 不是 Metal 開頭，一律記成 Metal
+        local main = spr:getProperties():get("Material")
+        if main and main:find("Metal", 1, true) then mt = "Metal" elseif main == "Brick" or main == "Stone" then mt = main end
+    end
     if not mt then return "wood", nil end
     if mt == "Glass" and GLASS[kind] then return GLASS[kind].as, mt end
     if mt == "Log" and LOG[kind] then return "log", mt end

@@ -77,11 +77,6 @@ local function fire()
 end
 PM.fire = fire
 
-local function checkReset()
-    local C = B.PlanCheck
-    if C and C.reset then pcall(C.reset) end
-end
-
 -- ===== 上限 =====
 
 local function dupOf(plan, x, y, z, d, o, id)
@@ -140,17 +135,57 @@ function PM.overflow(plan, cells, id, o)
     return limitWhy(tally(plan, cells, id, o, plan.n, x0, y0, z0, x1, y1, z1))
 end
 
--- 一種項目的格子加進藍圖（不開新的一步、不通知）。回 加了幾片
+-- 樓板（Entry 種類 floor 的圖塊項目）照朝向佔的格子（相對錨點，同 Runner.footOf）；不是樓板回 nil。給 Plan.oneFloor。
+-- 每次叫都新開一份記憶（目錄、沙盒會變）
+local ONE_CELL = { { 0, 0, 0 } }
+local function floorSlots()
+    local seen = {}
+    return function(p, item)
+        local id = item and item.id
+        if type(id) ~= "string" then return nil end
+        local byD = seen[id]
+        if byD == nil then
+            local e = tileEntry(id)
+            byD = e and e.kind == "floor" and { e = e } or false
+            seen[id] = byD
+        end
+        if not byD then return nil end
+        local f = byD[p.d]
+        if not f then
+            local spr = Entry.face(byD.e, p.d)
+            f = spr and Entry.cells(spr) or ONE_CELL
+            byD[p.d] = f
+        end
+        return f
+    end
+end
+
+-- 同一格同一層只留一片樓板（Plan.oneFloor）：fresh＝這一步新加或搬來的片，nil＝整張照片的順序。拿掉了就說一聲。回拿掉幾片
+local function oneFloor(plan, fresh)
+    local n = Plan.oneFloor(plan, floorSlots(), fresh)
+    if n > 0 then say(getText("IGUI_MBLD_PlanFloorSwap", tostring(n))) end
+    return n
+end
+
+-- 地上換了一張藍圖（開新的、讀回、取消重讀、擺放、換同檔另一份）：照圖蓋的狀態重算。
+-- 舊版存的藍圖可能同一格排了兩種樓板：整張照片的順序只留後排的（oneFloor），讀進來就這樣，不算一步
+local function checkReset()
+    if S.plan and oneFloor(S.plan, nil) > 0 then Plan.forget(S.plan) end
+    local C = B.PlanCheck
+    if C and C.reset then pcall(C.reset) end
+end
+
+-- 一種項目的格子加進藍圖（不開新的一步、不通知）。回 加了的片
 local function addGroup(plan, id, cells, o)
     local okSrc, src = pcall(PlanFile.source, id)
     local it = Plan.item(plan, id, okSrc and src or nil)
     local entry, last, d = tileEntry(id), nil, nil
-    local added = 0
+    local added = {}
     for _, c in ipairs(cells) do
         if c[4] ~= last then last, d = c[4], canon(entry, c[4]) end
         local p, code = Plan.add(plan, c[1] - plan.ox, c[2] - plan.oy, c[3] - plan.oz, d, o, it, c[5])
         if p then
-            added = added + 1
+            added[#added + 1] = p
         elseif code ~= "DUP" then
             print(LOG .. "plan add refused e=" .. tostring(id) .. ": " .. tostring(code))
         end
@@ -158,16 +193,18 @@ local function addGroup(plan, id, cells, o)
     return added
 end
 
--- 記成一步：cells＝世界座標 { x, y, z, d[, w] }（w＝車庫門寬度）。回 加了幾片，或 nil, 原因碼
+-- 記成一步：cells＝世界座標 { x, y, z, d[, w] }（w＝車庫門寬度）。回 加了幾片，或 nil, 原因碼。
+-- 新加的樓板換掉同一格先排的樓板（同一步）
 local function record(id, cells, o)
     local plan = S.plan
     local why = PM.overflow(plan, cells, id, o)
     if why then return nil, why end
     Plan.begin(plan)
     local added = addGroup(plan, id, cells, o)
+    oneFloor(plan, added)
     Plan.commit(plan)
     fire()
-    return added
+    return #added
 end
 
 -- 配方游標（Recipes.lua）放下的格子：規劃開著時記進藍圖。回 true，或 nil, 原因碼（OFF＝規劃沒開）
@@ -181,11 +218,42 @@ function PM.addCells(playerNum, id, cells)
     return true
 end
 
--- 屋頂助手（Roof.layout 的結果）：groups＝{ { id, cells＝{ { x, y, z, d[, w] }… } }… }，世界座標。整批算一步
--- （上一步一次收回）；各組合在一起算上限，會超出就一片都不加。回 加了幾片，或 nil, OFF／FULL／TOO_WIDE／TOO_HIGH
+-- 屋頂助手的天花板、補封頂只補空格：藍圖那格已排了樓板（或這批前面已排）的不排，不換掉玩家排的地板
+-- （同 Roof.layout 跳過世界上已有實心地板的格）。回 篩過的 groups
+local function fillOnly(plan, groups)
+    local slot, taken = floorSlots(), {}
+    local function key(p, f) return (p.x + f[1]) .. "," .. (p.y + f[2]) .. "," .. (p.z + f[3]) end
+    Plan.each(plan, function(p)
+        for _, f in ipairs(slot(p, plan.items[p.it]) or {}) do taken[key(p, f)] = true end
+    end)
+    local out = {}
+    for _, g in ipairs(groups) do
+        local entry, item = tileEntry(g.id), { id = g.id }
+        if entry and entry.kind == "floor" then
+            local cells = {}
+            for _, c in ipairs(g.cells) do
+                local p = { x = c[1] - plan.ox, y = c[2] - plan.oy, z = c[3] - plan.oz, d = canon(entry, c[4]) }
+                local fs, hit = slot(p, item), false
+                for _, f in ipairs(fs) do hit = hit or taken[key(p, f)] == true end
+                if not hit then
+                    cells[#cells + 1] = c
+                    for _, f in ipairs(fs) do taken[key(p, f)] = true end
+                end
+            end
+            g = { id = g.id, cells = cells }
+        end
+        out[#out + 1] = g
+    end
+    return out
+end
+
+-- 屋頂助手（Roof.layout 的結果）、補封頂：groups＝{ { id, cells＝{ { x, y, z, d[, w] }… } }… }，世界座標。整批算一步
+-- （上一步一次收回）；各組合在一起算上限，會超出就一片都不加。樓板只補空格（fillOnly）。
+-- 回 加了幾片，或 nil, OFF／FULL／TOO_WIDE／TOO_HIGH
 function PM.addMany(playerNum, groups)
     if S.mode ~= "edit" or not S.plan then return nil, "OFF" end
     local plan = S.plan
+    groups = fillOnly(plan, groups)
     local n, x0, y0, z0, x1, y1, z1 = plan.n, Plan.bounds(plan)
     for _, g in ipairs(groups) do
         n, x0, y0, z0, x1, y1, z1 = tally(plan, g.cells, g.id, 0, n, x0, y0, z0, x1, y1, z1)
@@ -194,7 +262,7 @@ function PM.addMany(playerNum, groups)
     if why then return nil, why end
     local added = 0
     Plan.begin(plan)
-    for _, g in ipairs(groups) do added = added + addGroup(plan, g.id, g.cells, 0) end
+    for _, g in ipairs(groups) do added = added + #addGroup(plan, g.id, g.cells, 0) end
     Plan.commit(plan)
     fire()
     return added
@@ -529,9 +597,14 @@ end
 -- 連轉記憶（Plan.turned 的 spin）：擺放、選取、搬與複製的預覽共用；同一份連轉第 4 次回原位、原面
 local spin = {}
 
+-- 轉過去的樓板換掉同一格沒選到的樓板（同一步）
 local function rotate(list)
+    local plan = S.plan
     memo = {}
-    local stuck, why = Plan.rotate(S.plan, list, safeTurn, safeExtent, spin)
+    Plan.begin(plan)
+    local stuck, why = Plan.rotate(plan, list, safeTurn, safeExtent, spin)
+    if stuck ~= nil then oneFloor(plan, list) end
+    Plan.commit(plan)
     memo = nil
     if stuck == nil then
         say(whyText(why))
@@ -1328,14 +1401,18 @@ function PM.dragDrop(o, x, y, z)
     PM.dragMoved(o, x, y, z)
     endDrag(o)
     if o.dx == 0 and o.dy == 0 and (o.turns or 0) == 0 and reps == 1 then return fire() end
-    -- 照預覽的最終位置一次做完：搬（或複製）和轉、拖出來的每一份算同一步，上一步一次拿掉；上限與重複都照最終位置算
+    -- 照預覽的最終位置一次做完：搬（或複製）和轉、拖出來的每一份算同一步，上一步一次拿掉；上限與重複都照最終位置算。
+    -- 搬來、複製出來的樓板換掉目的地沒選到的樓板（同一步）
     local to = rowTo(o, reps, sx, sy)
-    local res, why
+    local plan, res, why = S.plan, nil, nil
+    Plan.begin(plan)
     if o.kind == "copy" then
-        res, why = Plan.copyTo(S.plan, S.sel, to)
+        res, why = Plan.copyTo(plan, S.sel, to)
     else
-        res, why = Plan.moveTo(S.plan, S.sel, to)
+        res, why = Plan.moveTo(plan, S.sel, to)
     end
+    if res then oneFloor(plan, o.kind == "copy" and res or S.sel) end
+    Plan.commit(plan)
     if not res then say(whyText(why)) end
     -- 全部和既有片重複、一片都沒加時，選取留著原片
     if o.kind == "copy" and res and #res > 0 then setSel(res) end
@@ -1735,7 +1812,7 @@ local function buildBar(UI)
         btn("IGUI_MBLD_PlanUndo", PM.undo)
         btn("IGUI_MBLD_PlanRedo", PM.redo)
         btn("IGUI_MBLD_PlanDown", function() PM.setLevel((S.level or 0) - 1) end)
-        text(getText("IGUI_MBLD_PlanFloor", "-32"), function() return getText("IGUI_MBLD_PlanFloor", tostring((S.level or 0) + 1)) end)
+        text(Messages.floor(-32), function() return Messages.floor(S.level or 0) end)
         btn("IGUI_MBLD_PlanUp", function() PM.setLevel((S.level or 0) + 1) end)
         newRow()
         -- 快到單張上限變色（九成）

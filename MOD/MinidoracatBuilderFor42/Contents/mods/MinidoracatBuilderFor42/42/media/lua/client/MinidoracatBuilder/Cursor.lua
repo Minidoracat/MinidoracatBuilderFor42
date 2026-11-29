@@ -276,11 +276,11 @@ end
 -- ---------------------------------------------------------------- 游標物件
 
 -- 每格要畫的東西攤平成陣列（render 每幀只照陣列畫，不配置）：位置、虛影圖（nil＝只畫地框）、高度、虛影染色與不透明度、
--- 地框色與不透明度、記號
+-- 地框色與不透明度、記號、格上的字（t，樓梯的「從這裡上」「到 N 樓」；tw 是畫第一次時量的寬）
 local GHOST_A, FRAME_A = 0.6, 0.8
 local function newGhosts()
     return { n = 0, x = {}, y = {}, z = {}, spr = {}, yoff = {}, tr = {}, tg = {}, tb = {}, ta = {}, fr = {}, fg = {}, fb = {},
-        fa = {}, m = {} }
+        fa = {}, m = {}, t = {}, tw = {} }
 end
 
 local function ghost(g, x, y, z, spr, yoff, tint, floor, ...)
@@ -538,10 +538,17 @@ function Cursor:onJoypadPressButton(joypadIndex, joypadData, button)
     ISBuildingObject.onJoypadPressButton(self, joypadIndex, joypadData, button)
 end
 
+-- 換層鍵會改蓋到哪一樓：現在蓋在 kz＋kdz（滑鼠那格往上幾層），self.up 時按下回到滑鼠那層，否則往上一層
+local function layerTarget(self)
+    local c, dz = self.character, self.kdz or (self.up and 1 or 0)
+    local z = (self.kz or c and math.floor(c:getZ()) or 0) + dz -- 還沒 isValid 過（手把提示先問）用角色那層
+    return Messages.floor(self.up and z - 1 or z + 1)
+end
+
 -- 原版按鈕提示列照拖曳物件的 getXPrompt 顯示 X（ISButtonPrompt.lua:1012-1013）
 function Cursor:getXPrompt()
     if not (self.entry and layerable(self.entry.kind)) or hook("layer", self) ~= nil then return nil end
-    return getText(self.up and "IGUI_MBLD_PadLayerHere" or "IGUI_MBLD_PadLayerUp")
+    return getText(self.up and "IGUI_MBLD_PadLayerHere" or "IGUI_MBLD_PadLayerUp", layerTarget(self))
 end
 
 function Cursor:getLBPrompt()
@@ -806,6 +813,8 @@ function Cursor:refresh(ax, ay, az, ex, ey)
         marks = marks + 1
         return m
     end
+    -- 樓梯：最下一階標「從這裡上」；樓上平台只畫外框、標到幾樓（實心的一格站在樓上看像樓梯接到了自己這層）
+    local stairs = self.entry ~= nil and self.entry.kind == "stairs"
     for _, r in ipairs(self.res) do
         local a, code, e = r.a, r.code, r.extra
         local at = code and AT_CELL[code] and e and e.x
@@ -818,6 +827,7 @@ function Cursor:refresh(ax, ay, az, ex, ey)
             local x, y, z = a[1] + o[1], a[2] + o[2], a[3] + o[3]
             local role = o[5]
             local spr = partSprite(o, x, y) -- 交替柵欄：畫這一格實際放的那張（Check.item 同一份）
+            if stairs and role == "platform" then spr = nil end
             -- 放在桌上的高度：Check.item 的 info.cells 和 Entry.cells 同順序，yoff 是 Place.check 的第三個回傳值；
             -- 原版虛影同樣乘 tileScale 當 offsetY（ISBuildingObject.lua:564-571）。沒算到那一格的畫在地上。
             local c, cut = cellOf(r, kept, j, x, y, z)
@@ -837,6 +847,11 @@ function Cursor:refresh(ax, ay, az, ex, ey)
                     ghost(g, x, y, gz, spr, yoff, RED, NEUTRAL)
                 end
                 local i = g.n
+                if stairs and role == "bottom" then
+                    g.t[i] = getText("IGUI_MBLD_StairsFoot")
+                elseif stairs and role == "platform" then
+                    g.t[i] = getText("IGUI_MBLD_StairsTop", Messages.floor(z))
+                end
                 if role == "hole" then
                     g.ta[i] = HOLE_A
                     if code == nil then
@@ -975,6 +990,9 @@ function Cursor:texts()
         name = name .. Sep .. (Names and Names.face(self.d) or tostring(self.d)) -- 鍵由 Window 定義
     end
     self.label = name
+    -- 樓梯每次都寫從幾樓爬到幾樓（不只靠顏色；蓋在游標那層、往上爬一層）
+    local a1 = self.entry ~= nil and self.entry.kind == "stairs" and self.res[1] and self.res[1].a
+    self.climb = a1 and getText("IGUI_MBLD_StairsClimb", Messages.floor(a1[3]), Messages.floor(a1[3] + 1)) or nil
     local res, n, ok, swap = self.res, #self.res, self.okN, self.swapN
     local dig = self.entry ~= nil and self.entry.kind == "dig" -- 挖掘說「挖」不說「蓋」
     local verb = self.name == Entry.DIG_FILL and "Fill" or dig and "Dig" or "" -- 回填說「填」（鍵尾 Fill／Dig）
@@ -1071,7 +1089,8 @@ function Cursor:texts()
             parts[#parts + 1] = getText("IGUI_MBLD_HintRotate", self.rotateName)
         end
         if layerable(self.entry.kind) then
-            parts[#parts + 1] = Cursor.keyText(getText(self.up and "IGUI_MBLD_HintLayerHere" or "IGUI_MBLD_HintLayerUp"))
+            parts[#parts + 1] = Cursor.keyText(getText(self.up and "IGUI_MBLD_HintLayerHere" or "IGUI_MBLD_HintLayerUp",
+                layerTarget(self)))
         end
         parts[#parts + 1] = getText("IGUI_MBLD_HintCancel")
         hint = table.concat(parts, getText("IGUI_MBLD_HintSep"))
@@ -1085,6 +1104,7 @@ function Cursor:texts()
         end
     end
     add(self.label, col.text)
+    add(self.climb, col.text)
     add(label2, ok < n and col.warning or col.text)
     add(self.batch, col.text)
     add(self.stack, col.text)
@@ -1216,7 +1236,7 @@ local function marksRender(self)
     if getCell():getDrag(c.player) ~= c or c.overUI then return end -- 滑鼠在介面上時虛影收起，記號也不畫
     local p, ox, oy, col, UI = c.player, self:getAbsoluteX(), self:getAbsoluteY(), c.colors, self.UI
     local g, warn = c.g, c.colors.warning
-    local gx, gy, gz, gm = g.x, g.y, g.z, g.m
+    local gx, gy, gz, gm, gt = g.x, g.y, g.z, g.m, g.t
     for i = 1, g.n do
         local m = gm[i]
         if m ~= 0 then
@@ -1226,6 +1246,16 @@ local function marksRender(self)
             if not UI.Icons.draw(self, m == MARK_SWAP and "reload" or "warning", sx, sy, ICON, warn, 1) then
                 self:drawText(m == MARK_SWAP and "~" or "!", sx + 5, sy, warn.r, warn.g, warn.b, 1, UIFont.Medium)
             end
+        end
+        local t = gt[i]
+        if t then -- 格上的字畫在格子中心下方（記號在中心），墊 surface 底
+            local tm = getTextManager()
+            local tw, fh = g.tw[i] or tm:MeasureStringX(UIFont.Small, t), tm:getFontHeight(UIFont.Small)
+            g.tw[i] = tw
+            local sx = isoToScreenX(p, gx[i] + 0.5, gy[i] + 0.5, gz[i]) - ox - tw / 2
+            local sy = isoToScreenY(p, gx[i] + 0.5, gy[i] + 0.5, gz[i]) - oy + ICON / 2 + 2
+            UI.Skin.fill(self, sx - 3, sy - 1, tw + 6, fh + 2, col.surface, nil, 1)
+            self:drawText(t, sx, sy, col.text.r, col.text.g, col.text.b, 1, UIFont.Small)
         end
     end
 end

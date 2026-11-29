@@ -181,8 +181,8 @@ function RP.shapeButtons(UI, theme, parent, x, y, w, shapes, sel, onShape)
     return list, #list > 0 and (cy + rowH - y) or 0
 end
 
--- 樓層字（規劃那層 z → 「N 樓」，和藍圖、游標同一個 key）
-local function floorText(z) return getText("IGUI_MBLD_PlanFloor", tostring(z + 1)) end
+-- 樓層字（規劃那層 z → 「N 樓」／「地下 N 層」，和藍圖、游標同一個寫法）
+local floorText = Messages.floor
 
 -- 拖的範圍外緣在 z 那一層有沒有一圈牆（屋頂排在牆的那一層會蓋進牆裡，通常要往上一層）：北、西兩邊看範圍內那排格子的
 -- 北、西牆，南、東兩邊看範圍外那排（y2+1、x2+1）的北、西牆（牆只掛在格子的北、西邊；門框、窗框也算，IsoGridSquare.getWall）。
@@ -590,7 +590,7 @@ function Panel:draw()
     local z = PM and PM.level and PM.level()
     if z ~= self.z then
         self.z = z
-        self.levelText = z and getText("IGUI_MBLD_Roof_Level", tostring(z + 1)) or ""
+        self.levelText = z and getText("IGUI_MBLD_Roof_Level", floorText(z)) or ""
     end
     b:drawText(self.levelText, PAD, self.levelY, c.text.r, c.text.g, c.text.b, 1, font)
     local mc = c.textMuted

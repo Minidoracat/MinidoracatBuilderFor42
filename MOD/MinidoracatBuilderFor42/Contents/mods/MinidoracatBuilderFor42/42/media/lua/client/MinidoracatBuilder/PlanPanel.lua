@@ -614,7 +614,7 @@ function Panel:fillMat(mat, groups, boxes)
         "textMuted" } })
     for i, b in ipairs(boxes) do
         if self.boxRows[i] then
-            L.setLines(self.boxRows[i], { { getText("IGUI_MBLD_Plan_Box", tostring(i), tostring(b.x), tostring(b.y), tostring(b.z)), "text" } })
+            L.setLines(self.boxRows[i], { { getText("IGUI_MBLD_Plan_Box", tostring(i), tostring(b.x), tostring(b.y), Messages.floor(b.z)), "text" } })
         end
     end
     -- 由上往下排（字的行數會變）
