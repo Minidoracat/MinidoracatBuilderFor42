@@ -1000,5 +1000,9 @@
   "IGUI_MBLD_FloorUnder": "地下 %1 階",
   "IGUI_MBLD_StairsClimb": "%1 から %2 へ上る",
   "IGUI_MBLD_StairsFoot": "ここから上る",
-  "IGUI_MBLD_StairsTop": "%1 へ"
+  "IGUI_MBLD_StairsTop": "%1 へ",
+  "IGUI_MBLD_Refuse_ADMIN_ONLY": "この項目は管理者だけが建築できます。管理者に建ててもらうか、別の項目を選んでください。",
+  "IGUI_MBLD_Why_ADMIN_ONLY": "この項目は管理者だけが建築できます。管理者に建ててもらうか、別の項目を選んでください。",
+  "IGUI_MBLD_Why_DISABLED_ITEM": "サーバー管理者がこの項目を無効にしています。別の項目を選んでください。",
+  "IGUI_MBLD_Detail_ServerSet": "この項目の資材またはスキルはサーバー管理者が設定しています。"
 }

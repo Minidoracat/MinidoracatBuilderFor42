@@ -91,5 +91,19 @@
     "Sandbox_MinidoracatBuilder_WhoCanFill_option1": "和拆除一样",
     "Sandbox_MinidoracatBuilder_WhoCanFill_option2": "仅管理员",
     "Sandbox_MinidoracatBuilder_WhoCanFill_option3": "没有人",
-    "Sandbox_MinidoracatBuilder_KindWater_tooltip": "开启后玩家能在一楼的草地、泥土这类天然地面挖出水面，只要铲子，不收材料、不要求技能。水面走不过去、丧尸也过不来，可以取水（脏水）和钓鱼；拆除会变回原本的地面。默认关闭。\n关闭后玩家看不到也建不了；已经建好的照常保留，也还能拆除。"
+    "Sandbox_MinidoracatBuilder_KindWater_tooltip": "开启后玩家能在一楼的草地、泥土这类天然地面挖出水面，只要铲子，不收材料、不要求技能。水面走不过去、丧尸也过不来，可以取水（脏水）和钓鱼；拆除会变回原本的地面。默认关闭。\n关闭后玩家看不到也建不了；已经建好的照常保留，也还能拆除。",
+    "Sandbox_MinidoracatBuilder_AdminKinds": "仅管理员的种类",
+    "Sandbox_MinidoracatBuilder_AdminKinds_tooltip": "种类 ID 以分号分隔，例如 wall;door;stairs。只有管理员能建造这些种类；玩家在目录里看得到，但会加上锁图标。",
+    "Sandbox_MinidoracatBuilder_AdminSources": "仅管理员的来源（MOD ID）",
+    "Sandbox_MinidoracatBuilder_AdminSources_tooltip": "MOD ID 以分号分隔。只有管理员能建造这些 MOD 的图块。",
+    "Sandbox_MinidoracatBuilder_AdminTilesets": "仅管理员的图块组",
+    "Sandbox_MinidoracatBuilder_AdminTilesets_tooltip": "图块组名称以分号分隔，例如 walls_exterior_house_01。只有管理员能建造这些图块组的图块。",
+    "Sandbox_MinidoracatBuilder_OpenTilesets": "开放的图块组",
+    "Sandbox_MinidoracatBuilder_OpenTilesets_tooltip": "图块组名称以分号分隔。「其他图块组」设为「仅管理员」时，这些图块组照样所有人都能建造；仅管理员的种类与来源仍然有效。",
+    "Sandbox_MinidoracatBuilder_NewTilesets": "其他图块组",
+    "Sandbox_MinidoracatBuilder_NewTilesets_tooltip": "没列在「仅管理员的图块组」与「开放的图块组」里的图块组，谁能建造。只想开放几组给玩家：选「仅管理员」，再把那几组写进「开放的图块组」。",
+    "Sandbox_MinidoracatBuilder_Items": "逐项设置",
+    "Sandbox_MinidoracatBuilder_Items_tooltip": "一张图一条，以分号分隔。每条先写图名，后面用 | 接字段，顺序不限：给谁（open 所有人、admin 仅管理员、off 关闭）、技能（技能ID:等级，0-10）、材料（模组.物品:数量，多种用 + 连接，最多 6 种、每种 1-100）。例：fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2;\n材料按成本倍率乘算，且不能少于拆除能拿回的。任何一处设为关闭就是关闭；没有关闭时，这里写的给谁优先，否则取种类、来源、图块组中最严的。写错的一条整条跳过，并记录在 console.txt。上限 32,000 字符。",
+    "Sandbox_MinidoracatBuilder_NewTilesets_option1": "所有人",
+    "Sandbox_MinidoracatBuilder_NewTilesets_option2": "仅管理员"
 }

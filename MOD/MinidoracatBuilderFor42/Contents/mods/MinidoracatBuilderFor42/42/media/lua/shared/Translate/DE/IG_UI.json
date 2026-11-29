@@ -1000,5 +1000,9 @@
   "IGUI_MBLD_FloorUnder": "Untergeschoss %1",
   "IGUI_MBLD_StairsClimb": "Führt von %1 auf %2",
   "IGUI_MBLD_StairsFoot": "Hier hinauf",
-  "IGUI_MBLD_StairsTop": "Auf %1"
+  "IGUI_MBLD_StairsTop": "Auf %1",
+  "IGUI_MBLD_Refuse_ADMIN_ONLY": "Nur Admins können dieses Objekt bauen. Bitte einen Admin, es zu bauen, oder wähle ein anderes Objekt.",
+  "IGUI_MBLD_Why_ADMIN_ONLY": "Nur Admins können dieses Objekt bauen. Bitte einen Admin, es zu bauen, oder wähle ein anderes Objekt.",
+  "IGUI_MBLD_Why_DISABLED_ITEM": "Der Server-Admin hat dieses Objekt deaktiviert. Wähle ein anderes Objekt.",
+  "IGUI_MBLD_Detail_ServerSet": "Material oder Fertigkeit für dieses Objekt hat der Server-Admin festgelegt."
 }

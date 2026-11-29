@@ -34,7 +34,7 @@ Messages.CODES = { OFF = true, NOT_ALLOWED = true, STATE = true, STALE = true, R
     NO_UPPER = true, STAND_OUTSIDE = true, DOOR_WIDE = true, COVER = true, DARK = true, DIG_BD = true, DIG_LEVEL = true,
     DIG_ROOM = true, DIG_EDGE = true, DIG_FULL = true, DIG_CLEAR = true, DIG_DONE = true, DIG_ENTRY = true, DIG_STAND = true,
     DIG_PATCH = true, DIG_HUNG = true, DIG_SHUT = true, FILL_NONE = true, FILL_CLEAR = true, FILL_CUT = true, PART_UNLOADED = true,
-    FILL_DENIED = true, FILL_STAND = true }
+    FILL_DENIED = true, FILL_STAND = true, ADMIN_ONLY = true }
 
 -- 耗材鍵（Cost 的 uses）→ 名稱：tag:base:concrete 照標籤收（黏土漿、混凝土的桶子都算），寫通稱；其他是 fullType
 function Messages.useName(key)

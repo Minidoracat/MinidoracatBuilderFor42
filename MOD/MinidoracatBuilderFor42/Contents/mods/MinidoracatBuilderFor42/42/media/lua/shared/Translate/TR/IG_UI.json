@@ -1000,5 +1000,9 @@
   "IGUI_MBLD_FloorUnder": "Bodrum %1",
   "IGUI_MBLD_StairsClimb": "Çıkış: %1, varış: %2",
   "IGUI_MBLD_StairsFoot": "Buradan çık",
-  "IGUI_MBLD_StairsTop": "Varış: %1"
+  "IGUI_MBLD_StairsTop": "Varış: %1",
+  "IGUI_MBLD_Refuse_ADMIN_ONLY": "Bu öğeyi yalnızca adminler inşa edebilir. Bir adminden inşa etmesini iste ya da başka bir öğe seç.",
+  "IGUI_MBLD_Why_ADMIN_ONLY": "Bu öğeyi yalnızca adminler inşa edebilir. Bir adminden inşa etmesini iste ya da başka bir öğe seç.",
+  "IGUI_MBLD_Why_DISABLED_ITEM": "Sunucu admini bu öğeyi kapattı. Başka bir öğe seç.",
+  "IGUI_MBLD_Detail_ServerSet": "Bu öğenin malzemelerini veya becerisini sunucu admini belirledi."
 }

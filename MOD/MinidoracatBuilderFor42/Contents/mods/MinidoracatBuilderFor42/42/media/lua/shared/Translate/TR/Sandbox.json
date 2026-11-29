@@ -91,5 +91,19 @@
     "Sandbox_MinidoracatBuilder_WhoCanFill_option1": "Sökmeyle aynı",
     "Sandbox_MinidoracatBuilder_WhoCanFill_option2": "Yalnızca yöneticiler",
     "Sandbox_MinidoracatBuilder_WhoCanFill_option3": "Hiç kimse",
-    "Sandbox_MinidoracatBuilder_KindWater_tooltip": "Açıkken oyuncular zemin katta çim veya toprak gibi doğal zemini kazarak su oluşturabilir. Yalnızca kürek gerekir: malzeme ve beceri gerekmez. Su insanları ve zombileri geçirmez, kirlenmiş su verir ve içinde balık tutulabilir. Sökünce eski zemine geri döner. Varsayılan olarak kapalı.\nKapalıyken oyuncular bunu göremez ve inşa edemez. Önceden inşa edilenler yerinde kalır ve hâlâ sökülebilir."
+    "Sandbox_MinidoracatBuilder_KindWater_tooltip": "Açıkken oyuncular zemin katta çim veya toprak gibi doğal zemini kazarak su oluşturabilir. Yalnızca kürek gerekir: malzeme ve beceri gerekmez. Su insanları ve zombileri geçirmez, kirlenmiş su verir ve içinde balık tutulabilir. Sökünce eski zemine geri döner. Varsayılan olarak kapalı.\nKapalıyken oyuncular bunu göremez ve inşa edemez. Önceden inşa edilenler yerinde kalır ve hâlâ sökülebilir.",
+    "Sandbox_MinidoracatBuilder_AdminKinds": "Yalnızca adminlere açık türler",
+    "Sandbox_MinidoracatBuilder_AdminKinds_tooltip": "Noktalı virgülle ayrılmış tür kimlikleri, örneğin wall;door;stairs. Bu türleri yalnızca adminler inşa edebilir. Oyuncular bunları katalogda kilitle görür.",
+    "Sandbox_MinidoracatBuilder_AdminSources": "Yalnızca adminlere açık kaynaklar (mod kimlikleri)",
+    "Sandbox_MinidoracatBuilder_AdminSources_tooltip": "Noktalı virgülle ayrılmış mod kimlikleri. Bu modların karolarını yalnızca adminler inşa edebilir.",
+    "Sandbox_MinidoracatBuilder_AdminTilesets": "Yalnızca adminlere açık tilesetler",
+    "Sandbox_MinidoracatBuilder_AdminTilesets_tooltip": "Noktalı virgülle ayrılmış tileset adları, örneğin walls_exterior_house_01. Bu tilesetlerin karolarını yalnızca adminler inşa edebilir.",
+    "Sandbox_MinidoracatBuilder_OpenTilesets": "Açık tilesetler",
+    "Sandbox_MinidoracatBuilder_OpenTilesets_tooltip": "Noktalı virgülle ayrılmış tileset adları. Diğer tilesetler Yalnızca adminler olsa bile bu tilesetleri herkes inşa edebilir. Yalnızca adminlere açık türler ve kaynaklar yine geçerlidir.",
+    "Sandbox_MinidoracatBuilder_NewTilesets": "Diğer tilesetler",
+    "Sandbox_MinidoracatBuilder_NewTilesets_tooltip": "Ne Yalnızca adminlere açık tilesetler'de ne de Açık tilesetler'de yazan tilesetleri kimin inşa edebileceği. Oyunculara yalnızca birkaç tileset açmak için Yalnızca adminler'i seç ve onları Açık tilesetler'e yaz.",
+    "Sandbox_MinidoracatBuilder_Items": "Öğe bazında ayarlar",
+    "Sandbox_MinidoracatBuilder_Items_tooltip": "Her karo için bir kayıt, kayıtlar noktalı virgülle ayrılır. Her kayıt karo adıyla başlar, ardından | sonrasında alanlar istenen sırada gelir: kim (open = herkes, admin = yalnızca adminler, off = kapalı), beceri (BeceriKimliği:seviye, 0-10) ve malzemeler (Modül.Eşya:adet, + ile bağlanır, en fazla 6 tür, her biri 1-100). Örnek: fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2;\nMalzemeler maliyet çarpanıyla çarpılır ve sökmenin geri verdiğinden az olamaz. Herhangi bir yerde kapalı olan kapalı kalır; değilse önce burada yazan kim, sonra tür, kaynak ve tilesetin en katı olanı geçerlidir. Hatalı kayıt tamamen atlanır ve console.txt'ye yazılır. En fazla 32.000 karakter.",
+    "Sandbox_MinidoracatBuilder_NewTilesets_option1": "Herkes",
+    "Sandbox_MinidoracatBuilder_NewTilesets_option2": "Yalnızca adminler"
 }

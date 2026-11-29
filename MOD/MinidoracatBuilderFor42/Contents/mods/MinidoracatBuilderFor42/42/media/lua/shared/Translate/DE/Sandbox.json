@@ -91,5 +91,19 @@
     "Sandbox_MinidoracatBuilder_WhoCanFill_option1": "Wie Abbauen",
     "Sandbox_MinidoracatBuilder_WhoCanFill_option2": "Nur Admins",
     "Sandbox_MinidoracatBuilder_WhoCanFill_option3": "Niemand",
-    "Sandbox_MinidoracatBuilder_KindWater_tooltip": "Wenn an, können Spieler im Erdgeschoss natürlichen Boden wie Gras oder Erde zu Wasser ausgraben. Dafür braucht es nur eine Schaufel: kein Material und keine Fähigkeit. Das Wasser versperrt Menschen und Zombies den Weg, liefert gefährliches Wasser, und man kann darin angeln. Auseinandernehmen macht daraus wieder den ursprünglichen Boden. Standardmäßig aus.\nAus: Spieler sehen es nicht und können es nicht bauen. Bereits Gebautes bleibt und kann weiterhin auseinandergenommen werden."
+    "Sandbox_MinidoracatBuilder_KindWater_tooltip": "Wenn an, können Spieler im Erdgeschoss natürlichen Boden wie Gras oder Erde zu Wasser ausgraben. Dafür braucht es nur eine Schaufel: kein Material und keine Fähigkeit. Das Wasser versperrt Menschen und Zombies den Weg, liefert gefährliches Wasser, und man kann darin angeln. Auseinandernehmen macht daraus wieder den ursprünglichen Boden. Standardmäßig aus.\nAus: Spieler sehen es nicht und können es nicht bauen. Bereits Gebautes bleibt und kann weiterhin auseinandergenommen werden.",
+    "Sandbox_MinidoracatBuilder_AdminKinds": "Nur-Admin-Arten",
+    "Sandbox_MinidoracatBuilder_AdminKinds_tooltip": "Art-IDs, durch Semikolons getrennt, z. B. wall;door;stairs. Nur Admins können diese Arten bauen. Spieler sehen sie im Katalog mit einem Schloss.",
+    "Sandbox_MinidoracatBuilder_AdminSources": "Nur-Admin-Quellen (Mod-IDs)",
+    "Sandbox_MinidoracatBuilder_AdminSources_tooltip": "Mod-IDs, durch Semikolons getrennt. Nur Admins können Kacheln aus diesen Mods bauen.",
+    "Sandbox_MinidoracatBuilder_AdminTilesets": "Nur-Admin-Tilesets",
+    "Sandbox_MinidoracatBuilder_AdminTilesets_tooltip": "Tileset-Namen, durch Semikolons getrennt, z. B. walls_exterior_house_01. Nur Admins können Kacheln aus diesen Tilesets bauen.",
+    "Sandbox_MinidoracatBuilder_OpenTilesets": "Offene Tilesets",
+    "Sandbox_MinidoracatBuilder_OpenTilesets_tooltip": "Tileset-Namen, durch Semikolons getrennt. Alle können diese Tilesets bauen, auch wenn Übrige Tilesets auf Nur Admins steht. Nur-Admin-Arten und -Quellen gelten weiterhin.",
+    "Sandbox_MinidoracatBuilder_NewTilesets": "Übrige Tilesets",
+    "Sandbox_MinidoracatBuilder_NewTilesets_tooltip": "Wer Tilesets bauen darf, die weder unter Nur-Admin-Tilesets noch unter Offene Tilesets stehen. Um Spielern nur einige Tilesets zu öffnen, wähle Nur Admins und trage diese unter Offene Tilesets ein.",
+    "Sandbox_MinidoracatBuilder_Items": "Einstellungen pro Objekt",
+    "Sandbox_MinidoracatBuilder_Items_tooltip": "Ein Eintrag pro Kachel, durch Semikolons getrennt. Jeder Eintrag beginnt mit dem Kachelnamen, danach folgen Felder nach |, in beliebiger Reihenfolge: wer (open = alle, admin = nur Admins, off = aus), Fertigkeit (FertigkeitsID:Stufe, 0-10) und Material (Modul.Gegenstand:Anzahl, mit + verbunden, bis zu 6 Sorten, je 1-100). Beispiel: fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2;\nMaterial wird mit dem Kostenmultiplikator multipliziert und darf nicht unter dem liegen, was das Abbauen zurückgibt. Was irgendwo ausgeschaltet ist, bleibt aus; sonst gilt zuerst das hier gesetzte wer, danach das Strengste aus Art, Quelle und Tileset. Fehlerhafte Einträge werden ganz übersprungen und in console.txt protokolliert. Höchstens 32.000 Zeichen.",
+    "Sandbox_MinidoracatBuilder_NewTilesets_option1": "Alle",
+    "Sandbox_MinidoracatBuilder_NewTilesets_option2": "Nur Admins"
 }

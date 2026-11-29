@@ -91,5 +91,19 @@
     "Sandbox_MinidoracatBuilder_WhoCanFill_option1": "Igual a desmontar",
     "Sandbox_MinidoracatBuilder_WhoCanFill_option2": "Só administradores",
     "Sandbox_MinidoracatBuilder_WhoCanFill_option3": "Ninguém",
-    "Sandbox_MinidoracatBuilder_KindWater_tooltip": "Quando ativado, os jogadores podem cavar solo natural, como relva ou terra, no nível do chão para criar água. Só precisa de uma pá: sem materiais e sem habilidade. A água bloqueia pessoas e zumbis, dá água contaminada e permite pescar. Ao desmontar, volta a ser o chão original. Desativado por padrão.\nDesativado: os jogadores não veem nem podem construir. O que já foi construído permanece e ainda pode ser desmontado."
+    "Sandbox_MinidoracatBuilder_KindWater_tooltip": "Quando ativado, os jogadores podem cavar solo natural, como relva ou terra, no nível do chão para criar água. Só precisa de uma pá: sem materiais e sem habilidade. A água bloqueia pessoas e zumbis, dá água contaminada e permite pescar. Ao desmontar, volta a ser o chão original. Desativado por padrão.\nDesativado: os jogadores não veem nem podem construir. O que já foi construído permanece e ainda pode ser desmontado.",
+    "Sandbox_MinidoracatBuilder_AdminKinds": "Tipos só para admins",
+    "Sandbox_MinidoracatBuilder_AdminKinds_tooltip": "IDs de tipos separados por ponto e vírgula, por exemplo wall;door;stairs. Só admins podem construir esses tipos. Os jogadores veem-nos no catálogo com um cadeado.",
+    "Sandbox_MinidoracatBuilder_AdminSources": "Fontes só para admins (IDs de mods)",
+    "Sandbox_MinidoracatBuilder_AdminSources_tooltip": "IDs de mods separados por ponto e vírgula. Só admins podem construir os blocos desses mods.",
+    "Sandbox_MinidoracatBuilder_AdminTilesets": "Tilesets só para admins",
+    "Sandbox_MinidoracatBuilder_AdminTilesets_tooltip": "Nomes de tilesets separados por ponto e vírgula, por exemplo walls_exterior_house_01. Só admins podem construir os blocos desses tilesets.",
+    "Sandbox_MinidoracatBuilder_OpenTilesets": "Tilesets abertos",
+    "Sandbox_MinidoracatBuilder_OpenTilesets_tooltip": "Nomes de tilesets separados por ponto e vírgula. Todos podem construir esses tilesets mesmo com Outros tilesets em Só admins. Tipos e fontes só para admins continuam valendo.",
+    "Sandbox_MinidoracatBuilder_NewTilesets": "Outros tilesets",
+    "Sandbox_MinidoracatBuilder_NewTilesets_tooltip": "Quem pode construir tilesets que não estão em Tilesets só para admins nem em Tilesets abertos. Para abrir só alguns tilesets aos jogadores, escolha Só admins e coloque-os em Tilesets abertos.",
+    "Sandbox_MinidoracatBuilder_Items": "Ajustes por item",
+    "Sandbox_MinidoracatBuilder_Items_tooltip": "Uma entrada por bloco, separadas por ponto e vírgula. Cada entrada começa com o nome do bloco, seguido de campos após |, em qualquer ordem: quem (open = todos, admin = só admins, off = desativado), habilidade (IDHabilidade:nível, 0-10) e materiais (Módulo.Item:quantidade, ligados com +, até 6 tipos, 1-100 cada). Exemplo: fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2;\nOs materiais são multiplicados pelo multiplicador de custo e não podem ser menores do que a desmontagem devolve. O que estiver desativado em qualquer lugar continua desativado; senão vale primeiro o quem definido aqui e depois o mais restrito entre tipo, fonte e tileset. Uma entrada errada é ignorada inteira e registada em console.txt. Máximo de 32.000 caracteres.",
+    "Sandbox_MinidoracatBuilder_NewTilesets_option1": "Todos",
+    "Sandbox_MinidoracatBuilder_NewTilesets_option2": "Só admins"
 }

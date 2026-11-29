@@ -1000,5 +1000,9 @@
   "IGUI_MBLD_FloorUnder": "Sous-sol %1",
   "IGUI_MBLD_StairsClimb": "Monte de %1 à %2",
   "IGUI_MBLD_StairsFoot": "Monter ici",
-  "IGUI_MBLD_StairsTop": "Vers %1"
+  "IGUI_MBLD_StairsTop": "Vers %1",
+  "IGUI_MBLD_Refuse_ADMIN_ONLY": "Seuls les admins peuvent construire cet élément. Demande à un admin de le construire, ou choisis un autre élément.",
+  "IGUI_MBLD_Why_ADMIN_ONLY": "Seuls les admins peuvent construire cet élément. Demande à un admin de le construire, ou choisis un autre élément.",
+  "IGUI_MBLD_Why_DISABLED_ITEM": "L'admin du serveur a désactivé cet élément. Choisis un autre élément.",
+  "IGUI_MBLD_Detail_ServerSet": "Les matériaux ou la compétence de cet élément sont définis par l'admin du serveur."
 }

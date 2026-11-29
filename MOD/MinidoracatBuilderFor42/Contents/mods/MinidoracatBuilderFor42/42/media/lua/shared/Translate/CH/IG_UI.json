@@ -1000,5 +1000,9 @@
   "IGUI_MBLD_FloorUnder": "地下 %1 層",
   "IGUI_MBLD_StairsClimb": "從 %1爬到 %2",
   "IGUI_MBLD_StairsFoot": "從這裡上",
-  "IGUI_MBLD_StairsTop": "到 %1"
+  "IGUI_MBLD_StairsTop": "到 %1",
+  "IGUI_MBLD_Refuse_ADMIN_ONLY": "只有管理員能蓋這個項目。請管理員來蓋，或換一個其他項目。",
+  "IGUI_MBLD_Why_ADMIN_ONLY": "只有管理員能蓋這個項目。請管理員來蓋，或換一個其他項目。",
+  "IGUI_MBLD_Why_DISABLED_ITEM": "伺服器管理員關掉了這個項目。換一個其他項目。",
+  "IGUI_MBLD_Detail_ServerSet": "這一項的材料或技能由伺服器管理員設定。"
 }

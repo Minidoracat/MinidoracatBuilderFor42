@@ -7,12 +7,14 @@ require "MinidoracatBuilder/Cost"
 require "MinidoracatBuilder/Place"
 require "MinidoracatBuilder/Materials"
 require "MinidoracatBuilder/Basement"
+require "MinidoracatBuilder/Policy"
 
 MinidoracatBuilder = MinidoracatBuilder or {}
 local Check = MinidoracatBuilder.Check or {}
 MinidoracatBuilder.Check = Check
 local Entry, Cost, Rules = MinidoracatBuilder.Entry, MinidoracatBuilder.Cost, MinidoracatBuilder.Rules
 local Place, Materials = MinidoracatBuilder.Place, MinidoracatBuilder.Materials
+local Policy = MinidoracatBuilder.Policy
 
 local LOG = "[MinidoracatBuilderFor42] "
 -- Safehouse 的 denies 選項：伺服器照常寫稽核、推通知；預覽只判定（docs/public-api.md「opts 的欄位」）
@@ -49,11 +51,18 @@ end
 
 -- 硬核「需要技能」（沙盒 RequireSkill）：回 技能 ID, 要的等級, 玩家的等級, 夠不夠；沒打開或這種不要求技能回 nil。
 -- 建造作弊（Materials.cheat，同扣料）當夠。Check.item、建造視窗詳情與 Check.affordable 共用。levels＝Materials.summary
--- 的 S.levels（技能 ID → 等級，讀到才查並記下），給了就照它讀，摘要比對（Materials.same）才看得出等級變了
+-- 的 S.levels（技能 ID → 等級，讀到才查並記下），給了就照它讀，摘要比對（Materials.same）才看得出等級變了。
+-- name＝請求的項目 ID：管理員覆寫了技能時照覆寫（Policy.override：先照 spr、再照 name）
 function Check.skill(player, kind, spr, ...)
-    local levels = ...
+    local levels, name = ...
     if setting("RequireSkill", false) ~= true then return nil end
-    local perk, level = Cost.skillOf(kind, spr)
+    local ov = Policy.override(spr, name)
+    local perk, level
+    if ov and ov.perk then
+        perk, level = ov.perk, ov.level
+    else
+        perk, level = Cost.skillOf(kind, spr)
+    end
     if not perk then return nil end
     local have = (levels and levels[perk]) or (player and player:getPerkLevel(Perks.FromString(perk))) or 0
     return perk, level, have, have >= level or (player ~= nil and Materials.cheat(player))
@@ -206,15 +215,23 @@ function Check.item(player, name, d, anchor, ...)
         entry, code = Entry.resolve(name) -- 設定可能在施工途中被改
         if memo then
             memo.entry, memo.code, memo.face, memo.cells, memo.skill, memo.cost = entry or false, code, {}, {}, {}, {}
+            memo.tier = {}
         end
     end
     if not entry then return code, nil, info end
     local overlap = opts ~= nil and opts.overlap == true and Place.OVERLAP[entry.kind] == true
     info.entry = entry
+    if Policy.locked(entry, player) then return "ADMIN_ONLY", nil, info end
     local spr = once(memo, "face", d, Entry.face, entry, d)
     if not spr then return "BAD_FACE", nil, info end
     spr = Entry.alternate(spr, anchor[1], anchor[2]) -- 交替柵欄：這一格放的那張（成本、放置、記號都照它）
     info.spr = spr
+    -- 實際放的那張（別的朝向、交替柵欄）自己也照分級：單張關掉、只給管理員的都算
+    if spr ~= entry.spr then
+        local tier = once(memo, "tier", spr, Policy.tierOf, spr, entry.kind)
+        if tier == "off" then return "DISABLED", nil, info end
+        if tier == "admin" and not Policy.isAdmin(player) then return "ADMIN_ONLY", nil, info end
+    end
     local cells, sprites = {}, {}
     -- 車庫門：寬度 w＝錨點第 5 欄（Server.intent 只收車庫門帶它），2..MaxCellsPerDrag；雙開門與其他項目照 Entry.cells
     local set = entry.kind == "door" and Entry.doorSet(spr)
@@ -376,7 +393,7 @@ function Check.item(player, name, d, anchor, ...)
         perk, level, have, enough = sk[1], sk[2], sk[3], sk[4]
     else
         perk, level, have, enough = Check.skill(player, entry.kind, spr,
-            preview and opts.summary and opts.summary.levels or nil)
+            preview and opts.summary and opts.summary.levels or nil, entry.name)
         if memo then memo.skill[spr] = { perk, level, have, enough } end
     end
     if perk and not enough then return "SKILL", { perk = perk, level = level, have = have }, info end
@@ -387,7 +404,7 @@ function Check.item(player, name, d, anchor, ...)
     if cc then
         costs, total = cc[1], cc[2]
     else
-        costs = Cost.forCells(entry.kind, sprites, setting("CostMultiplier", 1))
+        costs = Policy.costs(entry.kind, sprites, setting("CostMultiplier", 1), spr, entry.name)
         total = Cost.sum(costs)
         if one then memo.cost[one] = { costs, total } end
     end
@@ -435,10 +452,10 @@ function Check.affordable(S, name, ...)
     if not entry then return nil, nil, nil end
     local sprites = {}
     for j, o in ipairs(Entry.cells(entry.spr)) do sprites[j] = o[4] end
-    local total = Cost.sum(Cost.forCells(entry.kind, sprites, multiplier or setting("CostMultiplier", 1)))
+    local total = Cost.sum(Policy.costs(entry.kind, sprites, multiplier or setting("CostMultiplier", 1), entry.spr, entry.name))
     if S.cheat then return nil, nil, total end
     local missing, tools = Materials.short(S, total)
-    local perk, level, have, enough = Check.skill(S.player, entry.kind, entry.spr, S.levels)
+    local perk, level, have, enough = Check.skill(S.player, entry.kind, entry.spr, S.levels, entry.name)
     return missing, tools, total, (perk and not enough) and { perk = perk, level = level, have = have } or nil
 end
 

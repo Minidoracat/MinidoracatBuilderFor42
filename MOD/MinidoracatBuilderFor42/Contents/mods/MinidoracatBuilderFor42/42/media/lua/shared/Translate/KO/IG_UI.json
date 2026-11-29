@@ -1000,5 +1000,9 @@
   "IGUI_MBLD_FloorUnder": "지하 %1층",
   "IGUI_MBLD_StairsClimb": "%1에서 %2으로 올라감",
   "IGUI_MBLD_StairsFoot": "여기서 올라감",
-  "IGUI_MBLD_StairsTop": "%1으로"
+  "IGUI_MBLD_StairsTop": "%1으로",
+  "IGUI_MBLD_Refuse_ADMIN_ONLY": "이 항목은 관리자만 건설할 수 있습니다. 관리자에게 부탁하거나 다른 항목을 고르세요.",
+  "IGUI_MBLD_Why_ADMIN_ONLY": "이 항목은 관리자만 건설할 수 있습니다. 관리자에게 부탁하거나 다른 항목을 고르세요.",
+  "IGUI_MBLD_Why_DISABLED_ITEM": "서버 관리자가 이 항목을 껐습니다. 다른 항목을 고르세요.",
+  "IGUI_MBLD_Detail_ServerSet": "이 항목의 재료나 기술은 서버 관리자가 정했습니다."
 }

@@ -24,7 +24,7 @@ Capture.SIDE = Plan.MAX_SIDE
 
 -- 不收的原因碼 → 結果框的分組（IGUI_MBLD_Cap_Skip_<組>）；表外的碼歸 Closed
 local GROUP = { TERRAIN = "Terrain", OUTSIDE = "Outside", DISABLED_KIND = "Off", DISABLED_SOURCE = "Off",
-    DISABLED_TILESET = "Off", PREFIX = "Plant", TREE = "Plant", PLANT = "Plant", ENTITY = "Special",
+    DISABLED_TILESET = "Off", DISABLED_ITEM = "Off", PREFIX = "Plant", TREE = "Plant", PLANT = "Plant", ENTITY = "Special",
     ENTITY_NONE = "Special", LUA = "Special", WATER = "Special", COLLECTOR = "Special", LIGHT = "Special" }
 Capture.GROUP = GROUP
 -- 分組照這個順序列

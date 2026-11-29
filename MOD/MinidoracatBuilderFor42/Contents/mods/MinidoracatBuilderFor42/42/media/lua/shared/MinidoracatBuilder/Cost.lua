@@ -591,6 +591,52 @@ function Cost.forCells(kind, sprites, multiplier)
     return each
 end
 
+-- 管理員逐項覆寫材料（Policy；ov＝Policy.validate 過的那一筆：items、cells＝目錄那一張的格數、perk）。只換材料：
+-- 工具、耗材、拆除方式、退料機率照自動算的（Cost.forCells）。覆寫的數量照倍率乘、進位；每種至少收「倍率 0 也照收」
+-- 的那一份（拆解產出、窗簾、木底板…，Policy.floorOf），拆掉拿得回的不會比付的多。整項總價放第一格、其他格不收
+-- （同樓梯：本工具拆整組照各片退料表加總；原版拆解只退被點那片的退料表、只拆那片，ISMoveableSpriteProps.lua:4320-4341）。
+-- 車庫門寬度可變：數量照實際格數 ÷ 目錄格數放大。自動價記成拆了不退的那幾種（電器費、地磚材質料）照舊整筆不退。
+-- 經驗：自動價有技能的材料照它，其他照覆寫的技能、再沒有照這一項的技能（Cost.skillOf）；有一片原版拆得全回時照舊不給
+function Cost.forItem(kind, sprites, multiplier, ov)
+    local each = Cost.forCells(kind, sprites, multiplier)
+    if not (ov and ov.items) or #each == 0 then return each end
+    local k, m = math.max(1, #sprites / math.max(1, ov.cells or 1)), multiplier or 1
+    local items, fee, perkOf, chanceOf, feeKeys, back, uniform = {}, {}, {}, {}, {}, false, true
+    for _, c in ipairs(each) do
+        back = back or c.back
+        uniform = uniform and c.uniform
+        for ft in pairs(c.fee) do feeKeys[ft] = true end
+        for ft, p in pairs(c.perkOf) do
+            if p == false or perkOf[ft] == nil then perkOf[ft] = p end -- false：各片技能不同，這種不給（同 forCells）
+        end
+        for ft, b in pairs(c.chanceOf) do
+            if (chanceOf[ft] or -1000) < b then chanceOf[ft] = b end
+        end
+    end
+    for ft, n in pairs(ov.items) do
+        local v = math.ceil(n * k * m - 1e-9)
+        if v > 0 then items[ft] = v end
+    end
+    for ft, n in pairs(MinidoracatBuilder.Policy.floorOf(kind, sprites)) do
+        if n > (items[ft] or 0) then items[ft] = n end
+    end
+    if back then
+        perkOf = {}
+    else
+        local own = ov.perk or Cost.skillOf(kind, sprites[1])
+        for ft in pairs(items) do
+            if perkOf[ft] == nil then perkOf[ft] = own or false end
+        end
+    end
+    for ft in pairs(feeKeys) do fee[ft] = items[ft] end
+    local tools = Cost.sum(each).tools
+    for i, c in ipairs(each) do
+        each[i] = { items = i == 1 and items or {}, tools = tools, perkOf = perkOf, chanceOf = chanceOf,
+            fee = i == 1 and fee or {}, back = back, scrap = c.scrap, uniform = uniform, uses = c.uses }
+    end
+    return each
+end
+
 -- 拆掉時一件退得回來的機率（%）：原版 getChanceByDef（ISMoveableSpriteProps.lua:3834-3849）。不知道誰蓋的當全退
 local function returnChance(player, pid, base)
     if not player or (ISMoveableDefinitions and ISMoveableDefinitions.cheat) or player:isMovablesCheat() then return 100 end

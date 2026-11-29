@@ -66,6 +66,28 @@ option MinidoracatBuilder.DisabledSources
 option MinidoracatBuilder.DisabledTilesets
 {type = string, default = , page = MinidoracatBuilder, translation = MinidoracatBuilder_DisabledTilesets,}
 
+/* 只給管理員蓋（使用者 2026-11-30 核准 #6 的分級：所有人／只給管理員／關）：種類 ID、MOD ID、圖塊組，以分號分隔。「關」最大（上面幾項與種類開關）；沒有關時單張（Items）寫了給誰照單張，否則取種類、來源、圖塊組最嚴的。管理員＝能用 UseBuildCheat 的角色，同 WhoCanUse。解析在 Policy.lua */
+option MinidoracatBuilder.AdminKinds
+{type = string, default = , page = MinidoracatBuilder, translation = MinidoracatBuilder_AdminKinds,}
+
+option MinidoracatBuilder.AdminSources
+{type = string, default = , page = MinidoracatBuilder, translation = MinidoracatBuilder_AdminSources,}
+
+option MinidoracatBuilder.AdminTilesets
+{type = string, default = , page = MinidoracatBuilder, translation = MinidoracatBuilder_AdminTilesets,}
+
+/* 開放給所有人的圖塊組：NewTilesets＝2 時只開放這幾組 */
+option MinidoracatBuilder.OpenTilesets
+{type = string, default = , page = MinidoracatBuilder, translation = MinidoracatBuilder_OpenTilesets,}
+
+/* 沒列在 AdminTilesets／OpenTilesets 的圖塊組：1 所有人、2 只給管理員 */
+option MinidoracatBuilder.NewTilesets
+{type = enum, numValues = 2, default = 1, page = MinidoracatBuilder, translation = MinidoracatBuilder_NewTilesets,}
+
+/* 逐項覆寫：給誰、技能、材料（格式見 Policy.lua 開頭）。一欄上限 32,000 位元組 */
+option MinidoracatBuilder.Items
+{type = string, default = , page = MinidoracatBuilder, translation = MinidoracatBuilder_Items,}
+
 /* 能蓋的種類（使用者 2026-10-31 選每種一個勾選框，放另一頁）：關掉的種類玩家看不到、伺服器拒絕（DISABLED），已經蓋好的不受影響也還能拆。鍵名＝Kind＋種類 ID 字首大寫（Entry.KIND_KEY），上線後不可改名 */
 option MinidoracatBuilder.KindFloor
 {type = boolean, default = true, page = MinidoracatBuilderKinds, translation = MinidoracatBuilder_KindFloor,}

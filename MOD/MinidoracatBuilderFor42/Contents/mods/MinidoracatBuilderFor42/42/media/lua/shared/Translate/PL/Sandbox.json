@@ -91,5 +91,19 @@
     "Sandbox_MinidoracatBuilder_WhoCanFill_option1": "Jak rozbiórka",
     "Sandbox_MinidoracatBuilder_WhoCanFill_option2": "Tylko administratorzy",
     "Sandbox_MinidoracatBuilder_WhoCanFill_option3": "Nikt",
-    "Sandbox_MinidoracatBuilder_KindWater_tooltip": "Gdy włączone, gracze mogą na poziomie gruntu wykopać wodę w naturalnym podłożu, takim jak trawa lub ziemia. Wystarczy łopata: bez materiałów i bez umiejętności. Woda blokuje ludzi i zombie, daje skażoną wodę i można w niej łowić ryby. Rozmontowanie przywraca pierwotne podłoże. Domyślnie wyłączone.\nWyłączone: gracze tego nie widzą i nie mogą tego budować. To, co już zbudowano, zostaje i nadal można to rozmontować."
+    "Sandbox_MinidoracatBuilder_KindWater_tooltip": "Gdy włączone, gracze mogą na poziomie gruntu wykopać wodę w naturalnym podłożu, takim jak trawa lub ziemia. Wystarczy łopata: bez materiałów i bez umiejętności. Woda blokuje ludzi i zombie, daje skażoną wodę i można w niej łowić ryby. Rozmontowanie przywraca pierwotne podłoże. Domyślnie wyłączone.\nWyłączone: gracze tego nie widzą i nie mogą tego budować. To, co już zbudowano, zostaje i nadal można to rozmontować.",
+    "Sandbox_MinidoracatBuilder_AdminKinds": "Rodzaje tylko dla adminów",
+    "Sandbox_MinidoracatBuilder_AdminKinds_tooltip": "ID rodzajów oddzielone średnikami, np. wall;door;stairs. Tylko admini mogą budować te rodzaje. Gracze widzą je w katalogu z kłódką.",
+    "Sandbox_MinidoracatBuilder_AdminSources": "Źródła tylko dla adminów (ID modów)",
+    "Sandbox_MinidoracatBuilder_AdminSources_tooltip": "ID modów oddzielone średnikami. Tylko admini mogą budować kafelki z tych modów.",
+    "Sandbox_MinidoracatBuilder_AdminTilesets": "Tilesety tylko dla adminów",
+    "Sandbox_MinidoracatBuilder_AdminTilesets_tooltip": "Nazwy tilesetów oddzielone średnikami, np. walls_exterior_house_01. Tylko admini mogą budować kafelki z tych tilesetów.",
+    "Sandbox_MinidoracatBuilder_OpenTilesets": "Otwarte tilesety",
+    "Sandbox_MinidoracatBuilder_OpenTilesets_tooltip": "Nazwy tilesetów oddzielone średnikami. Wszyscy mogą budować te tilesety, nawet gdy Pozostałe tilesety ustawiono na Tylko admini. Rodzaje i źródła tylko dla adminów nadal obowiązują.",
+    "Sandbox_MinidoracatBuilder_NewTilesets": "Pozostałe tilesety",
+    "Sandbox_MinidoracatBuilder_NewTilesets_tooltip": "Kto może budować tilesety, których nie ma w Tilesety tylko dla adminów ani w Otwarte tilesety. Aby otworzyć graczom tylko kilka tilesetów, wybierz Tylko admini i wpisz je w Otwarte tilesety.",
+    "Sandbox_MinidoracatBuilder_Items": "Ustawienia poszczególnych elementów",
+    "Sandbox_MinidoracatBuilder_Items_tooltip": "Jeden wpis na kafelek, wpisy oddzielone średnikami. Każdy wpis zaczyna się nazwą kafelka, po której po | następują pola w dowolnej kolejności: kto (open = wszyscy, admin = tylko admini, off = wyłączone), umiejętność (IDUmiejętności:poziom, 0-10) i materiały (Moduł.Przedmiot:liczba, łączone znakiem +, do 6 rodzajów, każdy 1-100). Przykład: fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2;\nMateriały są mnożone przez mnożnik kosztu i nie mogą być mniejsze niż to, co zwraca rozbiórka. To, co gdziekolwiek wyłączono, pozostaje wyłączone; w przeciwnym razie najpierw liczy się kto ustawione tutaj, potem najsurowsze z rodzaju, źródła i tilesetu. Błędny wpis jest pomijany w całości i zapisywany w console.txt. Maksymalnie 32 000 znaków.",
+    "Sandbox_MinidoracatBuilder_NewTilesets_option1": "Wszyscy",
+    "Sandbox_MinidoracatBuilder_NewTilesets_option2": "Tylko admini"
 }
