@@ -38389,6 +38389,158 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
     check(PC.item("pw_wall_01_0") == "ok", "藍圖：是管理員就照常算可以蓋")
     isClient, isServer, getSpecificPlayer = keepC, keepS, keepSP
 
+    -- 管理頁（#6 policyui）：三段 ↔ 沙盒每一格、舊框架的開關、其他圖塊組、逐項的新增／編輯／刪除／驗證失敗／容量滿、沒權限
+    ;(function()
+        local Admin = MinidoracatBuilder.Admin
+        local real = { isClient, isCoopHost, haveAccess, getSandboxOptions, Admin.win, getScriptManager }
+        isClient, Admin.win = function() return false end, nil
+        -- 編輯器的錯誤句子寫物品顯示名（ScriptManager 的 Item:getDisplayName）
+        getScriptManager = function()
+            return { FindItem = function(_, ft) return ITEMS[ft] and { getDisplayName = function() return ft end } or nil end }
+        end
+        local live = {}
+        function live:getOptionByName() return true end
+        function live:set(n, v) sb[n:sub(20)] = v end
+        function live:toLua() end
+        getSandboxOptions = function() return live end
+        local function ap(ch)
+            local ok, e, k = Admin.apply(ch)
+            return ok and "OK" or (tostring(e) .. ":" .. tostring(k))
+        end
+        local ui = { Text = { fit = function(s) return s end, wrap = function(s) return { s } end } }
+        local p = setmetatable({ UI = ui, colors = setmetatable({}, { __index = function() return {} end }), font = 0, fh = 16,
+            innerW = 400, curs = {}, modeOpts = {}, editable = function() return true end,
+            tsList = { setItems = function() end, getItems = function() end } }, Admin.Panel)
+        for _, m in ipairs({ "rebuild", "syncControls", "setStatus", "buildEditor", "syncItems" }) do p[m] = function() end end
+        local EMPTY6 = { AdminKinds = "", AdminSources = "", DisabledSources = "", AdminTilesets = "", OpenTilesets = "",
+            DisabledTilesets = "", Items = "" }
+        local function clean(nt)
+            local o = {}
+            for k, v in pairs(EMPTY6) do o[k] = v end
+            o.NewTilesets = nt
+            set(o)
+            sb.KindWall = nil
+        end
+        -- 每一格：種類、來源、圖塊組（其他圖塊組 1／2）存下去的沙盒字串、讀回的段、伺服器判定都對
+        local bad = {}
+        for _, nt in ipairs({ 1, 2 }) do
+            for _, m in ipairs({ "all", "admin", "off" }) do
+                clean(nt)
+                local r = ap({ kinds = { wall = m }, sources = { UMCTP = m }, tilesets = { pw_wall_01 = m } })
+                p:reload()
+                local got = p:kindMode("wall") .. "/" .. p:srcMode("UMCTP") .. "/" .. p:tsMode("pw_wall_01")
+                local want = { KindWall = m ~= "off", AdminKinds = m == "admin" and "wall" or "",
+                    AdminSources = m == "admin" and "UMCTP" or "", DisabledSources = m == "off" and "UMCTP" or "",
+                    DisabledTilesets = m == "off" and "pw_wall_01" or "",
+                    AdminTilesets = (m == "admin" and nt == 1) and "pw_wall_01" or "",
+                    OpenTilesets = (m == "all" and nt == 2) and "pw_wall_01" or "" }
+                local okc = r == "OK" and got == m .. "/" .. m .. "/" .. m and tier("pw_wall_01_0") == (m == "all" and "open" or m)
+                for k, v in pairs(want) do okc = okc and sb[k] == v end
+                if not okc then bad[#bad + 1] = "NT" .. nt .. ":" .. m .. "=" .. r .. " " .. got end
+            end
+        end
+        check(#bad == 0, "管理頁三段 ↔ 沙盒：種類、來源、圖塊組 × 其他圖塊組 1／2 × 所有人／只給管理員／關，存下去的字串、讀回的段、"
+            .. "伺服器判定都一樣（" .. table.concat(bad, "；") .. "）")
+        -- 舊用法（布林）照舊：只動開關與關掉的清單；不認得的段擋下
+        clean(1)
+        sb.AdminKinds = "wall"
+        local rb = ap({ kinds = { wall = false }, sources = { UMCTP = true } })
+        check(rb == "OK" and sb.KindWall == false and sb.AdminKinds == "wall" and sb.DisabledSources == "UMCTP"
+            and sb.AdminSources == "" and ap({ kinds = { wall = "maybe" } }) == "UNKNOWN_MODE:wall",
+            "Admin.apply 收布林照舊（快捷鈕、E2E）：不動只給管理員的清單；不認得的段回 UNKNOWN_MODE")
+        -- 舊框架（沒有分段選擇）的開關：關＝off，再開＝回到原本的非關段
+        clean(1)
+        sb.AdminKinds = "wall"
+        p:reload()
+        local it = p:kindItem("wall")
+        local on0 = it.switch.get()
+        it.switch.set(false)
+        local off1, d1 = it.switch.get(), p.edit.kinds.wall
+        it.switch.set(true)
+        local back = p.edit.kinds.wall == nil and p:kindMode("wall") == "admin" and p.n == 0
+        it.choice.set("off")
+        check(on0 and off1 == false and d1 == "off" and back and it.choice.get() == "off" and p.n == 1,
+            "舊框架的開關：關＝off；再開回到原本的只給管理員（不是所有人）、草稿清掉；分段選擇與開關同一份草稿")
+        -- 其他圖塊組：草稿裡變得跟新預設一樣的圖塊組拿掉，存下去不多寫
+        clean(1)
+        p:reload()
+        p:put("tilesets", "pw_wall_01", "admin", p:tsBase("pw_wall_01"))
+        p:putNT(2)
+        local ntOk = p.edit.tilesets.pw_wall_01 == nil and p.edit.rules.NewTilesets == 2 and p.n == 1 and p:tsMode("pw_wall_01") == "admin"
+        check(ntOk and ap(p.edit) == "OK" and tonumber(sb.NewTilesets) == 2 and sb.AdminTilesets == "" and sb.OpenTilesets == ""
+            and tier("pw_wall_01_0") == "admin", "其他圖塊組改成只給管理員：跟著變的圖塊組不再列名，存下去只改 NewTilesets")
+        -- 逐項合併：沒改到的照舊、壞筆留著（除非改了同一張）、"" 拿掉、只寫圖名不佔位、壞的整筆擋下
+        local raw0 = "pw_wall_01_0|admin;bogus_01_0|admin;"
+        local m1 = Admin.mergeItems(raw0, { pc_chair_01_1 = "pc_chair_01_1|off" })
+        local m2 = Admin.mergeItems(raw0, { bogus_01_0 = "" })
+        local m3 = Admin.mergeItems(raw0, { pw_wall_01_0 = "pw_wall_01_0" })
+        local n4, e4, k4 = Admin.mergeItems(raw0, { pw_wall_01_0 = "pf_table_01_0|admin" })
+        local n5, e5 = Admin.mergeItems(raw0, { pf_table_01_0 = "pf_table_01_0|Base.Plank:1" })
+        check(m1 == "pc_chair_01_1|off;pw_wall_01_0|admin;bogus_01_0|admin;" and m2 == "pw_wall_01_0|admin;"
+            and m3 == "bogus_01_0|admin;" and n4 == nil and e4 == "BAD_ITEM" and k4 == "pw_wall_01_0" and n5 == nil and e5 == "BAD_ITEM",
+            "逐項合併：沒改的與壞筆照留、改同名才換、\"\" 拿掉、只寫圖名不佔位；圖名不符或低於下限整筆擋下（" .. tostring(m1) .. "）")
+        -- 逐項：新增 → 驗證失敗（數量 0、重複的材料）→ 修好存檔 → 再開來刪
+        clean(1)
+        p:reload()
+        p:pickItem({ name = "pw_wall_01_0", add = true })
+        local cur = p.cur
+        cur.who = "admin"
+        p:checkItem()
+        local add1 = cur and cur.kind == "wall" and p.edit.items.pw_wall_01_0 == "pw_wall_01_0|admin" and not cur.bad
+        p:addRow()
+        local pre = #cur.rows >= 1 and cur.rows[1].ft ~= "" and cur.auto[cur.rows[1].ft] ~= nil
+        cur.rows[1].cnt = "0"
+        p:checkItem()
+        local zero = cur.bad and tostring(cur.text):find("COUNT", 1, true) ~= nil
+        cur.rows[1].cnt = "3"
+        cur.rows[#cur.rows + 1] = { ft = cur.rows[1].ft, cnt = "2" }
+        p:checkItem()
+        local dup = cur.bad and tostring(cur.text):find("DUP", 1, true) ~= nil
+        p:removeRow(#cur.rows)
+        local fixed = not cur.bad
+        check(add1 and pre and zero and dup and fixed and ap(p.edit) == "OK"
+            and Policy.parse(sb.Items).pw_wall_01_0.who == "admin" and Policy.parse(sb.Items).pw_wall_01_0.items[cur.rows[1].ft] == 3,
+            "逐項新增：給誰＝只給管理員；改材料從自動價預填；數量 0、同一材料兩列當場標錯；修好存檔，伺服器讀得到（" .. tostring(sb.Items) .. "）")
+        p:reload()
+        p:openItem("pw_wall_01_0")
+        local reopen = p.cur.who == "admin" and #p.cur.rows >= 1
+        p:deleteItem()
+        check(reopen and p.edit.items.pw_wall_01_0 == "" and p.cur == nil and ap(p.edit) == "OK" and sb.Items == "",
+            "逐項編輯：讀回存下的值；刪除後存檔，Items 清空")
+        -- 低於拆解下限：當場標錯、套用時擋下、說是哪一筆，沙盒不動
+        p:reload()
+        p:openItem("pf_table_01_0")
+        p.cur.rows = { { ft = "Base.Nails", cnt = "3" } }
+        p:checkItem()
+        local floorBad = p.cur.bad and tostring(p.cur.text):find("FLOOR", 1, true) ~= nil and p.n == 1
+        p:onApply()
+        check(floorBad and tostring(p.error):find("ItemsBad", 1, true) ~= nil and sb.Items == "",
+            "逐項驗證失敗（低於拆掉拿得回的）：編輯器標錯、按套用擋下並說是哪一筆、沙盒不動（" .. tostring(p.error) .. "）")
+        -- 容量：剩 10 位元組時不給加新的一筆；草稿照長度算剩餘；伺服器那邊照樣擋 TOO_LONG
+        clean(1)
+        sb.Items = string.rep("x", Policy.MAX - 10)
+        p:reload()
+        local left = p:itemsLeft()
+        p:pickItem({ name = "pw_wall_01_0", add = true })
+        local full = p.cur == nil and tostring(p.error):find("ItemsFull", 1, true) ~= nil
+        local tooLong = ap({ items = { pw_wall_01_0 = "pw_wall_01_0|admin" } })
+        sb.Items = ""
+        p:reload()
+        p.edit.items.pw_wall_01_0 = "pw_wall_01_0|admin"
+        check(left == 10 and full and tooLong == "TOO_LONG:Items" and p:itemsLeft() == Policy.MAX - 19,
+            "逐項容量滿：剩 10 位元組不給開新的一筆、說滿了；硬送回 TOO_LONG；草稿每筆照長度＋1 算剩餘（" .. tooLong .. "）")
+        -- 沒權限：不送、面板說沒有權限
+        isClient, isCoopHost, haveAccess = function() return true end, function() return false end, function() return false end
+        p:reload()
+        p:put("kinds", "wall", "admin", "all")
+        p:onApply()
+        check(ap({ kinds = { wall = "admin" } }) == "NO_PERMISSION:nil" and p.error ~= nil and p.sent == false and sb.AdminKinds == "",
+            "非管理員：Admin.apply 回 NO_PERMISSION、面板顯示錯誤、沙盒不動")
+        isClient, isCoopHost, haveAccess, getSandboxOptions, Admin.win, getScriptManager = real[1], real[2], real[3], real[4], real[5], real[6]
+        Admin.pending = nil
+        sb.KindWall = nil
+    end)()
+
     set({})
     for _, k in ipairs(KEYS) do sb[k] = saved[k] end
     spriteMap, spriteOrder, Sources.byFile = oldMap, oldOrder, oldByFile
