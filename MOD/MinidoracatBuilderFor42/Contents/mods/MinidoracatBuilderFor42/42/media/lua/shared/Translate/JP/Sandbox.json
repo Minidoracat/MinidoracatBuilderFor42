@@ -91,5 +91,19 @@
     "Sandbox_MinidoracatBuilder_WhoCanFill_option1": "解体と同じ",
     "Sandbox_MinidoracatBuilder_WhoCanFill_option2": "管理者のみ",
     "Sandbox_MinidoracatBuilder_WhoCanFill_option3": "なし",
-    "Sandbox_MinidoracatBuilder_KindWater_tooltip": "オンにすると、プレイヤーが 1 階の草地や土など自然の地面を掘って水面を作れます。必要なのはシャベルだけで、材料もスキルも不要です。水面は人もゾンビも通れず、汚れた水をくめ、釣りもできます。取り壊すと元の地面に戻ります。初期設定はオフです。\nオフにすると、プレイヤーには表示されず建築もできません。建築済みのものは残り、取り壊すこともできます。"
+    "Sandbox_MinidoracatBuilder_KindWater_tooltip": "オンにすると、プレイヤーが 1 階の草地や土など自然の地面を掘って水面を作れます。必要なのはシャベルだけで、材料もスキルも不要です。水面は人もゾンビも通れず、汚れた水をくめ、釣りもできます。取り壊すと元の地面に戻ります。初期設定はオフです。\nオフにすると、プレイヤーには表示されず建築もできません。建築済みのものは残り、取り壊すこともできます。",
+    "Sandbox_MinidoracatBuilder_AdminKinds": "管理者専用の種類",
+    "Sandbox_MinidoracatBuilder_AdminKinds_tooltip": "種類IDをセミコロンで区切って指定します。例：wall;door;stairs。これらの種類は管理者だけが建築できます。プレイヤーの一覧には鍵付きで表示されます。",
+    "Sandbox_MinidoracatBuilder_AdminSources": "管理者専用の提供元（MOD ID）",
+    "Sandbox_MinidoracatBuilder_AdminSources_tooltip": "MOD IDをセミコロンで区切って指定します。これらのMODのタイルは管理者だけが建築できます。",
+    "Sandbox_MinidoracatBuilder_AdminTilesets": "管理者専用のタイルセット",
+    "Sandbox_MinidoracatBuilder_AdminTilesets_tooltip": "タイルセット名をセミコロンで区切って指定します。例：walls_exterior_house_01。これらのタイルセットのタイルは管理者だけが建築できます。",
+    "Sandbox_MinidoracatBuilder_OpenTilesets": "開放するタイルセット",
+    "Sandbox_MinidoracatBuilder_OpenTilesets_tooltip": "タイルセット名をセミコロンで区切って指定します。「その他のタイルセット」が「管理者のみ」でも、これらは全員が建築できます。管理者専用の種類と提供元は引き続き有効です。",
+    "Sandbox_MinidoracatBuilder_NewTilesets": "その他のタイルセット",
+    "Sandbox_MinidoracatBuilder_NewTilesets_tooltip": "「管理者専用のタイルセット」と「開放するタイルセット」に載っていないタイルセットを誰が建築できるか。一部だけプレイヤーに開放するには「管理者のみ」を選び、そのタイルセットを「開放するタイルセット」に書きます。",
+    "Sandbox_MinidoracatBuilder_Items": "項目ごとの設定",
+    "Sandbox_MinidoracatBuilder_Items_tooltip": "タイル1枚につき1件、セミコロンで区切ります。各件はタイル名で始め、| の後に項目を順不同で続けます：対象（open＝全員、admin＝管理者のみ、off＝無効）、スキル（スキルID:レベル、0〜10）、資材（モジュール.アイテム:数、複数は + でつなぐ、最大6種類、各1〜100）。例：fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2;\n資材はコスト倍率が掛かり、解体で戻る量より少なくはできません。どこかで無効になっていれば無効です。そうでなければここの対象が優先され、なければ種類・提供元・タイルセットのうち最も厳しいものになります。誤った件は丸ごと無視され、console.txt に記録されます。上限 32,000 文字。",
+    "Sandbox_MinidoracatBuilder_NewTilesets_option1": "全員",
+    "Sandbox_MinidoracatBuilder_NewTilesets_option2": "管理者のみ"
 }

@@ -987,5 +987,9 @@
   "IGUI_MBLD_Refuse_DIG_SHUT": "Para una entrada adicional, la casilla frente al pie de la escalera tiene que dar al resto del sótano. Ahora la cortan paredes o los lados de una escalera, y abajo no podrías salir. Ábrela primero hacia el sótano o pon la escalera en otro sitio.",
   "IGUI_MBLD_OrphanFixed": "Cerca se quitó el mod de tiles que usaban puertas o cortinas en %1 lugar(es). Las puertas se cambiaron solas por puertas de madera del juego base y las cortinas quedaron en el suelo como sábanas.",
   "IGUI_MBLD_Roofs_Always": "Techos de tu piso: siempre visibles",
-  "IGUI_MBLD_Roofs_Default": "Techos de tu piso: como en el juego base"
+  "IGUI_MBLD_Roofs_Default": "Techos de tu piso: como en el juego base",
+  "IGUI_MBLD_Refuse_ADMIN_ONLY": "Solo los admins pueden construir este elemento. Pide a un admin que lo construya o elige otro elemento.",
+  "IGUI_MBLD_Why_ADMIN_ONLY": "Solo los admins pueden construir este elemento. Pide a un admin que lo construya o elige otro elemento.",
+  "IGUI_MBLD_Why_DISABLED_ITEM": "El admin del servidor desactivó este elemento. Elige otro elemento.",
+  "IGUI_MBLD_Detail_ServerSet": "Los materiales o la habilidad de este elemento los definió el admin del servidor."
 }

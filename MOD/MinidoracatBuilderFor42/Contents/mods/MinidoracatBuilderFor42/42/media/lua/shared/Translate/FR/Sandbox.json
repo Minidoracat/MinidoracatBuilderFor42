@@ -91,5 +91,19 @@
     "Sandbox_MinidoracatBuilder_WhoCanFill_option1": "Comme le démontage",
     "Sandbox_MinidoracatBuilder_WhoCanFill_option2": "Admins uniquement",
     "Sandbox_MinidoracatBuilder_WhoCanFill_option3": "Personne",
-    "Sandbox_MinidoracatBuilder_KindWater_tooltip": "Activé : les joueurs peuvent creuser un point d'eau dans un sol naturel, comme l'herbe ou la terre, au rez-de-chaussée. Il suffit d'une pelle : ni matériaux ni compétence. L'eau bloque le passage aux personnes et aux zombies, donne de l'eau impure et permet de pêcher. Le démontage rend le sol d'origine. Désactivé par défaut.\nDésactivé : les joueurs ne le voient pas et ne peuvent pas le construire. Ce qui est déjà construit reste en place et peut toujours être démonté."
+    "Sandbox_MinidoracatBuilder_KindWater_tooltip": "Activé : les joueurs peuvent creuser un point d'eau dans un sol naturel, comme l'herbe ou la terre, au rez-de-chaussée. Il suffit d'une pelle : ni matériaux ni compétence. L'eau bloque le passage aux personnes et aux zombies, donne de l'eau impure et permet de pêcher. Le démontage rend le sol d'origine. Désactivé par défaut.\nDésactivé : les joueurs ne le voient pas et ne peuvent pas le construire. Ce qui est déjà construit reste en place et peut toujours être démonté.",
+    "Sandbox_MinidoracatBuilder_AdminKinds": "Types réservés aux admins",
+    "Sandbox_MinidoracatBuilder_AdminKinds_tooltip": "ID de types séparés par des points-virgules, par exemple wall;door;stairs. Seuls les admins peuvent construire ces types. Les joueurs les voient dans le catalogue avec un cadenas.",
+    "Sandbox_MinidoracatBuilder_AdminSources": "Sources réservées aux admins (ID de mods)",
+    "Sandbox_MinidoracatBuilder_AdminSources_tooltip": "ID de mods séparés par des points-virgules. Seuls les admins peuvent construire les tuiles de ces mods.",
+    "Sandbox_MinidoracatBuilder_AdminTilesets": "Tilesets réservés aux admins",
+    "Sandbox_MinidoracatBuilder_AdminTilesets_tooltip": "Noms de tilesets séparés par des points-virgules, par exemple walls_exterior_house_01. Seuls les admins peuvent construire les tuiles de ces tilesets.",
+    "Sandbox_MinidoracatBuilder_OpenTilesets": "Tilesets ouverts",
+    "Sandbox_MinidoracatBuilder_OpenTilesets_tooltip": "Noms de tilesets séparés par des points-virgules. Tout le monde peut construire ces tilesets, même quand Autres tilesets est réglé sur Admins uniquement. Les types et sources réservés aux admins s'appliquent toujours.",
+    "Sandbox_MinidoracatBuilder_NewTilesets": "Autres tilesets",
+    "Sandbox_MinidoracatBuilder_NewTilesets_tooltip": "Qui peut construire les tilesets absents de Tilesets réservés aux admins et de Tilesets ouverts. Pour n'ouvrir que quelques tilesets aux joueurs, choisis Admins uniquement et ajoute-les à Tilesets ouverts.",
+    "Sandbox_MinidoracatBuilder_Items": "Réglages par élément",
+    "Sandbox_MinidoracatBuilder_Items_tooltip": "Une entrée par tuile, séparées par des points-virgules. Chaque entrée commence par le nom de la tuile, suivi de champs après |, dans n'importe quel ordre : qui (open = tout le monde, admin = admins uniquement, off = désactivé), compétence (IDCompétence:niveau, 0-10) et matériaux (Module.Objet:nombre, reliés par +, jusqu'à 6 sortes, 1-100 chacune). Exemple : fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2;\nLes matériaux sont multipliés par le multiplicateur de coût et ne peuvent pas être inférieurs à ce que le démontage rend. Ce qui est désactivé quelque part reste désactivé ; sinon le qui défini ici passe en premier, puis le plus strict entre type, source et tileset. Une entrée erronée est ignorée en entier et notée dans console.txt. 32 000 caractères maximum.",
+    "Sandbox_MinidoracatBuilder_NewTilesets_option1": "Tout le monde",
+    "Sandbox_MinidoracatBuilder_NewTilesets_option2": "Admins uniquement"
 }

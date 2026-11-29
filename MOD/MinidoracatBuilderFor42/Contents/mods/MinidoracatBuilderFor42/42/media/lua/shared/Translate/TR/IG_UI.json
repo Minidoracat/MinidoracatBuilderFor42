@@ -987,5 +987,9 @@
   "IGUI_MBLD_Refuse_DIG_SHUT": "Ek bir giriş için merdiven dibinin önündeki kare bodrumun geri kalanına açılmalı. Şu an duvarlar ya da merdiven yanları onu ayırıyor, aşağıda çıkamazsın. Önce onu bodruma aç ya da merdiveni başka yere koy.",
   "IGUI_MBLD_OrphanFixed": "Yakında, %1 yerdeki kapı veya perdelerin kullandığı tile modu kaldırıldı. Kapılar otomatik olarak oyunun ahşap kapılarıyla değiştirildi, perdeler çarşaf olarak yere düştü.",
   "IGUI_MBLD_Roofs_Always": "Katındaki çatılar: hep görünür",
-  "IGUI_MBLD_Roofs_Default": "Katındaki çatılar: oyunun normal hâli"
+  "IGUI_MBLD_Roofs_Default": "Katındaki çatılar: oyunun normal hâli",
+  "IGUI_MBLD_Refuse_ADMIN_ONLY": "Bu öğeyi yalnızca adminler inşa edebilir. Bir adminden inşa etmesini iste ya da başka bir öğe seç.",
+  "IGUI_MBLD_Why_ADMIN_ONLY": "Bu öğeyi yalnızca adminler inşa edebilir. Bir adminden inşa etmesini iste ya da başka bir öğe seç.",
+  "IGUI_MBLD_Why_DISABLED_ITEM": "Sunucu admini bu öğeyi kapattı. Başka bir öğe seç.",
+  "IGUI_MBLD_Detail_ServerSet": "Bu öğenin malzemelerini veya becerisini sunucu admini belirledi."
 }

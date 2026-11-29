@@ -987,5 +987,9 @@
   "IGUI_MBLD_Refuse_DIG_SHUT": "Para uma entrada extra, o quadrado à frente do pé da escada tem de dar para o resto do porão. Agora paredes ou lados de escada isolam-no, e lá em baixo não daria para sair. Abra-o primeiro para o porão ou ponha a escada noutro sítio.",
   "IGUI_MBLD_OrphanFixed": "Por perto, foi removido o mod de tiles usado por portas ou cortinas em %1 sítio(s). As portas foram trocadas automaticamente por portas de madeira do jogo base e as cortinas caíram no chão como lençóis.",
   "IGUI_MBLD_Roofs_Always": "Telhados do seu andar: sempre visíveis",
-  "IGUI_MBLD_Roofs_Default": "Telhados do seu andar: como no jogo base"
+  "IGUI_MBLD_Roofs_Default": "Telhados do seu andar: como no jogo base",
+  "IGUI_MBLD_Refuse_ADMIN_ONLY": "Só admins podem construir este item. Peça a um admin para construí-lo ou escolha outro item.",
+  "IGUI_MBLD_Why_ADMIN_ONLY": "Só admins podem construir este item. Peça a um admin para construí-lo ou escolha outro item.",
+  "IGUI_MBLD_Why_DISABLED_ITEM": "O admin do servidor desativou este item. Escolha outro item.",
+  "IGUI_MBLD_Detail_ServerSet": "Os materiais ou a habilidade deste item foram definidos pelo admin do servidor."
 }

@@ -987,5 +987,9 @@
   "IGUI_MBLD_Refuse_DIG_SHUT": "加开的入口：楼梯脚前面那一格要通到地下室的其他地方。现在被墙或楼梯侧面隔开，下了楼梯会出不去。先把那一格和地下室打通，或换个位置放。",
   "IGUI_MBLD_OrphanFixed": "附近有 %1 处门或窗帘用的图块包已经移除，门已自动换成原版木门，窗帘拆下来变成床单、掉在原地。",
   "IGUI_MBLD_Roofs_Always": "同层屋顶：一直显示",
-  "IGUI_MBLD_Roofs_Default": "同层屋顶：照原版"
+  "IGUI_MBLD_Roofs_Default": "同层屋顶：照原版",
+  "IGUI_MBLD_Refuse_ADMIN_ONLY": "只有管理员能建造这个项目。请管理员来建造，或换一个其他项目。",
+  "IGUI_MBLD_Why_ADMIN_ONLY": "只有管理员能建造这个项目。请管理员来建造，或换一个其他项目。",
+  "IGUI_MBLD_Why_DISABLED_ITEM": "服务器管理员关闭了这个项目。换一个其他项目。",
+  "IGUI_MBLD_Detail_ServerSet": "这一项的材料或技能由服务器管理员设置。"
 }
