@@ -393,7 +393,7 @@ function Panel.new(UI, playerNum, out, cw, ch, fallback)
     for dz = 0, Capture.LEVELS - 1 do
         if filled > 1 and per[dz] > 0 then
             local box = UI.Checkbox.new({ x = PAD, y = y, width = innerW, theme = theme, font = font, checked = true,
-                label = getText("IGUI_MBLD_Count", getText("IGUI_MBLD_PlanFloor", tostring(dz + 1)), tostring(per[dz])),
+                label = getText("IGUI_MBLD_Count", Messages.floor(out.job.z0 + dz), tostring(per[dz])),
                 target = self, onChange = function(p, checked)
                     p.on[dz] = checked == true
                     p:refresh()
