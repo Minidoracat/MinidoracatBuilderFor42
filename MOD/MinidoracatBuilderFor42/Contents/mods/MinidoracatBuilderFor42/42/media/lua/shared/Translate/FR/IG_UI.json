@@ -19,9 +19,8 @@
   "IGUI_MBLD_Roof_Level": "Toit à l'étage %1",
   "IGUI_MBLD_Roof_Drag": "Tracer une zone",
   "IGUI_MBLD_Roof_Drag_Pad": "Tracer une zone nécessite une souris ; impossible à la manette",
-  "IGUI_MBLD_Roof_Hint": "Tracez l'emprise de la maison. Le toit est posé à l'étage choisi ci-dessus et ajouté au plan en un seul lot (pas encore construit : appuyez sur Construire le plan pour payer et bâtir) ; une seule annulation le retire entièrement.",
   "IGUI_MBLD_Roof_Hint45": "Les toits à 45 degrés ne dessinent que les pans sud et est. Ajoutez des murs pignons pour fermer les côtés",
-  "IGUI_MBLD_Roof_Preview": "%1 %2 %3x%4, %5 pièces",
+  "IGUI_MBLD_Roof_Preview": "%1 %2 %3x%4, %5 pièces · %6",
   "IGUI_MBLD_Roof_Warn_HALF": "Chaque case du toit reçoit un plafond en dessous. En solo, une pièce fermée compte comme intérieure si au moins la moitié est couverte ; sur un serveur multijoueur et pour une pièce collée à un bâtiment de la carte, chaque case doit être couverte.",
   "IGUI_MBLD_Roof_Warn_GAP": "%1 cases sous le pignon n'ont pas de mur de la maison en dessous à reproduire : aucun mur n'y a été ajouté. Construisez ces murs vous-même",
   "IGUI_MBLD_Roof_Err_TOO_SMALL": "Zone trop petite : au moins 2 cases par côté",
@@ -987,5 +986,14 @@
   "IGUI_MBLD_Refuse_DIG_SHUT": "Pour une entrée supplémentaire, la case devant le pied de l'escalier doit mener au reste du sous-sol. Des murs ou des côtés d'escalier la coupent, et en bas on ne pourrait pas sortir. Ouvrez-la d'abord vers le sous-sol, ou placez l'escalier ailleurs.",
   "IGUI_MBLD_OrphanFixed": "À proximité, le mod de tiles utilisé par des portes ou rideaux à %1 endroit(s) a été retiré. Les portes ont été remplacées automatiquement par des portes en bois du jeu de base, et les rideaux sont tombés au sol sous forme de draps.",
   "IGUI_MBLD_Roofs_Always": "Toits de votre étage : toujours affichés",
-  "IGUI_MBLD_Roofs_Default": "Toits de votre étage : comme dans le jeu de base"
+  "IGUI_MBLD_Roofs_Default": "Toits de votre étage : comme dans le jeu de base",
+  "IGUI_MBLD_Build_Each": "Construire pièce par pièce",
+  "IGUI_MBLD_Roof_Walled": "L'%1 a des murs tout autour : le toit va d'habitude à l'%2",
+  "IGUI_MBLD_Roof_ToLevel": "Passer à l'%1",
+  "IGUI_MBLD_Roof_KeepLevel": "Laisser à l'%1",
+  "IGUI_MBLD_Roof_Queued": "%1 pièces ajoutées au plan, pas encore construites",
+  "IGUI_MBLD_Roof_Total": "%1 pièces ajoutées ; le plan en compte %2 au total. Pas encore construites",
+  "IGUI_MBLD_Roof_Step1": "1. Tracez l'emprise de la maison",
+  "IGUI_MBLD_Roof_Step2": "2. Relâchez pour l'ajouter au plan en un seul lot (pas encore construit ; une annulation le retire)",
+  "IGUI_MBLD_Roof_Step3": "3. Appuyez sur Construire le plan pour payer et bâtir"
 }

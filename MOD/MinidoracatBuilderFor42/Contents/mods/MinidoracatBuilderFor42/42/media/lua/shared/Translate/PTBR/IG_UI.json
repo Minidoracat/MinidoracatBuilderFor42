@@ -19,9 +19,8 @@
   "IGUI_MBLD_Roof_Level": "Telhado no andar %1",
   "IGUI_MBLD_Roof_Drag": "Arrastar área",
   "IGUI_MBLD_Roof_Drag_Pad": "Arrastar uma área exige o mouse; o controle não arrasta",
-  "IGUI_MBLD_Roof_Hint": "Arraste sobre a área da casa no chão. O telhado fica no andar escolhido acima e entra no projeto de uma vez (ainda não está construído: clique em Construir pelo projeto para pagar e construir); um único Desfazer remove tudo.",
   "IGUI_MBLD_Roof_Hint45": "Telhados de 45 graus só desenham as águas sul e leste. Adicione oitões para fechar os lados",
-  "IGUI_MBLD_Roof_Preview": "%1 %2 %3x%4, %5 peças",
+  "IGUI_MBLD_Roof_Preview": "%1 %2 %3x%4, %5 peças · %6",
   "IGUI_MBLD_Roof_Warn_HALF": "Cada quadrado do telhado ganha um forro embaixo. No modo solo, um cômodo com paredes conta como ambiente fechado com pelo menos a metade coberta; em servidores multijogador e em cômodos encostados em construções do mapa, é preciso cobrir todos os quadrados.",
   "IGUI_MBLD_Roof_Warn_GAP": "%1 quadrados sob os oitões não têm parede da casa embaixo para copiar, então nenhuma parede foi colocada ali. Construa essas paredes você mesmo",
   "IGUI_MBLD_Roof_Err_TOO_SMALL": "Área pequena demais: pelo menos 2 quadrados por lado",
@@ -987,5 +986,14 @@
   "IGUI_MBLD_Refuse_DIG_SHUT": "Para uma entrada extra, o quadrado na frente do pé da escada precisa dar para o resto do porão. Agora paredes ou lados de escada isolam ele, e lá embaixo não dá para sair. Abra ele primeiro para o porão ou coloque a escada em outro lugar.",
   "IGUI_MBLD_OrphanFixed": "Por perto, foi removido o mod de tiles usado por portas ou cortinas em %1 lugar(es). As portas foram trocadas automaticamente por portas de madeira do jogo base e as cortinas caíram no chão como lençóis.",
   "IGUI_MBLD_Roofs_Always": "Telhados do seu andar: sempre visíveis",
-  "IGUI_MBLD_Roofs_Default": "Telhados do seu andar: como no jogo base"
+  "IGUI_MBLD_Roofs_Default": "Telhados do seu andar: como no jogo base",
+  "IGUI_MBLD_Build_Each": "Construir peça por peça",
+  "IGUI_MBLD_Roof_Walled": "O %1 tem paredes em volta: o telhado costuma ir no %2",
+  "IGUI_MBLD_Roof_ToLevel": "Passar para o %1",
+  "IGUI_MBLD_Roof_KeepLevel": "Manter no %1",
+  "IGUI_MBLD_Roof_Queued": "%1 peças adicionadas ao projeto, ainda não construídas",
+  "IGUI_MBLD_Roof_Total": "%1 peças adicionadas; o projeto tem agora %2 no total, ainda não construídas",
+  "IGUI_MBLD_Roof_Step1": "1. Arraste sobre a área da casa no chão",
+  "IGUI_MBLD_Roof_Step2": "2. Solte para colocá-lo no projeto de uma vez (ainda não construído; um Desfazer remove tudo)",
+  "IGUI_MBLD_Roof_Step3": "3. Clique em Construir pelo projeto para pagar e construir"
 }

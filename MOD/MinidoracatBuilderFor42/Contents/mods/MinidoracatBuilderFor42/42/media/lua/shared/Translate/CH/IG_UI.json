@@ -19,9 +19,8 @@
   "IGUI_MBLD_Roof_Level": "屋頂放在 %1 樓",
   "IGUI_MBLD_Roof_Drag": "拖出範圍",
   "IGUI_MBLD_Roof_Drag_Pad": "拖範圍要用滑鼠，手把不能拖",
-  "IGUI_MBLD_Roof_Hint": "拖出房子在地上的範圍，屋頂排在上面選的樓層，整批加進藍圖（還沒蓋，按「照圖蓋」才付料蓋起來），復原一次就整個收回。",
   "IGUI_MBLD_Roof_Hint45": "45 度屋頂只畫朝南、朝東的坡面，建議配山牆把側面封起來",
-  "IGUI_MBLD_Roof_Preview": "%1 · %2 %3×%4，共 %5 片",
+  "IGUI_MBLD_Roof_Preview": "%1 · %2 %3×%4，共 %5 片，放在 %6",
   "IGUI_MBLD_Roof_Warn_HALF": "屋頂底下每一格都會補一片天花板。牆圍好的房間：單機蓋住至少一半就算室內，多人伺服器和貼著地圖房子的房間要每一格都蓋住",
   "IGUI_MBLD_Roof_Warn_GAP": "山牆底下有 %1 格找不到房子的牆可以接，沒有放牆，那幾格要自己補牆",
   "IGUI_MBLD_Roof_Err_TOO_SMALL": "範圍太小：每邊至少 2 格",
@@ -987,5 +986,14 @@
   "IGUI_MBLD_Refuse_DIG_SHUT": "加開的入口：樓梯腳前面那一格要通到地下室的其他地方。現在被牆或樓梯側面隔開，下了樓梯會出不去。先把那一格和地下室打通，或換個位置放。",
   "IGUI_MBLD_OrphanFixed": "附近有 %1 處門或窗簾用的圖塊包已經移除，門已自動換成原版木門，窗簾拆下來變成床單、掉在原地。",
   "IGUI_MBLD_Roofs_Always": "同層屋頂：一直顯示",
-  "IGUI_MBLD_Roofs_Default": "同層屋頂：照原版"
+  "IGUI_MBLD_Roofs_Default": "同層屋頂：照原版",
+  "IGUI_MBLD_Build_Each": "建造（逐片）",
+  "IGUI_MBLD_Roof_Walled": "%1這一圈有牆，屋頂通常放在 %2",
+  "IGUI_MBLD_Roof_ToLevel": "改到 %1",
+  "IGUI_MBLD_Roof_KeepLevel": "照樣放在 %1",
+  "IGUI_MBLD_Roof_Queued": "已排進藍圖 %1 片，還沒蓋",
+  "IGUI_MBLD_Roof_Total": "已排進藍圖 %1 片，整張藍圖共 %2 片，還沒蓋",
+  "IGUI_MBLD_Roof_Step1": "1. 拖出房子在地上的範圍",
+  "IGUI_MBLD_Roof_Step2": "2. 放開後整批加進藍圖（還沒蓋，復原一次整個收回）",
+  "IGUI_MBLD_Roof_Step3": "3. 按「照圖蓋」付料蓋起來"
 }

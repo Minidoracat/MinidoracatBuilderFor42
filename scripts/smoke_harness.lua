@@ -25920,7 +25920,7 @@ end)()
             calls, last = calls + 1, groups
             return ret[1], ret[2]
         end, planning = function() return true end, level = function() return 1 end, toggle = function() return true end,
-        setLevel = function() end }
+        setLevel = function() end, plan = function() return nil end }
     B.Messages.toast = function(_, text) toasts[#toasts + 1] = text end
     local av = RP.available("roofs_30_01_5") and RP.available("roofs_01_3") and not RP.available("roofs_shallow_x_0")
     B.PlanMode.addMany = nil
@@ -25964,9 +25964,14 @@ end)()
     local fixed = st.dir
     st.shape, st.dir = "gable", "EW"
     local p3 = RP.preview(100, 200, 103, 205)
-    check(p1 == p2 and #p1.cells == 48 and p1.cells[1].z == 1 and #p1.lines == 3 and p1.lines[2] == "IGUI_MBLD_Roof_Warn_HALF"
-        and fixed == "S" and #p3.lines == 3 and p3.lines[2] == "IGUI_MBLD_Roof_Warn_HALF",
-        "屋頂（RoofPanel）預覽：同一範圍回同一份、天花板同格不重複畫；30、45 度都補天花板多一行提示；✗ 45 度單斜選朝北夾回朝南")
+    local framed, ghostOk = 0, true
+    for _, c in ipairs(p1.cells) do
+        if not c.bare then framed = framed + 1 end
+        ghostOk = ghostOk and c.good == true and c.spr ~= Roof.FILL
+    end
+    check(p1 == p2 and framed == 48 and p1.cells[1].z == 1 and #p1.lines == 2 and fixed == "S" and #p3.lines == 2 and ghostOk,
+        "屋頂（RoofPanel）預覽：同一範圍回同一份、每格只畫一個地框（天花板同格不重複）、屋頂片帶圖名畫虛影（天花板不畫）；"
+            .. "字只有兩行（天花板那句移到面板）；✗ 45 度單斜選朝北夾回朝南")
     -- 審查第 5 輪 R5-6：排法照世界現況（屋頂層已有地板的格子不補天花板）。同一範圍再問一次時世界沒變回同一份，
     -- 變了（中間鋪了一格地板）要重排，不回舊的那份
     st.set, st.shape, st.dir, st.gable, st.gableTs = s30, "gable", "EW", nil, ""
@@ -26036,7 +26041,8 @@ end)()
     local lateToast, lateCalls = toasts[1], calls - before5
     lateMask["late_gable_02_15"] = nil
     local p6 = RP.preview(100, 200, 102, 207)
-    check(p4.lines[3] == "IGUI_MBLD_Roof_Warn_GAP" and okGap and gapToast == "IGUI_MBLD_Roof_Warn_GAP",
+    check(type(p4.lines[2]) == "table" and p4.lines[2][1] == "IGUI_MBLD_Roof_Warn_GAP" and p4.lines[2][2] == "warning" and okGap
+        and gapToast == "IGUI_MBLD_Roof_Warn_GAP",
         "屋頂（RoofPanel）跨距 8 配山牆、底下沒有房子的牆：預覽多一行「有幾格要自己補牆」，放開加進藍圖後也跳這句")
     check(pickLate and waitTs == "late_gable_02" and waitG == nil and p5.lines[1] == "IGUI_MBLD_Roof_Err_GABLE_WAIT"
         and relLate == false and lateToast == "IGUI_MBLD_Roof_Err_GABLE_WAIT" and lateCalls == 0
@@ -26115,6 +26121,11 @@ end)()
         function E.setX(s, v) s.x = v end
         function E.setY(s, v) s.y = v end
         function E.getX(s) return s.x end
+        function E.getY(s) return s.y end
+        function E.setStyle(s, v) s.style = v end
+        function E.removeChild(s, c)
+            for i, k in ipairs(s.children) do if k == c then table.remove(s.children, i) return end end
+        end
         function E.setHeight(s, v) s.height = v end
         function E.setVisible(s, v) s.visible = v end
         function E.setEnabled(s, v) s.enabled = v end
@@ -26159,7 +26170,16 @@ end)()
             toggle = function()
                 pm.toggles, pm.on = pm.toggles + 1, true
                 return true
-            end, setLevel = function(n) pm.levels, pm.lastLevel = pm.levels + 1, n end }
+            end, setLevel = function(n) pm.levels, pm.lastLevel = pm.levels + 1, n end,
+            plan = function() return pm.plan end,
+            stopEdit = function()
+                pm.stops, pm.on = (pm.stops or 0) + 1, false
+                return true
+            end,
+            askFinish = function()
+                pm.asks, pm.on = (pm.asks or 0) + 1, false
+                return true
+            end }
 
         -- RB2：建窗丟錯 → 回 false、跳通知；規劃、樓層、選擇都不動
         st.pn, st.set, st.shape, st.dir, st.gable, st.gableTs = 0, s30, "hip", nil, nil, ""
@@ -26200,7 +26220,7 @@ end)()
         -- RB1 從面板：選了山牆再切平頂，預覽與放開照常
         RP.pickGable("walls_exterior_roofs_01")
         local pv = RP.preview(300, 300, 302, 302)
-        calls, toasts = 0, {}
+        calls, toasts, st.own = 0, {}, nil -- 使用者本來就在規劃中：照舊跳通知（助手自己開的規劃見檔尾 roofui 段）
         local rel = RP.release(300, 300, 302, 302)
         check(#pv.cells == 9 and rel and calls == 1 and total(last) == 9 and #toasts == 1,
             "屋頂（RoofPanel）選了山牆再切平頂：預覽 9 格、放開整批加進藍圖")
@@ -28719,7 +28739,11 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
     function M.perRow() return 1 end
     function M.setVisible(s, on) s.visible = on end
     function M.getIsVisible(s) return s.visible end
-    function M.setTitle(s, t) s.title = t end
+    function M.setTitle(s, t) -- 同框架 Button:setTitle：沒給寬度建的照標題重算寬度（Controls.lua _autoWidth）
+        s.title = t
+        if s._autoWidth then s:fitWidth() end
+    end
+    function M.setStyle(s, st) s.style = st end
     function M.setTooltip(s, t) s.tooltip = t end
     function M.setEnabled(s, on) s.enabled = on end
     function M.setActive(s, on) s.active = on end
@@ -28737,8 +28761,9 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         o.children, o.visible, o.items = {}, true, o.items or { n = 0 }
         return setmetatable(o, { __index = function(_, k) return M[k] or noop end })
     end
-    local inval = 0
-    local UI = { API_MAJOR = 1, API_REVISION = 27, CAPABILITIES = { opaqueWindow = true },
+    local inval, avoid = 0, {}
+    local UI = { API_MAJOR = 1, API_REVISION = 27, CAPABILITIES = { opaqueWindow = true, toastAvoid = true },
+        Toast = { setAvoid = function(owner, fn) avoid[owner] = fn end },
         Theme = { create = function() return { colors = setmetatable({}, { __index = function() return col end }) } end },
         Text = { fit = function(s) return s end, wrap = function(s) return { s } end },
         Focus = { invalidate = function() inval = inval + 1 end },
@@ -28746,7 +28771,8 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
             return el({ x = o.x, y = o.y, width = o.width, height = o.height, minWidth = o.minWidth, minHeight = o.minHeight })
         end },
         Button = { new = function(o)
-            local b = el({ width = o.width, height = o.height, title = o.title, icon = o.icon, style = o.style, onClick = o.onClick })
+            local b = el({ width = o.width, height = o.height, title = o.title, icon = o.icon, style = o.style, onClick = o.onClick,
+                _autoWidth = not o.width })
             if not o.width then b:fitWidth() end
             return b
         end },
@@ -28865,47 +28891,29 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         RoofM.layout = function() return {} end
         v.setKey = nil
         inval = 0
+        local bwWide = v.buildBtn.width
         local shown = pick("roofs_01_3")
         local iso, nShape = false, #(v.roofShapes or {})
         for _, o in ipairs(v.ops or {}) do if o.t == "iso" and o.demo and #o.demo > 0 then iso = true end end
-        local rowOk = nShape >= 1 and #(v.roofBtns or {}) == nShape and v.roofBtns[1].btn.parent == v.detail
-            and not opText("IGUI_MBLD_Roof_NoSet")
-        if rowOk then v.roofBtns[nShape].btn.onClick() end
-        local pickedShape, lastShape = RPreal.st.shape, v.roofShapes and v.roofShapes[nShape] and v.roofShapes[nShape].id
-        -- 1128 審查 I1：面板開著別的一套（RP.st.set 不是詳情這套）時按詳情的形狀，面板照樣 syncDirs（形狀、方向夾回面板那套，
-        -- 亮的鈕跟著換；✗ 只有同一套才同步，RP.st 留下不合法的組合）
-        local synced, keepPanel, keepSet = 0, RPreal.panel, RPreal.st.set
-        RPreal.panel = { syncDirs = function() synced = synced + 1 end }
-        RPreal.st.set = { ts = "roofs_other", base = 0, fam = "30" }
-        if rowOk then v.roofBtns[1].btn.onClick() end
-        RPreal.panel, RPreal.st.set = keepPanel, keepSet
-        check(okAll and rowOk and synced == 1, "屋頂詳情：面板開著別的一套時按形狀，面板照樣同步（syncDirs " .. synced .. " 次）")
-        -- B-3：面板那邊改選雙斜（只改 RP.st），詳情重組後亮雙斜；再按屋頂助手不帶形狀（面板照 RP.st）
+        -- 1130 roofui：形狀只在屋頂助手面板選，詳情只畫示範房（✗ 詳情裡再一排形狀鈕）
+        local chips = 0
+        for _, c in ipairs(v.detail.children) do if c.style == "chip" then chips = chips + 1 end end
+        local noRow = nShape >= 1 and v.roofBtns == nil and chips == 0 and not opText("IGUI_MBLD_Roof_NoSet")
+        -- 認得出整套：屋頂助手是主鈕，建造退成一般鈕、寫「建造（逐片）」，寬度照排版給的（✗ setTitle 撐寬）
+        local roofMain = v.roofBtn.style == "primary" and v.buildBtn.style == "normal"
+            and v.buildBtn.title == "IGUI_MBLD_Build_Each" and v.buildBtn.width == bwWide
+        -- 示範房跟著面板選的形狀（RP.st.shape）換：換了重組詳情，示範房是另一份
+        local function demoOf()
+            for _, o in ipairs(v.ops or {}) do if o.t == "iso" then return o.demo end end
+        end
+        local keepShape = RPreal.st.shape
         RPreal.st.shape = "gable"
         pcall(W.prepareDetail, v)
-        local followPanel = rowOk and v.roofBtns[1].btn.active == true and v.roofBtns[nShape].btn.active ~= true
-        RPreal.st.shape = pickedShape
-        -- 1128 第二意見 B-2：同一套的形狀清單變了（沙盒關掉天花板只剩平頂）形狀鈕要重建（植入：重建鍵不含清單，留著舊的兩顆）
-        local twoShapes = RoofM.shapes
-        RoofM.shapes = function() return { { id = "flat", dirs = {} } } end
-        v.setKey = nil
+        local dGable = demoOf()
+        RPreal.st.shape = "hip"
         pcall(W.prepareDetail, v)
-        local rebuilt = #(v.roofBtns or {}) == 1 and v.roofBtns[1].id == "flat"
-        RoofM.shapes = twoShapes
-        v.setKey = nil
-        pcall(W.prepareDetail, v)
-        rebuilt = rebuilt and #(v.roofBtns or {}) == nShape
-        check(okAll and rowOk and rebuilt, "屋頂詳情：同一套的形狀清單變了（沙盒開關天花板）形狀鈕跟著重建")
-        -- B-4：拉成窄版的那一次排版就收掉形狀鈕（植入：等下一幀重組詳情才收，那一幀舊鈕還在焦點清單裡）
-        local ww0, wh0, minH0 = v.win.width, v.win.height, v.win.minHeight
-        v.win.width = 380
-        W.layout()
-        local narrowGone = v.mode == "narrow" and v.roofBtns == nil
-        v.win.width, v.win.height, v.win.minHeight = ww0, wh0, minH0
-        W.layout()
-        pcall(W.prepareDetail, v)
-        check(okAll and rowOk and narrowGone and #(v.roofBtns or {}) == nShape,
-            "屋頂詳情：拉成窄版的那一次排版就收掉形狀鈕、拉回來照排（" .. tostring(v.mode) .. "）")
+        local followPanel = dGable ~= nil and demoOf() ~= nil and demoOf() ~= dGable
+        RPreal.st.shape = keepShape
         local sameSpot = v.roofBtn.x == v.setBtn.x and v.roofBtn.y == v.setBtn.y and v.roofBtn.width == v.setBtn.width
         local order = 0
         for i, c in ipairs(v.win.children) do
@@ -28916,13 +28924,17 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         RoofM.family, RoofM.shapes, RoofM.layout = keepRoof.family, keepRoof.shapes, keepRoof.layout
         local wall = pick("walls_interior_house_01_1")
         local setBack = v.setBtn.visible == true
+        local buildBack = v.buildBtn.style == "primary" and v.roofBtn.style == "normal" and v.buildBtn.title == "IGUI_MBLD_Build"
+            and v.buildBtn.width == bwWide
         check(okAll and not noPanel and noPanelHidden and not notAvail and whyShown and asked == "roofs_01_3",
             "✗ 沒有 RoofPanel：沒有屋頂助手鈕；✗ 認不出整套（available 回 NOFAMILY）：鈕在但停用，提示與詳情寫「可以一片一片放」那句（整套鈕照舊藏）")
-        check(okAll and shown and sameSpot and order == 1 and inval >= 1 and opened and opened[1] == W.playerNum
-            and opened[2] == "roofs_01_3" and opened[3] == nil and pickedShape == lastShape and lastShape == "hip" and followPanel,
-            "屋頂助手鈕：available 回 true 才能按、占整套鈕那一格、焦點順序緊跟在它後面；詳情按形狀寫 RP.st.shape，"
-                .. "面板改了詳情跟著亮；按下開 RoofPanel.open(玩家, 名稱)（形狀只有 RP.st 一份）")
-        check(okAll and iso and rowOk, "屋頂詳情：預覽框畫示範房（iso）、下面一排形狀鈕（" .. nShape .. " 顆，掛在詳情捲動區裡）、認得出不寫原因")
+        check(okAll and shown and sameSpot and order == 1 and opened and opened[1] == W.playerNum
+            and opened[2] == "roofs_01_3" and opened[3] == nil and followPanel,
+            "屋頂助手鈕：available 回 true 才能按、占整套鈕那一格、焦點順序緊跟在它後面；示範房跟著面板選的形狀換；"
+                .. "按下開 RoofPanel.open(玩家, 名稱)（形狀只有 RP.st 一份）")
+        check(okAll and iso and noRow, "屋頂詳情：預覽框畫示範房（iso）、✗ 沒有形狀鈕（形狀只在屋頂助手面板選）、認得出不寫原因")
+        check(okAll and roofMain and buildBack,
+            "屋頂詳情（1130 roofui）：認得出整套時屋頂助手是主鈕、建造退成一般鈕寫「建造（逐片）」，寬度不變；換到牆建造回主鈕、標題回「建造」")
         check(okAll and not wall and setBack, "✗ 換到不是屋頂的項目：屋頂助手鈕收起、整套鈕回來")
         -- 貼圖遮罩還沒載好（available 回 false, true）：不記住，下一次重組詳情（約每秒）再判；載好了鈕就出現，不用換選擇
         local lateCalls, loaded = 0, false
@@ -37583,6 +37595,203 @@ end)()
     isClient, isServer, getNumActivePlayers, getSpecificPlayer, sendClientCommand = real.cli, real.srv, real.n, real.spec, real.send
     handlers.OnTick, B.Basement = real.ticks, SB
     undo()
+end)()
+
+;(function()
+    print("1130 roofui：屋頂助手放開的流程（有牆先問、助手自己開的規劃放開就結束並給照圖蓋、藍圖原本有東西不給一鍵）、"
+        .. "預覽寫樓層與虛影、游標警告行、通知避開建造視窗")
+    local B = MinidoracatBuilder
+    local RP, Roof, W, Cursor = B.RoofPanel, B.Roof, B.Window, B.Cursor
+    local real = { shapes = Roof.shapes, layout = Roof.layout, PM = B.PlanMode, PP = B.PlanPanel, toast = B.Messages.toast,
+        text = getText, cell = getCell, spec = getSpecificPlayer, panel = RP.panel, sprite = getSprite, core = getCore, wv = W.v }
+    local keepSt = {}
+    for k, v in pairs(RP.st) do keepSt[k] = v end
+    getText = function(k, ...) return table.concat({ k, ... }, "|") end
+    getSprite = function(n) return { name = n } end
+    getSpecificPlayer = function() return { getZ = function() return 0 end } end
+    -- 一套兩種形狀；排法：每格一片天花板（先）加一片屋頂（同格）
+    Roof.shapes = function() return { { id = "gable", dirs = { "EW" } }, { id = "flat", dirs = {} } } end
+    Roof.layout = function(_, _, _, x1, y1, x2, y2, z)
+        local fill, roof = { id = Roof.FILL, cells = {} }, { id = "roofs_t_0", cells = {} }
+        for x = x1, x2 do
+            for y = y1, y2 do
+                fill.cells[#fill.cells + 1] = { x, y, z }
+                roof.cells[#roof.cells + 1] = { x, y, z }
+            end
+        end
+        return { fill, roof }, nil
+    end
+    -- 牆：walls["x,y,z"] = { n = 北牆, w = 西牆 }
+    local walls = {}
+    getCell = function()
+        return { getGridSquare = function(_, x, y, z)
+            local o = walls[x .. "," .. y .. "," .. z]
+            return o and { getWall = function(_, north) if north then return o.n end return o.w end } or nil
+        end }
+    end
+    local function ring(x1, y1, x2, y2, z, sides)
+        for x = x1, x2 do
+            if sides.n then walls[x .. "," .. y1 .. "," .. z] = { n = true, w = (walls[x .. "," .. y1 .. "," .. z] or {}).w } end
+            if sides.s then walls[x .. "," .. (y2 + 1) .. "," .. z] = { n = true } end
+        end
+        for y = y1, y2 do
+            if sides.w then
+                local o = walls[x1 .. "," .. y .. "," .. z] or {}
+                o.w = true
+                walls[x1 .. "," .. y .. "," .. z] = o
+            end
+            if sides.e then walls[(x2 + 1) .. "," .. y .. "," .. z] = { w = true } end
+        end
+    end
+    local pm = { on = false, level = 0, n = 0, max = 3, toggles = 0, stops = 0, asks = 0, adds = 0 }
+    B.PlanMode = { addMany = function(_, groups)
+            local k = 0
+            for _, g in ipairs(groups) do k = k + #g.cells end
+            pm.adds, pm.n, pm.lastZ = pm.adds + 1, pm.n + k, groups[1].cells[1][3]
+            return k
+        end, planning = function() return pm.on end, level = function() return pm.level end,
+        setLevel = function(z) if z <= pm.max then pm.level = z end end,
+        toggle = function()
+            pm.on, pm.toggles = true, pm.toggles + 1
+            return true
+        end, plan = function() return { n = pm.n } end,
+        stopEdit = function()
+            pm.on, pm.stops = false, pm.stops + 1
+            return true
+        end, askFinish = function()
+            pm.on, pm.asks = false, pm.asks + 1
+            return true
+        end }
+    local goes, goWhy, closed = 0, nil, false
+    B.PlanPanel = { onGo = function() goes = goes + 1 return goWhy end }
+    local toasts, status = {}, nil
+    B.Messages.toast = function(_, t) toasts[#toasts + 1] = t end
+    RP.panel = { setStatus = function(_, text, warn, ...)
+        local a, b = ...
+        status = text and { text = text, warn = warn, a = a, b = b } or nil
+    end, win = { close = function() closed = true end } }
+    local st = RP.st
+    st.pn, st.set, st.shape, st.dir, st.gable, st.gableTs, st.gableWait, st.own, st.pend =
+        0, { ts = "roofs_t", base = 0, fam = "30" }, "gable", "EW", nil, "", false, nil, nil
+    local function reset(on, n, level)
+        pm.on, pm.n, pm.level = on, n, level
+        toasts, status, closed, goes, goWhy = {}, nil, false, 0, nil
+    end
+
+    -- 助手自己開的規劃（放開時才開）、藍圖原本是空的：加進去就結束規劃，面板寫「已排進藍圖 N 片」並給「照圖蓋」
+    reset(false, 0, 0)
+    local okA = RP.release(20, 20, 22, 22)
+    local queued = status and status.text == "IGUI_MBLD_Roof_Queued|18" and status.warn == false and status.a
+        and status.a[1] == "IGUI_MBLD_Plan_Go" and status.b == nil
+    local stateA = okA == true and pm.toggles == 1 and pm.stops == 1 and pm.asks == 0 and pm.lastZ == 1 and #toasts == 0
+        and st.own == nil
+    if queued then status.a[2]() end
+    local goOk = goes == 1 and closed
+    check(stateA and queued and goOk,
+        "屋頂助手（1130）放開：助手自己開的規劃、藍圖原本是空的 → 加進去（玩家那層＋1）就結束規劃，面板寫已排進幾片、給「照圖蓋」；"
+            .. "按了開始照圖蓋並收起面板（✗ 留在規劃裡、只跳通知）")
+    reset(false, 0, 0)
+    RP.release(20, 20, 22, 22)
+    goWhy = "IGUI_MBLD_Why_X"
+    status.a[2]()
+    check(goes == 1 and not closed and status and status.text == "IGUI_MBLD_Why_X" and status.warn == true
+        and status.a and status.a[1] == "IGUI_MBLD_Plan_Go",
+        "屋頂助手（1130）「照圖蓋」開始不了：原因寫在面板（警告色），鈕留著可以再按，面板不收")
+
+    -- 藍圖原本就有別的片：不給一鍵，結束規劃（打開總覽）、寫整張共幾片
+    reset(false, 7, 0)
+    local stopsT = pm.stops
+    RP.release(20, 20, 22, 22)
+    check(pm.asks == 1 and pm.stops == stopsT and status and status.text == "IGUI_MBLD_Roof_Total|18|25" and status.a == nil
+        and #toasts == 0, "屋頂助手（1130）放開：藍圖原本就有 7 片 → 結束規劃開總覽，寫「這次 18 片、整張共 25 片」，✗ 不給照圖蓋一鍵")
+
+    -- 使用者本來就在規劃中：照舊（留在規劃、跳通知）
+    reset(true, 0, 1)
+    st.own = nil
+    local stops0, asks0 = pm.stops, pm.asks
+    RP.release(20, 20, 22, 22)
+    check(pm.stops == stops0 and pm.asks == asks0 and pm.on and status == nil and #toasts == 1
+        and toasts[1] == "IGUI_MBLD_Roof_Added|18", "屋頂助手（1130）放開：使用者本來就在規劃中 → 照舊留在規劃、跳「已加進藍圖」通知")
+
+    -- 有牆：所選那層（2 樓，z=1）範圍外緣一圈有牆 → 不寫入，面板問「改到 3 樓」「照樣放在 2 樓」
+    ring(10, 10, 13, 12, 1, { n = true, s = true, w = true, e = true })
+    reset(true, 0, 1)
+    local adds0 = pm.adds
+    local okW = RP.release(10, 10, 13, 12)
+    local asked = okW == false and pm.adds == adds0 and st.pend ~= nil and status and status.warn == true
+        and status.text == "IGUI_MBLD_Roof_Walled|IGUI_MBLD_PlanFloor|2|IGUI_MBLD_PlanFloor|3"
+        and status.a[1] == "IGUI_MBLD_Roof_ToLevel|IGUI_MBLD_PlanFloor|3" and status.b[1] == "IGUI_MBLD_Roof_KeepLevel|IGUI_MBLD_PlanFloor|2"
+    local pv = RP.preview(10, 10, 13, 12)
+    local pvWarn = #pv.lines == 3 and type(pv.lines[2]) == "table" and pv.lines[2][2] == "warning"
+        and pv.lines[1]:find("IGUI_MBLD_PlanFloor|2", 1, true) ~= nil
+    if asked then status.a[2]() end
+    local moved = pm.level == 2 and pm.adds == adds0 + 1 and pm.lastZ == 2 and st.pend == nil and toasts[#toasts] == "IGUI_MBLD_Roof_Added|24"
+    check(asked and pvWarn and moved,
+        "屋頂助手（1130）2 樓那一圈有牆：放開先不寫入、面板問改到 3 樓或照樣放（手把按得到的面板鈕）；游標多一行警告；"
+            .. "按「改到 3 樓」才改層並整批加一次（✗ 自動猜樓層、✗ 直接寫進牆那層）")
+    reset(true, 0, 1)
+    RP.release(10, 10, 13, 12)
+    status.b[2]()
+    local kept = pm.level == 1 and pm.lastZ == 1 and pm.adds == adds0 + 2 and st.pend == nil
+    pm.max = 1
+    reset(true, 0, 1)
+    RP.release(10, 10, 13, 12)
+    status.a[2]()
+    local clamped = pm.level == 1 and pm.adds == adds0 + 2 and status and status.text == "IGUI_MBLD_Roof_Err_TOO_HIGH"
+        and status.warn == true
+    pm.max = 3
+    check(kept and clamped, "屋頂助手（1130）有牆時按「照樣放」：照原層加一次、不再問；改層被藍圖上限夾住：說原因、不加")
+
+    -- 只有一邊有牆（旁邊一面高牆）、沒載入的格子：不算一圈，不問
+    walls = {}
+    ring(10, 10, 13, 12, 1, { n = true })
+    local oneSide = RP.walled(10, 10, 13, 12, 1)
+    ring(10, 10, 13, 12, 1, { n = true, s = true })
+    local twoSides = RP.walled(10, 10, 13, 12, 1)
+    walls = {}
+    check(oneSide == false and twoSides == true and RP.walled(10, 10, 13, 12, 1) == false,
+        "屋頂助手（1130）一圈有牆的判定：一面牆（14 條邊 4 條）不算、對邊兩面（8 條）算；沒有格子不算")
+
+    -- 預覽：樓層寫在第一行、只有兩行；屋頂片帶圖名（虛影），天花板片只畫地框、同一格第二片不再畫地框
+    reset(true, 0, 1)
+    local p = RP.preview(30, 30, 30, 30)
+    check(#p.lines == 2 and p.lines[1] == "IGUI_MBLD_Roof_Preview|IGUI_MBLD_Sub_slope30|IGUI_MBLD_Roof_Shape_gable|1|1|2|"
+        .. "IGUI_MBLD_PlanFloor|2" and #p.cells == 2 and p.cells[1].spr == nil and not p.cells[1].bare and p.cells[1].good
+        and p.cells[2].spr == "roofs_t_0" and p.cells[2].bare == true,
+        "屋頂助手（1130）預覽：第一行寫放在幾樓、字兩行；天花板只畫地框、屋頂片畫虛影（同格不重畫地框）")
+
+    -- 游標：屋頂片畫虛影、bare 不畫地框；{ 字, 色票 } 的行用那個色
+    local c = { r = 1, g = 1, b = 1 }
+    getCore = function()
+        local col = { getR = function() return 1 end, getG = function() return 1 end, getB = function() return 1 end }
+        return { getGoodHighlitedColor = function() return col end, getBadHighlitedColor = function() return col end }
+    end
+    local warnC, textC, mutedC = { r = 1 }, { r = 2 }, { r = 3 }
+    local cur = setmetatable({ colors = { warning = warnC, text = textC, textMuted = mutedC } }, { __index = Cursor })
+    cur:areaShow({ cells = { { x = 5, y = 5, z = 1, good = true }, { x = 5, y = 5, z = 1, good = true, spr = "roofs_t_0", bare = true } },
+        lines = { "a", { "w", "warning" }, "h" } }, 5, 5, 5, 5, 0)
+    local g = cur.g
+    check(g.spr[1] == nil and g.fa[1] > 0 and g.spr[2] and g.spr[2].name == "roofs_t_0" and g.fa[2] == 0
+        and cur.src[2] == textC and cur.src[3] == "w" and cur.src[4] == warnC and cur.src[6] == mutedC,
+        "游標（1130）：屋頂片畫那張圖的虛影、同格第二片不畫地框；警告行用警告色、最後一行淡色")
+
+    -- 通知避開建造視窗：開著回視窗範圍，關著回 nil
+    W.v = { win = { visible = true, x = 40, y = 50, width = 600, height = 400,
+        getIsVisible = function(s) return s.visible end, getX = function(s) return s.x end, getY = function(s) return s.y end } }
+    local ax, ay, aw, ah = W.toastAvoid()
+    W.v.win.visible = false
+    local hidden = W.toastAvoid()
+    W.v = nil
+    local none = W.toastAvoid()
+    check(ax == 40 and ay == 50 and aw == 600 and ah == 400 and hidden == nil and none == nil,
+        "建造視窗（1130）：通知避開範圍＝視窗開著時的位置大小；關著、沒建都回 nil")
+
+    Roof.shapes, Roof.layout, B.PlanMode, B.PlanPanel, B.Messages.toast = real.shapes, real.layout, real.PM, real.PP, real.toast
+    getText, getCell, getSpecificPlayer, getSprite, getCore = real.text, real.cell, real.spec, real.sprite, real.core
+    RP.panel, W.v = real.panel, real.wv
+    for k in pairs(RP.st) do RP.st[k] = nil end
+    for k, v in pairs(keepSt) do RP.st[k] = v end
+    local _ = c
 end)()
 
 print()

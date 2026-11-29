@@ -19,9 +19,8 @@
   "IGUI_MBLD_Roof_Level": "Roof on floor %1",
   "IGUI_MBLD_Roof_Drag": "Drag an area",
   "IGUI_MBLD_Roof_Drag_Pad": "Dragging an area needs a mouse; controllers can't drag",
-  "IGUI_MBLD_Roof_Hint": "Drag over the house's footprint. The roof goes on the floor chosen above and is added to the blueprint as one batch (not built yet: press Build from blueprint to pay and build it); one undo removes all of it.",
   "IGUI_MBLD_Roof_Hint45": "45-degree roofs only draw the south and east slopes. Add gable walls to close the sides",
-  "IGUI_MBLD_Roof_Preview": "%1 %2 %3x%4, %5 pieces",
+  "IGUI_MBLD_Roof_Preview": "%1 %2 %3x%4, %5 pieces · %6",
   "IGUI_MBLD_Roof_Warn_HALF": "Each roof cell gets a ceiling tile underneath. In single player an enclosed room counts as indoors once at least half of it is covered; on multiplayer servers, and for rooms attached to map buildings, every cell must be covered.",
   "IGUI_MBLD_Roof_Warn_GAP": "%1 cells under the gable have no house wall below to copy, so no wall was added there. Build those walls yourself",
   "IGUI_MBLD_Roof_Err_TOO_SMALL": "Area too small: at least 2 tiles per side",
@@ -987,5 +986,14 @@
   "IGUI_MBLD_Refuse_DIG_SHUT": "For an extra entrance, the tile in front of the stairs' foot must lead into the rest of the basement. Walls or the sides of stairs cut it off right now, so you could not get out at the bottom. Open it up to the basement first, or place the stairs elsewhere.",
   "IGUI_MBLD_OrphanFixed": "Nearby, the tile mod used by doors or curtains at %1 spot(s) has been removed. The doors were swapped for vanilla wooden doors automatically, and the curtains came down as sheets on the floor.",
   "IGUI_MBLD_Roofs_Always": "Roofs on your level: always shown",
-  "IGUI_MBLD_Roofs_Default": "Roofs on your level: as in the base game"
+  "IGUI_MBLD_Roofs_Default": "Roofs on your level: as in the base game",
+  "IGUI_MBLD_Build_Each": "Build piece by piece",
+  "IGUI_MBLD_Roof_Walled": "%1 has walls all around: roofs usually go on %2",
+  "IGUI_MBLD_Roof_ToLevel": "Move to %1",
+  "IGUI_MBLD_Roof_KeepLevel": "Keep on %1",
+  "IGUI_MBLD_Roof_Queued": "Added %1 pieces to the blueprint. Not built yet",
+  "IGUI_MBLD_Roof_Total": "Added %1 pieces; the blueprint now has %2 in total. Not built yet",
+  "IGUI_MBLD_Roof_Step1": "1. Drag over the house's footprint",
+  "IGUI_MBLD_Roof_Step2": "2. Release to add it to the blueprint as one batch (not built yet; one undo removes it)",
+  "IGUI_MBLD_Roof_Step3": "3. Press Build from blueprint to pay and build"
 }

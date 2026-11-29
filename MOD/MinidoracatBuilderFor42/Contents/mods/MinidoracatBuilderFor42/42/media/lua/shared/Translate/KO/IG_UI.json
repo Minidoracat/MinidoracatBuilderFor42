@@ -19,9 +19,8 @@
   "IGUI_MBLD_Roof_Level": "%1층에 지붕",
   "IGUI_MBLD_Roof_Drag": "범위 드래그",
   "IGUI_MBLD_Roof_Drag_Pad": "범위 드래그에는 마우스가 필요합니다. 게임패드로는 할 수 없습니다",
-  "IGUI_MBLD_Roof_Hint": "집이 차지하는 바닥 범위를 드래그하세요. 지붕은 위에서 고른 층에 놓이고 한 묶음으로 청사진에 추가되며(아직 지어지지 않음: '청사진대로 건축'을 눌러야 재료를 내고 지어집니다), 한 번 되돌리면 전부 빠집니다.",
   "IGUI_MBLD_Roof_Hint45": "45도 지붕은 남쪽과 동쪽 경사면만 그려집니다. 박공벽을 더해 옆면을 막으세요",
-  "IGUI_MBLD_Roof_Preview": "%1 %2 %3×%4, %5조각",
+  "IGUI_MBLD_Roof_Preview": "%1 %2 %3×%4, %5조각, %6에 배치",
   "IGUI_MBLD_Roof_Warn_HALF": "지붕 아래 모든 칸에 천장이 채워집니다. 벽으로 둘러싼 방은 싱글 플레이에서는 절반 이상 덮이면 실내로 치고, 멀티플레이 서버나 맵 건물에 붙은 방은 모든 칸을 덮어야 합니다",
   "IGUI_MBLD_Roof_Warn_GAP": "박공벽 아래 %1칸은 그 아래에 따라 지을 집 벽이 없어 벽을 놓지 않았습니다. 그 벽은 직접 지으세요",
   "IGUI_MBLD_Roof_Err_TOO_SMALL": "범위가 너무 작습니다: 한 변에 최소 2칸",
@@ -987,5 +986,14 @@
   "IGUI_MBLD_Refuse_DIG_SHUT": "추가 입구는 계단 끝 앞 1칸이 지하실의 다른 곳과 이어져 있어야 합니다. 지금은 벽이나 계단 옆면에 막혀서 내려가도 나갈 수 없습니다. 먼저 그 칸을 지하실과 이어 주거나 다른 곳에 놓으세요.",
   "IGUI_MBLD_OrphanFixed": "근처 %1곳의 문이나 커튼이 쓰던 타일 모드가 제거되었습니다. 문은 자동으로 기본 나무 문으로 바뀌었고, 커튼은 침대 시트가 되어 그 자리에 떨어져 있습니다.",
   "IGUI_MBLD_Roofs_Always": "같은 층 지붕: 항상 표시",
-  "IGUI_MBLD_Roofs_Default": "같은 층 지붕: 기본 게임대로"
+  "IGUI_MBLD_Roofs_Default": "같은 층 지붕: 기본 게임대로",
+  "IGUI_MBLD_Build_Each": "하나씩 건축",
+  "IGUI_MBLD_Roof_Walled": "%1에 이 범위를 두른 벽이 있습니다. 지붕은 보통 %2에 놓습니다",
+  "IGUI_MBLD_Roof_ToLevel": "%1으로 변경",
+  "IGUI_MBLD_Roof_KeepLevel": "%1에 그대로 두기",
+  "IGUI_MBLD_Roof_Queued": "청사진에 %1조각을 넣었습니다. 아직 짓지 않았습니다",
+  "IGUI_MBLD_Roof_Total": "%1조각을 넣었습니다. 청사진에는 모두 %2조각. 아직 짓지 않았습니다",
+  "IGUI_MBLD_Roof_Step1": "1. 집 바닥 범위를 드래그",
+  "IGUI_MBLD_Roof_Step2": "2. 놓으면 한 묶음으로 청사진에 추가(아직 짓지 않음, 한 번 되돌리면 전부 빠짐)",
+  "IGUI_MBLD_Roof_Step3": "3. '청사진대로 건축'을 눌러 재료를 내고 짓기"
 }

@@ -19,9 +19,8 @@
   "IGUI_MBLD_Roof_Level": "Çatı %1. katta",
   "IGUI_MBLD_Roof_Drag": "Alan sürükle",
   "IGUI_MBLD_Roof_Drag_Pad": "Alan sürüklemek için fare gerekir; oyun koluyla sürüklenemez",
-  "IGUI_MBLD_Roof_Hint": "Evin taban alanını sürükle. Çatı yukarıda seçilen kata konur ve plana tek grup olarak eklenir (henüz inşa edilmedi: ödeyip inşa etmek için Plana göre inşa et'e bas); tek geri alma hepsini kaldırır.",
   "IGUI_MBLD_Roof_Hint45": "45 derecelik çatılar yalnızca güney ve doğu yüzlerini çizer. Yanları kapatmak için kalkan duvar ekle",
-  "IGUI_MBLD_Roof_Preview": "%1 %2 %3x%4, %5 parça",
+  "IGUI_MBLD_Roof_Preview": "%1 %2 %3x%4, %5 parça · %6",
   "IGUI_MBLD_Roof_Warn_HALF": "Çatının altındaki her kareye tavan konur. Tek oyunculuda kapalı bir oda en az yarısı örtülünce iç mekân sayılır; çok oyunculu sunucularda ve harita binalarına bitişik odalarda her karenin örtülmesi gerekir",
   "IGUI_MBLD_Roof_Warn_GAP": "Kalkan duvarın altındaki %1 karenin altında örnek alınacak ev duvarı yok, bu yüzden oraya duvar eklenmedi. O duvarları kendin inşa et",
   "IGUI_MBLD_Roof_Err_TOO_SMALL": "Alan çok küçük: kenar başına en az 2 kare",
@@ -987,5 +986,14 @@
   "IGUI_MBLD_Refuse_DIG_SHUT": "Ek bir giriş için merdiven dibinin önündeki kare bodrumun geri kalanına açılmalı. Şu an duvarlar ya da merdiven yanları onu ayırıyor, aşağıda çıkamazsın. Önce onu bodruma aç ya da merdiveni başka yere koy.",
   "IGUI_MBLD_OrphanFixed": "Yakında, %1 yerdeki kapı veya perdelerin kullandığı tile modu kaldırıldı. Kapılar otomatik olarak oyunun ahşap kapılarıyla değiştirildi, perdeler çarşaf olarak yere düştü.",
   "IGUI_MBLD_Roofs_Always": "Katındaki çatılar: hep görünür",
-  "IGUI_MBLD_Roofs_Default": "Katındaki çatılar: oyunun normal hâli"
+  "IGUI_MBLD_Roofs_Default": "Katındaki çatılar: oyunun normal hâli",
+  "IGUI_MBLD_Build_Each": "Tek tek inşa et",
+  "IGUI_MBLD_Roof_Walled": "%1 çevresinde duvar var; çatı genelde bir üst kata konur (%2)",
+  "IGUI_MBLD_Roof_ToLevel": "Taşı: %1",
+  "IGUI_MBLD_Roof_KeepLevel": "Olduğu gibi bırak: %1",
+  "IGUI_MBLD_Roof_Queued": "Plana %1 parça eklendi, henüz inşa edilmedi",
+  "IGUI_MBLD_Roof_Total": "%1 parça eklendi, planda toplam %2 parça var. Henüz inşa edilmedi",
+  "IGUI_MBLD_Roof_Step1": "1. Evin taban alanını sürükle",
+  "IGUI_MBLD_Roof_Step2": "2. Bırakınca plana tek grup olarak eklenir (henüz inşa edilmedi; tek geri alma hepsini kaldırır)",
+  "IGUI_MBLD_Roof_Step3": "3. Ödeyip inşa etmek için Plana göre inşa et'e bas"
 }

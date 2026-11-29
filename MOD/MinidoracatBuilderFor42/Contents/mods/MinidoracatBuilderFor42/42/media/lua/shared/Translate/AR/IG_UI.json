@@ -19,9 +19,8 @@
   "IGUI_MBLD_Roof_Level": "Techo en el nivel %1",
   "IGUI_MBLD_Roof_Drag": "Arrastrar zona",
   "IGUI_MBLD_Roof_Drag_Pad": "Para arrastrar una zona necesitas un mouse; con mando no se puede",
-  "IGUI_MBLD_Roof_Hint": "Arrastra sobre la planta de la casa. El techo va en el nivel elegido arriba y se añade al plano como una sola tanda (aún no se construye: pulsa Construir según el plano para pagar y construirlo); un solo Deshacer lo quita entero.",
   "IGUI_MBLD_Roof_Hint45": "Los techos de 45 grados solo dibujan las vertientes sur y este. Añade hastiales para cerrar los lados",
-  "IGUI_MBLD_Roof_Preview": "%1 %2 %3x%4, %5 piezas",
+  "IGUI_MBLD_Roof_Preview": "%1 %2 %3x%4, %5 piezas · %6",
   "IGUI_MBLD_Roof_Warn_HALF": "Bajo cada casilla del techo se pone cielorraso. En un jugador, una habitación cerrada cuenta como interior con al menos la mitad cubierta; en servidores multijugador y en habitaciones pegadas a edificios del mapa hay que cubrir todas las casillas",
   "IGUI_MBLD_Roof_Warn_GAP": "Bajo el hastial hay %1 casillas sin pared de la casa debajo que copiar, así que ahí no se puso pared. Construye esas paredes tú mismo",
   "IGUI_MBLD_Roof_Err_TOO_SMALL": "Zona demasiado pequeña: al menos 2 casillas por lado",
@@ -987,5 +986,14 @@
   "IGUI_MBLD_Refuse_DIG_SHUT": "Para una entrada adicional, la casilla frente al pie de la escalera tiene que dar al resto del sótano. Ahora la cortan paredes o los lados de una escalera, y abajo no podrías salir. Ábrela primero hacia el sótano o pon la escalera en otro sitio.",
   "IGUI_MBLD_OrphanFixed": "Cerca se quitó el mod de tiles que usaban puertas o cortinas en %1 lugar(es). Las puertas se cambiaron solas por puertas de madera del juego base y las cortinas quedaron en el suelo como sábanas.",
   "IGUI_MBLD_Roofs_Always": "Techos de tu planta: siempre visibles",
-  "IGUI_MBLD_Roofs_Default": "Techos de tu planta: como en el juego base"
+  "IGUI_MBLD_Roofs_Default": "Techos de tu planta: como en el juego base",
+  "IGUI_MBLD_Build_Each": "Construir pieza a pieza",
+  "IGUI_MBLD_Roof_Walled": "El %1 tiene paredes alrededor: el techo suele ir en el %2",
+  "IGUI_MBLD_Roof_ToLevel": "Pasar al %1",
+  "IGUI_MBLD_Roof_KeepLevel": "Dejar en el %1",
+  "IGUI_MBLD_Roof_Queued": "%1 piezas añadidas al plano; aún no se construyen",
+  "IGUI_MBLD_Roof_Total": "%1 piezas añadidas; el plano tiene ahora %2 en total. Aún no se construyen",
+  "IGUI_MBLD_Roof_Step1": "1. Arrastra sobre la planta de la casa",
+  "IGUI_MBLD_Roof_Step2": "2. Suelta para añadirlo al plano en una sola tanda (aún no se construye; un Deshacer lo quita entero)",
+  "IGUI_MBLD_Roof_Step3": "3. Pulsa Construir según el plano para pagar y construir"
 }

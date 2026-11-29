@@ -1,5 +1,6 @@
 -- 屋頂助手面板：選形狀、方向、山牆、樓層，按「拖出範圍」拖一個長方形，Roof.layout 排出的片整批加進藍圖
--- （PlanMode.addMany：一步，復原一次整個收回）。建造視窗詳情的「屋頂助手」鈕只認 RoofPanel.available／open。
+-- （PlanMode.addMany：一步，復原一次整個收回）。形狀只在這裡選（建造視窗詳情只畫示範房）；詳情的「屋頂助手」鈕只認
+-- RoofPanel.available／open。
 -- 拖範圍用 Cursor.startArea（一區拆除、框選同一個長方形游標）：拖的是地面上房子的範圍，屋頂排在規劃樓層的正上方。
 -- 手把沒有長方形游標（startArea 回 nil，使用者 2026-11-01 裁定手把不做長方形）：拖出範圍鈕停用並說明。
 -- 框架缺或太舊時只跳通知（UI AGENTS 契約 3：不 error）。PlanMode、Window、Index、Names 都晚綁定。
@@ -160,7 +161,7 @@ function RP.sample(set, shape, dir)
     return out
 end
 
--- 形狀鈕一排（Roof.shapes 給什麼列什麼，不寫死）：詳情與面板共用。chip 樣式、選著的亮起；一列放不下就換行。
+-- 形狀鈕一排（Roof.shapes 給什麼列什麼，不寫死）：面板用。chip 樣式、選著的亮起；一列放不下就換行。
 -- 回 { { id, btn }, … }, 總高
 function RP.shapeButtons(UI, theme, parent, x, y, w, shapes, sel, onShape)
     local list, cx, cy, rowH = {}, x, y, 0
@@ -180,7 +181,35 @@ function RP.shapeButtons(UI, theme, parent, x, y, w, shapes, sel, onShape)
     return list, #list > 0 and (cy + rowH - y) or 0
 end
 
--- 長方形游標的預覽（Cursor.startArea 的 cb.preview）：屋頂片的格子（灰框，排在規劃樓層）與兩行字。游標每秒再問一次：
+-- 樓層字（規劃那層 z → 「N 樓」，和藍圖、游標同一個 key）
+local function floorText(z) return getText("IGUI_MBLD_PlanFloor", tostring(z + 1)) end
+
+-- 拖的範圍外緣在 z 那一層有沒有一圈牆（屋頂排在牆的那一層會蓋進牆裡，通常要往上一層）：北、西兩邊看範圍內那排格子的
+-- 北、西牆，南、東兩邊看範圍外那排（y2+1、x2+1）的北、西牆（牆只掛在格子的北、西邊；門框、窗框也算，IsoGridSquare.getWall）。
+-- 至少一半的邊有牆才算一圈：中庭隔牆、旁邊一面高牆、沒載入的格子都湊不到一半（只提示，不自動改樓層，使用者 11-30 裁定）
+function RP.walled(x1, y1, x2, y2, z)
+    local cell = getCell()
+    if not cell then return false end
+    local n, hit = 0, 0
+    local function at(x, y, north)
+        n = n + 1
+        local s = cell:getGridSquare(x, y, z)
+        if s and s:getWall(north) then hit = hit + 1 end
+    end
+    for x = x1, x2 do
+        at(x, y1, true)
+        at(x, y2 + 1, true)
+    end
+    for y = y1, y2 do
+        at(x1, y, false)
+        at(x2 + 1, y, false)
+    end
+    return hit * 2 >= n
+end
+
+-- 長方形游標的預覽（Cursor.startArea 的 cb.preview）：每一片畫那張圖的虛影（天花板片疊在斜片底下看不清，只畫地框；同一格
+-- 第二片起不再畫地框）。字：「形狀 尺寸 片數，放在 N 樓」與「放開／右鍵」兩行；所選那層這一圈有牆（RP.walled）、山牆底下
+-- 補不了牆時中間多一行警告。天花板那句（HALF）寫在面板說明，不在游標上。游標每秒再問一次：
 -- 每次都重排（排法照世界現況：屋頂層已有地板的格子不補天花板、底下有直牆才補山牆下的牆；大範圍見 SLOW_MS），範圍、樓層、
 -- 選擇與排出來的每一片的位置、提示都沒變才回同一份（游標拿到同一份就不重畫；位置用雜湊比：兩格地板換位置時片數不變）；
 -- 山牆還沒認出來時每次都再認一次，認出來了 key 跟著變
@@ -195,44 +224,57 @@ function RP.preview(x1, y1, x2, y2)
     if memo.base == base and memo.cost > RP.SLOW_MS and t >= memo.at and t - memo.at < RP.SLOW_EVERY then return memo.res end
     local groups, code = layout(x1, y1, x2, y2, z)
     local warn = groups and code
+    local walled = groups ~= nil and RP.walled(x1, y1, x2, y2, z)
     local n, h = 0, 0
     for _, g in ipairs(groups or {}) do
         n = n + #g.cells
         for _, c in ipairs(g.cells) do h = (h * 31 + c[1] * 7919 + c[2] * 104729 + c[3] * 1299709) % 2147483647 end
     end
-    local key = table.concat({ base, tostring(n), tostring(h), tostring(not groups and code), tostring(warn and warn.HALF),
-        tostring(warn and warn.GAP) }, ",")
+    local key = table.concat({ base, tostring(n), tostring(h), tostring(not groups and code), tostring(warn and warn.GAP),
+        tostring(walled) }, ",")
     memo.base, memo.at, memo.cost = base, t, getTimestampMs() - t
     if memo.key == key then return memo.res end
     local cells, seen = {}, {}
     local text
     if groups then
         for _, g in ipairs(groups) do
+            local spr = g.id ~= Roof.FILL and g.id or nil
             for _, c in ipairs(g.cells) do
                 local k = c[1] .. "," .. c[2] .. "," .. c[3]
-                if not seen[k] then
+                if spr or not seen[k] then
+                    cells[#cells + 1] = { x = c[1], y = c[2], z = c[3], good = true, spr = spr, bare = seen[k] }
                     seen[k] = true
-                    cells[#cells + 1] = { x = c[1], y = c[2], z = c[3], bad = true, over = true }
                 end
             end
         end
         text = getText("IGUI_MBLD_Roof_Preview", getText("IGUI_MBLD_Sub_slope" .. st.set.fam),
             getText("IGUI_MBLD_Roof_Shape_" .. st.shape), tostring(math.abs(x2 - x1) + 1), tostring(math.abs(y2 - y1) + 1),
-            tostring(n))
+            tostring(n), floorText(z))
     else
         text = getText("IGUI_MBLD_Roof_Err_" .. code)
     end
     local lines = { text }
-    if warn and warn.HALF then lines[#lines + 1] = getText("IGUI_MBLD_Roof_Warn_HALF") end
-    if warn and warn.GAP then lines[#lines + 1] = getText("IGUI_MBLD_Roof_Warn_GAP", tostring(warn.GAP)) end
+    if walled then lines[#lines + 1] = { getText("IGUI_MBLD_Roof_Walled", floorText(z), floorText(z + 1)), "warning" } end
+    if warn and warn.GAP then lines[#lines + 1] = { getText("IGUI_MBLD_Roof_Warn_GAP", tostring(warn.GAP)), "warning" } end
     lines[#lines + 1] = getText("IGUI_MBLD_Area_HintRelease") .. getText("IGUI_MBLD_HintSep") .. getText("IGUI_MBLD_HintCancel")
     local res = { cells = cells, lines = lines }
     memo.key, memo.res = key, res
     return res
 end
 
--- 放開：排出來的片整批加進藍圖（一步）；排不出或加不進去用通知說原因。加進去了但山牆底下有補不了牆的格子：通知說幾格
-function RP.release(x1, y1, x2, y2)
+-- 面板上的結果列（沒開面板時改跳通知，不給按鈕）
+local function status(player, text, warn, ...)
+    if RP.panel then return RP.panel:setStatus(text, warn, ...) end
+    Messages.toast(player, text, title())
+end
+
+-- 放開：排出來的片整批加進藍圖（一步）；排不出或加不進去用通知說原因。
+-- 寫進藍圖之前：所選那層這一圈有牆（RP.walled）先不寫，面板問「改到上一層」或「照樣放在這層」（RP.resolve；手把也按得到）。
+-- 規劃是助手自己開的（st.own：開面板或放開時才開，使用者本來不在規劃裡）：加進去就結束規劃（存檔），藍圖原本是空的給
+-- 「照圖蓋」一鍵；原本就有別的片只寫整張共幾片、打開藍圖總覽（不一鍵蓋到舊的）。使用者本來就在規劃中：留在規劃、跳通知（照舊）。
+-- 第 5 個參數 keep（選用，用 ... 收）＝真時不問牆、照所選那層放
+function RP.release(x1, y1, x2, y2, ...)
+    local keep = ...
     local st, PM = RP.st, B.PlanMode
     local player = getSpecificPlayer(st.pn or 0)
     if not (st.set and PM and PM.addMany) then return false end
@@ -241,13 +283,24 @@ function RP.release(x1, y1, x2, y2)
             Messages.toast(player, getText(ADD_WHY.OFF), title())
             return false
         end
+        st.own = true
         if player then PM.setLevel(math.floor(player:getZ()) + 1) end
     end
-    local groups, code = layout(x1, y1, x2, y2, PM.level())
+    local z = PM.level()
+    local groups, code = layout(x1, y1, x2, y2, z)
     if not groups then
         Messages.toast(player, getText("IGUI_MBLD_Roof_Err_" .. code), title())
         return false
     end
+    if not keep and RP.panel and RP.walled(x1, y1, x2, y2, z) then
+        st.pend = { x1, y1, x2, y2, z = z }
+        RP.panel:setStatus(getText("IGUI_MBLD_Roof_Walled", floorText(z), floorText(z + 1)), true,
+            { getText("IGUI_MBLD_Roof_ToLevel", floorText(z + 1)), function() RP.resolve(z + 1) end },
+            { getText("IGUI_MBLD_Roof_KeepLevel", floorText(z)), function() RP.resolve(z) end })
+        return false
+    end
+    local plan = PM.plan()
+    local before = plan and plan.n or 0
     local n, why = PM.addMany(st.pn, groups)
     if not n then
         Messages.toast(player, getText(ADD_WHY[why] or ADD_WHY.OFF), title())
@@ -258,17 +311,59 @@ function RP.release(x1, y1, x2, y2)
         Messages.toast(player, getText("IGUI_MBLD_Roof_InPlan"), title())
         return true
     end
-    -- 加進去了：說片數與下一步（材料箱、照圖蓋、復原整個收回）；山牆底下有補不了牆的格子另跳一則說幾格
-    Messages.toast(player, getText("IGUI_MBLD_Roof_Added", tostring(n)), title())
-    local warn = code
-    if warn and warn.GAP then Messages.toast(player, getText("IGUI_MBLD_Roof_Warn_GAP", tostring(warn.GAP)), title()) end
+    if st.own and before == 0 and PM.stopEdit() then
+        st.own = nil
+        status(player, getText("IGUI_MBLD_Roof_Queued", tostring(n)), false,
+            { getText("IGUI_MBLD_Plan_Go"), function() RP.go() end })
+    elseif st.own and before > 0 and PM.askFinish() then
+        -- 藍圖原本就有別的片：不給一鍵（會連舊的一起蓋），結束規劃、打開藍圖總覽（存過的檔先問覆寫或另存）
+        st.own = nil
+        local plan2 = PM.plan()
+        status(player, getText("IGUI_MBLD_Roof_Total", tostring(n), tostring(plan2 and plan2.n or before + n)), false)
+    else
+        -- 使用者本來就在規劃中（或存檔失敗、留在規劃裡）：說片數與下一步（材料箱、照圖蓋、復原整個收回）
+        Messages.toast(player, getText("IGUI_MBLD_Roof_Added", tostring(n)), title())
+    end
+    if code and code.GAP then Messages.toast(player, getText("IGUI_MBLD_Roof_Warn_GAP", tostring(code.GAP)), title()) end
     return true
 end
 
--- 拖出範圍：長方形游標每邊最多藍圖的上限；手把回 nil
+-- 有牆的那一問：放在 z 那層（改到上一層：那層再有一圈牆就再問；照樣放：不再問）。樓層被藍圖的上下限夾住、改不到時說原因、不放
+function RP.resolve(z)
+    local st, PM = RP.st, B.PlanMode
+    local p = st.pend
+    st.pend = nil
+    if RP.panel then RP.panel:setStatus(nil) end
+    if not (p and PM) then return false end
+    if not PM.planning() then -- 問著的時候使用者自己結束了規劃：重開（同放開時）
+        if not PM.toggle(st.pn) then return false end
+        st.own = true
+    end
+    PM.setLevel(z)
+    if PM.level() ~= z then
+        status(getSpecificPlayer(st.pn or 0), getText("IGUI_MBLD_Roof_Err_TOO_HIGH"), true)
+        return false
+    end
+    return RP.release(p[1], p[2], p[3], p[4], z == p.z)
+end
+
+-- 「照圖蓋」一鍵（藍圖原本是空的、助手自己開的規劃已結束）：開始了就收起面板，開始不了把原因寫在面板上
+function RP.go()
+    local st, P = RP.st, B.PlanPanel
+    local why = getText("IGUI_MBLD_Lib_NoPlanMode")
+    if P and P.onGo then why = P.onGo(st.pn or 0) end
+    if why then
+        return status(getSpecificPlayer(st.pn or 0), why, true, { getText("IGUI_MBLD_Plan_Go"), function() RP.go() end })
+    end
+    if RP.panel then RP.panel.win:close() end
+end
+
+-- 拖出範圍：長方形游標每邊最多藍圖的上限；手把回 nil。上一次的結果列、沒答的那一問收掉
 function RP.drag(pn)
     local Cursor, Plan = B.Cursor, B.Plan
     memo.base = nil -- 新的一次拖曳從頭排，不沿用上一次拖曳的節流
+    RP.st.pend = nil
+    if RP.panel then RP.panel:setStatus(nil) end
     local o = Cursor and Cursor.startArea and Cursor.startArea(pn, {
         side = Plan and Plan.MAX_SIDE or 64,
         preview = function(x1, y1, x2, y2) return RP.preview(x1, y1, x2, y2) end,
@@ -348,7 +443,7 @@ function Panel.new(UI, pn)
         win:addChild(ctl)
         y = y + ctl.height + GAP
     end
-    -- 形狀：一排鈕（RP.shapeButtons，和建造視窗詳情同一排）。形狀、方向只有 RP.st 一份，改了叫建造視窗詳情重組（示範房、亮哪顆）
+    -- 形狀：一排鈕（RP.shapeButtons）。形狀、方向只有 RP.st 一份，改了叫建造視窗詳情重組（示範房跟著換）
     local function touch()
         local W = B.Window
         if W and W.v then W.v.detailDirty = true end
@@ -388,11 +483,19 @@ function Panel.new(UI, pn)
     self.levelY = y + math.floor((up.height - fh) / 2)
     y = y + up.height + GAP
 
-    -- 說明（屋頂排法、整批加進藍圖）與山牆認不出的那句（位置先留著，不重排）
+    -- 說明：三個步驟（拖範圍、放開加進藍圖、照圖蓋），天花板那句（游標上不寫，只在這裡講一次；平頂不補天花板，那時不畫）與
+    -- 山牆認不出的那句（位置先留著，不重排）
     local innerW = w - 2 * PAD
-    self.hint = wrap(UI, getText("IGUI_MBLD_Roof_Hint"), innerW, font)
+    self.innerW = innerW
+    self.hint = {}
+    for i = 1, 3 do
+        for _, line in ipairs(wrap(UI, getText("IGUI_MBLD_Roof_Step" .. i), innerW, font)) do self.hint[#self.hint + 1] = line end
+    end
     self.hintY = y
     y = y + #self.hint * fh + GAP
+    self.half = wrap(UI, getText("IGUI_MBLD_Roof_Warn_HALF"), innerW, font)
+    self.halfY = y
+    y = y + #self.half * fh + GAP
     self.bad = wrap(UI, getText("IGUI_MBLD_Roof_Gable_Bad"), innerW, font)
     self.badY = y
     y = y + #self.bad * fh + GAP
@@ -408,8 +511,11 @@ function Panel.new(UI, pn)
         drag:setTooltip(getText("IGUI_MBLD_Roof_Drag_Pad"))
     end
     win:addChild(drag)
-    y = y + drag.height + PAD
-    local h = math.min(sh - 40, y)
+    self.drag = drag
+    y = y + drag.height + GAP
+    self.statusY, self.statusBtns = y, {} -- 結果列（Panel:setStatus）從這裡往下長
+    self.sy, self.sh = sy, sh
+    local h = math.min(sh - 40, y - GAP + PAD)
     win:setHeight(h)
     body:setHeight(h)
     win:setX(sx + math.floor((sw - w) / 2))
@@ -422,6 +528,36 @@ function Panel.new(UI, pn)
     win:addToUIManager()
     if top < barB then win:setAlwaysOnTop(true) end -- 要在 addToUIManager 之後才生效（ISUIElement）
     return self
+end
+
+-- 結果列：一段字（warn＝警告色）加最多兩顆整排寬的鈕（{ 標題, onClick }，第一顆是主鈕；有主鈕時「拖出範圍」退成一般鈕）。
+-- text＝nil 收掉。視窗跟著長高、超出畫面就往上移；按鈕是一般框架鈕，手把照焦點走得到
+function Panel:setStatus(text, warn, ...)
+    local a, b = ...
+    local win, UI = self.win, self.UI
+    for _, btn in ipairs(self.statusBtns) do win:removeChild(btn) end
+    self.statusBtns, self.status, self.statusWarn = {}, nil, warn == true
+    local y = self.statusY
+    if text then
+        self.status = wrap(UI, text, self.innerW, self.font)
+        y = y + #self.status * self.fh + GAP
+        for i, spec in ipairs({ a or false, b or false }) do
+            if spec then
+                local btn = UI.Button.new({ x = PAD, y = y, width = self.innerW, title = spec[1], style = i == 1 and "primary" or nil,
+                    theme = self.theme, font = self.font, onClick = spec[2] })
+                win:addChild(btn)
+                self.statusBtns[#self.statusBtns + 1] = btn
+                y = y + btn.height + GAP
+            end
+        end
+    end
+    self.drag:setStyle(a and "normal" or "primary")
+    local h = math.min(self.sh - 40, y - GAP + PAD)
+    win:setHeight(h)
+    self.body:setHeight(h)
+    if win:getY() + h > self.sy + self.sh then win:setY(math.max(self.sy, self.sy + self.sh - h)) end
+    local F = UI.Focus
+    if F and F.invalidate then F.invalidate(win) end
 end
 
 -- 形狀鈕亮起選著的那顆；方向下拉照目前的形狀換選項，沒有方向的（四坡、平頂）停用。山牆下拉只在雙斜、單斜可選（另兩種不放山牆，
@@ -457,8 +593,21 @@ function Panel:draw()
         self.levelText = z and getText("IGUI_MBLD_Roof_Level", tostring(z + 1)) or ""
     end
     b:drawText(self.levelText, PAD, self.levelY, c.text.r, c.text.g, c.text.b, 1, font)
+    local mc = c.textMuted
     for i = 1, #self.hint do
-        b:drawText(self.hint[i], PAD, self.hintY + (i - 1) * self.fh, c.textMuted.r, c.textMuted.g, c.textMuted.b, 1, font)
+        b:drawText(self.hint[i], PAD, self.hintY + (i - 1) * self.fh, mc.r, mc.g, mc.b, 1, font)
+    end
+    if RP.st.shape ~= "flat" then
+        for i = 1, #self.half do
+            b:drawText(self.half[i], PAD, self.halfY + (i - 1) * self.fh, mc.r, mc.g, mc.b, 1, font)
+        end
+    end
+    local sl = self.status
+    if sl then
+        local sc = self.statusWarn and c.warning or c.text
+        for i = 1, #sl do
+            b:drawText(sl[i], PAD, self.statusY + (i - 1) * self.fh, sc.r, sc.g, sc.b, 1, font)
+        end
     end
     -- 山牆的貼圖還沒載好（gableWait）：每 0.5 秒再認一次。選擇被再認改掉（認不出、坡度不同，退回不放；這裡或排之前的再認）
     -- 時下拉跟著換、顯示那句
@@ -516,10 +665,12 @@ function RP.open(playerNum, name)
         print(LOG .. "roof panel build failed: " .. tostring(p))
         return undo("IGUI_MBLD_Roof_BuildFailed")
     end
-    if not PM.planning() and not PM.toggle(playerNum) then
+    local own = not PM.planning() -- 規劃是助手開的：放開加進藍圖後自己結束（RP.release）
+    if own and not PM.toggle(playerNum) then
         p.win:close()
         return undo(ADD_WHY.OFF)
     end
+    st.own, st.pend = own or nil, nil
     PM.setLevel(math.floor(player:getZ()) + 1)
     RP.panel = p
     p.win:setVisible(true)
