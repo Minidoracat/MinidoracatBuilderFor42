@@ -989,5 +989,8 @@
   "IGUI_MBLD_Roofs_Always": "Telhados do seu andar: sempre visíveis",
   "IGUI_MBLD_Roofs_Default": "Telhados do seu andar: como no jogo base",
   "IGUI_MBLD_PlanFloorSwap": "Só pode haver um piso por quadrado: foram removidas %1 peças de piso planejadas antes.",
-  "IGUI_MBLD_FloorUnder": "Subsolo %1"
+  "IGUI_MBLD_FloorUnder": "Subsolo %1",
+  "IGUI_MBLD_StairsClimb": "Sobe do %1 ao %2",
+  "IGUI_MBLD_StairsFoot": "Suba por aqui",
+  "IGUI_MBLD_StairsTop": "Para o %1"
 }

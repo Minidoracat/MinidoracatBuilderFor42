@@ -989,5 +989,8 @@
   "IGUI_MBLD_Roofs_Always": "Techos de tu planta: siempre visibles",
   "IGUI_MBLD_Roofs_Default": "Techos de tu planta: como en el juego base",
   "IGUI_MBLD_PlanFloorSwap": "Solo un suelo por casilla: se quitaron %1 piezas de suelo puestas antes.",
-  "IGUI_MBLD_FloorUnder": "Sótano %1"
+  "IGUI_MBLD_FloorUnder": "Sótano %1",
+  "IGUI_MBLD_StairsClimb": "Sube de %1 a %2",
+  "IGUI_MBLD_StairsFoot": "Se sube por aquí",
+  "IGUI_MBLD_StairsTop": "Hacia %1"
 }

@@ -989,5 +989,8 @@
   "IGUI_MBLD_Roofs_Always": "Dachy na twoim piętrze: zawsze widoczne",
   "IGUI_MBLD_Roofs_Default": "Dachy na twoim piętrze: jak w podstawowej grze",
   "IGUI_MBLD_PlanFloorSwap": "Na jednym polu może być tylko jedna podłoga: usunięto wcześniej zaplanowane elementy podłogi (%1).",
-  "IGUI_MBLD_FloorUnder": "Piwnica %1"
+  "IGUI_MBLD_FloorUnder": "Piwnica %1",
+  "IGUI_MBLD_StairsClimb": "Wejście z: %1, na: %2",
+  "IGUI_MBLD_StairsFoot": "Wejście tutaj",
+  "IGUI_MBLD_StairsTop": "Cel: %1"
 }

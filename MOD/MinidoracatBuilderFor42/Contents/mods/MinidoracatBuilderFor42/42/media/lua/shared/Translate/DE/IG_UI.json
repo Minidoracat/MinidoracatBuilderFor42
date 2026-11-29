@@ -989,5 +989,8 @@
   "IGUI_MBLD_Roofs_Always": "Dächer deiner Etage: immer sichtbar",
   "IGUI_MBLD_Roofs_Default": "Dächer deiner Etage: wie im Grundspiel",
   "IGUI_MBLD_PlanFloorSwap": "Nur ein Boden pro Feld: %1 früher geplante Bodenteile entfernt.",
-  "IGUI_MBLD_FloorUnder": "Untergeschoss %1"
+  "IGUI_MBLD_FloorUnder": "Untergeschoss %1",
+  "IGUI_MBLD_StairsClimb": "Führt von %1 auf %2",
+  "IGUI_MBLD_StairsFoot": "Hier hinauf",
+  "IGUI_MBLD_StairsTop": "Auf %1"
 }

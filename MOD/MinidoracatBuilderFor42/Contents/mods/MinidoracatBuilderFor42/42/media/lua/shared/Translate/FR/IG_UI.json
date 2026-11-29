@@ -989,5 +989,8 @@
   "IGUI_MBLD_Roofs_Always": "Toits de votre étage : toujours affichés",
   "IGUI_MBLD_Roofs_Default": "Toits de votre étage : comme dans le jeu de base",
   "IGUI_MBLD_PlanFloorSwap": "Un seul sol par case : %1 pièces de sol prévues avant ont été retirées.",
-  "IGUI_MBLD_FloorUnder": "Sous-sol %1"
+  "IGUI_MBLD_FloorUnder": "Sous-sol %1",
+  "IGUI_MBLD_StairsClimb": "Monte de %1 à %2",
+  "IGUI_MBLD_StairsFoot": "Monter ici",
+  "IGUI_MBLD_StairsTop": "Vers %1"
 }

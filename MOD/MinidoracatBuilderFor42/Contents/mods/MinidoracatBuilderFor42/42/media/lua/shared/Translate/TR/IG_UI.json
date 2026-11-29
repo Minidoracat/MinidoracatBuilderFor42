@@ -989,5 +989,8 @@
   "IGUI_MBLD_Roofs_Always": "Katındaki çatılar: hep görünür",
   "IGUI_MBLD_Roofs_Default": "Katındaki çatılar: oyunun normal hâli",
   "IGUI_MBLD_PlanFloorSwap": "Bir karede yalnızca bir zemin olabilir: önceden planlanan %1 zemin parçası kaldırıldı.",
-  "IGUI_MBLD_FloorUnder": "Bodrum %1"
+  "IGUI_MBLD_FloorUnder": "Bodrum %1",
+  "IGUI_MBLD_StairsClimb": "Çıkış: %1, varış: %2",
+  "IGUI_MBLD_StairsFoot": "Buradan çık",
+  "IGUI_MBLD_StairsTop": "Varış: %1"
 }

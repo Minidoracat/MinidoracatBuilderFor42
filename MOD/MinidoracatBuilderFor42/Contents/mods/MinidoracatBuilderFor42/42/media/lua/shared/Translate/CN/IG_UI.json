@@ -989,5 +989,8 @@
   "IGUI_MBLD_Roofs_Always": "同层屋顶：一直显示",
   "IGUI_MBLD_Roofs_Default": "同层屋顶：照原版",
   "IGUI_MBLD_PlanFloorSwap": "同一格只能排一种地板：已移除先排的 %1 片。",
-  "IGUI_MBLD_FloorUnder": "地下 %1 层"
+  "IGUI_MBLD_FloorUnder": "地下 %1 层",
+  "IGUI_MBLD_StairsClimb": "从 %1爬到 %2",
+  "IGUI_MBLD_StairsFoot": "从这里上",
+  "IGUI_MBLD_StairsTop": "到 %1"
 }

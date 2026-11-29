@@ -989,5 +989,8 @@
   "IGUI_MBLD_Roofs_Always": "Крыши своего этажа: всегда видны",
   "IGUI_MBLD_Roofs_Default": "Крыши своего этажа: как в обычной игре",
   "IGUI_MBLD_PlanFloorSwap": "На клетке может быть только один пол: убраны части пола, размещённые раньше (%1).",
-  "IGUI_MBLD_FloorUnder": "Подвал %1"
+  "IGUI_MBLD_FloorUnder": "Подвал %1",
+  "IGUI_MBLD_StairsClimb": "Подъём: с «%1» на «%2»",
+  "IGUI_MBLD_StairsFoot": "Подниматься отсюда",
+  "IGUI_MBLD_StairsTop": "Наверх: %1"
 }

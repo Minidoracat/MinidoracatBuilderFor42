@@ -989,5 +989,8 @@
   "IGUI_MBLD_Roofs_Always": "同じ階の屋根：常に表示",
   "IGUI_MBLD_Roofs_Default": "同じ階の屋根：バニラどおり",
   "IGUI_MBLD_PlanFloorSwap": "1マスに置ける床は1種類だけです：先に置いた床 %1 枚を外しました。",
-  "IGUI_MBLD_FloorUnder": "地下 %1 階"
+  "IGUI_MBLD_FloorUnder": "地下 %1 階",
+  "IGUI_MBLD_StairsClimb": "%1 から %2 へ上る",
+  "IGUI_MBLD_StairsFoot": "ここから上る",
+  "IGUI_MBLD_StairsTop": "%1 へ"
 }

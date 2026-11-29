@@ -12608,6 +12608,32 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                     tallCur({ { 0, 0, 0, tall }, { 1, 0, 0, tall }, { 2, 0, 0, tall }, { 3, 0, 1, tall, "platform" } }),
                     tallCur({ { 0, 0, 0, tall }, { 1, 0, 0, tall }, { 2, 0, 0, tall } }),
                 }
+                -- 樓梯游標（在 2 樓放）：最下一階標「從這裡上」、樓上平台只畫外框標「到 3 樓」，標籤加一行從 2 樓爬到 3 樓
+                local keepText = getText
+                getText = function(k, ...)
+                    local a = { ... }
+                    return #a == 0 and k or k .. "(" .. table.concat(a, ",") .. ")"
+                end
+                local stc = setmetatable({ character = q, name = "harness_tall", entry = { kind = "stairs" }, d = 0, canDrag = false,
+                    offsBy = { [0] = { { 0, 0, 0, tall, "top" }, { 1, 0, 0, tall, "mid" }, { 2, 0, 0, tall, "bottom" },
+                        { -1, 0, 1, tall, "platform" } } }, colors = { warning = good }, texts = function() end }, { __index = Cursor })
+                RES = { { a = { X, Y, 1, 0 } } }
+                stc:refresh(X, Y, 1, X, Y)
+                local sg, foot, top, solidTop = stc.g, nil, nil, true
+                for i = 1, sg.n do
+                    if sg.x[i] == X + 2 then foot = sg.t[i] end
+                    if sg.x[i] == X - 1 then top, solidTop = sg.t[i], sg.spr[i] ~= nil or sg.z[i] ~= 2 end
+                end
+                local plainT = tallCurs[1].g.t
+                stc.texts, stc.states, stc.joypad = nil, { n = 1 }, true
+                stc.colors = { warning = good, text = good, textMuted = good }
+                local okT, errT = pcall(Cursor.texts, stc)
+                getText = keepText
+                check(foot == "IGUI_MBLD_StairsFoot" and top == "IGUI_MBLD_StairsTop(IGUI_MBLD_PlanFloor(3))" and not solidTop
+                    and next(plainT) == nil and okT and stc.climb == "IGUI_MBLD_StairsClimb(IGUI_MBLD_PlanFloor(2),IGUI_MBLD_PlanFloor(3))"
+                    and stc.src and stc.src[3] == stc.climb,
+                    "樓梯游標：最下一階標從這裡上、樓上平台只畫外框標到 3 樓、標籤第二行寫從 2 樓爬到 3 樓；不是樓梯的不標（"
+                        .. tostring(foot) .. " / " .. tostring(top) .. " / " .. tostring(stc.climb) .. " / " .. tostring(errT) .. "）")
                 getCore, Core, Cursor.preview, Cursor.send, Cursor.hook.valid = real[1], real[2], real[3], real[4], real[5]
                 check(#qs == 4 and qDirt == 3 and qOther == 1 and qShade, "入口的排隊虛影：洞 3 格畫泥土、帶能蓋時的明暗，"
                     .. "落腳處 1 格不帶，地下的樓梯與室不送（" .. #qs .. " " .. qDirt .. " " .. qOther .. "）")
