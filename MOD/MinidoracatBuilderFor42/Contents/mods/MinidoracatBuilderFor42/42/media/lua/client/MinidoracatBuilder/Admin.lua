@@ -512,6 +512,13 @@ local function paragraphs(UI, s, w, font)
     return out
 end
 
+-- 最多兩行：放不下的接在第二行後面截掉
+local function twoLines(UI, s, w, font)
+    local lines = paragraphs(UI, s, w, font)
+    if #lines > 2 then lines = { lines[1], UI.Text.fit(table.concat(lines, " ", 2), w, font) } end
+    return lines
+end
+
 function Panel:kindMode(k)
     return self.edit.kinds[k] or self.base.kinds[k] or "all"
 end
@@ -684,7 +691,7 @@ function Panel:buildTilesets()
     end
     W.sortByKey(rows)
     self.tsAll = rows
-    self.tsNote = self.UI.Text.fit(getText(self.ready and "IGUI_MBLD_Admin_TilesetsHint" or "IGUI_MBLD_Admin_Building"),
+    self.tsNote = twoLines(self.UI, getText(self.ready and "IGUI_MBLD_Admin_TilesetsHint" or "IGUI_MBLD_Admin_Building"),
         self.innerW, self.font)
     self:filterTilesets(self.filter:getText())
 end
@@ -1121,8 +1128,7 @@ end
 function Panel:layoutEditor()
     local cur = self.cur
     if not cur then return end
-    local lines = paragraphs(self.UI, cur.text or "", self.edW or self.innerW, self.font)
-    if #lines > 2 then lines = { lines[1], self.UI.Text.fit(table.concat(lines, " ", 2), self.edW, self.font) } end
+    local lines = twoLines(self.UI, cur.text or "", self.edW or self.innerW, self.font)
     cur.lines, cur.color = lines, cur.bad and self.colors.errorText or self.colors.textMuted
 end
 
@@ -1610,9 +1616,9 @@ function Panel:buildLists(bodyY, bodyH)
     local noteY = self.ntNav:getY() + self.ntNav.height + GAP
     panes.tilesets.render = function(el)
         local c = self.colors.textMuted
-        if self.tsNote then el:drawText(self.tsNote, PAD, noteY, c.r, c.g, c.b, c.a or 1, self.font) end
+        for i, s in ipairs(self.tsNote or EMPTY) do el:drawText(s, PAD, noteY + (i - 1) * fh, c.r, c.g, c.b, c.a or 1, self.font) end
     end
-    local listY = noteY + noteH
+    local listY = noteY + noteH + fh
     self.tsList = UI.VirtualList.new({ x = PAD, y = listY, width = self.innerW, height = bodyH - listY,
         rowHeight = math.max(24, fh + 8), padding = 2,
         createCell = function(list)
@@ -1623,14 +1629,19 @@ function Panel:buildLists(bodyY, bodyH)
         end,
         bindCell = function(_, cell, row, index) self:bindCell(cell, row, index) end,
         unbindCell = function(_, cell) cell.row = nil end,
-        -- 鍵盤 Enter／手把 A 先被 onKey 接走，走到這裡的只有滑鼠：照點到的段
+        -- 鍵盤 Enter／手把 A 先被 onKey 接走，走到這裡的只有滑鼠：照按下那點的段（onMouseDown 記的 x，下面包一層）
         onSelect = function(list, row)
-            local k = self:segAt(self:segGeom(list:cellWidth()), list:getMouseX())
+            local k = self:segAt(self:segGeom(list:cellWidth()), list.downX or list:getMouseX())
             if k then self:pickTileset(row, k) end
         end,
         onKey = function(list, key, row) return self:tsKey(list, key, row) end,
         colors = { thumb = self.colors.textFaint, thumbHover = self.colors.textMuted, track = self.colors.hover } })
     self.tsList:initialise()
+    local down = self.tsList.onMouseDown
+    self.tsList.onMouseDown = function(list, x, y)
+        list.downX = x
+        return down(list, x, y)
+    end
     self.tsList.focusRect = function(list) return self:tsFocusRect(list) end
     panes.tilesets:addChild(self.tsList)
     -- 逐項：一行容量、搜尋欄、清單（兩行一列）；編輯器蓋在搜尋欄的位置（buildEditor）
