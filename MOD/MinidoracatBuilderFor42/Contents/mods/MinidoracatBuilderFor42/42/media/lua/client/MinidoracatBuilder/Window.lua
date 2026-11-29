@@ -920,6 +920,8 @@ local function shortErr(name, err)
     shortErrLogged = true
     print(LOG .. "cost check failed for " .. tostring(name) .. ": " .. tostring(err))
 end
+-- 回 true（缺料、技能不夠、解析不了）、false（能蓋），或 "admin"（只給管理員、自己不是）、"off"（管理員單張關掉，
+-- Items 的 off）：這兩種不是缺料，方格畫鎖頭、提示說原因
 local function isShort(S, name)
     local r = Recipes.byId[name]
     if r then
@@ -927,6 +929,9 @@ local function isShort(S, name)
         if not ok then shortErr(name, valid) end
         return not (ok and valid and can)
     end
+    local e, code = Entry.resolve(name)
+    if not e and code == "DISABLED" then return "off" end
+    if e and B.Policy.locked(e, getSpecificPlayer(W.playerNum)) then return "admin" end
     local C = B.Check
     if not (C and C.affordable) then return false end
     local ok, missing, tools, total, skill = pcall(C.affordable, S, name)
@@ -976,7 +981,7 @@ local function materialsOf(name)
         if not entry then return nil end
         local sprites = {}
         for j, o in ipairs(Entry.cells(entry.spr)) do sprites[j] = o[4] end
-        local total = Cost.sum(Cost.forCells(entry.kind, sprites, 1))
+        local total = Cost.sum(B.Policy.costs(entry.kind, sprites, 1, entry.spr, entry.name))
         for ft in pairs(total.items) do
             if MATERIAL_OF[ft] then hit[MATERIAL_OF[ft]] = true end
         end
@@ -1118,11 +1123,16 @@ function W.turnHint()
     return getText("IGUI_MBLD_Tip_Rotate", getKeyName(key))
 end
 
--- 格子的提示框與手把焦點說明：「名稱 · 還缺材料」
+-- 格子的提示框與手把焦點說明：「名稱 · 還缺材料」；只給管理員、單張關掉的寫原因
 function W.tipOf(v, name, ...)
     local short = ...
     if short == nil then short = v.dim[name] end
     local s = Names.of(name)
+    if short == "admin" then return s .. getText("IGUI_MBLD_Sep") .. getText("IGUI_MBLD_Why_ADMIN_ONLY") end
+    if short == "off" then
+        local code, a = Entry.why(name)
+        return s .. getText("IGUI_MBLD_Sep") .. W.whyText(code or "DISABLED_ITEM", a, name)
+    end
     if short == true then
         -- 沒學會的配方（檢視未知配方開著時照列）寫沒學會、太暗寫太暗，不寫缺材料
         local r, why = Recipes.byId[name], "IGUI_MBLD_Tip_Short"
@@ -1534,7 +1544,7 @@ end
 local function costInfo(v, e)
     local sprites, cells = {}, Entry.cells(e.spr)
     for i, c in ipairs(cells) do sprites[i] = c[4] end
-    local costs = Cost.forCells(e.kind, sprites, Entry.settings().CostMultiplier or 1)
+    local costs = B.Policy.costs(e.kind, sprites, Entry.settings().CostMultiplier or 1, e.spr, e.name)
     local total = Cost.sum(costs)
     local missing, tools
     local M = B.Materials
@@ -1564,7 +1574,7 @@ local USE_ICON = { [Cost.CONCRETE] = "Base.BucketClayCement" }
 local function skillInfo(e)
     local C = B.Check
     if not (C and C.skill) then return nil end
-    local perk, level, have, enough = C.skill(getSpecificPlayer(W.playerNum), e.kind, e.spr)
+    local perk, level, have, enough = C.skill(getSpecificPlayer(W.playerNum), e.kind, e.spr, nil, e.name)
     if not perk then return nil end
     local name = getText("IGUI_perks_" .. perk)
     if enough then return getText("IGUI_MBLD_Detail_Skill", name, tostring(level)), true end
@@ -1665,6 +1675,10 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
         y = y + fhM + 2
     end
     y = y + 2
+    -- 只給管理員蓋、自己不是：名稱下面就寫（建造鈕按了會被伺服器拒絕）
+    if B.Policy.locked(e, getSpecificPlayer(W.playerNum)) then
+        y = warnLines(v, ops, getText("IGUI_MBLD_Why_ADMIN_ONLY"), y, dw) + 2
+    end
     -- 來源寫完整的 tileset ID（搜尋要用）：放不下就換行、不截字（詳情可以捲動）。挖掘的三個項目借用原版圖名，
     -- 圖名與 tileset 對玩家沒有意義，這兩列都不寫
     if e.kind ~= "dig" then
@@ -1800,6 +1814,9 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
         y = y + 4
         if enough then y = para(v, ops, sk, 0, y, dw, c.textMuted) else y = warnLines(v, ops, sk, y, dw) end
     end
+    -- 管理員改過這一項的材料或技能（Items）：寫出來，玩家才知道為什麼和別台伺服器不一樣
+    local ov = B.Policy.override(e.spr, e.name)
+    if ov and (ov.items or ov.perk) then y = para(v, ops, getText("IGUI_MBLD_Detail_ServerSet"), 0, y, dw, c.textMuted) end
     y = y + 4
     local parts = {}
     for perk, pts in pairs(Cost.xp(costs, getSpecificPlayer(W.playerNum))) do
@@ -1887,6 +1904,7 @@ local function detailRow(v, ops, e, total, missing, tools)
     if e.kind == "dig" and e.name ~= Entry.DIG_FILL and B.Basement and B.Basement.bd() then
         line, short = getText("IGUI_MBLD_Refuse_DIG_BD"), true
     end
+    if B.Policy.locked(e, getSpecificPlayer(W.playerNum)) then line, short = getText("IGUI_MBLD_Why_ADMIN_ONLY"), true end
     if short then add(ops, { t = "icon", key = "warning", x = x, y = y + fh + 4 + math.floor((fh - 16) / 2), size = 16, c = c.warning }) end
     local tx = short and x + 20 or x
     text(ops, Text.fit(line, dw - tx, v.font), tx, y + fh + 4, short and c.warning or c.textMuted, v.font)
@@ -2077,6 +2095,7 @@ local function prepareDetail(v)
         local total, costs, missing, tools = costInfo(v, e)
         local _, skillOk = skillInfo(e) -- 技能不夠也算「還缺」，和方格的缺料標示一樣（isShort）
         short = v.S ~= nil and (missing ~= nil or tools ~= nil or skillOk == false)
+        if B.Policy.locked(e, getSpecificPlayer(W.playerNum)) then short = "admin" end
         if v.mode == "narrow" then
             detailRow(v, ops, e, total, missing, tools)
         else
@@ -2338,7 +2357,8 @@ end
 -- 方格一格（框架 pcall 每個可見格每幀呼叫；Widgets/TileGrid.lua:184-228）：只讀 prepareVisible 備好的東西
 function W.drawTile(v, el, name, x, y, w, h, state)
     local c = v.colors
-    local dim = v.dim[name] == true
+    local d = v.dim[name]
+    local dim = d == true or d == "admin" or d == "off"
     local tex = v.tex[name]
     -- 缺料的格子照樣能選、能按建造，不是停用：縮圖只淡一點、名稱用次要字色（原本 0.45 與
     -- textDisabled 量到 1.83:1、3.45:1）。缺料靠右上的警告圖示標（設計稿）
@@ -2362,8 +2382,9 @@ function W.drawTile(v, el, name, x, y, w, h, state)
         end
     end
     if dim then
-        local wc = c.warning
-        if not v.UI.Icons.draw(el, "warning", x + w - 18, y + 2, 16, wc, 1) then
+        -- 只給管理員、單張關掉的畫鎖頭（不是缺料，備料也蓋不了）；缺料畫警告
+        local wc, icon = c.warning, d == true and "warning" or "lock"
+        if not v.UI.Icons.draw(el, icon, x + w - 18, y + 2, 16, wc, 1) then
             el:drawText("!", x + w - 10, y + 2, wc.r, wc.g, wc.b, 1, v.font)
         end
     end

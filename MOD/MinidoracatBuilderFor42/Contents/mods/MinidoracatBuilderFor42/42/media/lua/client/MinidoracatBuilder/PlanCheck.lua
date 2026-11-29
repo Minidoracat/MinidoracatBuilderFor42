@@ -37,7 +37,7 @@ local STALE = { BLOCKED = true, SAFEHOUSE = true, OUTSIDE_SAFEHOUSE = true, PERM
 local MAX_BUCKET = 255
 local SHORT = { NO_MATERIAL = true, NO_TOOL = true }
 local FAR = { TOO_FAR = true, NOT_LOADED = true }
-local OFF = { DISABLED_KIND = true, DISABLED_SOURCE = true, DISABLED_TILESET = true }
+local OFF = { DISABLED_KIND = true, DISABLED_SOURCE = true, DISABLED_TILESET = true, DISABLED_ITEM = true }
 -- 一片會靠到的格子：同一格、上下一層、四鄰，以及上下一層的四鄰（屋頂與上層地板靠下面的牆或旁邊的地板撐，
 -- 屋頂也靠斜下方鄰格的屋頂片撐：單斜屋頂往上一層接時，上面那片的正下方是空的；門窗裝在那格的門框窗框上，
 -- 窗簾要上面有屋頂）。touch 照它重查，waiting 照它找在等誰
@@ -776,12 +776,12 @@ local function costOf(id, d, x, y, w)
     if not entry then return nil end
     local spr, offs = placed(entry, d, x, y, w)
     if not spr then return nil end
-    local key = spr:getName() .. "|" .. tostring(w)
+    local key = id .. "|" .. spr:getName() .. "|" .. tostring(w) -- 覆寫照請求的那張或放的那張（Policy.override）
     local c = PlanCheck.costMemo[key]
     if not c then
         local sprites = {}
         for j, o in ipairs(offs) do sprites[j] = o[4] end
-        c = Cost.sum(Cost.forCells(entry.kind, sprites, Check.setting("CostMultiplier", 1)))
+        c = Cost.sum(B.Policy.costs(entry.kind, sprites, Check.setting("CostMultiplier", 1), spr, entry.name))
         PlanCheck.costMemo[key] = c
     end
     return c
