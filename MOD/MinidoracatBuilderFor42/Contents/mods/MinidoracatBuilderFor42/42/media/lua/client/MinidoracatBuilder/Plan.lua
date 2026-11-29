@@ -538,6 +538,34 @@ function Plan.replace(plan, it, id, ...)
     return #list
 end
 
+-- 同一格同一層只留一片樓板：照圖蓋時樓板一律原地替換（Check.item），同格排兩種會互相換來換去。
+-- slotOf(p, item) 回這片佔的格子 { { dx, dy, dz }… }（相對錨點；不是樓板回 nil）。兩片佔到同一格時拿掉先排的：
+-- 照片的順序，fresh（選填，這一步新加或搬來的片）排在所有片後面。算一步（呼叫者開著步驟時併進那一步）。回拿掉幾片
+function Plan.oneFloor(plan, slotOf, ...)
+    local fresh = alive(plan, opt(...) or EMPTY)
+    local isNew, order = {}, {}
+    for _, p in ipairs(fresh) do isNew[p] = true end
+    Plan.each(plan, function(p) if not isNew[p] then order[#order + 1] = p end end)
+    for _, p in ipairs(fresh) do order[#order + 1] = p end
+    local owner, n = {}, 0
+    open(plan)
+    for _, p in ipairs(order) do
+        local cells = live(plan, p) and slotOf(p, plan.items[p.it])
+        for _, c in ipairs(cells or EMPTY) do
+            local k = cellKey(p.x + c[1], p.y + c[2], p.z + c[3])
+            local q = owner[k]
+            if q and q ~= p and live(plan, q) then
+                dropPiece(plan, q)
+                n = n + 1
+            end
+            owner[k] = p
+        end
+    end
+    if n > 0 then plan.rev = plan.rev + 1 end
+    close(plan)
+    return n
+end
+
 function Plan.each(plan, fn)
     local pieces = plan.pieces
     for i = 1, plan._top do

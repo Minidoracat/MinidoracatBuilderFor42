@@ -9578,6 +9578,24 @@ print("情境四十：2026-11-07 Workshop 回饋：拖一排原版兩張一組�
     Cursor.hook.layer = realLayer
     Joypad = realPad
     check(edgeOk and others, "格邊種類能換層（換層鍵換到上一層、手把 X 換回來、X 提示有字）；家具、窗簾、牆面疊圖、容器不能")
+    -- 樓層一律寫「N 樓」（世界層＋1）；地下寫「地下 N 層」，不出現 0 或負數樓。換層提示寫按下去會蓋到幾樓
+    local realText = getText
+    getText = function(k, ...)
+        local a = { ... }
+        return #a == 0 and k or k .. "(" .. table.concat(a, ",") .. ")"
+    end
+    local M = MinidoracatBuilder.Messages
+    local fl = setmetatable({ entry = { kind = "wall" }, up = false, kz = 1, kdz = 0 }, { __index = Cursor })
+    local pUp = fl:getXPrompt()
+    fl.up, fl.kdz = true, 1
+    local pHere = fl:getXPrompt()
+    local fresh = setmetatable({ entry = { kind = "wall" }, up = true, character = { getZ = function() return 2.4 end } },
+        { __index = Cursor })
+    check(M.floor(0) == "IGUI_MBLD_PlanFloor(1)" and M.floor(-1) == "IGUI_MBLD_FloorUnder(1)" and M.floor(2.7) == "IGUI_MBLD_PlanFloor(3)"
+        and pUp == "IGUI_MBLD_PadLayerUp(IGUI_MBLD_PlanFloor(3))" and pHere == "IGUI_MBLD_PadLayerHere(IGUI_MBLD_PlanFloor(2))"
+        and fresh:getXPrompt() == "IGUI_MBLD_PadLayerHere(IGUI_MBLD_PlanFloor(3))",
+        "樓層字：地面＝1 樓、地下 1 層；站在 2 樓時提示寫改蓋 3 樓、改回 2 樓（" .. tostring(pUp) .. " / " .. tostring(pHere) .. "）")
+    getText = realText
     getCore, getKeyName, Keyboard, KeybindId = realCore2, realKeyName, realKb, realKid
     sb.MaxCellsPerDrag = realMax
 end)()
@@ -12590,6 +12608,32 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                     tallCur({ { 0, 0, 0, tall }, { 1, 0, 0, tall }, { 2, 0, 0, tall }, { 3, 0, 1, tall, "platform" } }),
                     tallCur({ { 0, 0, 0, tall }, { 1, 0, 0, tall }, { 2, 0, 0, tall } }),
                 }
+                -- 樓梯游標（在 2 樓放）：最下一階標「從這裡上」、樓上平台只畫外框標「到 3 樓」，標籤加一行從 2 樓爬到 3 樓
+                local keepText = getText
+                getText = function(k, ...)
+                    local a = { ... }
+                    return #a == 0 and k or k .. "(" .. table.concat(a, ",") .. ")"
+                end
+                local stc = setmetatable({ character = q, name = "harness_tall", entry = { kind = "stairs" }, d = 0, canDrag = false,
+                    offsBy = { [0] = { { 0, 0, 0, tall, "top" }, { 1, 0, 0, tall, "mid" }, { 2, 0, 0, tall, "bottom" },
+                        { -1, 0, 1, tall, "platform" } } }, colors = { warning = good }, texts = function() end }, { __index = Cursor })
+                RES = { { a = { X, Y, 1, 0 } } }
+                stc:refresh(X, Y, 1, X, Y)
+                local sg, foot, top, solidTop = stc.g, nil, nil, true
+                for i = 1, sg.n do
+                    if sg.x[i] == X + 2 then foot = sg.t[i] end
+                    if sg.x[i] == X - 1 then top, solidTop = sg.t[i], sg.spr[i] ~= nil or sg.z[i] ~= 2 end
+                end
+                local plainT = tallCurs[1].g.t
+                stc.texts, stc.states, stc.joypad = nil, { n = 1 }, true
+                stc.colors = { warning = good, text = good, textMuted = good }
+                local okT, errT = pcall(Cursor.texts, stc)
+                getText = keepText
+                check(foot == "IGUI_MBLD_StairsFoot" and top == "IGUI_MBLD_StairsTop(IGUI_MBLD_PlanFloor(3))" and not solidTop
+                    and next(plainT) == nil and okT and stc.climb == "IGUI_MBLD_StairsClimb(IGUI_MBLD_PlanFloor(2),IGUI_MBLD_PlanFloor(3))"
+                    and stc.src and stc.src[3] == stc.climb,
+                    "樓梯游標：最下一階標從這裡上、樓上平台只畫外框標到 3 樓、標籤第二行寫從 2 樓爬到 3 樓；不是樓梯的不標（"
+                        .. tostring(foot) .. " / " .. tostring(top) .. " / " .. tostring(stc.climb) .. " / " .. tostring(errT) .. "）")
                 getCore, Core, Cursor.preview, Cursor.send, Cursor.hook.valid = real[1], real[2], real[3], real[4], real[5]
                 check(#qs == 4 and qDirt == 3 and qOther == 1 and qShade, "入口的排隊虛影：洞 3 格畫泥土、帶能蓋時的明暗，"
                     .. "落腳處 1 格不帶，地下的樓梯與室不送（" .. #qs .. " " .. qDirt .. " " .. qOther .. "）")
@@ -21712,6 +21756,89 @@ end)()
     PM.initBinds()
     check(#keyBinding == 4 and keyBinding[1].value == PM.BIND_UNDO and keyBinding[1].ctrl == true and keyBinding[2].key == 21
         and keyBinding[3].key == 211 and keyBinding[4].key == 0, "按鍵：上一步 Ctrl+Z、下一步 Ctrl+Y、刪除 Delete、隱藏預設不綁")
+
+    -- 同一格同一層只留一片樓板（Plan.oneFloor）：照圖蓋時樓板一律原地替換，同格排兩種會換來換去。
+    -- 後排的換掉先排的、當下就拿掉；屋頂片不算樓板；屋頂助手的天花板只補空格
+    ;(function() -- 獨立的函式：外層的區域變數已近 200 個上限
+        local mp = Plan.new("M")
+        local big, small, wall = Plan.item(mp, "big"), Plan.item(mp, "small"), Plan.item(mp, "wall")
+        local function slot(_, item)
+            if item.id == "big" then return { { 0, 0, 0 }, { 1, 0, 0 } } end
+            return item.id == "small" and { { 0, 0, 0 } } or nil
+        end
+        local s1 = Plan.add(mp, 1, 0, 0, 0, 0, small)
+        local w1 = Plan.add(mp, 1, 0, 0, 0, 0, wall)
+        local b1 = Plan.add(mp, 0, 0, 0, 0, 0, big)
+        Plan.add(mp, 1, 0, 1, 0, 0, small)
+        check(Plan.oneFloor(mp, slot, { b1 }) == 1 and mp.n == 3 and Plan.at(mp, 1, 0, 0)[1] == w1 and Plan.at(mp, 0, 0, 0)[1] == b1,
+            "oneFloor：多格地板照佔地算（錨點不在那格也換掉）；不是樓板的、別層的不動")
+        check(Plan.undo(mp) and #Plan.at(mp, 1, 0, 0) == 2 and mp.n == 4, "oneFloor 自己算一步：上一步放回")
+        local b2 = Plan.add(mp, 4, 0, 0, 0, 0, big)
+        local s2 = Plan.add(mp, 5, 0, 0, 0, 0, small)
+        -- 上一步放回的小片排到最後（照片的順序），這次它留、b1 拿掉；s2 在 b2 之後加，b2 是 fresh 照樣算最後排
+        check(Plan.oneFloor(mp, slot, { b2 }) == 2 and Plan.at(mp, 5, 0, 0)[1] == nil and Plan.at(mp, 4, 0, 0)[1] == b2
+            and Plan.at(mp, 0, 0, 0)[1] == nil, "oneFloor：fresh 的片算最後排（比它晚加的小片照樣被換掉），之前留下的重疊照順序收掉")
+        local legacy = Plan.new("L")
+        local la, lb = Plan.item(legacy, "small"), Plan.item(legacy, "big")
+        Plan.add(legacy, 1, 0, 0, 0, 0, la)
+        local lb1 = Plan.add(legacy, 0, 0, 0, 0, 0, lb)
+        Plan.add(legacy, 9, 9, 0, 0, 0, la)
+        check(Plan.oneFloor(legacy, slot) == 1 and legacy.n == 2 and Plan.at(legacy, 0, 0, 0)[1] == lb1,
+            "oneFloor 沒給 fresh：整張照片的順序只留後排的")
+        check(s2 ~= nil, "（前提）小片加得進去")
+
+        spriteMap["pm_floor_02_0"] = sp("pm_floor_02_0", 3120, { "solidfloor" })
+        spriteMap["pm_ceil_01_0"] = sp("pm_ceil_01_0", 3121, { "solidfloor" })
+        spriteMap["pm_roof_01_0"] = sp("pm_roof_01_0", 3122, { "RoofGroup" })
+        PM.clear()
+        PM.toggle(0)
+        local plan = PM.plan()
+        local ox, oy, oz = PM.origin()
+        local function ids(x, y, z)
+            local out = {}
+            for _, p in ipairs(Plan.at(plan, x - ox, y - oy, z - oz)) do out[#out + 1] = plan.items[p.it].id end
+            table.sort(out)
+            return table.concat(out, "+")
+        end
+        local X, Y = ox + 2, oy + 2
+        PM.addCells(0, "pm_floor_01_0", { { X, Y, oz, 0 }, { X + 1, Y, oz, 0 } })
+        toasts = {}
+        PM.addCells(0, "pm_floor_02_0", { { X, Y, oz, 0 } })
+        check(ids(X, Y, oz) == "pm_floor_02_0" and ids(X + 1, Y, oz) == "pm_floor_01_0" and plan.n == 2
+            and toasts[#toasts] == "IGUI_MBLD_PlanFloorSwap(1)", "規劃同格畫第二種地板：換掉先排的那片，當下拿掉並說一聲（"
+                .. ids(X, Y, oz) .. "）")
+        check(PM.undo() and ids(X, Y, oz) == "pm_floor_01_0" and plan.n == 2, "換地板和加片同一步：上一步換回原本那片")
+        PM.redo()
+        PM.addCells(0, "pm_floor_02_0", { { X + 1, Y, oz + 1, 0 } })
+        check(ids(X + 1, Y, oz) == "pm_floor_01_0" and ids(X + 1, Y, oz + 1) == "pm_floor_02_0", "上一層的地板不算同格")
+        local n = PM.addMany(0, { { id = "pm_ceil_01_0", cells = { { X, Y, oz, 0 }, { X + 2, Y, oz, 0 } } },
+            { id = "pm_roof_01_0", cells = { { X, Y, oz, 0 }, { X + 2, Y, oz, 0 } } } })
+        check(n == 3 and ids(X, Y, oz) == "pm_floor_02_0+pm_roof_01_0" and ids(X + 2, Y, oz) == "pm_ceil_01_0+pm_roof_01_0",
+            "屋頂助手：屋頂片和天花板同格照加；天花板只補還沒排地板的格，不換掉玩家排的地板（" .. tostring(n) .. " "
+                .. ids(X, Y, oz) .. " / " .. ids(X + 2, Y, oz) .. "）")
+        PM.selectRect(X + 1, Y, X + 1, Y)
+        PM.moveSel(false)
+        local o = drags[0]
+        o:isValid(sq(X, Y, oz))
+        o:tryBuild(X, Y, oz)
+        check(ids(X, Y, oz) == "pm_floor_01_0+pm_roof_01_0" and ids(X + 1, Y, oz) == "", "搬來的地板換掉目的地的地板，屋頂片不動（"
+            .. ids(X, Y, oz) .. "）")
+        check(PM.undo() and ids(X, Y, oz) == "pm_floor_02_0+pm_roof_01_0" and ids(X + 1, Y, oz) == "pm_floor_01_0",
+            "搬加換地板同一步：上一步一次回到原樣")
+        PM.clear()
+        local old = Plan.new("舊版")
+        local fa, fb = Plan.item(old, "pm_floor_01_0"), Plan.item(old, "pm_floor_02_0")
+        Plan.add(old, 0, 0, 0, 0, 0, fa)
+        Plan.add(old, 1, 0, 0, 0, 0, fa)
+        Plan.add(old, 0, 0, 0, 0, 0, fb)
+        toasts = {}
+        PM.place(old, 0)
+        check(old.n == 2 and old.items[Plan.at(old, 0, 0, 0)[1].it].id == "pm_floor_02_0" and #old._undo == 0
+            and toasts[#toasts] == "IGUI_MBLD_PlanFloorSwap(1)", "舊版藍圖同格兩種地板：擺上地面時只留後排的、說一聲，不算一步")
+        drags[0]:isValid(sq(80, 80, 0))
+        drags[0]:tryBuild(80, 80, 0)
+        PM.clear()
+    end)()
 
     PM.clear()
     PM.playerNum = 0
