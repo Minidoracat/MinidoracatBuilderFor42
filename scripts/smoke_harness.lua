@@ -2866,6 +2866,8 @@ local function newKinds()
         function o:setRenderYOffset(v) self.yoff = v end
         function o:setMovedThumpable(v) self.moved = v end
         function o:getModData() return self.md end
+        function o:getName() return self.oname end
+        function o:setName(v) self.oname = v end
         function o:setExplored() end
         function o:transmitCompleteItemToClients() self.sent = true end
         function o:getSquare() return sq end
@@ -2920,6 +2922,8 @@ local function newKinds()
         function o:getModData() return self.md end
         function o:hasModData() return true end
         function o:setExplored() end
+        function o:getName() return self.oname end
+        function o:setName(v) self.oname = v end
         function o:transmitCompleteItemToClients() self.sent = true end
         function o:getSquare() return sq end
         function o:getSprite() return spr end
@@ -3958,9 +3962,9 @@ local function dismantleScenario()
             and NO.mats["Base.Plank"] == "5" and NO.dism == nil and UP.mats["Base.Plank"] == "1" and UP.dism == nil
             and z and next(z.i) == nil and Dismantle.kindOf(OZ) == "floor" and next(Place.refundOf(OZ)) == nil
             and Floors.get(OK) == nil and next(OK.mats) == nil and OK.dism == false
-            and OW.name == "dw_01_0" and NO.name == nil
+            and OW.name == "" and NO.name == nil
     end)(), "讀檔：一樓地板的退料搬進地板帳本（沒付料的記空表）、不給原版搬動工具拆，牆角柱改成轉角＋不可穿過；"
-        .. "現在歸柵欄的、牆、別人的、二樓的地板不動，能搬的地板不記帳")
+        .. "現在歸柵欄的、牆、別人的、二樓的地板不動，能搬的地板不記帳；沒有名稱、認不得的舊牆補空字串名稱（不補記號的圖名）")
     check((function()
         local Place, Floors = MinidoracatBuilder.Place, MinidoracatBuilder.Floors
         local OL = ours(engineSq(71, 77, 0), floorS, { ["Base.Plank"] = "2" })
@@ -4243,6 +4247,8 @@ local function circuitScenario()
         function o:getObjectIndex() return self.gone and -1 or 0 end
         function o:hasModData() return true end
         function o:getModData() return self.md end
+        function o:getName() return self.oname end
+        function o:setName(v) self.oname = v end
         function o:getKeyId() return self.keyId end
         function o:setKeyId(v) self.keyId = v end
         function o:isActivated() return self.on end
@@ -6408,6 +6414,8 @@ print("情境二十七：沙盒「殭屍打不壞」「殭屍敲不破門」「�
     IsoDoor = { new = function(_, sq, name, north)
         local d = { class = "IsoDoor", name = name, north = north, md = {}, hp = 500, max = 500 }
         function d:getModData() return self.md end
+        function d:getName() return self.oname end
+        function d:setName(v) self.oname = v end
         function d:hasModData() return next(self.md) ~= nil end
         function d:setHealth(v) self.hp = v end
         function d:getHealth() return self.hp end
@@ -6451,6 +6459,8 @@ print("情境二十七：沙盒「殭屍打不壞」「殭屍敲不破門」「�
         local x = { class = class, spr = spr, md = {}, thump = o.thump, dmg = o.dmg or 8, moved = o.moved, hp = o.hp,
             max = o.max or 500, boxes = o.boxes or {} }
         if o.entry ~= false then x.md.builderEntry = spr:getName() end
+        -- 本 MOD 蓋的物件建造時設了名稱（圖名，Place.built 認它）；name＝false 是還沒有名稱的舊物件
+        if o.name ~= false then x.name = o.name or x.md.builderEntry end
         function x:getSprite() return self.spr end
         function x:getProperties() return self.spr:getProperties() end
         function x:hasModData() return next(self.md) ~= nil end
@@ -6474,6 +6484,7 @@ print("情境二十七：沙盒「殭屍打不壞」「殭屍敲不破門」「�
         function x:isFloor() return false end
         function x:isCorner() return false end
         function x:getName() return self.name end
+        function x:getKeyId() return -1 end
         function x:setName(v) self.name = v end
         -- 伺服器送 modData（IsoObject.transmitModData）：記次數，客戶端那份換成當下的深複製（clientMd；物件封包那份由情境自己設）
         x.sent = 0
@@ -6606,6 +6617,37 @@ print("情境二十七：沙盒「殭屍打不壞」「殭屍敲不破門」「�
     check(us0.boxes[1].cap == 50 and us0.md.builderCap == nil and mc.boxes[1].cap == 50 and mc.md.builderCap == nil
         and u1.boxes[1].cap == 77 and cc.boxes[1].cap == 80 and us.boxes[2].cap == 30,
         "容器、改回 1：有 builderCap 記號的還原成圖塊原值並清記號；沒記號的（77）、別的 MOD 升級過的不動")
+
+    -- 認不認得（Place.built）：伺服器只照記號挑候選，再看物件名稱（建造、放下時設成記號的圖名）；名稱對不上的照引擎欄位或帳本認舊版
+    local Ldg, realGet = MinidoracatBuilder.Ledger, MinidoracatBuilder.Ledger.get
+    local function crate(o)
+        o.boxes = { box("crate", o.cap or 50) }
+        return loaded(o.class or "IsoThumpable", crateS, o)
+    end
+    local inLedger = crate({ class = "IsoStove", moved = true, name = false }) -- 家電：帳本有這一件
+    local named = crate({ thump = true }) -- 名稱＝記號
+    local placed = crate({ thump = true, name = "My Box" }) -- 改過容器名稱、撿起再放下（原版照自訂名稱 setName）
+    local fakeK = crate({ class = "IsoStove", moved = true, name = false })
+    local fakeT = crate({ thump = true, name = "Wooden Crate" })
+    local fakeD = loaded("IsoDoor", doorS, { hp = 500, name = false })
+    local oldT = crate({ thump = false, dmg = PROOF - 1, name = false }) -- 舊版：殭屍打不壞套過
+    local oldC = crate({ thump = true, cap = 100, name = false }) -- 舊版：倍率 2 時寫過容量、沒有升級記號
+    local oldD = loaded("IsoDoor", doorS, { hp = DOOR, name = false }) -- 舊版：殭屍敲不破門套過
+    Ldg.get = function(o) return o == inLedger and {} or nil end
+    sb.ZombieProof, sb.ZombieProofDoors, sb.ContainerCapacityMultiplier = true, true, 2
+    fire("OnObjectAdded", placed)
+    load({ inLedger, named, placed, fakeK, fakeT, fakeD, oldT, oldC, oldD })
+    Ldg.get = realGet
+    check(inLedger.moved == false and inLedger.boxes[1].cap == 100 and inLedger.name == "zp_crate_01_0"
+        and named.thump == false and named.boxes[1].cap == 100 and placed.name == "zp_crate_01_0" and placed.thump == false,
+        "認得：帳本有＋記號、名稱＝記號（放下時照記號補名稱）→ 殭屍打不壞與容量倍率都生效，帳本認的補上名稱")
+    check(fakeK.moved == true and fakeK.boxes[1].cap == 50 and fakeK.name == nil and fakeT.thump == true and fakeT.dmg == 8
+        and fakeT.boxes[1].cap == 50 and fakeT.name == "Wooden Crate" and fakeD.hp == 500 and fakeD.name == nil,
+        "認不得：只有記號（帳本沒有、名稱是原版的或沒有、引擎欄位沒照選項改過）→ 都不套、不補名稱")
+    check(oldT.thump == false and oldT.boxes[1].cap == 100 and oldT.name == "zp_crate_01_0" and oldC.thump == false
+        and oldC.name == "zp_crate_01_0" and oldD.hp == DOOR and oldD.name == "zp_door_01_0",
+        "舊版蓋的（沒有名稱）：thumpDmg 已是打不壞、容量和圖塊原值不同、門已是 10 億耐久 → 照舊生效並補上名稱")
+    sb.ZombieProof, sb.ZombieProofDoors, sb.ContainerCapacityMultiplier = nil, nil, nil
 
     -- 插入位置（42.22.2 原版 fenceOrWall／door OnCreate，buildRecipeCode.lua:625-658）：格上已有地板與家具時，牆插在
     -- 最後一個地板後面（和原版蓋的順序一樣），門插在同方向門框後面
@@ -7038,6 +7080,7 @@ print("情境二十七：沙盒「殭屍打不壞」「殭屍敲不破門」「�
         local function moved(spr, mv)
             local a = loaded("IsoStove", spr, { moved = mv, entry = false })
             a.md.movableData = { builderEntry = spr:getName() }
+            a.name = spr:getName() -- 放下時伺服器照記號補的名稱（onAdded）
             return a
         end
         up.changed = 0
@@ -7092,6 +7135,7 @@ print("情境二十七：沙盒「殭屍打不壞」「殭屍敲不破門」「�
         local vanilla = loaded("IsoThumpable", wallS, { thump = true, entry = false })
         local mvStove = moved(sinkS, true)
         local mvCrate = gen({ movableData = { builderEntry = "zp_crate_01_0" } })
+        mvCrate.name = "zp_crate_01_0" -- 放下時伺服器照記號補的名稱（onAdded）
         local ourWall = loaded("IsoThumpable", wallS, { thump = true })
         loadSq({ mvCrate })
         loadSq({ vanilla, mvStove, ourWall })
@@ -8768,6 +8812,8 @@ print("情境三十六：燈的帳本照伺服器發的編號認（2026-11-02）
         function o:getModData() return self.md end
         function o:getKeyId() return self.keyId end
         function o:setKeyId(v) self.keyId = v end
+        function o:getName() return self.oname end
+        function o:setName(v) self.oname = v end
         function o:getProperties() return self.spr:getProperties() end
         function o:getTextureName() return self.spr:getName() end
         function o:getType() return self.spr:getType() end
@@ -10614,6 +10660,8 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
             function o:syncIsoObject() self.synced = (self.synced or 0) + 1 end
             function o:getObjectIndex() return self.gone and -1 or 0 end
             function o:hasLightBulb() return true end
+            function o:getName() return self.oname end
+            function o:setName(v) self.oname = v end
             function o:getKeyId() return self.keyId or -1 end
             function o:setKeyId(v) self.keyId = v end
             function o:getSpriteGridObjectsIncludingSelf() return javaList({ self }) end
@@ -16915,6 +16963,8 @@ print("情境五十一：柵欄門不用門框（2026-11-14 Workshop 回饋）�
     IsoDoor = { new = function(_, sq, name, north)
         local d = { name = name, north = north, md = {} }
         function d:getModData() return self.md end
+        function d:getName() return self.oname end
+        function d:setName(v) self.oname = v end
         function d:setHealth() end
         function d:setExplored() end
         function d:transmitCompleteItemToClients() end
@@ -17979,6 +18029,8 @@ print("情境（車庫門與雙開門）：整組一個項目、拖一排定寬�
         function d:getSquare() return self.sq end
         function d:getModData() return self.md end
         function d:hasModData() return next(self.md) ~= nil end
+        function d:getName() return self.oname end
+        function d:setName(v) self.oname = v end
         function d:setHealth(v) self.hp = v end
         function d:getHealth() return self.hp end
         function d:getMaxHealth() return 500 end
@@ -32374,6 +32426,8 @@ print("情境（OrphanDoors）：圖塊包拿掉後的空圖門換成原版門�
         function d:getProperties() return self:getSprite():getProperties() end
         function d:getType() return T.normal end
         function d:getSquare() return self.sq end
+        function d:getName() return self.oname end
+        function d:setName(v) self.oname = v end
         function d:getModData() return self.md end
         function d:hasModData() return next(self.md) ~= nil end
         function d:isNorth() return self.north end
@@ -32892,12 +32946,18 @@ print("情境（OrphanDoors）：圖塊包拿掉後的空圖門換成原版門�
     x = zone()
     S.ZombieProofDoors = true
     a = put(x + 2, 804, true, { mark = "mysd_01_1", hp = 300 })
+    a:setName("mysd_01_1") -- 本工具蓋門時設的名稱（Place.built 認它）
     local f = put(x + 5, 804, false, { hp = 300 })
-    load({ a, f })
+    local g = put(x + 8, 804, true, { mark = "mysd_01_1", hp = 300 }) -- 只有記號：名稱、耐久都對不上
+    load({ a, f, g })
     tick()
     S.ZombieProofDoors = false
     na, nb = doorIn(x + 2, 804, true), doorIn(x + 5, 804, false)
-    check(na and na.hp == 1000000000, "OrphanDoors 16：殭屍敲不破門開著 → 本工具的新門耐久照 Place.build")
+    local ng = doorIn(x + 8, 804, true)
+    check(na and na.hp == 1000000000 and na:getName() == na.md.builderEntry and na.md.builderEntry ~= nil,
+        "OrphanDoors 16：殭屍敲不破門開著 → 本工具的新門耐久照 Place.build、名稱跟著新記號")
+    check(ng and ng.hp == 300 and ng:getName() == nil and ng.md.builderEntry ~= nil,
+        "OrphanDoors 16：只有記號、名稱與耐久都對不上的空圖門 → 照換、照寫記號，不套殭屍敲不破門、不補名稱")
     check(nb and nb ~= f and nb.name == SD .. 0 and nb.md.builderEntry == nil and nb.hp == 300,
         "OrphanDoors 17：沒記號、不屬於任何一組的空圖門 → 換成原版單扇木門，沒有記號、不套殭屍敲不破門")
     x = zone()

@@ -1457,6 +1457,7 @@ local function newLight(c)
     if c.yoff and c.yoff ~= 0 then obj:setRenderYOffset(c.yoff) end
     if (p:has(F.solid) or p:has(F.solidtrans)) and not proof("ZombieProof") then obj:setMovedThumpable(true) end
     obj:getModData().builderEntry = spr:getName()
+    obj:setName(spr:getName()) -- Place.built 認這個（IsoLightSwitch 的 getObjectName 是固定字，不受影響）
     -- 地下室牆上開關裝好的狀態記進 builderOn（Circuits.remember 同一個鍵；單機讀檔在房間燈 L 沒記過或接了線路時照它補回）。
     -- 在這裡記，不靠之後帳本寫得進去
     if under then obj:getModData().builderOn = obj:isActivated() end
@@ -1552,6 +1553,7 @@ local function newAppliance(c, cls)
     local p = c.spr:getProperties()
     if (p:has(F.solid) or p:has(F.solidtrans)) and not proof("ZombieProof") then obj:setMovedThumpable(true) end
     obj:getModData().builderEntry = c.spr:getName()
+    obj:setName(c.spr:getName()) -- Place.built 認這個（家電類別的 getObjectName 都是固定字）
     markMovable(obj, c.spr:getName()) -- 原版撿起家電只帶 movableData（家電一律放成原版類別，:2246-2313）
     return obj
 end
@@ -1831,6 +1833,7 @@ function Place.build(kind, cells, placed)
             obj = IsoDoor.new(getCell(), sq, spr:getName(), north)
             -- 讀檔時認得出來（Place.harden）。單扇門拆除不認（Dismantle.mine）；車庫門、雙開門照第一片的記號認整組（Place.ourDoor）
             obj:getModData().builderEntry = spr:getName()
+            obj:setName(spr:getName()) -- Place.built 認這個（IsoDoor 的 getObjectName 固定回 "Door"）
             if proof("ZombieProofDoors") then obj:setHealth(DOOR_HP) end
             placed[#placed + 1] = obj
             finish(sq, obj, edgeIndex(sq, kind, north))
@@ -1997,7 +2000,7 @@ do
                     local objects = sq and sq:getObjects()
                     for i = 0, (objects and objects:size() or 0) - 1 do
                         local o = objects:get(i)
-                        if instanceof(o, "IsoDoor") and Place.ourDoor(o) then Place.harden(o) end
+                        if instanceof(o, "IsoDoor") and Place.ourDoor(o) and Place.built(o) then Place.harden(o) end
                     end
                 end
             end
@@ -2091,6 +2094,11 @@ Events.OnObjectAboutToBeRemoved.Add(function(obj) MinidoracatBuilder.Place.onAbo
 function Place.onAdded(obj)
     if not (obj and obj:hasModData()) then return end
     local md = obj:getModData()
+    local id = md.builderEntry or movedEntry(md)
+    if not id then return end
+    -- 伺服器（單機）這個事件只來自原版搬家具放下（ISMoveableSpriteProps.lua:2140,2541）：物件是新建的，名稱照物品帶的、
+    -- 改過容器名稱的會變成那個名字（:1335-1351,2427-2434），補回記號的圖名，讀檔時 Place.built 才認得
+    if not isClient() and obj:getName() ~= id then obj:setName(id) end
     if md.builderEntry then
         local was = instanceof(obj, "IsoThumpable") and obj:isThumpable()
         Place.harden(obj)
@@ -2099,8 +2107,6 @@ function Place.onAdded(obj)
         -- PolygonalMap2.java:1687-1692）；setIsThumpable 只改欄位（IsoThumpable.java:1697-1699），要再推一次
         if was and sq and not obj:isThumpable() then sq:setSquareChanged() end
     end
-    local id = md.builderEntry or movedEntry(md)
-    if not id then return end
     -- 撿放過的家電：原版照擋路與否再設 movedThumpable（ISMoveableSpriteProps.lua:2246-2313,2501-2504），在 AddSpecialObject
     -- 之前、尋路當下就讀到（SquareUpdateTask.java:345-348），改了要再推。只有家電（Place.keyed 照類別認）有 harden 的分支；
     -- 原版放成一般物件的擋路家具（69 張）這版不修（2026-11-21 裁定）
@@ -2220,6 +2226,13 @@ local function upgraded(md, n)
     return false
 end
 
+-- 這個容器的圖塊原值：照引擎建容器的算法（同上）；認不出來的回 nil
+local function capBase(p, c, i)
+    if c and i == 0 and p:has(F.container) then return tonumber(p:get("ContainerCapacity")) or 50 end
+    if c and c:getType() == "freezer" then return tonumber(p:get("FreezerCapacity")) or 15 end
+    return nil
+end
+
 function Place.fitContainers(obj)
     local n = obj:getContainerCount()
     if n == 0 then return end
@@ -2234,12 +2247,7 @@ function Place.fitContainers(obj)
     local mine = false
     for i = 0, n - 1 do
         local c = obj:getContainerByIndex(i)
-        local base
-        if c and i == 0 and p:has(F.container) then
-            base = tonumber(p:get("ContainerCapacity")) or 50
-        elseif c and c:getType() == "freezer" then
-            base = tonumber(p:get("FreezerCapacity")) or 15
-        end
+        local base = capBase(p, c, i)
         if base then
             mine = true
             local want = math.min(100, math.floor((base * m + 50) / 100))
@@ -2248,6 +2256,40 @@ function Place.fitContainers(obj)
     end
     -- 容量本來就等於算出來的值也記：舊存檔讀進來才補得到記號
     if mine and not isClient() then obj:getModData().builderCap = m ~= 100 or nil end
+end
+
+-- 舊版留下、還沒補名稱的本 MOD 物件：引擎欄位已照本 MOD 的選項改過（thumpDmg、門的 10 億耐久、別的 MOD 沒升級過卻和圖塊原值
+-- 不同的容量），或伺服器帳本有這一件（燈、家電、整組門）
+local function legacy(obj)
+    if instanceof(obj, "IsoThumpable") and obj:getThumpDmg() >= PROOF_DMG - 3 then return true end
+    if instanceof(obj, "IsoDoor") and obj:getHealth() == DOOR_HP then return true end
+    local L = MinidoracatBuilder.Ledger
+    if L and (Place.keyed(obj) and L.get(obj) or Place.doorAnchor(obj) == obj and L.getDoor(obj)) then return true end
+    local n = obj:getContainerCount()
+    local p = n > 0 and obj:getSprite() and obj:getSprite():getProperties()
+    if not p or upgraded(obj:getModData(), n) then return false end
+    for i = 0, n - 1 do
+        local c = obj:getContainerByIndex(i)
+        local base = capBase(p, c, i)
+        if base and c:getCapacity() ~= base then return true end
+    end
+    return false
+end
+
+-- 這件是不是本 MOD 蓋的（整組門看第一片）。記號（modData）只用來挑候選：伺服器與單機再看物件名稱，本 MOD 蓋好、搬家具放下時
+-- 都設成記號那張圖名（引擎欄位，跟著存檔）；名稱對不上的照 legacy 認，認了補上名稱。客戶端照記號（它算的只給自己看，
+-- 伺服器送來的物件為準）。id＝記號（nil＝取物件的頂層記號）
+function Place.built(obj, ...)
+    local id = ...
+    if isClient() then return true end
+    local a = Place.doorAnchor(obj)
+    if a and a ~= obj then obj, id = a, nil end
+    id = id or (obj:hasModData() and obj:getModData().builderEntry)
+    if not id then return false end
+    if obj:getName() == id then return true end
+    if not legacy(obj) then return false end
+    obj:setName(id)
+    return true
 end
 
 -- ---------------------------------------------------------------- 空圖門、窗簾（圖塊包拿掉之後）
@@ -2475,7 +2517,8 @@ local function rebuildDoor(old, name, openName, ours, moves, label)
     new:setKeyId(keyId) -- 不用 checkKeyId：空圖門的屬性表是 null，會丟例外（IsoDoor.java:2208）
     new:setLockedByKey(byKey, false) -- false：不另發同步封包（IsoDoor.java:1836-1847），新門整份資料跟著 finish 送
     new:setLocked(locked)
-    if ours and proof("ZombieProofDoors") then
+    local proven = ours and Place.built(old) -- 記號以外也對得上（Place.built）才照選項設耐久、補名稱
+    if proven and proof("ZombieProofDoors") then
         new:setHealth(DOOR_HP)
     else
         new:setHealth(math.max(1, math.min(hp, new:getMaxHealth())))
@@ -2485,6 +2528,7 @@ local function rebuildDoor(old, name, openName, ours, moves, label)
         for k, v in pairs(md) do to[k] = v end -- 別的 MOD 寫的也留
     end
     if ours then new:getModData().builderEntry = name end
+    if proven then new:setName(name) end
     -- 門上的床單是門自己的欄位，沒有不用角色的掛法（IsoDoor.java:2261-2263,2343-2346）：掉在地上
     if sheet then sq:AddWorldInventoryItem("Base.Sheet", 0.5, 0.5, 0) end
     finish(sq, new, not moved and edgeIndex(sq, "door", north) or nil)
@@ -2676,21 +2720,25 @@ function Place.migrate(obj)
         -- 原版撿起再放下的（onAdded）：在特殊物件裡（原版放下用 AddSpecialObject，存檔記旗標，IsoGridSquare.java:2856,3147,3233），
         -- 照目前的倍率補容量
         local moved = md and movedEntry(md)
-        if moved and Place.keyed(obj) then Place.harden(obj) end -- 撿放過的家電（onAdded）；讀檔早於註冊尋路，不必重推
         if moved then
-            Place.fitContainers(obj)
+            if Place.built(obj, moved) then
+                if Place.keyed(obj) then Place.harden(obj) end -- 撿放過的家電（onAdded）；讀檔早於註冊尋路，不必重推
+                Place.fitContainers(obj)
+            end
             -- 舊版撿放過的只有巢狀記號：補上，再撿放才認得。客戶端可能已經拿到沒有序號的這一格，所以送一次
             if markMovable(obj, moved) and isServer() then obj:transmitModData() end
         end
         if textureName(obj) == nil then return queueOrphan(obj) end -- 圖塊包拿掉了（上面「空圖門」一段）
         -- 雙開門第 2、3 片開關過就換成沒記號、耐久照預設的新物件（IsoDoor.java:2738-2742）：照第一片認，讀檔時重套「殭屍敲不破門」
         -- （第一片那格還沒載入時這次漏掉，下次讀檔再補）；同一場裡開關的由 Place.reharden 補
-        if instanceof(obj, "IsoDoor") and Place.ourDoor(obj) then Place.harden(obj) end
+        if instanceof(obj, "IsoDoor") and Place.ourDoor(obj) and Place.built(obj) then Place.harden(obj) end
         return
     end
     if Place.onLoaded then Place.onLoaded(obj) end -- 客戶端登記開關，房間重建後補切房間燈（Client.lua）
-    Place.harden(obj)
-    Place.fitContainers(obj)
+    if Place.built(obj, md.builderEntry) then
+        Place.harden(obj)
+        Place.fitContainers(obj)
+    end
     local sq = obj:getSquare()
     -- 這一格的區域位元對一次（上面的 recheck）。門也排：車庫門、柵欄門自己帶牆屬性，那格可能沒有本工具別的東西
     if sq and not isClient() then
@@ -2709,7 +2757,8 @@ function Place.migrate(obj)
         if markMovable(obj, md.builderEntry) and isServer() then obj:transmitModData() end
         return
     end
-    if obj:getName() == nil then obj:setName(md.builderEntry) end -- 0.3.0 以前蓋的沒有名稱（見 thumpable 的 setName）
+    -- 名稱一定要有（見 thumpable 的 setName）。上面 Place.built 認不得的（0.3.0 以前蓋、之後沒照選項改過）補空字串：不當成認得的依據
+    if obj:getName() == nil then obj:setName("") end
     if not sq then return end
     local spr = obj:getSprite()
     if groundFloor(obj, sq) then
