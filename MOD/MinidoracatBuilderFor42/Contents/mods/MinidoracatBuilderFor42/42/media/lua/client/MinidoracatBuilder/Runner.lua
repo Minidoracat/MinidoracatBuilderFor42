@@ -821,7 +821,7 @@ end
 -- 這一批逐片問 Check.item（同游標預覽：可蓋的照順序扣掉材料，屋頂、地板能靠前面可蓋的撐）。
 -- 回 可蓋的 { c, info }…、缺料的片各缺什麼（一片一組，只算缺的物品；耗材與工具不拿）
 local function evaluate(player, b)
-    local S = Materials.summary(player)
+    local S = Materials.summary(player, true) -- 不算旁邊的箱子：蓋的位置不一定搆得到，缺的照材料箱去拿
     local work = {}
     for k, v in pairs(S) do work[k] = v end
     work.items = setmetatable({}, { __index = S.items })

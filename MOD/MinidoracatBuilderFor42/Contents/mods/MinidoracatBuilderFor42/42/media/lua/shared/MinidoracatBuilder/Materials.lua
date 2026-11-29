@@ -1,7 +1,7 @@
 -- 材料：自己找，不收客戶端給的清單。
 -- 找的順序照原版建造扣料（buildUtil.consumeMaterial，ISBuildUtil.lua:125-237）：背包（含袋子）→ 周圍 3×3 地上 →
--- 釘子還不夠就拆背包裡的釘子盒。差別：地上以玩家所在格為中心（原版以建造格為中心），隔牆、隔關著的門窗的不拿。
--- ponytail：家具、車上的容器不找；要找時逐個過安全屋拿取權限、上鎖與 2.5 格。
+-- 釘子還不夠就拆背包裡的釘子盒 → 周圍 3×3 固定家具的容器（eachBox）。差別：以玩家所在格為中心（原版以建造格為中心），
+-- 隔牆、隔關著的門窗的不拿；車廂、屍體、地上的背包不找。
 -- 先 plan（只找、不動），物件放好後才 consume，放失敗就不扣。plan／consume 只在伺服器的 complete() 跑，
 -- MP 只發生一次。客戶端只用 summary／short／take 給畫面看（同一套找法），伺服器照樣重算。
 
@@ -23,25 +23,69 @@ local function usable(item)
     return not item:isFluidContainer() or item:isEmptyOfFluid()
 end
 
--- 玩家所在格與周圍 8 格、走得到的地上物品，逐個交給 fn(wo, item)，fn 回 true 就停。別人的安全屋裡的、裝著東西的袋子
--- 不算。plan、summary 都走這裡，兩邊才不會判斷不同
-local function eachGround(player, fn)
+-- 玩家所在格與同層周圍 8 格裡走得到、原版安全屋規則准這位玩家拿的格子，逐格交給 fn(sq)，fn 回 true 就停。
+-- canReachTo：超過 1 格、不同層、牆、關著的門窗都不算（IsoGridSquare.java:934-956）；isSafehouseAllowLoot 同伺服器搬運
+-- 查來源容器（SafeHouse.java:262-264、TransactionManager.java:109-115）。地上物品與容器都走這裡，兩邊才不會判斷不同
+local function eachSquare(player, fn)
     local here = player:getCurrentSquare()
     if not here then return end
     local cell, x, y, z = getCell(), here:getX(), here:getY(), here:getZ()
     for dy = -1, 1 do
         for dx = -1, 1 do
             local sq = cell:getGridSquare(x + dx, y + dy, z)
-            if sq and here:canReachTo(sq) and SafeHouse.isSafehouseAllowLoot(sq, player) then
-                local list = sq:getWorldObjects()
-                for i = 0, list:size() - 1 do
-                    local wo = list:get(i)
-                    local item = wo:getItem()
-                    if item and usable(item) and fn(wo, item) then return end
-                end
-            end
+            if sq and here:canReachTo(sq) and SafeHouse.isSafehouseAllowLoot(sq, player) and fn(sq) then return end
         end
     end
+end
+
+-- 走得到的地上物品，逐個交給 fn(wo, item)，fn 回 true 就停。裝著東西的袋子不算。plan、summary 都走這裡
+local function eachGround(player, fn)
+    eachSquare(player, function(sq)
+        local list = sq:getWorldObjects()
+        for i = 0, list:size() - 1 do
+            local wo = list:get(i)
+            local item = wo:getItem()
+            if item and usable(item) and fn(wo, item) then return true end
+        end
+    end)
+end
+
+-- 家族安全屋（MinidoracatSafehouse.v1）准不准拿這格的容器：API 有拿取位元就照它問；現在只有 USE／MOVE／BUILD／FARM，
+-- 分不出能不能拿，所以那格在安全屋裡就只給屋主拿。沒裝那個 MOD 只照原版（eachSquare）
+local TAKE_OPTS = { label = "MinidoracatBuilder:take", preview = true }
+local function familyAllows(player, sq)
+    local api = MinidoracatSafehouse and MinidoracatSafehouse.v1
+    if not (api and api.API_MAJOR == 1) then return true end
+    local bit = type(api.BITS) == "table" and api.BITS.TAKE
+    if bit and type(api.CAPABILITIES) == "table" and api.CAPABILITIES.denies == true then
+        return not api.denies(player, sq:getX(), sq:getY(), sq:getZ(), bit, TAKE_OPTS)
+    end
+    local sh = SafeHouse.getSafeHouse(sq)
+    return sh == nil or sh:getOwner() == player:getUsername()
+end
+
+-- 周圍 3×3 可拿的固定家具容器，逐個交給 fn(c, obj, sq)，fn 回 true 就停。同原版拿取視窗（ISInventoryPage.lua:1726-1745）：
+-- 格上物件的每個容器都算，上鎖的不算（ItemContainer.isLockedToCharacter 轉給 IsoThumpable，ItemContainer.java:3888）。
+-- 順序固定：北到南、西到東，格內照物件順序，物件內照容器順序
+local function eachBox(player, fn)
+    eachSquare(player, function(sq)
+        if not familyAllows(player, sq) then return end
+        local objs = sq:getObjects()
+        for i = 0, objs:size() - 1 do
+            local o = objs:get(i)
+            for k = 0, o:getContainerCount() - 1 do
+                local c = o:getContainerByIndex(k)
+                if c and not c:isLockedToCharacter(player) and fn(c, o, sq) then return true end
+            end
+        end
+    end)
+end
+
+-- 可拿的容器清單（summary 懶查用，一次摘要只走一次）
+local function boxList(player)
+    local out = {}
+    eachBox(player, function(c) out[#out + 1] = c end)
+    return out
 end
 
 -- 只收 want（fullType → 還缺幾個，會被扣）裡的種類與數量。回 fullType → { IsoWorldInventoryObject, ... }
@@ -116,70 +160,111 @@ function Materials.wear(player, name, n)
     if lost then sendItemStats(item) end
 end
 
--- 硬核「原版材料」的耗材（Cost 的 uses）：照次數用，背包（含袋子）先、周圍 3×3 地上後（同原版 consumeMaterial 的
--- use:，ISBuildUtil.lua:196-224）。tag:base:concrete 照標籤找（黏土漿、混凝土，鐵桶木桶都算），其他鍵是 fullType。
+-- 硬核「原版材料」的耗材（Cost 的 uses）：照次數用，背包（含袋子）先、周圍 3×3 地上再、旁邊的容器最後（原版 consumeMaterial
+-- 的 use: 只到地上，ISBuildUtil.lua:196-224）。tag:base:concrete 照標籤找（黏土漿、混凝土，鐵桶木桶都算），其他鍵是 fullType。
 local USE_TAG = { ["tag:base:concrete"] = "CONCRETE" }
 local function isUse(key, item)
     local tag = USE_TAG[key]
     if not tag then return item:getFullType() == key end
     return ItemTag[tag] ~= nil and item:hasTag(ItemTag[tag])
 end
--- 找到 n 次為止：回 { { item, n＝用幾次 }, ... }, 找到幾次。summary 傳 math.huge 數全部
-local function findUses(player, key, n)
+-- 找到 n 次為止：身上 → 地上 → 旁邊的容器（頂層，不進箱裡的袋子）。回 { { item, n＝用幾次, 在哪（c＝所在容器，
+-- 家具容器的另有 o、sq；地上的是 wo、sq）}, ... }, 找到幾次。summary 傳 math.huge 數全部；carried＝不找容器（同 summary）
+local function findUses(player, key, n, carried)
     local out, got = {}, 0
-    local function take(item)
+    local function take(item, wo, o, sq)
         local u = item:getCurrentUses()
         if u > 0 then
             local k = math.min(u, n - got)
-            out[#out + 1] = { item = item, n = k }
+            out[#out + 1] = { item = item, n = k, c = not wo and item:getContainer() or nil, o = o, wo = wo,
+                sq = sq or wo and wo:getSquare() or nil }
             got = got + k
         end
         return got >= n
     end
     local inv, tag = player:getInventory(), USE_TAG[key]
-    local list
-    if not tag then
-        list = inv:getAllTypeRecurse(key)
-    elseif ItemTag[tag] ~= nil then
-        list = inv:getAllTagRecurse(ItemTag[tag], ArrayList.new())
+    local tagObj = tag and ItemTag[tag]
+    if tag and tagObj == nil then return out, got end
+    local list = tag and inv:getAllTagRecurse(tagObj, ArrayList.new()) or inv:getAllTypeRecurse(key)
+    for i = 0, list:size() - 1 do
+        if take(list:get(i), nil, nil, nil) then return out, got end
     end
-    for i = 0, (list and list:size() or 0) - 1 do
-        if take(list:get(i)) then return out, got end
-    end
-    eachGround(player, function(_, item) return isUse(key, item) and take(item) end)
+    local done = false
+    eachGround(player, function(wo, item)
+        done = isUse(key, item) and take(item, wo, nil, nil)
+        return done
+    end)
+    if done or carried then return out, got end
+    eachBox(player, function(c, o, sq)
+        local l = tag and c:getAllTag(tagObj, ArrayList.new()) or c:getAllType(key)
+        for i = 0, l:size() - 1 do
+            if take(l:get(i), nil, o, sq) then return true end
+        end
+    end)
     return out, got
 end
 
--- cost＝Cost.sum 的結果。回 plan，或 nil, missing（fullType → 還差幾個；耗材 use:鍵 → 還差幾次）, tools（缺的 ItemTag 欄位名）
+local function anyShort(short)
+    for _, k in pairs(short) do if k > 0 then return true end end
+    return false
+end
+
+-- cost＝Cost.sum 的結果。回 plan，或 nil, missing（fullType → 還差幾個；耗材 use:鍵 → 還差幾次）, tools（缺的 ItemTag 欄位名）。
+-- plan.from 記下每一件（take、boxes）在哪個容器（家具容器的另記家具 o 與格子 sq）、地上的在哪一格，給 held 重驗、log 用
 function Materials.plan(player, cost)
     local inv = player:getInventory()
     local missingTools = Materials.missingTools(player, cost.tools)
-    local take, short, anyShort = {}, {}, false
+    local take, from, short, nearby = {}, {}, {}, false
+    local function keep(into, item, o, sq)
+        into[#into + 1] = item
+        from[#from + 1] = { item = item, c = item:getContainer(), o = o, sq = sq }
+        nearby = nearby or o ~= nil
+    end
     for ft, n in pairs(cost.items) do
         local got = inv:getSomeTypeEvalRecurse(ft, usable, n)
-        for i = 0, got:size() - 1 do take[#take + 1] = got:get(i) end
-        if got:size() < n then
-            short[ft] = n - got:size()
-            anyShort = true
-        end
+        for i = 0, got:size() - 1 do keep(take, got:get(i), nil, nil) end
+        if got:size() < n then short[ft] = n - got:size() end
     end
     local ground, boxes, left = {}, {}, 0
-    if anyShort then
+    if anyShort(short) then
         local want = {}
         for ft, k in pairs(short) do want[ft] = k end
         for ft, list in pairs(groundItems(player, want)) do
-            for _, wo in ipairs(list) do ground[#ground + 1] = wo end
+            for _, wo in ipairs(list) do
+                ground[#ground + 1] = wo
+                from[#from + 1] = { wo = wo, sq = wo:getSquare() }
+            end
             short[ft] = short[ft] - #list
         end
         local nails = short[NAILS]
         if nails and nails > 0 then
             local got = inv:getSomeTypeEvalRecurse(NAILS_BOX, usable, math.ceil(nails / PER_BOX))
-            for i = 0, got:size() - 1 do boxes[#boxes + 1] = got:get(i) end
-            local opened = #boxes * PER_BOX
-            if opened >= nails then left = opened - nails end
-            short[NAILS] = nails - opened
+            for i = 0, got:size() - 1 do keep(boxes, got:get(i), nil, nil) end
+            short[NAILS] = nails - got:size() * PER_BOX
         end
     end
+    -- 旁邊的容器（eachBox 的順序）：先拿同種物品，釘子還不夠再拆容器裡的釘子盒
+    if anyShort(short) then
+        eachBox(player, function(c, o, sq)
+            for ft, k in pairs(short) do
+                if k > 0 then
+                    local got = c:getSomeTypeEval(ft, usable, k)
+                    for i = 0, got:size() - 1 do keep(take, got:get(i), o, sq) end
+                    short[ft] = k - got:size()
+                end
+            end
+            return not anyShort(short)
+        end)
+    end
+    if (short[NAILS] or 0) > 0 then
+        eachBox(player, function(c, o, sq)
+            local got = c:getSomeTypeEval(NAILS_BOX, usable, math.ceil(short[NAILS] / PER_BOX))
+            for i = 0, got:size() - 1 do keep(boxes, got:get(i), o, sq) end
+            short[NAILS] = short[NAILS] - got:size() * PER_BOX
+            return short[NAILS] <= 0
+        end)
+    end
+    if (short[NAILS] or 0) < 0 then left = -short[NAILS] end -- 拆開的盒子用剩的釘子
     local missing
     for ft, k in pairs(short) do
         if k > 0 then
@@ -189,15 +274,64 @@ function Materials.plan(player, cost)
     end
     local uses = {}
     for key, n in pairs(cost.uses or EMPTY) do
-        local found, got = findUses(player, key, n)
-        for _, u in ipairs(found) do uses[#uses + 1] = u end
+        local found, got = findUses(player, key, n, nil)
+        for _, u in ipairs(found) do
+            uses[#uses + 1] = u
+            nearby = nearby or u.o ~= nil
+        end
         if got < n then
             missing = missing or {}
             missing[USE .. key] = n - got
         end
     end
     if missing or missingTools then return nil, missing, missingTools end
-    return { take = take, ground = ground, boxes = boxes, left = left, uses = uses }
+    return { take = take, ground = ground, boxes = boxes, left = left, uses = uses, from = from, nearby = nearby }
+end
+
+-- 那一件還在 plan 找到它的地方嗎：地上的還在那一格；容器裡的還在那個容器，家具容器的那件家具也還在格上
+local function there(e)
+    if e.wo then return e.sq ~= nil and e.sq:getWorldObjects():contains(e.wo) end
+    return e.item:getContainer() == e.c and (e.o == nil or e.o:getObjectIndex() ~= -1)
+end
+
+-- plan 找到的每一件此刻都還在原處、耗材次數還夠嗎。Server.complete 在物件放好、舊的拆掉之後，扣料之前問：
+-- 不成立就撤回這一項、回缺料，不會蓋了沒扣，也不會扣到別處的東西
+function Materials.held(plan)
+    for _, e in ipairs(plan.from) do
+        if not there(e) then return false end
+    end
+    for _, u in ipairs(plan.uses) do
+        if not there(u) or u.item:getCurrentUses() < u.n then return false end
+    end
+    return true
+end
+
+-- 從旁邊容器拿的（伺服器 log 用）："x,y,z:fullTypexN+...;..."，格子與種類都照拿的順序；沒有回 ""
+function Materials.boxLine(plan)
+    local order, at = {}, {}
+    local function add(sq, ft, n)
+        local k = sq:getX() .. "," .. sq:getY() .. "," .. sq:getZ()
+        local t = at[k]
+        if not t then
+            t = { keys = {}, n = {} }
+            at[k], order[#order + 1] = t, k
+        end
+        if not t.n[ft] then t.keys[#t.keys + 1] = ft end
+        t.n[ft] = (t.n[ft] or 0) + n
+    end
+    for _, e in ipairs(plan.from) do
+        if e.o then add(e.sq, e.item:getFullType(), 1) end
+    end
+    for _, u in ipairs(plan.uses) do
+        if u.o then add(u.sq, USE .. u.item:getFullType(), u.n) end
+    end
+    local parts = {}
+    for i, k in ipairs(order) do
+        local t, list = at[k], {}
+        for j, ft in ipairs(t.keys) do list[j] = ft .. "x" .. t.n[ft] end
+        parts[i] = k .. ":" .. table.concat(list, "+")
+    end
+    return table.concat(parts, ";")
 end
 
 -- 建造作弊（不扣料、不要工具）。多人兩端都只認 isBuildCheat：伺服器上要 UseBuildCheat 能力才開得了
@@ -210,24 +344,36 @@ function Materials.cheat(player)
 end
 
 -- 玩家此刻可用材料的摘要（客戶端預覽、目錄變暗用；不動任何東西）。和 plan 同一套找法：背包（含袋子）＋周圍 3×3
--- 走得到、可拿的地上物品，Base.Nails 另加背包裡的釘子盒每盒 100 根。
+-- 走得到、可拿的地上物品＋旁邊可拿的家具容器（頂層），Base.Nails 另加背包與容器裡的釘子盒每盒 100 根。
 -- S.items[fullType]＝數量、S.uses[耗材鍵]＝次數、S.tools[ItemTag 欄位名]＝true|false、S.levels[技能 ID]＝等級（硬核
 -- 「需要技能」，Check.affordable 讀），都是第一次讀到才查（每種一次 Java 查詢，之後讀表），所以 pairs(S.items) 只列出
--- 查過的種類。S.cheat＝建造作弊（Materials.cheat；伺服器不扣料，Check 看它）。
+-- 查過的種類。S.parts[fullType]＝{ 身上, 地上, 旁邊的容器 }（讀過 S.items 那一種才有）。S.cheat＝建造作弊
+-- （Materials.cheat；伺服器不扣料，Check 看它）。容器清單第一次讀材料時走一次，之後每種材料每個容器一次 Java 查詢。
+-- 第二個參數 carried＝true：不算旁邊的容器（照圖蓋挑批：蓋的位置不一定搆得到現在旁邊的箱子，它照自己的材料箱去拿）。
 -- 背包用 getCountTypeEvalRecurse：和 plan 的 getSomeTypeEvalRecurse 走同一套遞迴、同一個 predicate
--- （ItemContainer.java:1315-1348,1364-1391,1405-1408,1483-1486）。
-function Materials.summary(player)
+-- （ItemContainer.java:1315-1348,1364-1391,1405-1408,1483-1486）；容器用不遞迴的 getCountTypeEval／getSomeTypeEval。
+function Materials.summary(player, ...)
+    local carried = ...
     local inv = player:getInventory()
-    local ground
+    local ground, boxes
+    local parts = {}
     local items = setmetatable({}, { __index = function(t, ft)
         ground = ground or groundCounts(player)
-        local n = inv:getCountTypeEvalRecurse(ft, usable) + (ground[ft] or 0)
-        if ft == NAILS then n = n + inv:getCountTypeEvalRecurse(NAILS_BOX, usable) * PER_BOX end
+        boxes = boxes or (carried and EMPTY or boxList(player))
+        local mine, box = inv:getCountTypeEvalRecurse(ft, usable), 0
+        for _, c in ipairs(boxes) do box = box + c:getCountTypeEval(ft, usable) end
+        if ft == NAILS then
+            mine = mine + inv:getCountTypeEvalRecurse(NAILS_BOX, usable) * PER_BOX
+            for _, c in ipairs(boxes) do box = box + c:getCountTypeEval(NAILS_BOX, usable) * PER_BOX end
+        end
+        local floor = ground[ft] or 0
+        parts[ft] = { mine, floor, box }
+        local n = mine + floor + box
         rawset(t, ft, n)
         return n
     end })
     local uses = setmetatable({}, { __index = function(t, key)
-        local _, n = findUses(player, key, math.huge)
+        local _, n = findUses(player, key, math.huge, carried)
         rawset(t, key, n)
         return n
     end })
@@ -241,7 +387,23 @@ function Materials.summary(player)
         rawset(t, perk, v)
         return v
     end })
-    return { items = items, uses = uses, tools = tools, levels = levels, cheat = Materials.cheat(player), player = player }
+    return { items = items, uses = uses, tools = tools, levels = levels, parts = parts, cheat = Materials.cheat(player),
+        player = player }
+end
+
+-- 拖曳預覽用掉的材料（摘要 S 與照順序扣過的副本 work 的差）裡，身上與地上不夠、要從旁邊容器拿的：fullType → 數量；
+-- 沒有回 nil。照 plan 的順序（身上 → 地上 → 容器）
+function Materials.fromBoxes(S, work)
+    local out
+    for ft, left in pairs(work.items) do
+        local p = S.parts[ft]
+        local n = p and math.min(S.items[ft] - left - p[1] - p[2], p[3]) or 0
+        if n > 0 then
+            out = out or {}
+            out[ft] = n
+        end
+    end
+    return out
 end
 
 -- 兩份摘要對已經查過的東西一樣嗎：只比 a 查過的種類、耗材、工具與技能等級（b 照樣懶查）。介面用它判斷要不要清掉
@@ -327,10 +489,15 @@ function Materials.consume(player, plan)
         sendAddItemsToContainer(inv, inv:AddItems(NAILS, plan.left))
     end
     local uses = plan.uses or EMPTY
-    for _, u in ipairs(uses) do buildUtil.useDrainable(u.item, u.n) end
-    -- 單機地上的少了，物品欄的「地上」要重畫（ISBuildUtil.lua:290-296）；MP 由移除封包觸發 OnContainerUpdate
-    -- （RemoveItemFromSquarePacket.java:83-94）
-    if (#plan.ground > 0 or #uses > 0) and not isServer() and ISInventoryPage then ISInventoryPage.dirtyUI() end
+    for _, u in ipairs(uses) do
+        buildUtil.useDrainable(u.item, u.n)
+        -- 家具容器裡用掉一部分的：UseAndSync 只同步玩家身上的（DrainableComboItem.java:388-398），另照所在格送給附近的客戶端
+        -- （GameServer.java:3172-3200）；用完換空桶的 UseAndSync 自己送（sendReplaceItemInContainer，GameServer.java:2463-2485）
+        if u.o and u.item:getContainer() then sendItemStats(u.item) end
+    end
+    -- 單機地上、旁邊容器的少了，物品欄要重畫（ISBuildUtil.lua:290-296）；MP 由移除封包觸發 OnContainerUpdate
+    -- （RemoveItemFromSquarePacket.java:83-94；容器的 sendRemoveItemFromContainer 對家具容器送給附近的客戶端，GameServer.java:2487-2503）
+    if (#plan.ground > 0 or #uses > 0 or plan.nearby) and not isServer() and ISInventoryPage then ISInventoryPage.dirtyUI() end
 end
 
 return Materials
