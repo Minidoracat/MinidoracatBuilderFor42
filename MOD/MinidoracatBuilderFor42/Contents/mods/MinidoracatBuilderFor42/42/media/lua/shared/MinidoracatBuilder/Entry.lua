@@ -111,6 +111,7 @@ local function setCache()
     end
 end
 local disabledSources, disabledTilesets = setCache(), setCache()
+Entry.setCache = setCache -- Policy 的只給管理員、開放清單同一種寫法
 
 -- 規則版本＋會改變判斷的設定。兩端都從 SandboxVars 算（客戶端連線時伺服器整包推送，之後改了也即時轉送），
 -- 不必另外傳。只用來給玩家看得懂的錯誤，不是安全機制：伺服器照樣每格重算。
@@ -122,7 +123,9 @@ function Entry.digest()
     for i, k in ipairs(Entry.KINDS) do bits[i] = Entry.kindOn(k, s) and "1" or "0" end
     local raw = table.concat({ tostring(s.CostMultiplier or 1), tostring(s.WhereCanBuild or 1),
         s.DisabledSources or "", s.DisabledTilesets or "", table.concat(bits),
-        tostring(s.RequireSkill == true), tostring(s.RecipeMaterials == true) }, "|")
+        tostring(s.RequireSkill == true), tostring(s.RecipeMaterials == true),
+        s.AdminKinds or "", s.AdminSources or "", s.AdminTilesets or "", s.OpenTilesets or "",
+        tostring(s.NewTilesets or 1), s.Items or "" }, "|")
     if raw ~= lastRaw then
         local h = 5381
         for i = 1, #raw do h = (h * 33 + raw:byte(i)) % 2147483647 end
@@ -139,8 +142,9 @@ function Entry.sprite(name)
     return named:get(name)
 end
 
--- 回 entry＝{ name, spr, kind, tileset, num, mod }，或 nil＋原因碼（UNKNOWN／UNSUPPORTED／DISABLED；挖掘開著、土牆圖塊補丁
--- 沒生效時 DIG_PATCH，Basement.patched：說真正的原因，不說「管理員關掉了」）
+-- 回 entry＝{ name, spr, kind, tileset, num, mod, admin }，或 nil＋原因碼（UNKNOWN／UNSUPPORTED／DISABLED；挖掘開著、土牆圖塊補丁
+-- 沒生效時 DIG_PATCH，Basement.patched：說真正的原因，不說「管理員關掉了」）。admin＝只給管理員蓋（Policy.tier；
+-- 回填照 WhoCanFill，不分級）；單張關掉的（Items 的 off）也回 DISABLED
 function Entry.resolve(name)
     local spr = Entry.sprite(name)
     if not spr then return nil, "UNKNOWN" end
@@ -173,8 +177,14 @@ function Entry.resolve(name)
         or not on then
         return nil, "DISABLED"
     end
+    local admin
+    if name ~= Entry.DIG_FILL then
+        local tier = MinidoracatBuilder.Policy.tier(name, kind, tileset, mod, s)
+        if tier == "off" then return nil, "DISABLED" end
+        admin = tier == "admin" or nil
+    end
     if kind == "dig" and not MinidoracatBuilder.Basement.patched() then return nil, "DIG_PATCH" end
-    return { name = name, spr = spr, kind = kind, tileset = tileset, num = tonumber(num), mod = mod }
+    return { name = name, spr = spr, kind = kind, tileset = tileset, num = tonumber(num), mod = mod, admin = admin }
 end
 
 -- 回填列不列給這位玩家（建造視窗、右鍵「回填整座」）：照伺服器 Entry.resolve 與 Server.notAllowed 的 WhoCanFill，不看
@@ -329,8 +339,8 @@ end
 -- 這個名稱為什麼不能蓋、該改找哪一張（建造視窗搜完整圖塊名、右鍵挑圖塊用）。回 code, arg, alt：
 --   code＝原因碼（IGUI_MBLD_Why_<碼>；nil＝能蓋）：UNKNOWN 沒有這張圖、Rules.kindOf 的碼、UNSUPPORTED 不能蓋的種類、
 --     PART 多格的其他格（車庫門、雙開門、坡道的其他片也是）、STAIRS_SET 湊不成三格的樓梯片、DOOR_SET 湊不成整組的車庫門、
---     雙開門、RAMP_SET 湊不成整組的坡道片、DISABLED_KIND／DISABLED_SOURCE／DISABLED_TILESET 管理員關掉的、
---     DIG_PATCH 土牆圖塊補丁沒生效
+--     雙開門、RAMP_SET 湊不成整組的坡道片、DISABLED_KIND／DISABLED_SOURCE／DISABLED_TILESET／DISABLED_ITEM 管理員關掉的
+--     （DISABLED_ITEM：Items 單張寫 off）、DIG_PATCH 土牆圖塊補丁沒生效
 --   arg＝說明裡的名稱：建造配方（EntityScriptName）、種類 ID、MOD ID 或 tileset
 --   alt＝同一件東西能蓋的那一張（開著的門、窗的狀態圖、拉上的窗簾、疊放圖、多格的原點、樓梯的底片、車庫門頭片與雙開門
 --     第 1 片、坡道的頭片），能蓋才給。
@@ -363,6 +373,8 @@ function Entry.why(name, ...)
             code, arg = "DISABLED_KIND", kind
         elseif disabledTilesets(s.DisabledTilesets)[tileset] then
             code, arg = "DISABLED_TILESET", tileset
+        elseif (MinidoracatBuilder.Policy.item(name, s) or {}).who == "off" then
+            code = "DISABLED_ITEM"
         else
             code, arg = "DISABLED_SOURCE", Sources.map()[Sources.fileOf(spr:getID())]
         end

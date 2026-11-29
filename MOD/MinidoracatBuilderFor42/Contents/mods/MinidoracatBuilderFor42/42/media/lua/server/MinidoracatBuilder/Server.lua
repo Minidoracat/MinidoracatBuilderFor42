@@ -73,10 +73,7 @@ end
 local setting = Check.setting
 
 -- 單機的本機玩家就是主機，算管理員；伺服器問連線的角色能力（UseBuildCheat：能開建造作弊的就是建造的管理員）
-local function isAdmin(player)
-    if not isServer() then return true end
-    return Capability ~= nil and checkPermissions(player, Capability.UseBuildCheat) == true
-end
+local isAdmin = MinidoracatBuilder.Policy.isAdmin
 
 -- 誰能用（沙盒 Enabled、WhoCanUse）；e＝項目名稱（選填），回填另看 WhoCanFill（1 和拆除一樣、2 只有管理員、3 關閉）。
 -- 回原因碼或 nil
@@ -177,6 +174,8 @@ function Server.intent(player, args)
     if #anchors == 0 then return Server.refuse(player, n, 0, "BAD_REQUEST") end
     local entry, code = Entry.resolve(args.e)
     if not entry then return Server.refuse(player, n, 0, code) end
+    -- 只給管理員蓋的（Policy.tier）：收請求時就擋，complete 時 Check.item 照樣重查
+    if MinidoracatBuilder.Policy.locked(entry, player) then return Server.refuse(player, n, 0, "ADMIN_ONLY") end
     local garage = entry.kind == "door" and Entry.doorSet(entry.spr)
     garage = garage and garage.garage
     if garage then
