@@ -951,7 +951,7 @@
   "IGUI_MBLD_Indoor_Upper": "%1 deles estão abertos mais acima (pé-direito alto ou um cômodo em cima): verifique desse andar ou coloque um piso para cobri-los",
   "IGUI_MBLD_Indoor_FixHint": "\"Completar teto\" adiciona os quadrados que faltam ao projeto, marcados no andar de cima; os materiais só são gastos ao construir pelo projeto, e Desfazer remove tudo de uma vez",
   "IGUI_MBLD_Indoor_Big": "Esta área passa de %1 quadrados e não é verificada quadrado por quadrado. Divida-a com paredes e verifique de novo",
-  "IGUI_MBLD_Indoor_Under": "Subsolo: porões cavados com esta ferramenta sempre contam como interior",
+  "IGUI_MBLD_Indoor_Under": "Porão cavado com o Build Anything: conta como interior",
   "IGUI_MBLD_Indoor_Rule": "Em jogo individual, um cômodo com paredes conta como ambiente fechado com pelo menos metade coberta; em servidores multijogador e em cômodos encostados a edifícios do mapa é preciso cobrir todos os quadrados.",
   "IGUI_MBLD_Indoor_Note": "Um teto é um piso invisível em que se pode andar pelo andar de cima, como os tetos que o Assistente de telhado adiciona. Ampliações não têm luminária de teto vanilla; use as luzes do Build Anything ligadas a um gerador.",
   "IGUI_MBLD_Indoor_Fix": "Completar teto (%1)",
@@ -1010,5 +1010,9 @@
   "IGUI_MBLD_From_Ground": "No chão %1",
   "IGUI_MBLD_From_Boxes": "Contentores próximos %1",
   "IGUI_MBLD_From_BoxRule": "Contentores próximos: as casas à tua volta, ao teu alcance e sem fechadura.",
-  "IGUI_MBLD_From_BoxUse": "Vai usar dos contentores próximos: %1"
+  "IGUI_MBLD_From_BoxUse": "Vai usar dos contentores próximos: %1",
+  "IGUI_MBLD_Indoor_UnderRoom": "Cômodo subterrâneo (do mapa ou de outro mod): conta como interior",
+  "IGUI_MBLD_Indoor_UnderWait": "Acabou de ser cavado com o Build Anything e ainda não foi registrado como cômodo: por enquanto não conta como interior. Pare de cavar por uns 10 segundos e verifique de novo",
+  "IGUI_MBLD_Indoor_UnderNot": "Não é um porão do Build Anything nem faz parte de um cômodo: não conta como interior",
+  "IGUI_MBLD_Indoor_UnderAdopt": "Para contar como interior, cave um quadrado ao lado com o Build Anything. Os quadrados subterrâneos conectados que têm piso entram no porão do Build Anything (até %1 quadrados no total)"
 }

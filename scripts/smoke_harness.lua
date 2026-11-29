@@ -34425,9 +34425,26 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
         and has(Lo, "IGUI_MBLD_Indoor_Open_Sky") and not has(Lo, "IGUI_MBLD_Indoor_FillAll")
         and has(Lo, "IGUI_MBLD_Indoor_Crop_Out"),
         "室內檢查：沒圍起來：說要連成一圈、不寫蓋住格數、露天、作物照屋外")
-    -- 地下：不查區域（引擎 z<0 越界）
-    local okU, Lu = pcall(function() return Indoor.lines(Indoor.check(cell(195, 195, -1))) end)
-    check(okU and #Lu == 1 and Lu[1].s == "IGUI_MBLD_Indoor_Under", "室內檢查：地下一層不查區域，只寫一句（" .. tostring(Lu) .. "）")
+    -- 地下：不查區域（引擎 z<0 越界），只看這一格：房間與房名、本工具的地下室集合（Basement.has）、地板。
+    -- 195＝本工具登錄好的（含接手後的）、196＝別的 MOD 開著時它的房間、197＝在集合裡還沒登錄（延後批次）、
+    -- 198＝Basement Building 停用後留下的（沒房間、有地板、不在集合）、199＝更深一層
+    local Bs = B.Basement
+    local keepHas = Bs.has
+    Bs.has = function(x, y, z) return z == -1 and y == 195 and (x == 195 or x == 197) end
+    local function under(x, z, o) return Indoor.lines(Indoor.check(cell(x, 195, z, o))) end
+    local okU, Lu, Lr, Lw, Lbd, Ld = pcall(function()
+        return under(195, -1, { floor = {}, mapRoom = Bs.ROOM }), under(196, -1, { floor = {}, mapRoom = "aparosa_basementdig" }),
+            under(197, -1, { floor = {} }), under(198, -1, { floor = {} }), under(199, -2, { floor = {} })
+    end)
+    Bs.has = keepHas
+    check(okU and #Lu == 1 and has(Lu, "IGUI_MBLD_Indoor_Under") == "ok" and #Lr == 1 and has(Lr, "IGUI_MBLD_Indoor_UnderRoom") == "ok"
+        and #Lw == 1 and has(Lw, "IGUI_MBLD_Indoor_UnderWait") == "note",
+        "室內檢查（地下）：本工具的房間（含接手後）算室內；別的地下房間算室內；在集合裡還沒登錄的說暫時不算、停手再查（" .. tostring(Lu) .. "）")
+    check(okU and has(Lbd, "IGUI_MBLD_Indoor_UnderNot") == "bad" and has(Lbd, "IGUI_MBLD_Indoor_UnderAdopt") == "note"
+        and not has(Lbd, "IGUI_MBLD_Indoor_Under") and not has(Lbd, "IGUI_MBLD_Indoor_UnderRoom")
+        and has(Ld, "IGUI_MBLD_Indoor_UnderNot") == "bad" and not has(Ld, "IGUI_MBLD_Indoor_UnderAdopt")
+        and not has(Lu, "IGUI_MBLD_Indoor_UnderAdopt") and not has(Lw, "IGUI_MBLD_Indoor_UnderNot"),
+        "反面：別的 MOD 停用後留下的地下格（沒房間、有地板）說不算室內＋在旁邊挖一格收進來，不說算室內；更深一層不教收；本工具的格不出這兩句")
     -- 太大：不逐格查
     regions["196,196,0"] = region(11, true, Indoor.MAX + 1, 0)
     local rb = Indoor.check(cell(196, 196, 0, { floor = {}, st = "open" }))

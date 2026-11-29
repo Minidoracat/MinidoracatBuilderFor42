@@ -951,7 +951,7 @@
   "IGUI_MBLD_Indoor_Upper": "%1 de ellas tienen el hueco más arriba (techo alto o una habitación encima): revisa desde ese piso o pon un suelo para taparlas",
   "IGUI_MBLD_Indoor_FixHint": "\"Completar cielorraso\" añade las casillas que faltan al plano, marcadas en el nivel de arriba; los materiales solo se usan al construir según el plano, y Deshacer las quita todas de una vez",
   "IGUI_MBLD_Indoor_Big": "Esta zona supera las %1 casillas y no se comprueba casilla por casilla. Divídela con paredes y vuelve a comprobar",
-  "IGUI_MBLD_Indoor_Under": "Bajo tierra: los sótanos excavados con esta herramienta siempre cuentan como interior",
+  "IGUI_MBLD_Indoor_Under": "Sótano excavado con Build Anything: cuenta como interior",
   "IGUI_MBLD_Indoor_Rule": "En un jugador, una habitación cerrada cuenta como interior con al menos la mitad cubierta; en servidores multijugador y en habitaciones pegadas a edificios del mapa hay que cubrir todas las casillas",
   "IGUI_MBLD_Indoor_Note": "Un cielorraso es un suelo invisible por el que se puede caminar desde el nivel de arriba, como los cielorrasos que añade el Asistente de techos. Las ampliaciones no tienen lámpara de techo vanilla; usa las luces de Build Anything conectadas a un generador.",
   "IGUI_MBLD_Indoor_Fix": "Completar cielorraso (%1)",
@@ -1010,5 +1010,9 @@
   "IGUI_MBLD_From_Ground": "En el suelo %1",
   "IGUI_MBLD_From_Boxes": "Contenedores cercanos %1",
   "IGUI_MBLD_From_BoxRule": "Contenedores cercanos: las casillas a tu alrededor, accesibles y sin cerrojo.",
-  "IGUI_MBLD_From_BoxUse": "Usará de contenedores cercanos: %1"
+  "IGUI_MBLD_From_BoxUse": "Usará de contenedores cercanos: %1",
+  "IGUI_MBLD_Indoor_UnderRoom": "Sala subterránea (del mapa o de otro mod): cuenta como interior",
+  "IGUI_MBLD_Indoor_UnderWait": "Recién excavado con Build Anything y aún sin registrar como sala: por ahora no cuenta como interior. Deja de excavar unos 10 segundos y vuelve a comprobar",
+  "IGUI_MBLD_Indoor_UnderNot": "No es un sótano de Build Anything ni forma parte de una sala: no cuenta como interior",
+  "IGUI_MBLD_Indoor_UnderAdopt": "Para que cuente como interior, excava una casilla al lado con Build Anything. Las casillas subterráneas conectadas que tengan suelo se suman al sótano de Build Anything (hasta %1 casillas en total)"
 }

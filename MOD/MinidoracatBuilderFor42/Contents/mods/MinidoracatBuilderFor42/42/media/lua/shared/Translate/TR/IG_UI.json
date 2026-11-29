@@ -951,7 +951,7 @@
   "IGUI_MBLD_Indoor_Upper": "Bunlardan %1 tanesinde açıklık daha yukarıda (yüksek tavan ya da üstte bir oda): o kattan kontrol et ya da üstünü zeminle kapat",
   "IGUI_MBLD_Indoor_FixHint": "\"Tavanı tamamla\" eksik kareleri plana ekler ve bir üst katta işaretler; malzeme yalnızca plana göre inşa ederken harcanır, Geri al hepsini birden kaldırır",
   "IGUI_MBLD_Indoor_Big": "Bu alan %1 kareden büyük, kare kare kontrol edilmez. Duvarlarla küçük parçalara böl ve yeniden kontrol et",
-  "IGUI_MBLD_Indoor_Under": "Yer altı: bu araçla kazılan bodrumlar her zaman iç mekân sayılır",
+  "IGUI_MBLD_Indoor_Under": "Build Anything ile kazılmış bodrum: iç mekân sayılır",
   "IGUI_MBLD_Indoor_Rule": "Tek oyunculuda kapalı bir oda en az yarısı örtülünce iç mekân sayılır; çok oyunculu sunucularda ve harita binalarına bitişik odalarda her karenin örtülmesi gerekir",
   "IGUI_MBLD_Indoor_Note": "Tavan, üst kattan üzerinde yürünebilen görünmez bir zemindir; Çatı Yardımcısı'nın eklediği tavanlar gibi. Ek odalarda oyunun tavan lambası yok; jeneratöre bağlı Build Anything lambalarını kullan.",
   "IGUI_MBLD_Indoor_Fix": "Tavanı tamamla (%1)",
@@ -1010,5 +1010,9 @@
   "IGUI_MBLD_From_Ground": "Yerde %1",
   "IGUI_MBLD_From_Boxes": "Yakındaki kaplar %1",
   "IGUI_MBLD_From_BoxRule": "Yakındaki kaplar: çevrendeki kareler, ulaşılabilir ve kilitsiz.",
-  "IGUI_MBLD_From_BoxUse": "Yakındaki kaplardan kullanılacak: %1"
+  "IGUI_MBLD_From_BoxUse": "Yakındaki kaplardan kullanılacak: %1",
+  "IGUI_MBLD_Indoor_UnderRoom": "Yer altı odası (haritadan ya da başka bir moddan): iç mekân sayılır",
+  "IGUI_MBLD_Indoor_UnderWait": "Build Anything ile yeni kazıldı, henüz oda olarak kaydedilmedi: şimdilik iç mekân sayılmaz. Yaklaşık 10 saniye kazmayı bırakıp yeniden kontrol et",
+  "IGUI_MBLD_Indoor_UnderNot": "Build Anything bodrumu değil, bir odanın parçası da değil: iç mekân sayılmaz",
+  "IGUI_MBLD_Indoor_UnderAdopt": "İç mekân sayılması için yanına Build Anything ile bir kare kazıp bağla. Bağlı ve zemini olan yer altı kareleri Build Anything bodrumuna katılır (toplam en fazla %1 kare)"
 }

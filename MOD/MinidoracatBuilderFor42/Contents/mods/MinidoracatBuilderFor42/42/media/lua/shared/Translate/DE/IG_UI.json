@@ -951,7 +951,7 @@
   "IGUI_MBLD_Indoor_Upper": "Bei %1 davon liegt die Lücke weiter oben (hohe Decke oder Raum darüber): prüf von dieser Etage aus oder leg einen Boden darüber",
   "IGUI_MBLD_Indoor_FixHint": "„Decke ergänzen“ trägt die fehlenden Felder in den Bauplan ein und markiert sie eine Etage höher; Material wird erst beim Bauen nach Plan verbraucht, „Zurück“ nimmt alles auf einmal zurück",
   "IGUI_MBLD_Indoor_Big": "Dieser Bereich hat mehr als %1 Felder und wird nicht Feld für Feld geprüft. Teil ihn mit Wänden kleiner auf und prüf noch einmal",
-  "IGUI_MBLD_Indoor_Under": "Unter der Erde: Mit diesem Werkzeug gegrabene Keller zählen immer als drinnen",
+  "IGUI_MBLD_Indoor_Under": "Mit Build Anything gegrabener Keller: zählt als drinnen",
   "IGUI_MBLD_Indoor_Rule": "Ein geschlossener Raum zählt im Einzelspieler als drinnen, wenn mindestens die Hälfte bedeckt ist; auf Mehrspieler-Servern und bei Räumen an Kartengebäuden muss jedes Feld bedeckt sein.",
   "IGUI_MBLD_Indoor_Note": "Eine Decke ist ein unsichtbarer Boden, auf dem man von der Etage darüber gehen kann, wie die Decken des Dach-Assistenten. Anbauten haben keine Vanilla-Deckenlampe; nimm Lampen von Build Anything an einem Generator.",
   "IGUI_MBLD_Indoor_Fix": "Decke ergänzen (%1)",
@@ -1010,5 +1010,9 @@
   "IGUI_MBLD_From_Ground": "Boden %1",
   "IGUI_MBLD_From_Boxes": "Behälter in der Nähe %1",
   "IGUI_MBLD_From_BoxRule": "Behälter in der Nähe: die Felder direkt um dich, erreichbar und nicht abgeschlossen.",
-  "IGUI_MBLD_From_BoxUse": "Nimmt aus Behältern in der Nähe: %1"
+  "IGUI_MBLD_From_BoxUse": "Nimmt aus Behältern in der Nähe: %1",
+  "IGUI_MBLD_Indoor_UnderRoom": "Unterirdischer Raum (von der Karte oder einer anderen Mod): zählt als drinnen",
+  "IGUI_MBLD_Indoor_UnderWait": "Gerade mit Build Anything gegraben und noch nicht als Raum eingetragen: zählt vorerst nicht als drinnen. Hör etwa 10 Sekunden auf zu graben und prüf dann noch einmal",
+  "IGUI_MBLD_Indoor_UnderNot": "Kein Keller von Build Anything und kein Teil eines Raums: zählt nicht als drinnen",
+  "IGUI_MBLD_Indoor_UnderAdopt": "Damit es als drinnen zählt, grab daneben ein Feld mit Build Anything. Verbundene unterirdische Felder mit Boden kommen zum Keller von Build Anything dazu (insgesamt bis zu %1 Felder)"
 }

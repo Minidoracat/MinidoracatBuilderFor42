@@ -951,7 +951,7 @@
   "IGUI_MBLD_Indoor_Upper": "其中 %1 格缺在更上面的楼层（挑高或楼上的房间）：到那一层查，或直接铺地板盖住",
   "IGUI_MBLD_Indoor_FixHint": "按「补封顶」把缺的格子加进蓝图、标在上一层；按图建造才扣材料，按撤销可以整批收回",
   "IGUI_MBLD_Indoor_Big": "这一区超过 %1 格，不逐格查：用墙隔小一点再查",
-  "IGUI_MBLD_Indoor_Under": "地下的楼层：本工具挖的地下室一律算室内",
+  "IGUI_MBLD_Indoor_Under": "自由建造挖的地下室：算室内",
   "IGUI_MBLD_Indoor_Rule": "墙围好的房间：单机盖住至少一半就算室内，多人服务器和贴着地图房子的房间要每一格都盖住",
   "IGUI_MBLD_Indoor_Note": "封顶是看不见的地板，上一层可以走上去，和屋顶助手补的天花板一样。扩建的房间没有原版的顶灯，用自由建造的灯接发电机。",
   "IGUI_MBLD_Indoor_Fix": "补封顶（%1 格）",
@@ -1010,5 +1010,9 @@
   "IGUI_MBLD_From_Ground": "地上 %1",
   "IGUI_MBLD_From_Boxes": "旁边的箱子 %1",
   "IGUI_MBLD_From_BoxRule": "旁边的箱子：身边一圈、走得到、没上锁。",
-  "IGUI_MBLD_From_BoxUse": "会用旁边箱子里的：%1"
+  "IGUI_MBLD_From_BoxUse": "会用旁边箱子里的：%1",
+  "IGUI_MBLD_Indoor_UnderRoom": "地下的房间（地图或别的 MOD 的）：算室内",
+  "IGUI_MBLD_Indoor_UnderWait": "自由建造刚挖好、还没登记成房间：暂时不算室内。停手约 10 秒后再查一次",
+  "IGUI_MBLD_Indoor_UnderNot": "不是自由建造挖的地下室，也没有房间：不算室内",
+  "IGUI_MBLD_Indoor_UnderAdopt": "要让这里算室内：在旁边用自由建造挖一格连过去，相连、有地板的地下格会一起收进自由建造的地下室（整片最多 %1 格）"
 }
