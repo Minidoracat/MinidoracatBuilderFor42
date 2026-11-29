@@ -50,9 +50,12 @@ PlanCheck.WAIT_MS = 100 -- 「在等旁邊」的名單最多多久重算一次
 local cur
 local canonMemo, itemMemo, cellsMemo, memoDigest = {}, {}, {}, nil
 
--- 項目、認圖、佔地、成本的快取都照沙盒摘要（種類開關、停用來源與圖塊組、成本倍率）：摘要變了全部丟掉
+-- 自己能不能蓋只給管理員的（同 Policy.locked）；只有連線的客戶端要問角色，單機一律能
+local function isAdmin() return not isClient() or B.Policy.isAdmin(getSpecificPlayer(0)) end
+
+-- 項目、認圖、佔地、成本的快取都照沙盒摘要（種類開關、停用來源與圖塊組、成本倍率）與自己是不是管理員：變了全部丟掉
 local function syncMemo()
-    local dg = Entry.digest()
+    local dg = Entry.digest() .. (isAdmin() and "|admin" or "")
     if dg ~= memoDigest then
         canonMemo, itemMemo, cellsMemo, PlanCheck.costMemo, memoDigest = {}, {}, {}, {}, dg
     end
@@ -79,7 +82,8 @@ function PlanCheck.item(id)
         local r = R and R.get and R.get(id)
         if r then st = "ok" else st, code = "missing", "UNKNOWN" end
     elseif Entry.resolve(id) then
-        st = "ok"
+        -- 只給管理員而自己不是：歸「關掉」那組（同色、不另設圖例），細節碼 ADMIN_ONLY 給原因句
+        if Entry.resolve(id).admin and not isAdmin() then st, code = "off", "ADMIN_ONLY" else st = "ok" end
     elseif not Entry.sprite(id) then
         st, code = "missing", "UNKNOWN"
     else

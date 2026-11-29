@@ -361,6 +361,12 @@ function L.describe(s, all)
     end
     if noMod > 0 then add(getText("IGUI_MBLD_Imp_NoSource", tostring(noMod)), "textMuted") end
     if all or s.off > 0 then add(getText("IGUI_MBLD_Imp_Off", tostring(s.off)), s.off > 0 and "warning" or "textMuted") end
+    for _, r in ipairs(s.list) do -- 只給管理員的也歸「關掉」那組（PlanCheck.item），另外說明一句
+        if r.state == "off" and r.detail == "ADMIN_ONLY" then
+            add(getText("IGUI_MBLD_Why_ADMIN_ONLY"), "textMuted")
+            break
+        end
+    end
     if all or s.closed > 0 then
         add(getText("IGUI_MBLD_Imp_Closed", tostring(s.closed)), s.closed > 0 and "warning" or "textMuted")
         for _, r in ipairs(s.list) do -- 第一個有原因說明的那種（Entry.why 的碼，Window 的詳情同一套字串）

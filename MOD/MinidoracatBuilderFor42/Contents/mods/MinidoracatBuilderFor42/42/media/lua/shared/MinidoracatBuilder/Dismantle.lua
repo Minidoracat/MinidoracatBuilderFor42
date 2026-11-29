@@ -772,10 +772,11 @@ function Dismantle.lightRefund(obj, mats)
 end
 
 -- 客戶端預覽用的舊退料（伺服器照 Place.refundOf 算，見 Check.item）：拿得到退料表（buildMaterials）就用；拿不到
--- （一樓地板記在伺服器帳本、燈、家電）照現在的價（Cost.forCells × 沙盒倍率）扣電器費估。回 had, estimated（true＝估的）
+-- （一樓地板記在伺服器帳本、燈、家電）照現在的價（有逐項覆寫照覆寫，× 沙盒倍率）扣電器費估。回 had, estimated（true＝估的）
 function Dismantle.estimateRefund(obj, kind)
     if instanceof(obj, "IsoThumpable") and obj:hasBuildMaterials() then return obj:getBuildMaterials(), false end
-    local cost = Cost.forCells(kind, { obj:getSprite() }, Check.setting("CostMultiplier", 1))[1]
+    local spr = obj:getSprite()
+    local cost = MinidoracatBuilder.Policy.costs(kind, { spr }, Check.setting("CostMultiplier", 1), spr, spr:getName())[1]
     local had, fee = {}, cost.fee or {}
     for ft, n in pairs(cost.items) do
         local v = n - (fee[ft] or 0)

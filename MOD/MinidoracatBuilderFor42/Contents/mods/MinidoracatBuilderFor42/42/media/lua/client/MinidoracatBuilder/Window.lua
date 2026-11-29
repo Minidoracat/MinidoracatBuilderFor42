@@ -1163,9 +1163,9 @@ local function sameCost(a, b)
     return true
 end
 
--- 現在的價：Cost.forCells × 沙盒倍率（和詳情、伺服器同一份）；只收單格，取第一格
+-- 現在的價：照覆寫（Policy.costs）× 沙盒倍率（和詳情、伺服器同一份）；只收單格，取第一格
 local function priceOf(kind, spr, mult)
-    return Cost.forCells(kind, { spr }, mult)[1]
+    return B.Policy.costs(kind, { spr }, mult, spr, spr:getName())[1]
 end
 
 -- 這一項哪一面換得掉舊的那件：回朝向 0..4，或 nil。先比第 0 面的價：多數項目在這裡就淘汰，比找其他面便宜
