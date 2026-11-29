@@ -271,6 +271,10 @@ local function stackReplaced(p)
     return s ~= nil and (tonumber(s) or 0) ~= 0
 end
 
+-- 牆面裝飾細柱（walls_detailing_02_0..7；issue #8）：沒有屬性（4..7 只有 MaterialType=Stone），原本 NO_KIND。照疊圖蓋：
+-- 獨立物件、不佔格邊、不擋路、本工具拆除照退。不當柱子：柱子擋斜走、算轉角（Place 的 thumpable）。同一組其他圖不動
+local DETAIL_POST = {}
+for i = 0, 7 do DETAIL_POST["walls_detailing_02_" .. i] = true end
 -- 前面的種類都不符時：掛牆物、窗上物件、地面覆蓋、牆面疊圖、附著物、實心物件、疊圖、柱子；都不符就不列
 local function decor(name, p, mt)
     if mt == "WallObject" or p:has(WallOverlay) then return "wallObject" end
@@ -288,7 +292,7 @@ local function decor(name, p, mt)
         if stackReplaced(p) then return nil, "STACK" end
         return "solid"
     end
-    if p:has("TileOverlay") then return "overlay" end
+    if p:has("TileOverlay") or DETAIL_POST[name] then return "overlay" end
     -- 擋一條格邊卻不是牆的（只有 collideN／collideW 的欄杆收尾）不列（使用者 2026-10-31 選）：原生尋路只把帶牆旗標或轉角的
     -- 當成打得穿的邊（nativeCode/SquareUpdateTask.java:356-381），放下後殭屍不會規劃路線來打，圍得出打不壞的牆
     -- （E2E builder-place-1031z）。柱子一律不擋格邊，所以這條排在柱子前面

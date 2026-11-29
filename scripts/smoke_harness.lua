@@ -37632,6 +37632,16 @@ print("情境（1130 #7、#8）：沒寫 MaterialType 的照主材料 Material �
     check(only(rail.items, { [BAR] = 2 }) and tools(rail) == "BLOW_TORCH+WELDING_MASK" and skill("fence", "construction_01_39", {}) == "MetalWelding3"
         and only(c("fence", "construction_01_40", {}).items, { [PLANK] = 2, [NAILS] = 2 }),
         "工地管欄杆：鐵條 2、噴槍＋面罩、焊接 3；名單外照舊")
+
+    -- #8 牆面裝飾細柱 0..7 歸疊圖（4..7 帶 MaterialType=Stone），同組 _56 照舊不列、_8 起的附著物照舊
+    local function kindOf(name, o) return Rules.classify(spr(name, o)) end
+    local _, why56 = kindOf("walls_detailing_02_56", {})
+    check(kindOf("walls_detailing_02_0", {}) == "overlay" and kindOf("walls_detailing_02_3", {}) == "overlay"
+        and kindOf("walls_detailing_02_7", { keys = { MaterialType = "Stone" } }) == "overlay"
+        and why56 == "NO_KIND" and kindOf("walls_detailing_02_8", { flags = { "attachedW" } }) == "attached",
+        "牆面裝飾細柱 0–7：疊圖；_56 照舊 NO_KIND、附著物照舊")
+    local dp = c("overlay", "walls_detailing_02_5", { keys = { MaterialType = "Stone" } })
+    check(only(dp.items, { [PLANK] = 1, [NAILS] = 1 }) and tools(dp) == "HAMMER", "細柱照疊圖價：木板 1＋釘子 1、鐵鎚（磚石沒有疊圖價，照木頭）")
 end)()
 
 print()
