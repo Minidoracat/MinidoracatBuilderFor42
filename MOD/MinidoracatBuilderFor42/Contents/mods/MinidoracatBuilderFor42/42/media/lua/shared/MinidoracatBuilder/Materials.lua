@@ -50,26 +50,14 @@ local function eachGround(player, fn)
     end)
 end
 
--- 家族安全屋（MinidoracatSafehouse.v1）准不准拿這格的容器：API 有拿取位元就照它問；現在只有 USE／MOVE／BUILD／FARM，
--- 分不出能不能拿，所以那格在安全屋裡就只給屋主拿。沒裝那個 MOD 只照原版（eachSquare）
-local TAKE_OPTS = { label = "MinidoracatBuilder:take", preview = true }
-local function familyAllows(player, sq)
-    local api = MinidoracatSafehouse and MinidoracatSafehouse.v1
-    if not (api and api.API_MAJOR == 1) then return true end
-    local bit = type(api.BITS) == "table" and api.BITS.TAKE
-    if bit and type(api.CAPABILITIES) == "table" and api.CAPABILITIES.denies == true then
-        return not api.denies(player, sq:getX(), sq:getY(), sq:getZ(), bit, TAKE_OPTS)
-    end
-    local sh = SafeHouse.getSafeHouse(sq)
-    return sh == nil or sh:getOwner() == player:getUsername()
-end
-
 -- 周圍 3×3 可拿的固定家具容器，逐個交給 fn(c, obj, sq)，fn 回 true 就停。同原版拿取視窗（ISInventoryPage.lua:1726-1745）：
 -- 格上物件的每個容器都算，上鎖的不算（ItemContainer.isLockedToCharacter 轉給 IsoThumpable，ItemContainer.java:3888）。
--- 順序固定：北到南、西到東，格內照物件順序，物件內照容器順序
+-- 順序固定：北到南、西到東，格內照物件順序，物件內照容器順序。
+-- 家族安全屋（MinidoracatSafehouse）不另外問：它底下就有一間原版安全屋，名單是有成員資格的人（它的 docs/public-api.md），
+-- eachSquare 的原版檢查已經只准成員；它也沒有管開箱拿東西的權限位元，成員本來就能用原版拿取視窗從這些箱子拿。
+-- 在安全屋裡能不能蓋照舊由 Check.item 查 BUILD 位元
 local function eachBox(player, fn)
     eachSquare(player, function(sq)
-        if not familyAllows(player, sq) then return end
         local objs = sq:getObjects()
         for i = 0, objs:size() - 1 do
             local o = objs:get(i)
@@ -349,7 +337,8 @@ end
 -- 「需要技能」，Check.affordable 讀），都是第一次讀到才查（每種一次 Java 查詢，之後讀表），所以 pairs(S.items) 只列出
 -- 查過的種類。S.parts[fullType]＝{ 身上, 地上, 旁邊的容器 }（讀過 S.items 那一種才有）。S.cheat＝建造作弊
 -- （Materials.cheat；伺服器不扣料，Check 看它）。容器清單第一次讀材料時走一次，之後每種材料每個容器一次 Java 查詢。
--- 第二個參數 carried＝true：不算旁邊的容器（照圖蓋挑批：蓋的位置不一定搆得到現在旁邊的箱子，它照自己的材料箱去拿）。
+-- 第二個參數 carried＝true：不算旁邊的容器（照圖蓋挑批與藍圖每片的缺料預覽：蓋的位置不一定搆得到現在旁邊的箱子，
+-- 照圖蓋照自己的材料箱去拿；兩邊用同一份才不會預覽夠、照圖蓋卻跳過）。
 -- 背包用 getCountTypeEvalRecurse：和 plan 的 getSomeTypeEvalRecurse 走同一套遞迴、同一個 predicate
 -- （ItemContainer.java:1315-1348,1364-1391,1405-1408,1483-1486）；容器用不遞迴的 getCountTypeEval／getSomeTypeEval。
 function Materials.summary(player, ...)
