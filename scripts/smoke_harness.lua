@@ -37585,6 +37585,55 @@ end)()
     undo()
 end)()
 
+print("情境（1130 #7、#8）：沒寫 MaterialType 的照主材料 Material 分族、三組例外價、牆面裝飾細柱歸疊圖")
+;(function()
+    local PANEL, PLANK, NAILS, BAR = "Base.GlassPanel", "Base.Plank", "Base.Nails", "Base.MetalBar"
+    local function spr(name, o) return sprite(name, 4100, o) end
+    local function c(kind, name, o) return Cost.of(kind, spr(name, o), 1) end
+    local function only(items, want)
+        for ft, n in pairs(items) do if want[ft] ~= n then return false end end
+        for ft, n in pairs(want) do if items[ft] ~= n then return false end end
+        return true
+    end
+    local function tools(cost) return table.concat(cost.tools, "+") end
+    local function skill(kind, name, o) local p, lv = Cost.skillOf(kind, spr(name, o)) return tostring(p) .. tostring(lv) end
+    local function mat(m, m2) return { keys = { Material = m, Material2 = m2 } } end
+
+    -- 主材料：損壞鐵絲網（只寫 Material=MetalBars）要焊接 3；名稱帶 Metal 的都算（SmallMetalPlates）；磚、石歸石工
+    check(skill("fence", "fencing_damaged_06_0", { keys = { CanScrap = "", FenceTypeHigh = "Metal", Material = "MetalBars" } })
+        == "MetalWelding3" and skill("fence", "test_01_0", mat("SmallMetalPlates")) == "MetalWelding3"
+        and skill("solid", "test_01_1", mat("Brick")):sub(1, 7) == "Masonry" and skill("fence", "test_01_2", mat("Stone")):sub(1, 7) == "Masonry",
+        "沒寫 MaterialType：主材料 Metal* 歸金屬（焊接）、Brick／Stone 歸磚石（石工）")
+    check(skill("fence", "test_01_3", mat("Wood", "Screws")) == "Woodwork3" and skill("fence", "test_01_4", mat("Wood", "MetalBars")) == "Woodwork3"
+        and skill("fence", "test_01_5", { keys = { MaterialType = "Wood", Material = "MetalBars" } }) == "Woodwork3"
+        and skill("fence", "test_01_6", mat("Steel")) == "Woodwork3",
+        "反面：Material2 不看、MaterialType 優先、Steel（原版拆解用螺絲起子）照木頭")
+
+    -- 粗圓木柵欄：圓木 2、不要工具、不要技能；同一組的柱 _119 不在名單
+    local lf = c("fence", "crafted_04_114", mat("Wood", "Screws"))
+    check(only(lf.items, { ["Base.Log"] = 2 }) and tools(lf) == "" and skill("fence", "crafted_04_118", mat("Wood", "Screws")) == "nilnil"
+        and only(c("fence", "crafted_04_117", mat("Wood", "Screws")).items, { ["Base.Log"] = 2 }),
+        "粗圓木柵欄 114／117／118：圓木 2、不要工具、不要技能")
+
+    -- 金屬框的窗：玻璃板 4＋鐵條 2、噴槍＋面罩、焊接 3、硬核耗材照金屬柵欄；別的窗照舊
+    local MW = { flags = { "windowW" }, keys = { MaterialType = "Glass", IsMoveAble = "" } }
+    local mw = c("window", "fixtures_windows_metal_0", MW)
+    sb.RecipeMaterials = true
+    local mwHard = c("window", "fixtures_windows_metal_31", MW)
+    sb.RecipeMaterials = nil
+    check(only(mw.items, { [PANEL] = 4, [BAR] = 2 }) and tools(mw) == "BLOW_TORCH+WELDING_MASK"
+        and skill("window", "fixtures_windows_metal_0", MW) == "MetalWelding3"
+        and only(mwHard.uses, { [Cost.TORCH] = 2, [Cost.RODS] = 2 })
+        and only(c("window", "fixtures_windows_01_40", MW).items, { [PANEL] = 4, [PLANK] = 2, [NAILS] = 4 }),
+        "金屬框的窗：玻璃板 4＋鐵條 2、噴槍＋面罩、焊接 3、硬核噴槍 2＋焊條 2；木窗照舊")
+
+    -- 工地管欄杆 32–39、44–47：照金屬柵欄；40–43 不在名單
+    local rail = c("fence", "construction_01_44", {})
+    check(only(rail.items, { [BAR] = 2 }) and tools(rail) == "BLOW_TORCH+WELDING_MASK" and skill("fence", "construction_01_39", {}) == "MetalWelding3"
+        and only(c("fence", "construction_01_40", {}).items, { [PLANK] = 2, [NAILS] = 2 }),
+        "工地管欄杆：鐵條 2、噴槍＋面罩、焊接 3；名單外照舊")
+end)()
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")
