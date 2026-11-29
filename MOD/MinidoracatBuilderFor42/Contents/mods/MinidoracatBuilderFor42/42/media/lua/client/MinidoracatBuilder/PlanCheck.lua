@@ -562,7 +562,7 @@ end
 
 local function fresh(plan, ox, oy, oz, player)
     cur = { plan = plan, rev = -1, ox = ox, oy = oy, oz = oz, list = {}, n = 0, rec = {}, q = { b = {}, lo = MAX_BUCKET + 1 },
-        S = Materials.summary(player), sAt = getTimestampMs(), digest = Entry.digest(), player = player, ver = 0,
+        S = Materials.summary(player, true), sAt = getTimestampMs(), digest = Entry.digest(), player = player, ver = 0,
         px = math.floor(player:getX()), py = math.floor(player:getY()), pz = math.floor(player:getZ()), sweep = 0 }
 end
 
@@ -590,7 +590,8 @@ end
 
 -- 材料摘要（與配方片讀的原版快取）比一次：變了就重排
 local function compareMaterials(player)
-    local S = Materials.summary(player)
+    -- 不算旁邊的箱子，和照圖蓋（Runner）同一份：每片蓋的位置不一定搆得到玩家現在旁邊的箱子
+    local S = Materials.summary(player, true)
     -- 配方片缺不缺讀原版的快取，容器裡的東西變了要 Recipes.refresh 才重算（第三個值是變過幾次）。建造視窗開著時它每秒
     -- 呼叫，關著時沒人呼叫：拿到的工具、材料會一直判成缺，所以判過配方片的圖在這裡補
     local gen = cur.rGen
@@ -815,7 +816,7 @@ function PlanCheck.materials(player)
         end
     end)
     all = Cost.sum(list)
-    local S = Materials.summary(player)
+    local S = Materials.summary(player, true)
     out.cheat = S.cheat
     for ft, n in pairs(all.items) do
         out.need[ft] = n

@@ -38355,7 +38355,7 @@ print("情境：旁邊的箱子取料——同層 3×3、走得到、沒上鎖�
     local Place = MinidoracatBuilder.Place
     local PLANK, NAILS, TORCH = "Base.Plank", "Base.Nails", "Base.BlowTorch"
     local realRemove, realStats, realPrint, realBuild = sendRemoveItemFromContainer, sendItemStats, print, Place.build
-    local realGetSH, realUse, realMap, realOrder = SafeHouse.getSafeHouse, buildUtil.useDrainable, spriteMap, spriteOrder
+    local realUse, realMap, realOrder = buildUtil.useDrainable, spriteMap, spriteOrder
     world({ wallN })
     local removed, stats, lines = {}, {}, {}
     sendRemoveItemFromContainer = function(c, it) removed[#removed + 1] = { c = c, it = it } end
@@ -38460,6 +38460,23 @@ print("情境：旁邊的箱子取料——同層 3×3、走得到、沒上鎖�
         and carried.items[PLANK] == 2 and carried.parts[PLANK][3] == 0 and carried.items[NAILS] == 0,
         "摘要：木板 8＝身上 1＋地上 1＋旁邊的箱子 6（一件家具兩個容器都算）；照圖蓋用的 carried 摘要不算箱子")
     check(fb and fb[PLANK] == 2 and fb[NAILS] == 6, "游標：木板 4＋釘子 6，身上與地上先用，要從箱子拿木板 2、釘子 6")
+    -- 藍圖每片的缺料預覽（PlanCheck）和照圖蓋（Runner）用同一份不算箱子的摘要
+    local NB = MinidoracatBuilder
+    local realSum, realPM, sumArgs = Materials.summary, NB.PlanMode, {}
+    Materials.summary = function(p, c) sumArgs[#sumArgs + 1] = c == true return realSum(p, c) end
+    local npl = NB.Plan.new("nearby")
+    NB.PlanMode = { plan = function() return npl end, origin = function() return 600, 600, 0 end, playerNum = 0 }
+    NB.PlanCheck.reset()
+    NB.PlanCheck.tick(P1)
+    nowMs = nowMs + 60000
+    NB.PlanCheck.tick(P1)
+    local pm = NB.PlanCheck.materials(P1)
+    Materials.summary, NB.PlanMode = realSum, realPM
+    NB.PlanCheck.reset()
+    local allCarried = #sumArgs >= 3
+    for _, c in ipairs(sumArgs) do allCarried = allCarried and c end
+    check(allCarried and pm.need, "藍圖缺料預覽（PlanCheck 建表、每秒比材料、材料合計）都用不算箱子的摘要，和照圖蓋一致（"
+        .. #sumArgs .. " 次）")
     ok, cmd, a = put(P1, 611, 610)
     untouched = true
     for _, c in ipairs(out) do untouched = untouched and full(c) end
@@ -38476,32 +38493,19 @@ print("情境：旁邊的箱子取料——同層 3×3、走得到、沒上鎖�
         and segA:find("Base.Nailsx6", 1, true) ~= nil and segA:find("Base.Plankx1", 1, true) ~= nil,
         "伺服器 log：誰、哪幾格的容器、各拿了什麼（BOX TAKE）")
 
-    -- 家族安全屋：API 沒有拿取位元時，在它的安全屋裡只給屋主拿；有拿取位元就照 denies 問
-    SafeHouse.getSafeHouse = function(sq)
-        local owner = sq.fam or sq.owner
-        if owner then return { getOwner = function() return owner end } end
-        return realGetSH(sq)
-    end
-    squares["612,611,0"].fam = "other"
-    MinidoracatSafehouse = { v1 = { API_MAJOR = 1, CAPABILITIES = { denies = true }, BITS = { BUILD = 4, USE = 1 },
-        denies = function() return false end } }
-    local P2 = who(1302, H, "other") -- 也是（610,612）原版安全屋的主人：那格的 9 片照原版給他拿
+    -- 家族安全屋：不另外問它的 API（照原版 isSafehouseAllowLoot；它底下的原版安全屋已經只准成員），API 每格都拒也一樣算
+    local P2 = who(1302, H, "other") -- （610,612）原版安全屋的主人：那格照原版給他拿
+    local b1, b2 = Materials.summary(P1), Materials.summary(P2)
+    b1, b2 = b1.items[PLANK] and b1.parts[PLANK][3], b2.items[PLANK] and b2.parts[PLANK][3]
+    local calls = 0
+    MinidoracatSafehouse = { v1 = { API_MAJOR = 1, CAPABILITIES = { denies = true }, BITS = { BUILD = 4, USE = 1, TAKE = 128 },
+        denies = function() calls = calls + 1 return true end } }
     local s1, s2 = Materials.summary(P1), Materials.summary(P2)
-    local b1, b2 = s1.items[PLANK] and s1.parts[PLANK], s2.items[PLANK] and s2.parts[PLANK]
-    local calls = {}
-    MinidoracatSafehouse.v1.BITS.TAKE = 128
-    MinidoracatSafehouse.v1.denies = function(p, x, y, z, bit, opts)
-        calls[#calls + 1] = { bit = bit, preview = opts and opts.preview }
-        return p:getUsername() == "other" and x == 612 and y == 611
-    end
-    local S1, S2 = Materials.summary(P1), Materials.summary(P2)
-    local t1, t2 = S1.items[PLANK], S2.items[PLANK]
-    check(b1 and b1[3] == 0 and b2[3] == 13,
-        "家族安全屋 API 沒有拿取位元：分不出能不能拿就不拿，那格的箱子只給屋主")
-    check(t1 == 4 and t2 == 9 and #calls > 0 and calls[1].bit == 128 and calls[1].preview == true,
-        "家族安全屋 API 有拿取位元：照 denies(拿取位元, preview) 問，屋主被拒也不拿、別人准了就拿")
-    MinidoracatSafehouse, SafeHouse.getSafeHouse = nil, realGetSH
-    squares["612,611,0"].fam = nil
+    local f1, f2 = s1.items[PLANK] and s1.parts[PLANK][3], s2.items[PLANK] and s2.parts[PLANK][3]
+    MinidoracatSafehouse = nil
+    check(f1 == b1 and f2 == b2 and b2 > b1 and calls == 0,
+        "家族安全屋 MOD 裝著也只照原版安全屋規則（成員拿得到、非成員拿不到），不問它的 denies（" .. tostring(b1) .. "／"
+        .. tostring(b2) .. "）")
 
     -- 原子性：物件放好、扣料之前，箱子裡的被別人拿走（或家具被搬走）→ 整項撤回、回缺料、一件不扣
     fill(B1, NAILS, 2) -- 現在剛好夠一片：A2 釘子 4＋B 釘子 2、B 木板 4
