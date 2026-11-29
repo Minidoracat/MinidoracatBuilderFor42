@@ -1605,8 +1605,8 @@ function Panel:buildLists(bodyY, bodyH)
     self.filter = UI.TextField.new({ x = PAD, y = 0, width = self.innerW, placeholder = getText("IGUI_MBLD_Admin_Filter"),
         clearButton = true, theme = theme, onChange = function(_, text) self:filterTilesets(text) end })
     panes.tilesets:addChild(self.filter)
-    -- NavList.new 當下就讀 get，那時還沒 reload（self.edit 是 nil）；reload 後 syncControls 會 refresh
-    local nt = function() return self.edit and tonumber(self:rule("NewTilesets")) == 2 and 2 or 1 end
+    -- NavList.new 當下就讀 get，那時還沒 reload（self.base 是 nil）；reload 後 syncControls 會 refresh
+    local nt = function() return self.base and tonumber(self:rule("NewTilesets")) == 2 and 2 or 1 end
     local ntKey = "Sandbox_MinidoracatBuilder_NewTilesets"
     self.ntNav = UI.NavList.new({ x = PAD, y = self.filter.height + GAP, width = math.min(self.innerW, NAV_EMS * fh), theme = theme,
         target = self, groups = { { items = { { id = "NewTilesets", label = getText(ntKey),
