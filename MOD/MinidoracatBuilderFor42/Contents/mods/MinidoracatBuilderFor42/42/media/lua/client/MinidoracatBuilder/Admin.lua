@@ -1266,7 +1266,7 @@ function Panel:syncItems()
     if self.edBox then self.edBox:setVisible(editing) end
     if not editing and self.edBox then
         self.panes.items:removeChild(self.edBox)
-        self.edBox, self.edCtls = nil, nil
+        self.edBox, self.edCtls, self.edLevel, self.edMore = nil, nil, nil, nil
     end
     local on = self.editable()
     for _, ctl in ipairs(self.edCtls or EMPTY) do ctl:setEnabled(on) end

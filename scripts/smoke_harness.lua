@@ -38479,6 +38479,13 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
         check(m1 == "pc_chair_01_1|off;pw_wall_01_0|admin;bogus_01_0|admin;" and m2 == "pw_wall_01_0|admin;"
             and m3 == "bogus_01_0|admin;" and n4 == nil and e4 == "BAD_ITEM" and k4 == "pw_wall_01_0" and n5 == nil and e5 == "BAD_ITEM",
             "逐項合併：沒改的與壞筆照留、改同名才換、\"\" 拿掉、只寫圖名不佔位；圖名不符或低於下限整筆擋下（" .. tostring(m1) .. "）")
+        -- 關掉編輯器（返回）：拿掉編輯器後不再讀它的等級、加材料鈕（E2E f1130pui-a3：closeItem 後 syncItems 讀 nil 的 cur）
+        local vis = { setVisible = function() end }
+        local ep = setmetatable({ itemList = vis, itemFilter = vis, edBox = vis, edCtls = {}, panes = { items = { removeChild = function() end } },
+            edLevel = { setEnabled = function() end }, edMore = { setEnabled = function() end }, UI = {},
+            editable = function() return true end }, Admin.Panel)
+        local okClose = pcall(ep.syncItems, ep)
+        check(okClose and ep.edLevel == nil and ep.edMore == nil and ep.edBox == nil, "逐項編輯器關掉：等級與加材料鈕一起拿掉，不再讀編輯中的那一筆")
         -- 逐項：新增 → 驗證失敗（數量 0、重複的材料）→ 修好存檔 → 再開來刪
         clean(1)
         p:reload()
