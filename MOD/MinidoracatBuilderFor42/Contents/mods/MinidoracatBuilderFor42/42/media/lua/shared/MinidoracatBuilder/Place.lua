@@ -1256,12 +1256,19 @@ function Place.clears(o)
     return (o:getTextureName() or ""):find("blends_grassoverlays", 1, true) ~= nil
 end
 
--- 換地板會連著拆掉、裡面還有東西的那件（原版的地板藏匿處這類帶容器的地板）：拆了東西就跟著沒了，Check.item 照它拒絕
-function Place.losesItems(sq)
+-- 照原版樓梯清掉的那件嗎（clearGrass）：草、可移除的植物；地毯留著（buildRecipeCode.lua:225-342）
+function Place.grass(o)
+    local p = o:getProperties()
+    return p ~= nil and (p:has(F.canBeRemoved) or (p:has(F.vegitation) and o:getType() ~= T.tree)) and not isRug(o, p)
+end
+
+-- 施工會連著拆掉（clears＝Place.clears 或 Place.grass）、裡面還有東西的那件（原版的地板藏匿處、帶 canBeRemoved 的容器）：
+-- 拆了東西就跟著沒了，Check.item 照它拒絕
+function Place.losesItems(sq, clears)
     local objects = sq:getObjects()
     for i = 0, objects:size() - 1 do
         local o = objects:get(i)
-        if o:getContainerCount() > 0 and Place.clears(o) then
+        if o:getContainerCount() > 0 and clears(o) then
             for k = 0, o:getContainerCount() - 1 do
                 if not o:getContainerByIndex(k):isEmpty() then return true end
             end
@@ -1270,13 +1277,20 @@ function Place.losesItems(sq)
     return false
 end
 
--- 蓋這一格（kind、Check.item 格子的 role）會不會拆掉格上的舊地板（Place.clearFloor；挖地入口的洞是 openHole，拆同一類）：
--- 地板、池塘每格都拆；挖地入口的洞會拆；樓梯、坡道、挖地入口的落腳平台只在沒有實心地板時（placeStairs、placeRamp 補平台前）
+-- 蓋這一格（kind、Check.item 格子的 role）會拆掉格上哪些舊東西：回判斷式（Place.clears＝地板那一套，Place.clearFloor；
+-- 挖地入口的洞是 openHole，拆同一類。Place.grass＝樓梯、坡道片那一套，clearGrass），不拆回 nil。
+-- 地板、池塘每格都拆；挖地入口的洞會拆；樓梯、坡道、挖地入口的落腳平台只在沒有實心地板時（placeStairs、placeRamp 補平台前）；
+-- 樓梯片（挖地入口的三片也是）、坡道片清草
+local STAIR_PART = { top = true, mid = true, bottom = true }
 function Place.clearsAt(kind, role, sq)
-    if kind == "floor" or kind == "water" then return true end
-    if kind == "dig" and role == "hole" then return true end
-    if role == "platform" and (kind == "stairs" or kind == "ramp" or kind == "dig") then return not sq:has(F.solidfloor) end
-    return false
+    if kind == "floor" or kind == "water" then return Place.clears end
+    if kind == "dig" and role == "hole" then return Place.clears end
+    if role == "platform" and (kind == "stairs" or kind == "ramp" or kind == "dig") then
+        if sq:has(F.solidfloor) then return nil end
+        return Place.clears
+    end
+    if kind == "ramp" or ((kind == "stairs" or kind == "dig") and STAIR_PART[role]) then return Place.grass end
+    return nil
 end
 
 -- 地板：照原版 floor.OnCreate（buildRecipeCode.lua:372-437），差別是先拆舊的再放新的（同一格先刪後加，索引才對得上），
@@ -1371,15 +1385,12 @@ local function placeWindow(sq, obj, north, ...)
     finish(sq, obj, index)
 end
 
--- 照原版樓梯清掉這格的草、可移除的植物（地毯留著，buildRecipeCode.lua:225-342）
+-- 照原版樓梯清掉這格的草、可移除的植物（Place.grass；Check.item 照同一句先查裡面有沒有東西）
 local function clearGrass(sq)
     local objects = sq:getObjects()
     for i = objects:size() - 1, 0, -1 do
         local o = objects:get(i)
-        local op = o:getProperties()
-        if op and (op:has(F.canBeRemoved) or (op:has(F.vegitation) and o:getType() ~= T.tree)) and not isRug(o, op) then
-            sq:transmitRemoveItemFromSquare(o, false)
-        end
+        if Place.grass(o) then sq:transmitRemoveItemFromSquare(o, false) end
     end
 end
 
@@ -2306,20 +2317,27 @@ end
 -- 這件是不是本 MOD 蓋的（整組門看第一片）。記號（modData）只用來挑候選：伺服器與單機再看物件名稱，本 MOD 蓋好、搬家具放下時
 -- 都設成記號那張圖名（引擎欄位，跟著存檔）；名稱對不上的照 legacy 認，認了補上名稱。客戶端照記號（它算的只給自己看，
 -- 伺服器送來的物件為準）。id＝記號（nil＝取物件的頂層記號）。第二個回傳值：沒認成，但容量可以照倍率（legacy 的 "cap"）
-function Place.built(obj, ...)
+-- 引擎欄位 name 對得上記號嗎（Place.built 的第一句；客戶端讀檔清擋整格旗標前也照這一句核對，migrate）。整組門看第一片。
+-- 回 對不對得上、認的那件、記號
+local function named(obj, ...)
     local id = ...
-    if isClient() then return true end
     local a = Place.doorAnchor(obj)
     if a and a ~= obj then obj, id = a, nil end
     id = id or (obj:hasModData() and obj:getModData().builderEntry)
-    if not id then return false end
+    if not id then return false, obj, nil end
     -- 名稱相符還要記號是登錄過的真圖（Entry.real：namedMap 的空名稱、佔位項不算）：原版建造的名稱是一般字串、遷移
     -- 認不得的舊物件名稱設成空字串，記號寫成同一個字串不算。圖塊包拿掉的（物件沒有圖名）記號查不到圖，照舊憑名稱認
-    -- （空圖門換成原版門要照它認）
-    if obj:getName() == id and (Entry.real(Entry.sprite(id)) or obj:getTextureName() == nil) then return true end
-    local ev = legacy(obj)
+    -- （空圖門換成原版門要照它認），但空字串記號不算（遷移補的空名稱會對上）
+    return obj:getName() == id and (Entry.real(Entry.sprite(id)) or (obj:getTextureName() == nil and id ~= "")), obj, id
+end
+function Place.built(obj, ...)
+    if isClient() then return true end
+    local ok, o, id = named(obj, ...)
+    if ok then return true end
+    if not id then return false end
+    local ev = legacy(o)
     if ev ~= true then return false, ev == "cap" end
-    obj:setName(id)
+    o:setName(id)
     return true
 end
 
@@ -2791,9 +2809,11 @@ function Place.migrate(obj)
     if not sq then return end
     local spr = obj:getSprite()
     -- 1.7.0 以前只帶 BlocksPlacement 的也擋整格（thumpable 那段）：清掉，車才開得過。兩端都跑（客戶端自己算車的碰撞）；
-    -- 先查旗標，沒擋整格的只多這一次呼叫。shortcut: 帶 solid 的格邊舊物件（原版加 CommunityTilePack 共 27 張圖）不回修，
+    -- 先查旗標，沒擋整格的只多這一次呼叫。客戶端的 Place.built 一律認，這裡另照伺服器那一句（named）核對名稱：記號可能是
+    -- 別的客戶端同步進來的，兩端認的要一樣，車的碰撞才一致。名稱跟著區塊資料送到客戶端（IsoObject 的存檔與送區塊同一套）。
+    -- shortcut: 帶 solid 的格邊舊物件（原版加 CommunityTilePack 共 27 張圖）不回修，
     -- 要查種類，每件實心家具讀檔都得多分類一次；有人回報再補
-    if ok and obj:isBlockAllTheSquare() and spr and not obj:isStairs() then
+    if ok and obj:isBlockAllTheSquare() and spr and not obj:isStairs() and (not isClient() or named(obj, md.builderEntry)) then
         local p = spr:getProperties()
         if not (p:has(F.solid) or p:has(F.solidtrans)) then
             obj:setBlockAllTheSquare(false)

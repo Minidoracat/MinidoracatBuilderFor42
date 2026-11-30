@@ -27,11 +27,12 @@ local function whole(item) return usable(item) and item:getCurrentUses() >= item
 -- 另要全新：管理員逐項覆寫寫進來、這一項自動成本不收的種類（cost.strict，Cost.forItem）。工具類收磨損的、拆掉退全新的。
 -- 全新＝本體耐久滿，有工具頭的工具頭耐久也滿，有鋒利度的鋒利度滿（新品 1.0，InventoryItem.hasHeadCondition／hasSharpness；
 -- 修理次數只有 get、沒有新品值可比，不看）
-local function pristine(item)
-    return whole(item) and item:getCondition() >= item:getConditionMax()
+local function full(item)
+    return item:getCondition() >= item:getConditionMax()
         and (not item:hasHeadCondition() or item:getHeadCondition() >= item:getHeadConditionMax())
         and (not item:hasSharpness() or item:getSharpness() >= 1)
 end
+local function pristine(item) return whole(item) and full(item) end
 local function predOf(cost, ft) return cost.strict and cost.strict[ft] and pristine or whole end
 -- 摘要裡「耐久也滿」那一份的鍵（Materials.short 與建造視窗的材料列照 cost.strict 讀這一份）
 local FULL = "full:"
@@ -118,7 +119,7 @@ local function groundCounts(player)
         if not whole(item) then return end
         local ft = item:getFullType()
         out[ft] = (out[ft] or 0) + 1
-        if pristine(item) then out[FULL .. ft] = (out[FULL .. ft] or 0) + 1 end
+        if full(item) then out[FULL .. ft] = (out[FULL .. ft] or 0) + 1 end
     end)
     return out
 end

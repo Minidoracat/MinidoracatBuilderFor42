@@ -379,8 +379,10 @@ function Check.item(player, name, d, anchor, ...)
                 and Check.occupied(c.sq, walk and not Materials.cheat(player) and player or nil) then
                 return "OCCUPIED", { x = c.x, y = c.y, z = c.z }, info
             end
-            -- 這一格施工會連著拆掉的那件（原版的地板藏匿處）裡還有東西：拆了東西就沒了，先清空（同替換的 NOT_EMPTY）
-            if Place.clearsAt(entry.kind, c.role, c.sq) and Place.losesItems(c.sq) then
+            -- 這一格施工會連著拆掉的那件（原版的地板藏匿處、樓梯清掉的帶容器植物）裡還有東西：拆了東西就沒了，先清空
+            -- （同替換的 NOT_EMPTY）
+            local clears = Place.clearsAt(entry.kind, c.role, c.sq)
+            if clears and Place.losesItems(c.sq, clears) then
                 return "NOT_EMPTY", { x = c.x, y = c.y, z = c.z }, info
             end
             c.yoff, c.over = yoff, over == true or nil

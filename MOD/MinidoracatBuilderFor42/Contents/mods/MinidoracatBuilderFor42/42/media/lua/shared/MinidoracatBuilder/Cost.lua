@@ -631,10 +631,11 @@ function Cost.forItem(kind, sprites, multiplier, ov)
     end
     for ft in pairs(feeKeys) do fee[ft] = items[ft] end
     -- 這一項自動價不收的種類（工具、零件…）只收耐久滿的（Materials 的 strict）：拆掉退全新的，收磨損的就能換新。
-    -- 自動價也收的（木板、鐵條…）照自動價，磨損的照收
+    -- 自動價也收的（木板、鐵條…）照自動價，磨損的照收。散釘不標：沒有耐久可磨（生成不打折、沒有工具頭與鋒利度），
+    -- 全新就是整件；標了鍵變 full:，照圖蓋找不到拆盒的那條路（Runner 只認一般鍵）
     local auto, strict = Cost.sum((multiplier or 1) == 1 and each or Cost.forCells(kind, sprites, 1)).items, {}
     for ft in pairs(items) do
-        if not auto[ft] then strict[ft] = true end
+        if not auto[ft] and ft ~= NAILS then strict[ft] = true end
     end
     local tools = Cost.sum(each).tools
     for i, c in ipairs(each) do
