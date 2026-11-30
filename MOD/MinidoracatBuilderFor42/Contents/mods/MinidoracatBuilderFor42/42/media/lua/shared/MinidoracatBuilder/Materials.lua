@@ -24,13 +24,21 @@ local function usable(item)
 end
 -- 整件材料只收剩餘次數滿的（吃過的、挖過的土袋、用過的噴槍不算一件；一般物品 1／1）：拆掉照一件全新的退
 local function whole(item) return usable(item) and item:getCurrentUses() >= item:getMaxUses() end
--- 另要耐久滿：管理員逐項覆寫寫進來、這一項自動成本不收的種類（cost.strict，Cost.forItem）。工具類收磨損的、拆掉退全新的
-local function pristine(item) return whole(item) and item:getCondition() >= item:getConditionMax() end
+-- 另要全新：管理員逐項覆寫寫進來、這一項自動成本不收的種類（cost.strict，Cost.forItem）。工具類收磨損的、拆掉退全新的。
+-- 全新＝本體耐久滿，有工具頭的工具頭耐久也滿，有鋒利度的鋒利度滿（新品 1.0，InventoryItem.hasHeadCondition／hasSharpness；
+-- 修理次數只有 get、沒有新品值可比，不看）
+local function pristine(item)
+    return whole(item) and item:getCondition() >= item:getConditionMax()
+        and (not item:hasHeadCondition() or item:getHeadCondition() >= item:getHeadConditionMax())
+        and (not item:hasSharpness() or item:getSharpness() >= 1)
+end
 local function predOf(cost, ft) return cost.strict and cost.strict[ft] and pristine or whole end
 -- 摘要裡「耐久也滿」那一份的鍵（Materials.short 與建造視窗的材料列照 cost.strict 讀這一份）
 local FULL = "full:"
 local function keyOf(cost, ft) return cost.strict and cost.strict[ft] and FULL .. ft or ft end
 Materials.keyOf = keyOf
+-- 照圖蓋從材料箱搬材料照同一套判斷（Runner）
+Materials.whole, Materials.pristine, Materials.FULL = whole, pristine, FULL
 
 -- 玩家所在格與同層周圍 8 格裡走得到、原版安全屋規則准這位玩家拿的格子，逐格交給 fn(sq)，fn 回 true 就停。
 -- canReachTo：超過 1 格、不同層、牆、關著的門窗都不算（IsoGridSquare.java:934-956）；isSafehouseAllowLoot 同伺服器搬運
@@ -110,7 +118,7 @@ local function groundCounts(player)
         if not whole(item) then return end
         local ft = item:getFullType()
         out[ft] = (out[ft] or 0) + 1
-        if item:getCondition() >= item:getConditionMax() then out[FULL .. ft] = (out[FULL .. ft] or 0) + 1 end
+        if pristine(item) then out[FULL .. ft] = (out[FULL .. ft] or 0) + 1 end
     end)
     return out
 end
@@ -435,21 +443,43 @@ function Materials.summary(player, ...)
         cheat = Materials.cheat(player), player = player }
 end
 
+-- n 照 plan 的順序（身上 → 地上 → 容器）分給 p（{ 身上, 地上, 容器 }）：回各處分到的 { 身上, 地上, 容器 }
+local function spread(n, p)
+    local a = math.max(0, math.min(n, p[1]))
+    local b = math.max(0, math.min(n - a, p[2]))
+    return { a, b, math.max(0, math.min(n - a - b, p[3])) }
+end
+
 -- 拖曳預覽用掉的材料與耗材（摘要 S 與照順序扣過的副本 work 的差）裡，身上與地上不夠、要從旁邊容器拿的：fullType → 數量、
--- use:耗材鍵 → 次數；沒有回 nil。照 plan 的順序（身上 → 地上 → 容器）
+-- use:耗材鍵 → 次數；沒有回 nil。照 plan 的順序（身上 → 地上 → 容器）。要全新的（cost.strict）只能用全新的那幾件：
+-- 先照全新那一份分，剩下的一般用量再分給各處還沒分走的；釘子與釘子盒照 take 記的餘額（work.nails）
 function Materials.fromBoxes(S, work)
     local out
-    local function add(k, used, p)
-        local n = p and math.min(used - p[1] - p[2], p[3]) or 0
+    local function put(k, n)
         if n > 0 then
             out = out or {}
             out[k] = n
         end
     end
+    local nails = rawget(work, "nails")
     for k, left in pairs(work.items) do
-        if k:sub(1, #FULL) ~= FULL then add(k, S.items[k] - left, S.parts[k]) end
+        local p = S.parts[k]
+        if k:sub(1, #FULL) ~= FULL and p and not (nails and (k == NAILS or k == NAILS_BOX)) then
+            local used, strict = S.items[k] - left, rawget(work.items, FULL .. k)
+            local s = { 0, 0, 0 }
+            if strict then s = spread(S.items[FULL .. k] - strict, S.parts[FULL .. k]) end
+            local su = s[1] + s[2] + s[3]
+            put(k, s[3] + spread(used - su, { p[1] - s[1], p[2] - s[2], p[3] - s[3] })[3])
+        end
     end
-    for key, left in pairs(work.uses) do add(USE .. key, S.uses[key] - left, S.useParts[key]) end
+    if nails then
+        put(NAILS, nails.nb)
+        put(NAILS_BOX, nails.bb)
+    end
+    for key, left in pairs(work.uses) do
+        local p = S.useParts[key]
+        if p then put(USE .. key, spread(S.uses[key] - left, p)[3]) end
+    end
     return out
 end
 
@@ -472,17 +502,42 @@ function Materials.same(a, b)
     return true
 end
 
--- 成本同時要整盒釘子與散釘：整盒先挑（身上 → 地上 → 容器，plan 的預留），身上與容器挑走的那幾盒不能再拆來當散釘。
--- 回那幾盒的釘子數（摘要的 Base.Nails 含它們）
-local function boxedNails(S, cost)
-    local b = cost.items[NAILS_BOX]
-    if not (b and cost.items[NAILS]) then return 0 end
-    local k = keyOf(cost, NAILS_BOX)
-    local _ = S.items[k] -- 讀過才有 parts
-    local p = S.parts[k]
-    local mine = math.min(b, p[1])
-    local floor = math.min(b - mine, p[2])
-    return PER_BOX * (mine + math.min(b - mine - floor, p[3]))
+-- 釘子的餘額 { 散釘 身上, 地上, 容器, 整盒 身上, 地上, 容器 }：take 照順序扣過的副本記在 S.nails（散釘與整盒互相影響，
+-- 只扣總數會算錯：前一格用掉的盒、後一格就不能再拆）；還沒扣過照摘要算（摘要的 Base.Nails＝散釘加上身上、容器的盒 ×100，
+-- 地上的盒不拆，同 plan）。S.nails.nb／bb＝累計從旁邊容器拿的散釘（含拆盒）／整盒（fromBoxes 用）
+local function nailState(S)
+    local st = rawget(S, "nails")
+    if st then return st end
+    local _ = S.items[NAILS] + S.items[NAILS_BOX] -- 讀過才有 parts
+    local n, b = S.parts[NAILS], S.parts[NAILS_BOX]
+    return { n[1] - PER_BOX * b[1], n[2], n[3] - PER_BOX * b[3], b[1], b[2], b[3], nb = 0, bb = 0 }
+end
+
+-- 照 plan 的順序從餘額付 b 盒與 n 根散釘：整盒（身上 → 地上 → 容器）；散釘用身上、地上的 → 拆身上的盒 → 容器的散釘 →
+-- 拆容器的盒，拆開用剩的放回身上（plan.left）。改 st，回還差幾盒、幾根
+local function payNails(st, b, n)
+    for i = 4, 6 do
+        local t = math.min(b, st[i])
+        st[i], b = st[i] - t, b - t
+        if i == 6 then st.bb = (st.bb or 0) + t end
+    end
+    local function loose(i)
+        local t = math.min(n, st[i])
+        st[i], n = st[i] - t, n - t
+        if i == 3 then st.nb = (st.nb or 0) + t end
+    end
+    local function open(i)
+        local t = math.min(st[i], math.ceil(n / PER_BOX))
+        if i == 6 then st.nb = (st.nb or 0) + math.min(n, t * PER_BOX) end
+        st[i], n = st[i] - t, n - t * PER_BOX
+    end
+    loose(1)
+    loose(2)
+    if n > 0 then open(4) end
+    if n > 0 then loose(3) end
+    if n > 0 then open(6) end
+    if n < 0 then st[1], n = st[1] - n, 0 end
+    return b, n
 end
 
 -- 成本同一種又是整件又是耗材：整件先挑（都是全新的，一件 S.per 次），那幾件的次數不能再當耗材用
@@ -503,12 +558,25 @@ function Materials.short(S, cost)
             missingTools[#missingTools + 1] = name
         end
     end
+    local nb, nn = cost.items[NAILS_BOX], cost.items[NAILS]
+    local boxShort, nailShort = 0, 0
+    if nb or nn then
+        local st = {}
+        for i, v in ipairs(nailState(S)) do st[i] = v end
+        boxShort, nailShort = payNails(st, nb or 0, nn or 0)
+    end
     for ft, n in pairs(cost.items) do
-        local have = S.items[keyOf(cost, ft)]
-        if ft == NAILS then have = have - boxedNails(S, cost) end
-        if have < n then
+        local miss
+        if ft == NAILS then
+            miss = nailShort
+        elseif ft == NAILS_BOX then
+            miss = boxShort
+        else
+            miss = n - S.items[keyOf(cost, ft)]
+        end
+        if miss > 0 then
             missing = missing or {}
-            missing[ft] = n - have
+            missing[ft] = miss
         end
     end
     for key, n in pairs(cost.uses or EMPTY) do
@@ -526,12 +594,22 @@ local function deduct(t, k, n)
     t[k] = left > 0 and left or 0
 end
 -- 從摘要扣掉 cost.items 與耗材（拖曳時照順序逐格累計：前面的格子用掉的，後面的不能再算）；不夠的扣到 0。
--- 成本同時要整盒釘子與散釘、同一種又是整件又是耗材時，挑走的整件拆不出、用不到的那份也扣（保守：照全部都會用到算）
+-- 釘子與釘子盒照餘額扣（nailState）。同一種又是整件又是耗材時，挑走的整件用不到的那份次數也扣（保守：照全部都會用到算）
 function Materials.take(S, cost)
-    local extraNails = cost.items[NAILS] and (cost.items[NAILS_BOX] or 0) * PER_BOX or 0
-    for key, n in pairs(cost.uses or EMPTY) do deduct(S.uses, key, n + (cost.items[key] or 0) * S.per[key]) end
+    for key, n in pairs(cost.uses or EMPTY) do
+        local w = cost.items[key]
+        deduct(S.uses, key, n + (w and w * S.per[key] or 0))
+    end
+    local nb, nn = cost.items[NAILS_BOX], cost.items[NAILS]
+    if nb or nn then
+        local st = nailState(S)
+        rawset(S, "nails", st)
+        payNails(st, nb or 0, nn or 0)
+        S.items[NAILS] = st[1] + st[2] + st[3] + PER_BOX * (st[4] + st[6])
+        S.items[NAILS_BOX] = st[4] + st[5] + st[6]
+    end
     for ft, n in pairs(cost.items) do
-        deduct(S.items, ft, ft == NAILS and n + extraNails or n)
+        if ft ~= NAILS and ft ~= NAILS_BOX then deduct(S.items, ft, n) end
         if cost.strict and cost.strict[ft] then deduct(S.items, FULL .. ft, n) end
     end
 end

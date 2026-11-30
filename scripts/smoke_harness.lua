@@ -611,6 +611,12 @@ local function item(ft, tags)
     function it:getMaxUses() return self.maxUses or self:getCurrentUses() end
     function it:getCondition() return self.cond or self:getConditionMax() end
     function it:getConditionMax() return self.condMax or 10 end
+    -- 工具頭耐久 head／headMax、鋒利度 sharp（沒寫＝沒有工具頭、沒有鋒利度，同引擎的 has 回 false）
+    function it:hasHeadCondition() return self.headMax ~= nil end
+    function it:getHeadCondition() return self.head or self.headMax or 0 end
+    function it:getHeadConditionMax() return self.headMax or 0 end
+    function it:hasSharpness() return self.sharp ~= nil end
+    function it:getSharpness() return self.sharp or 1 end
     function it:hasTag(t) return self.tags[t] == true end
     -- 照引擎：沒有流體元件不是流體容器（InventoryItem.java:5122-5132）；fluid＝裝的量，0 是空的
     function it:isFluidContainer() return self.fluid ~= nil end
@@ -13716,6 +13722,35 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                 .. before .. " → " .. mid .. "）")
         end)()
 
+        -- RevA 1130：挖入口只查真的會拆的格子上的藏匿處：洞上的有東西 → NOT_EMPTY；落腳平台已有實心地板（不拆）照放行
+        ;(function()
+            local X = 3100
+            local p, plat, hs = site(X, Y0, 7190)
+            local function stash(sq)
+                local o = obj(sq, "t_stash", false, { "solidfloor" })
+                local c = inventory()
+                c:add(item("Base.Axe"))
+                c.isEmpty = function(self) return #self.items == 0 end
+                function c:isLockedToCharacter() return false end
+                function c:getSomeTypeEval(ft, pred, m) return self:getSomeTypeEvalRecurse(ft, pred, m) end
+                function c:getCountTypeEval(ft, pred) return self:getCountTypeEvalRecurse(ft, pred) end
+                function c:getAllType(ft) return self:getAllTypeRecurse(ft) end
+                function c:getAllTag(tag) return self:getAllTagRecurse(tag) end
+                function o:getContainerCount() return 1 end
+                function o:getContainerByIndex() return c end
+                sq.objects[#sq.objects + 1] = o
+                return o
+            end
+            local onHole = stash(hs[1])
+            local ok1, _, a1 = build(p, 1, S, { X, Y0, 0, 0 })
+            for i, v in ipairs(hs[1].objects) do if v == onHole then table.remove(hs[1].objects, i) break end end
+            stash(plat)
+            local ok2, _, a2 = build(p, 2, S, { X, Y0, 0, 0 })
+            check(not ok1 and a1.code == "NOT_EMPTY" and not ok2 and a2.code == "NO_MATERIAL",
+                "RevA 1130 挖入口：洞上的藏匿處有東西 → NOT_EMPTY；已有實心地板的落腳平台上的藏匿處不拆、照放行（"
+                .. tostring(a1.code) .. " " .. tostring(a2.code) .. "）")
+        end)()
+
         sb.KindDig, ItemTag.DIG_GRAVE = keepDig, keepTag
         spriteMap, spriteOrder = keepMap, keepOrder
     end)()
@@ -23435,19 +23470,21 @@ end)()
         return o
     end
     Entry.alternate = function(s) return s end
-    -- Check.item：CODE["x,y,z"]＝{ code, extra, need, pay }；沒列的能蓋。pay＝原地替換的差額（成本表照 Check 只帶 items、uses）
+    -- Check.item：CODE["x,y,z"]＝{ code, extra, need, pay, strict }；沒列的能蓋。pay＝原地替換的差額（成本表照 Check 只帶 items、uses）
     local CODE = {}
     Check.item = function(_, id, _, a)
         local c = CODE[a[1] .. "," .. a[2] .. "," .. a[3]]
         local info = { entry = ENT[id], cells = { { x = a[1], y = a[2], z = a[3] } },
-            total = { items = c and c.need or {}, uses = {}, tools = {} } }
+            total = { items = c and c.need or {}, uses = {}, tools = {}, strict = c and c.strict } }
         if c and c.pay then info.replace, info.pay = { had = {} }, c.pay end
         if c then return c.code, c.extra, info end
         return nil, nil, info
     end
     local zero = function() return 0 end
     Materials.summary = function()
-        return { items = setmetatable({}, { __index = zero }), uses = setmetatable({}, { __index = zero }), tools = {}, levels = {} }
+        local none = function() return { 0, 0, 0 } end
+        return { items = setmetatable({}, { __index = zero }), uses = setmetatable({}, { __index = zero }), tools = {}, levels = {},
+            parts = setmetatable({}, { __index = none }), useParts = {} }
     end
     -- 假的 PlanMode、PlanCheck：狀態照 S 表
     local OX, OY = 100, 100
@@ -24105,6 +24142,42 @@ end)()
     check(onePlank and #actions == 1 and actions[1].item.ft == "Base.NailsBox" and actions[1].src == boxNB,
         "材料箱：木板和整盒釘子分在兩個箱子、負重 6.2 時只先拿一片木板（留得下那一盒 2.0），再去拿釘子盒")
     R.stop()
+
+    -- 1130 S3：要全新的覆寫工具（cost.strict）照伺服器同一套挑：箱子裡磨損的、工具頭磨損的、鈍了的都不拿，拿全新那把；
+    -- 拿到了照真的種類數（不把那個箱子當成拿不到）
+    K.getMaxWeight = function() return 20 end
+    K.load = 0
+    local worn, headWorn, dull, fresh = item("Base.Saw"), item("Base.Saw"), item("Base.Saw"), item("Base.Saw")
+    worn.cond = 5
+    headWorn.headMax, headWorn.head = 10, 4
+    dull.sharp = 0.5
+    for _, it in ipairs({ worn, headWorn, dull, fresh }) do it.getUnequippedWeight = function() return 1 end end
+    local boxT = crate(square(160, 100, 0), { worn, headWorn, dull, fresh })
+    newPlan()
+    store = { boxes = {} }
+    R.addBox(boxT)
+    put("rn_wall", 48, 0, 0)
+    local wT = (48 + OX) .. "," .. OY .. ",0"
+    S[at[wT]] = "short"
+    CODE[wT] = { code = "NO_MATERIAL", extra = { need = { ["Base.Saw"] = 1 } }, need = { ["Base.Saw"] = 1 },
+        strict = { ["Base.Saw"] = true } }
+    actions, walks = {}, {}
+    R.start(K)
+    run(1)
+    local pickedFresh = R.state() == "fetch" and #actions == 1 and actions[1].item == fresh
+    K.inv:add(fresh) -- 拿到了：動作做完
+    for i, v in ipairs(boxT.items) do if v == fresh then table.remove(boxT.items, i) break end end
+    actions = {}
+    CODE[wT] = nil
+    for _ = 1, 30 do
+        run(1)
+        if R.state() ~= "fetch" then break end
+    end
+    check(pickedFresh and R.summary().boxes[1] ~= "FAILED",
+        "RevA 1130 照圖蓋取料：要全新的鋸子時不拿磨損、工具頭磨損、鈍的，拿全新那把；拿到了不把箱子記成拿不到（"
+        .. tostring(#actions) .. "）")
+    R.stop()
+    K.inv:Remove(fresh)
 
     -- 開工時就背不動（身上只有第一片的料）：第二片先放著、不算跳過，第一片蓋好、背包輕了再回去拿。
     -- 箱子裡和這一批無關的東西不檢查、不進候選
@@ -39294,6 +39367,141 @@ print("情境（RevB 1130）：管理頁照位元組算容量、完整圖名照�
     getText, getSpecificPlayer, getCell, getSprite, getCore = real.text, real.spec, real.cell, real.sprite, real.core
     getSandboxOptions, isClient = real.sbo, real.client
     spriteMap, spriteOrder = realMap, realOrder
+end)()
+
+print("情境：1130 RevA 第 2 輪——全新要看工具頭與鋒利度、佔位圖不算記號、容器拿全新的、釘子餘額跨格、耗材不多查")
+;(function()
+    nowMs = nowMs + 180000
+    local Place = MinidoracatBuilder.Place
+    local NAILS, BOX, TORCH, SAW = "Base.Nails", "Base.NailsBox", "Base.BlowTorch", "Base.Saw"
+    local function same(a, b)
+        if a == nil or b == nil then return a == b end
+        for k, v in pairs(a) do if b[k] ~= v then return false end end
+        for k, v in pairs(b) do if a[k] ~= v then return false end end
+        return true
+    end
+    local function agree(p, cost)
+        local plan, m1 = Materials.plan(p, cost)
+        local m2 = Materials.short(Materials.summary(p), cost)
+        return (plan ~= nil) == (m2 == nil) and same(m1, m2), plan, m2
+    end
+    local function copy(S)
+        local work = {}
+        for k, v in pairs(S) do work[k] = v end
+        work.items = setmetatable({}, { __index = S.items })
+        work.uses = setmetatable({}, { __index = S.uses })
+        return work
+    end
+    local function furniture(sq)
+        local c = inventory()
+        function c:getSomeTypeEval(ft, pred, m) return self:getSomeTypeEvalRecurse(ft, pred, m) end
+        function c:getCountTypeEval(ft, pred) return self:getCountTypeEvalRecurse(ft, pred) end
+        function c:getAllType(ft) return self:getAllTypeRecurse(ft) end
+        function c:getAllTag(tag) return self:getAllTagRecurse(tag) end
+        function c:isLockedToCharacter() return false end
+        local o = { boxes = { c } }
+        function o:getContainerCount() return 1 end
+        function o:getContainerByIndex(k) return self.boxes[k + 1] end
+        function o:getObjectIndex()
+            for i, v in ipairs(sq.objects) do if v == self then return i - 1 end end
+            return -1
+        end
+        sq.objects[#sq.objects + 1] = o
+        return c
+    end
+    local function site(x, y, id)
+        for yy = y - 1, y + 1 do for xx = x - 1, x + 1 do square(xx, yy, 0) end end
+        local H = squares[x .. "," .. y .. ",0"]
+        return player({ id = id, x = x + 0.5, y = y + 0.5, here = H }), H, squares[(x + 1) .. "," .. y .. ",0"]
+    end
+
+    -- S1：覆寫要全新的工具：工具頭磨損、鈍了都不算全新（身上、地上一樣）；全都滿的照收
+    local SC = { items = { [SAW] = 1 }, tools = {}, strict = { [SAW] = true } }
+    local P1, H1 = site(650, 650, 11311)
+    local hw = P1.inv:add(item(SAW))
+    hw.headMax, hw.head = 10, 4
+    local okH, planH, mH = agree(P1, SC)
+    P1.inv:Remove(hw)
+    local dull = P1.inv:add(item(SAW))
+    dull.sharp = 0.5
+    local okD, planD, mD = agree(P1, SC)
+    P1.inv:Remove(dull)
+    drop(H1, SAW, 1)
+    H1.world[1].it.headMax, H1.world[1].it.head = 10, 4
+    local SG = Materials.summary(P1)
+    local groundOk = SG.items[SAW] == 1 and SG.items[Materials.keyOf(SC, SAW)] == 0
+    H1.world = {}
+    local fresh = P1.inv:add(item(SAW))
+    fresh.headMax, fresh.sharp = 10, 1
+    local okF, planF = agree(P1, SC)
+    check(okH and planH == nil and mH and mH[SAW] == 1 and okD and planD == nil and mD and mD[SAW] == 1 and groundOk
+        and okF and planF ~= nil and planF.take[1] == fresh,
+        "RevA 1130 全新：工具頭磨損、鈍了的鋸子預覽與伺服器都不收（地上的也不算全新）；工具頭與鋒利度都滿的照收")
+
+    -- S2：記號是 namedMap 的佔位項（空名稱 ID −1、只被問過的名稱）、物件有圖名：不認是本工具蓋的
+    local realLedger = MinidoracatBuilder.Ledger
+    MinidoracatBuilder.Ledger = nil
+    spriteMap[""], spriteMap.ghost_01_0 = sprite("", -1), sprite("ghost_01_0", 20000000)
+    local function mk(name, tex)
+        local o = { md = { builderEntry = name } }
+        function o:getName() return name end
+        function o:hasModData() return true end
+        function o:getModData() return self.md end
+        function o:getTextureName() return tex end
+        function o:setName(v) self.renamed = v end
+        function o:getContainerCount() return 0 end
+        function o:getSprite() return nil end
+        return o
+    end
+    local bE, bG = Place.built(mk("", "floors_x_01_0")), Place.built(mk("ghost_01_0", "ghost_01_0"))
+    spriteMap[""], spriteMap.ghost_01_0 = nil, nil
+    MinidoracatBuilder.Ledger = realLedger
+    check(bE == false and bG == false, "RevA 1130 記號：名稱＝記號＝空字串、或只是佔位圖（不是登錄過的圖）都不認")
+
+    -- S4：要全新的鋸子、身上一把磨損的、旁邊箱子一把全新的：游標標出從箱子拿 1 把
+    local P4, _, E4 = site(660, 660, 11314)
+    P4.inv:add(item(SAW)).cond = 5
+    furniture(E4):add(item(SAW))
+    local S4 = Materials.summary(P4)
+    local w4 = copy(S4)
+    Materials.take(w4, SC)
+    local fb4 = Materials.fromBoxes(S4, w4)
+    check(fb4 and fb4[SAW] == 1, "RevA 1130 從箱子拿：要全新的鋸子只有箱子裡那把是全新的，標出從箱子拿 1 把")
+
+    -- S5：釘子盒與散釘跨格照同一份餘額扣
+    local function chain(spec, first, second, boxSpec)
+        local P, _, E = site(670, 670, 11315)
+        give(P, spec)
+        if boxSpec then
+            local c = furniture(E)
+            for ft, n in pairs(boxSpec) do for _ = 1, n do c:add(item(ft)) end end
+        end
+        local S = Materials.summary(P)
+        local w = copy(S)
+        Materials.take(w, { items = first, tools = {} })
+        local m = Materials.short(w, { items = second, tools = {} })
+        Materials.take(w, { items = second, tools = {} })
+        return m, Materials.fromBoxes(S, w)
+    end
+    local mA = chain({ [BOX] = 1 }, { [BOX] = 1 }, { [NAILS] = 50 })
+    local mB = chain({ [BOX] = 1 }, { [NAILS] = 50 }, { [BOX] = 1 })
+    local mC = chain({ [BOX] = 1, [NAILS] = 500 }, { [NAILS] = 50 }, { [BOX] = 1 })
+    local mD2 = chain({ [BOX] = 1, [NAILS] = 500 }, { [BOX] = 1 }, { [NAILS] = 50 })
+    local mE = chain({ [BOX] = 1 }, { [NAILS] = 50 }, { [NAILS] = 50 })
+    local mF, fbF = chain({}, { [BOX] = 1 }, { [NAILS] = 1 }, { [BOX] = 1, [NAILS] = 1 })
+    local _, fbG = chain({}, { [BOX] = 1 }, {}, { [BOX] = 1 })
+    check(mA and mA[NAILS] == 50 and mB and mB[BOX] == 1 and mC == nil and mD2 == nil and mE == nil
+        and mF == nil and fbF and fbF[BOX] == 1 and fbF[NAILS] == 1 and fbG and fbG[BOX] == 1 and fbG[NAILS] == nil,
+        "RevA 1130 釘子餘額：只有一盒時先整盒收、後一格要 50 根缺 50；先拆盒用 50 根、後一格要整盒缺 1；"
+        .. "有 500 根散釘時兩種順序都夠；拆開用剩的 50 根下一格照用；箱子的一盒、一根各標一次；整盒拿走不算成拿了 100 根")
+
+    -- S9：成本只有耗材時，扣耗材不去查一件全新幾次
+    local P9 = player({ id = 11319 })
+    P9.inv:add(item(TORCH)).uses = 10
+    local S9 = Materials.summary(P9)
+    local w9 = copy(S9)
+    Materials.take(w9, { items = {}, uses = { [TORCH] = 3 }, tools = {} })
+    check(rawget(S9.per, TORCH) == nil and w9.uses[TORCH] == 7, "RevA 1130 只扣耗材：不查一件全新的次數，照扣 3 次")
 end)()
 
 print()
