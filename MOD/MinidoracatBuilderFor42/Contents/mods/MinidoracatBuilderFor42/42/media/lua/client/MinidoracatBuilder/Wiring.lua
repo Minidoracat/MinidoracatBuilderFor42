@@ -472,7 +472,7 @@ end
 
 -- ---------------------------------------------------------------- 接線模式：面板（家族框架 Window）
 
-local LINES = 8 -- 線路、上限、圖例兩列、說明三列、游標停的那一個
+local LINES = 5 -- 線路、上限、圖例兩列、游標停的那一個；說明另算（窄畫面會換行）
 
 -- 狀態圖示，缺圖時畫字。墊 surface 底（同 Cursor 的記號層），在亮的地板上也看得清楚
 local function drawMark(el, UI, k, x, y, ...)
@@ -538,15 +538,20 @@ local function buildPanel(m, UI)
     m.limit = getText("IGUI_MBLD_Wire_Limit", tostring(CC.MAX_S), tostring(B.Check.maxLights()))
     m.legend = { { k = "this", s = getText("IGUI_MBLD_Wire_LegendThis") }, { k = "wired", s = getText("IGUI_MBLD_Wire_LegendWired") },
         { k = "free", s = getText("IGUI_MBLD_Wire_LegendFree") }, { k = "other", s = getText("IGUI_MBLD_Wire_LegendOther") } }
-    m.hint = { getText("IGUI_MBLD_Wire_Hint1"), getText("IGUI_MBLD_Wire_Hint3"), getText("IGUI_MBLD_Wire_Hint2") }
+    local hints = { getText("IGUI_MBLD_Wire_Hint1"), getText("IGUI_MBLD_Wire_Hint3"), getText("IGUI_MBLD_Wire_Hint2") }
     local w = tm:MeasureStringX(font, getText("IGUI_MBLD_Wire_Circuit", "4", tostring(B.Check.maxLights())))
     w = math.max(w, tm:MeasureStringX(font, m.limit))
     m.legendW = 0
     for _, it in ipairs(m.legend) do m.legendW = math.max(m.legendW, SW + MARK + 8 + tm:MeasureStringX(font, it.s) + 12) end
     w = math.max(w, m.legendW * 2)
-    for _, s in ipairs(m.hint) do w = math.max(w, tm:MeasureStringX(font, s)) end
-    m.fit, m.textW = UI.Text and UI.Text.fit, w -- 游標停的那一行截成面板寬（名稱長短不一）
+    for _, s in ipairs(hints) do w = math.max(w, tm:MeasureStringX(font, s)) end
     local pn = m.pn
+    w = math.min(w, getPlayerScreenWidth(pn) - 40 - PAD * 2) -- 小畫面大字級時面板不超出畫面，說明換行
+    m.hint = {}
+    for _, s in ipairs(hints) do
+        for _, ln in ipairs(UI.Text.wrap(s, w, font)) do m.hint[#m.hint + 1] = ln end -- wrap 回框架快取，只讀，抄出來
+    end
+    m.fit, m.textW = UI.Text and UI.Text.fit, w -- 游標停的那一行截成面板寬（名稱長短不一）
     local opts = { x = getPlayerScreenLeft(pn) + 20, y = getPlayerScreenTop(pn) + 80, width = w + PAD * 2, height = 100,
         title = title(), icon = "plug", theme = theme,
         onClose = function() MinidoracatBuilder.Wiring.close() end }
@@ -557,7 +562,7 @@ local function buildPanel(m, UI)
         return true
     end
     local top = win:contentTop() + GAP
-    local text = ISPanel:new(PAD, top, w, fh * LINES + 8)
+    local text = ISPanel:new(PAD, top, w, fh * (LINES + #m.hint) + 8)
     text:initialise()
     text.background = false
     text.render = drawPanel
@@ -579,6 +584,8 @@ local function buildPanel(m, UI)
     done:setX(win.width - PAD - done.width)
     for _, b in ipairs({ room, clear, done }) do b:setY(by) end
     win:setHeight(by + done.height + PAD)
+    local sTop, sh = getPlayerScreenTop(pn), getPlayerScreenHeight(pn)
+    if win.y + win.height > sTop + sh then win:setY(math.max(sTop, sTop + sh - win.height)) end
     win:addToUIManager()
     if JoypadState.players[pn + 1] then setJoypadFocus(pn, nil) end -- 手把留給游標（框架顯示視窗時會接手手把）
     m.win = win
