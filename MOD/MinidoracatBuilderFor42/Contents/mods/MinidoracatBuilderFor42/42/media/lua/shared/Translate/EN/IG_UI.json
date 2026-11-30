@@ -1053,5 +1053,6 @@
   "IGUI_MBLD_Admin_ItemWhy_ITEM": "No such item: %1. Write the full ID, like Base.Plank.",
   "IGUI_MBLD_Admin_ItemWhy_COUNT": "The amount of %1 must be 1 to 100.",
   "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1 must be at least what dismantling gives back.",
-  "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 is listed twice."
+  "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 is listed twice.",
+  "IGUI_MBLD_Wire_AutoFull": "The circuit in this room is full (up to %1 lights), so this switch wasn't added to it. Wire lights placed later by hand (right-click a switch, Wiring...)."
 }

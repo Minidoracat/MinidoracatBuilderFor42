@@ -105,5 +105,7 @@
     "Sandbox_MinidoracatBuilder_Items": "Ajustes por elemento",
     "Sandbox_MinidoracatBuilder_Items_tooltip": "Una entrada por casilla, separadas por punto y coma. Cada entrada empieza con el nombre de la casilla y sigue con campos tras |, en cualquier orden: quién (open = todos, admin = solo admins, off = desactivado), habilidad (IDHabilidad:nivel, 0-10) y materiales (Módulo.Objeto:cantidad, unidos con +, hasta 6 tipos, 1-100 cada uno). Ejemplo: fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2;\nLos materiales se multiplican por el multiplicador de costo y no pueden ser menos de lo que devuelve desmontar. Lo que esté desactivado en cualquier parte sigue desactivado; si no, manda el quién de aquí y luego lo más estricto entre tipo, fuente y tileset. Una entrada errónea se omite entera y se anota en console.txt. Máximo 32.000 caracteres.",
     "Sandbox_MinidoracatBuilder_NewTilesets_option1": "Todos",
-    "Sandbox_MinidoracatBuilder_NewTilesets_option2": "Solo admins"
+    "Sandbox_MinidoracatBuilder_NewTilesets_option2": "Solo admins",
+    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit": "Máximo de luces por circuito",
+    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "De 16 a 64. Máximo de luces que puede controlar un circuito; una luz de dos casillas cuenta como dos. Con un valor más alto, cada vez que se pulsa un interruptor se actualizan más luces a la vez, lo que pesa más en el servidor y en los jugadores cercanos.\nBajarlo no rompe los circuitos existentes: siguen encendiéndose y se pueden desconectar, pero no aceptan luces nuevas hasta quedar por debajo del límite."
 }

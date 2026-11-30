@@ -1053,5 +1053,6 @@
   "IGUI_MBLD_Admin_ItemWhy_ITEM": "없는 아이템: %1. Base.Plank처럼 전체 ID를 적으세요.",
   "IGUI_MBLD_Admin_ItemWhy_COUNT": "%1 수량은 1~100이어야 합니다.",
   "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1은(는) 해체하면 돌려받는 양 이상이어야 합니다.",
-  "IGUI_MBLD_Admin_ItemWhy_DUP": "%1이(가) 두 번 있습니다."
+  "IGUI_MBLD_Admin_ItemWhy_DUP": "%1이(가) 두 번 있습니다.",
+  "IGUI_MBLD_Wire_AutoFull": "이 방의 회로가 가득 찼습니다(조명 최대 %1개). 이 스위치는 회로에 추가하지 않았습니다. 나중에 놓는 조명은 직접 배선하세요(스위치 우클릭, '배선...')."
 }

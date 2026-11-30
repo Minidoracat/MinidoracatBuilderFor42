@@ -1053,5 +1053,6 @@
   "IGUI_MBLD_Admin_ItemWhy_ITEM": "沒有這個物品：%1。請寫完整 ID，例如 Base.Plank。",
   "IGUI_MBLD_Admin_ItemWhy_COUNT": "%1 的數量要在 1 到 100。",
   "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1 至少要和拆掉拿得回的一樣多。",
-  "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 列了兩次。"
+  "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 列了兩次。",
+  "IGUI_MBLD_Wire_AutoFull": "房間裡的線路燈已經滿了（最多 %1 盞），這個開關沒有併進去。之後放的燈要右鍵開關選「接線...」手動接。"
 }

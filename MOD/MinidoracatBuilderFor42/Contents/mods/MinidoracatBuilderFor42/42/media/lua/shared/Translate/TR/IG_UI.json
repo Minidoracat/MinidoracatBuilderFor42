@@ -1053,5 +1053,6 @@
   "IGUI_MBLD_Admin_ItemWhy_ITEM": "Böyle bir eşya yok: %1. Base.Plank gibi tam kimliği yaz.",
   "IGUI_MBLD_Admin_ItemWhy_COUNT": "%1 miktarı 1 ile 100 arasında olmalı.",
   "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1 en az sökünce geri gelen kadar olmalı.",
-  "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 iki kez yazılmış."
+  "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 iki kez yazılmış.",
+  "IGUI_MBLD_Wire_AutoFull": "Bu odadaki devre dolu (en fazla %1 lamba), bu yüzden bu düğme ona eklenmedi. Sonra konan lambaları elle bağla (düğmeye sağ tıkla, Kablolama...)."
 }

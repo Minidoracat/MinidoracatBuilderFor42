@@ -89,7 +89,7 @@ function Wiring.refusal(code)
     if not CODES[code] then return getText("IGUI_MBLD_WireRefuse_Other", tostring(code)) end
     local key = "IGUI_MBLD_WireRefuse_" .. code
     if code == "TOO_FAR" then return getText(key, tostring(CC.RANGE)) end
-    if code == "FULL" then return getText(key, tostring(CC.MAX_S), tostring(CC.MAX_L)) end
+    if code == "FULL" then return getText(key, tostring(CC.MAX_S), tostring(B.Check.maxLights())) end
     if code == "OUT_OF_RANGE" then return getText(key, tostring(CC.RANGE), tostring(CC.LEVELS)) end
     return getText(key)
 end
@@ -106,7 +106,8 @@ end
 local function missText(why)
     local key = MISS[why]
     if not key then return nil end
-    local reason = why == "FULL" and getText(key, tostring(CC.MAX_L)) or why == "OUT_OF_RANGE" and getText(key, tostring(CC.RANGE))
+    local reason = why == "FULL" and getText(key, tostring(B.Check.maxLights()))
+        or why == "OUT_OF_RANGE" and getText(key, tostring(CC.RANGE))
         or getText(key)
     return getText("IGUI_MBLD_Wire_LampMiss", reason)
 end
@@ -123,6 +124,8 @@ local function wiredText(r)
         text = getText("IGUI_MBLD_Wire_Auto", tostring(r.n))
     elseif #(r.l or {}) > 0 then
         text = getText("IGUI_MBLD_Wire_AutoNoNew", tostring(#r.l))
+    elseif r.full then
+        text = getText("IGUI_MBLD_Wire_AutoFull", tostring(B.Check.maxLights()))
     elseif r.later then
         text = getText("IGUI_MBLD_Wire_AutoNone")
     else
@@ -532,11 +535,11 @@ local function buildPanel(m, UI)
     local tm = getTextManager()
     local fh = tm:getFontHeight(font)
     m.colors, m.font, m.fh, m.UI, m.theme = theme.colors, font, fh, UI, theme
-    m.limit = getText("IGUI_MBLD_Wire_Limit", tostring(CC.MAX_S), tostring(CC.MAX_L))
+    m.limit = getText("IGUI_MBLD_Wire_Limit", tostring(CC.MAX_S), tostring(B.Check.maxLights()))
     m.legend = { { k = "this", s = getText("IGUI_MBLD_Wire_LegendThis") }, { k = "wired", s = getText("IGUI_MBLD_Wire_LegendWired") },
         { k = "free", s = getText("IGUI_MBLD_Wire_LegendFree") }, { k = "other", s = getText("IGUI_MBLD_Wire_LegendOther") } }
     m.hint = { getText("IGUI_MBLD_Wire_Hint1"), getText("IGUI_MBLD_Wire_Hint3"), getText("IGUI_MBLD_Wire_Hint2") }
-    local w = tm:MeasureStringX(font, getText("IGUI_MBLD_Wire_Circuit", "4", "16"))
+    local w = tm:MeasureStringX(font, getText("IGUI_MBLD_Wire_Circuit", "4", tostring(B.Check.maxLights())))
     w = math.max(w, tm:MeasureStringX(font, m.limit))
     m.legendW = 0
     for _, it in ipairs(m.legend) do m.legendW = math.max(m.legendW, SW + MARK + 8 + tm:MeasureStringX(font, it.s) + 12) end

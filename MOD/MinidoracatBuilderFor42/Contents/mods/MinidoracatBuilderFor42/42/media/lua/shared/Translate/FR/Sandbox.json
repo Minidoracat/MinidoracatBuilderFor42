@@ -105,5 +105,7 @@
     "Sandbox_MinidoracatBuilder_Items": "Réglages par élément",
     "Sandbox_MinidoracatBuilder_Items_tooltip": "Une entrée par tuile, séparées par des points-virgules. Chaque entrée commence par le nom de la tuile, suivi de champs après |, dans n'importe quel ordre : qui (open = tout le monde, admin = admins uniquement, off = désactivé), compétence (IDCompétence:niveau, 0-10) et matériaux (Module.Objet:nombre, reliés par +, jusqu'à 6 sortes, 1-100 chacune). Exemple : fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2;\nLes matériaux sont multipliés par le multiplicateur de coût et ne peuvent pas être inférieurs à ce que le démontage rend. Ce qui est désactivé quelque part reste désactivé ; sinon le qui défini ici passe en premier, puis le plus strict entre type, source et tileset. Une entrée erronée est ignorée en entier et notée dans console.txt. 32 000 caractères maximum.",
     "Sandbox_MinidoracatBuilder_NewTilesets_option1": "Tout le monde",
-    "Sandbox_MinidoracatBuilder_NewTilesets_option2": "Admins uniquement"
+    "Sandbox_MinidoracatBuilder_NewTilesets_option2": "Admins uniquement",
+    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit": "Lampes max. par circuit",
+    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "De 16 à 64. Nombre maximal de lampes qu'un circuit peut commander ; une lampe sur deux cases compte pour deux. Plus la valeur est haute, plus chaque appui sur un interrupteur met à jour de lampes à la fois, ce qui charge davantage le serveur et les joueurs proches.\nLa baisser ne casse pas les circuits existants : ils s'allument toujours et peuvent être décâblés, mais n'acceptent pas de nouvelles lampes tant qu'ils dépassent la limite."
 }

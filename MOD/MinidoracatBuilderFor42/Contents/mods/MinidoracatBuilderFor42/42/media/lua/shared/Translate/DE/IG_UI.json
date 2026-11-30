@@ -1053,5 +1053,6 @@
   "IGUI_MBLD_Admin_ItemWhy_ITEM": "Diesen Gegenstand gibt es nicht: %1. Schreib die volle ID, z. B. Base.Plank.",
   "IGUI_MBLD_Admin_ItemWhy_COUNT": "Die Menge von %1 muss 1 bis 100 sein.",
   "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1 muss mindestens so viel sein, wie Abbauen zurückgibt.",
-  "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 steht zweimal da."
+  "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 steht zweimal da.",
+  "IGUI_MBLD_Wire_AutoFull": "Der Stromkreis in diesem Raum ist voll (bis zu %1 Lampen), daher wurde dieser Schalter nicht hinzugefügt. Verkabel später platzierte Lampen von Hand (Rechtsklick auf Schalter, „Verkabeln...“)."
 }

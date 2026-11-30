@@ -4809,10 +4809,11 @@ local function circuitScenario()
     sb.Enabled = false
     check(wire(P, "add", O.SW1, O.L1).code == "OFF", "管理員關掉自由建造：OFF")
     sb.Enabled = nil
-    Circuits.MAX_L = 6
+    local CCk = MinidoracatBuilder.Check.CIRCUIT
+    CCk.MAX_L = 6 -- 沙盒沒設時的燈數上限（也是下限）
     O.L4 = light(103, 103, lampS, "ours")
     check(wire(P, "add", O.SW1, O.L4).code == "FULL", "線路滿了：FULL")
-    Circuits.MAX_L = 16
+    CCk.MAX_L = 16
 
     -- 多格燈：整組一起拔、一起加；其中一片沒有權限就整組不動
     r = cmd(P, "wire", { op = "unplug", x = 102, y = 100, z = 0, e = "cl_01_1" })
@@ -5079,6 +5080,8 @@ local function circuitScenario()
         and notice({ auto = "switch", n = 0, l = {}, later = true }) == "IGUI_MBLD_Wire_AutoNone"
         and notice({ auto = "switch", n = 0, l = {} }) == "IGUI_MBLD_Wire_AutoNoneManual",
         "自動接線的通知：沒接上寫原因、線路已有燈寫現況、只有一組開關時才說之後會試著自動接")
+    check(notice({ auto = "switch", n = 0, l = {}, full = true, later = false }) == "IGUI_MBLD_Wire_AutoFull",
+        "自動接線：房間裡的線路燈已滿、沒併進去：說明原因與之後手動接")
     MinidoracatBuilder.Messages.toast = realToast
     check(Wiring.hoverText({ k = "s", status = "wired", e = "cs_01_0" }, 1, 1) == "IGUI_MBLD_Wire_PadRemove"
         and Wiring.hoverText({ k = "s", status = "free", e = "cs_01_0" }, 1, 1) == "IGUI_MBLD_Wire_PadJoin",
@@ -5168,6 +5171,91 @@ local function circuitScenario()
     check(left == 3 and Ledger.get(O.SW1) == nil and ask(P3, O.SW3).id == nil,
         "兩個開關都拿走：整條線路刪掉（只剩大區域、房間 10、相鄰兩間那三條），帳本也清掉（" .. left .. "）")
     check(HARNESS_DRIFT() == "", "接線、拆線、併線之後：帳本記的筆數與大小和存檔表的內容一致（" .. HARNESS_DRIFT() .. "）")
+
+    -- 燈數上限（沙盒 MaxLightsPerCircuit，16～64）：房間 20 在 (200～215, 200～215)，開關在 212～214,203
+    local Check = MinidoracatBuilder.Check
+    local function cap(v) sb.MaxLightsPerCircuit = v return Check.maxLights() end
+    check(cap(nil) == 16 and cap(32) == 32 and cap(40.7) == 40 and cap(999) == 64 and cap(3) == 16 and cap("abc") == 16
+        and cap(0 / 0) == 16 and cap("48") == 48 and cap(true) == 16,
+        "燈數上限：沒設 16、超出範圍夾在 16～64、不是數字用 16、小數取整")
+    room(20, 200, 215, 200, 215)
+    for x = 200, 215 do for y = 200, 215 do square(x, y, 0) end end
+    local LC = {}
+    local function lamps(from, to)
+        for i = from, to do LC[i] = light(200 + (i - 1) % 10, 200 + math.floor((i - 1) / 10), movS) end -- 可搬的燈不用記帳本
+    end
+    local function split(r) -- 線路上的、不在線路上的燈
+        local on, off = {}, {}
+        for _, o in ipairs(LC) do if wired(r, o) then on[#on + 1] = o else off[#off + 1] = o end end
+        return on, off
+    end
+    lamps(1, 40)
+    local PC = player({ id = 2320, x = 212.5, y = 204.5 })
+    cap(32)
+    O.CA = light(212, 203, swS, "ours")
+    sent = {}
+    Circuits.placed(PC, { O.CA })
+    r = last()
+    local idA = r.id
+    check(r.auto == "switch" and r.n == 32 and r.skipped == 8 and r.full == nil and nL(r) == 32,
+        "上限 32：放開關自動接上 32 盞（第 17～32 盞也接），其餘 8 盞記 skipped（" .. tostring(r.n) .. "）")
+    local on, off = split(r)
+    check(wire(PC, "add", O.CA, off[1]).code == "FULL"
+        and wire(PC, "add", O.CA, off[1], { max = 64, maxLights = 64, MaxLightsPerCircuit = 64, limit = 64 }).code == "FULL",
+        "上限 32：第 33 盞 FULL；客戶端自己帶的上限不理")
+    check(wire(PC, "remove", O.CA, on[1]).code == nil and wire(PC, "add", O.CA, off[1]).code == nil
+        and nL(ask(PC, O.CA)) == 32, "上限 32：拿掉一盞再加別盞：第 32 盞照樣加得進")
+    cap(16)
+    nowMs = nowMs + 600
+    check(act(PC, O.CA) == true, "上限調回 16：32 盞的線路照樣按得動")
+    r = ask(PC, O.CA)
+    on, off = split(r)
+    local same = #on == 32
+    for _, o in ipairs(on) do same = same and o.on == O.CA.on and o.synced > 0 end
+    check(same, "上限調回 16：按一次 32 盞全部跟著切、都同步")
+    check(wire(PC, "add", O.CA, off[1]).code == "FULL" and wire(PC, "remove", O.CA, on[1]).code == nil
+        and wire(PC, "add", O.CA, on[1]).code == "FULL"
+        and cmd(PC, "wire", { op = "unplug", x = on[2].sq:getX(), y = on[2].sq:getY(), z = 0, e = "cm_01_0" }).code == nil
+        and nL(ask(PC, O.CA)) == 30, "上限調回 16：超過上限的線路照拔、照移除，但加不進（拔到 30 盞）")
+    -- 滿的線路不自動併新開關：房間裡沒接的 10 盞另建一條；再放的開關跳過滿的、併進沒滿的那條
+    O.CB = light(213, 203, swS, "ours")
+    sent = {}
+    Circuits.placed(PC, { O.CB })
+    r = last()
+    local idB = r.id
+    check(r.full == true and r.jx == nil and r.n == 10 and idB ~= nil and idB ~= idA and nS(ask(PC, O.CA)) == 1,
+        "房間裡的線路燈已滿：新開關不併（full），沒接的 10 盞另建一條（" .. tostring(r.n) .. "）")
+    O.CC = light(214, 203, swS, "ours")
+    r = wire(PC, "room", O.CC)
+    check(r.code == nil and r.full == true and r.jx == 213 and r.id == idB and nS(r) == 2,
+        "「接同一房間」：跳過燈已滿的線路（full），併進沒滿的那條")
+    check(wire(PC, "join", O.CA, O.CB).code == "FULL" and wire(PC, "join", O.CB, O.CA).code == "FULL",
+        "上限 16：兩條併起來超過上限（30＋10）：FULL，兩個方向都擋")
+    -- 上限 64：成員 64 時接線模式仍列得出不在線路上的燈與開關
+    cap(64)
+    lamps(41, 80)
+    r = wire(PC, "room", O.CA)
+    check(r.code == nil and r.n == 34 and r.skipped == 6 and nL(r) == 64, "上限 64：接同一房間補到 64 盞，其餘 6 盞記 skipped")
+    local function cands() -- 這條線路的成員、這一層不在線路上的（地下 -1 層別的情境留著一個開關）
+        local rr, mem, other = ask(PC, O.CA, true), 0, 0
+        for _, c in ipairs(rr.cand or {}) do
+            if c.c == idA then mem = mem + 1 elseif c.z == 0 then other = other + 1 end
+        end
+        return mem, other
+    end
+    local mem, other = cands()
+    check(mem == 64 and other == 18, "成員 64 盞全列，不在線路上的 2 個開關、16 盞燈另外列（" .. mem .. "/" .. other .. "）")
+    Circuits.MAX_CAND = 5
+    mem, other = cands()
+    Circuits.MAX_CAND = 64
+    check(mem == 64 and other == 5, "不在線路上的另有 MAX_CAND 個名額，收滿就停（" .. mem .. "/" .. other .. "）")
+    on, off = split(ask(PC, O.CA))
+    check(cap(999) == 64 and wire(PC, "add", O.CA, off[1]).code == "FULL", "沙盒寫 999：照 64 算，第 65 盞 FULL")
+    cap(nil)
+    for _, o in ipairs({ O.CA, O.CB, O.CC }) do fire("OnObjectAboutToBeRemoved", o) end
+    left = Ledger.circuits:stats().n
+    check(left == 3 and HARNESS_DRIFT() == "", "燈數上限情境的開關都拿走：線路刪掉，帳本一致（" .. left .. "）")
+    for x = 200, 215 do for y = 200, 215 do squares[x .. "," .. y .. ",0"] = nil end end
     instanceof, IsoRegions.getIsoWorldRegion = realInst, realRegions
 end
 circuitScenario()

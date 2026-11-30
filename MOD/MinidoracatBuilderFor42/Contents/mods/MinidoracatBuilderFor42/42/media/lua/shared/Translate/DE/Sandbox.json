@@ -105,5 +105,7 @@
     "Sandbox_MinidoracatBuilder_Items": "Einstellungen pro Objekt",
     "Sandbox_MinidoracatBuilder_Items_tooltip": "Ein Eintrag pro Kachel, durch Semikolons getrennt. Jeder Eintrag beginnt mit dem Kachelnamen, danach folgen Felder nach |, in beliebiger Reihenfolge: wer (open = alle, admin = nur Admins, off = aus), Fertigkeit (FertigkeitsID:Stufe, 0-10) und Material (Modul.Gegenstand:Anzahl, mit + verbunden, bis zu 6 Sorten, je 1-100). Beispiel: fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2;\nMaterial wird mit dem Kostenmultiplikator multipliziert und darf nicht unter dem liegen, was das Abbauen zurückgibt. Was irgendwo ausgeschaltet ist, bleibt aus; sonst gilt zuerst das hier gesetzte wer, danach das Strengste aus Art, Quelle und Tileset. Fehlerhafte Einträge werden ganz übersprungen und in console.txt protokolliert. Höchstens 32.000 Zeichen.",
     "Sandbox_MinidoracatBuilder_NewTilesets_option1": "Alle",
-    "Sandbox_MinidoracatBuilder_NewTilesets_option2": "Nur Admins"
+    "Sandbox_MinidoracatBuilder_NewTilesets_option2": "Nur Admins",
+    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit": "Max. Lampen pro Stromkreis",
+    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "16 bis 64. Höchstzahl an Lampen, die ein Stromkreis steuern kann; eine Lampe über zwei Kacheln zählt doppelt. Bei einem höheren Wert werden bei jedem Schalterdruck mehr Lampen auf einmal aktualisiert, was den Server und Spieler in der Nähe stärker belastet.\nSenken macht bestehende Stromkreise nicht kaputt: Sie schalten weiter und lassen sich abklemmen, nehmen aber keine neuen Lampen auf, bis sie unter dem Limit liegen."
 }

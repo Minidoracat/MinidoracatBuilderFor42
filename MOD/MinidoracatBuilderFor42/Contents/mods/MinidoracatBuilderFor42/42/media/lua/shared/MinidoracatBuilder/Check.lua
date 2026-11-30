@@ -28,8 +28,9 @@ local DENY = {
 -- 請求的錨點離玩家最遠幾格（點畫面遠處再走過去也夠；只為限制喚醒表與亂點的位置）。Check.inReach 用
 Check.INTENT_REACH = 100
 -- 線路（第六階段，設計稿）：一條最多幾個開關、幾片燈；燈和每個開關、接線的人和目標：水平各軸幾格內、樓層差幾層內。
--- 伺服器 Circuits 照它判斷，客戶端 Wiring 照它寫說明
-Check.CIRCUIT = { MAX_S = 4, MAX_L = 16, RANGE = 16, LEVELS = 2 }
+-- 伺服器 Circuits 照它判斷，客戶端 Wiring 照它寫說明。燈數照沙盒 MaxLightsPerCircuit（Check.maxLights）：MAX_L 是預設
+-- 也是下限，TOP_L 是上限
+Check.CIRCUIT = { MAX_S = 4, MAX_L = 16, TOP_L = 64, RANGE = 16, LEVELS = 2 }
 
 -- 沙盒值，沒設時用 default
 function Check.setting(name, default)
@@ -38,6 +39,14 @@ function Check.setting(name, default)
     return v
 end
 local setting = Check.setting
+
+-- 一條線路最多幾片燈：沙盒 MaxLightsPerCircuit 夾在 MAX_L～TOP_L，讀不到（沒設、不是數字）用 MAX_L。每次即時讀，
+-- 管理員改沙盒不用重開；伺服器只照自己讀到的算
+function Check.maxLights()
+    local CC, n = Check.CIRCUIT, tonumber(setting("MaxLightsPerCircuit", nil))
+    if not n or n ~= n then return CC.MAX_L end
+    return math.max(CC.MAX_L, math.min(CC.TOP_L, math.floor(n)))
+end
 
 -- 請求的錨點 (x, y, z) 在收請求的範圍內：水平各軸 INTENT_REACH 格內、樓層差 ≤ 1。Server.intent、Server.dismantleIntent
 -- 與游標預覽共用。建造作弊不限（使用者 2026-11-02 選照原版：作弊時不走過去、點哪裡蓋哪裡，ISBuildingObject.lua:212、
