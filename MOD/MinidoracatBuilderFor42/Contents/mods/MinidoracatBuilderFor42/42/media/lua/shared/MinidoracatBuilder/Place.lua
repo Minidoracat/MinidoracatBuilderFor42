@@ -1280,7 +1280,7 @@ end
 -- 蓋這一格（kind、Check.item 格子的 role）會拆掉格上哪些舊東西：回判斷式（Place.clears＝地板那一套，Place.clearFloor；
 -- 挖地入口的洞是 openHole，拆同一類。Place.grass＝樓梯、坡道片那一套，clearGrass），不拆回 nil。
 -- 地板、池塘每格都拆；挖地入口的洞會拆；樓梯、坡道、挖地入口的落腳平台只在沒有實心地板時（placeStairs、placeRamp 補平台前）；
--- 樓梯片（挖地入口的三片也是）、坡道片清草
+-- 挖地下室沒有地板的格子（室與入口樓梯三片）鋪泥土前照地板那一套拆；樓梯片（有地板的挖地入口三片也是）、坡道片清草
 local STAIR_PART = { top = true, mid = true, bottom = true }
 function Place.clearsAt(kind, role, sq)
     if kind == "floor" or kind == "water" then return Place.clears end
@@ -1289,6 +1289,7 @@ function Place.clearsAt(kind, role, sq)
         if sq:has(F.solidfloor) then return nil end
         return Place.clears
     end
+    if kind == "dig" and sq and not sq:getFloor() then return Place.clears end
     if kind == "ramp" or ((kind == "stairs" or kind == "dig") and STAIR_PART[role]) then return Place.grass end
     return nil
 end
@@ -1848,6 +1849,8 @@ function Place.build(kind, cells, placed)
         local stairs = {}
         for _, c in ipairs(cells) do
             if c.role ~= "hole" and c.role ~= "platform" and not c.sq:getFloor() then
+                -- 先照地板那一套只拆這一格（addFloor 自己拆會整組拆，連到施工範圍外的格子），預檢照同一套查（clearsAt）
+                Place.clearFloor(c.sq)
                 local floor = layFloor(c.sq, Place.DIRT)
                 if not floor then error("basement floor not placed at " .. c.x .. "," .. c.y .. "," .. c.z) end
                 placed[#placed + 1] = floor

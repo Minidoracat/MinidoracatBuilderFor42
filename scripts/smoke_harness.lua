@@ -2885,6 +2885,24 @@ local function newKinds()
             "RevC 1130 樓梯：樓梯片那格帶 canBeRemoved 的容器有東西 → NOT_EMPTY、什麼都不動；清空後照蓋、那件被清掉（"
             .. tostring(ba1 and ba1.code) .. " " .. tostring(ba2 and ba2.code) .. "）")
     end
+    -- RevC 1130：有地板的樓梯片只照清草那一套（Place.grass），不照地板那一套：只帶 solidfloor、裝著東西的那件不擋、留著
+    do
+        square(40, 67, 1)
+        for x = 40, 45 do for y = 66, 68 do if not squares[x .. "," .. y .. ",0"] then square(x, y, 0, { floor = {} }) end end end
+        local mq = squares["42,67,0"]
+        local o = oldPiece(mq, {}, "solidfloor")
+        local c = inventory()
+        local axe = c:add(item("Base.Axe"))
+        c.isEmpty = function(self) return #self.items == 0 end
+        function o:getContainerCount() return 1 end
+        function o:getContainerByIndex() return c end
+        local SB = who(2112, 44.5, 67.5)
+        give(SB, { ["Base.Plank"] = 13, ["Base.Nails"] = 8 })
+        local bok, _, ba = build(SB, 1, "stw_01_0", { 41, 67, 0 })
+        check(bok and has(mq, o) and c.items[1] == axe,
+            "RevC 1130 樓梯：有地板的樓梯片上只帶 solidfloor（不帶 canBeRemoved）、有東西的那件 → 照蓋、那件與內容物還在（"
+            .. tostring(ba and ba.code) .. "）")
+    end
     check(Check.item(who(2110, 46.5, 45.5), "stw_01_0", 0, { 50, 45, 0 }) == "TOO_FAR",
         "樓梯的距離只看三片：離平台近（3 格）、離頂片 4 格，太遠")
     local cs = square(42, 55, 0)
@@ -5353,8 +5371,21 @@ local function circuitScenario()
     Circuits.placed(PC, { O.CE })
     local rDenied = last()
     at(212, 203).owner, at(213, 203).owner = nil, nil
-    check(rFar.full == nil and rFar.jx == nil and rDenied.full == nil and rDenied.jx == nil,
-        "滿的線路太遠或沒權限：不記 full（不說線路滿了）、不併（" .. tostring(rFar.full) .. " " .. tostring(rDenied.full) .. "）")
+    -- 燈滿、開關數也滿（距離、權限都過）：本來就併不了，同樣不記 full
+    local keepS = Circuits.MAX_S
+    Circuits.MAX_S = 1
+    O.CF = light(215, 205, swS, "ours")
+    sent = {}
+    Circuits.placed(PC, { O.CF })
+    local rSw = last()
+    Circuits.MAX_S = keepS
+    fire("OnObjectAboutToBeRemoved", O.CF)
+    local function quiet(rr) return rr.auto == "switch" and rr.code == nil and rr.full == nil and rr.jx == nil end
+    check(quiet(rFar) and quiet(rDenied) and quiet(rSw),
+        "滿的線路太遠、沒權限或開關數已滿：照樣回自動接線結果、不記 full（不說線路滿了）、不併（"
+        .. tostring(rFar.auto) .. "/" .. tostring(rFar.code) .. "/" .. tostring(rFar.full) .. " "
+        .. tostring(rDenied.auto) .. "/" .. tostring(rDenied.code) .. "/" .. tostring(rDenied.full) .. " "
+        .. tostring(rSw.auto) .. "/" .. tostring(rSw.code) .. "/" .. tostring(rSw.full) .. "）")
     cap(nil)
     for _, o in ipairs({ O.CA, O.CB, O.CC, O.CE }) do fire("OnObjectAboutToBeRemoved", o) end
     left = Ledger.circuits:stats().n
@@ -13966,6 +13997,53 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
             check(not ok1 and a1.code == "NOT_EMPTY" and kept and a0.code == "NO_MATERIAL" and ok2 and not on(),
                 "RevC 1130 挖入口：樓梯格上帶 canBeRemoved 的容器有東西 → NOT_EMPTY、什麼都不動；清空後照挖、那件被清掉（"
                 .. tostring(a1.code) .. " " .. tostring(a0.code) .. " " .. tostring(a2 and a2.code) .. "）")
+        end)()
+
+        -- RevC 1130 T1b：挖地下室沒有地板的格子（室、入口樓梯片）鋪泥土前照地板那一套只拆這一格：帶 noStart 的容器
+        -- （不是清草那一套）有東西 → NOT_EMPTY、不動；空的照挖、被清掉。多格件只拆施工那格的那片，範圍外那片與內容物留著
+        ;(function()
+            local function box(sq, group, full)
+                local o = oldPiece(sq, group, "noStart")
+                local c = inventory()
+                if full then c:add(item("Base.Axe")) end
+                c.isEmpty = function(self) return #self.items == 0 end
+                function o:getContainerCount() return 1 end
+                function o:getContainerByIndex() return c end
+                function o:getSquare() return sq end
+                return o, c
+            end
+            local function on(sq, o) for _, v in ipairs(sq.objects) do if v == o then return true end end return false end
+            local function dig(p, n)
+                local ok0, _, a0 = build(p, n, S, { p.digX, Y0, 0, 0 })
+                if ok0 or a0.code ~= "NO_MATERIAL" then return ok0, a0 end
+                give(p, a0.need)
+                local ok, _, a = build(p, n + 1, S, { p.digX, Y0, 0, 0 })
+                return ok, a
+            end
+            local res = {}
+            for i, t in ipairs({ { 3420, 0, 3, "室" }, { 3340, 0, 1, "樓梯中片" } }) do
+                local X = t[1]
+                local p = site(X, Y0, 7193 + i)
+                p.digX = X
+                local sq = at(X + t[2], Y0 + t[3])
+                local o, c = box(sq, {}, true)
+                local ok1, a1 = dig(p, 1)
+                local kept = on(sq, o) and #c.items == 1
+                c:Remove(c.items[1])
+                local ok2, a2 = dig(p, 3)
+                res[#res + 1] = not ok1 and a1.code == "NOT_EMPTY" and kept and ok2 and not on(sq, o)
+                check(res[#res], "RevC 1130 挖地下室：沒有地板的" .. t[4] .. "格上帶 noStart 的容器有東西 → NOT_EMPTY、不動；"
+                    .. "清空後照挖、那件被清掉（" .. tostring(a1.code) .. " " .. tostring(a2 and a2.code) .. "）")
+            end
+            local X = 3380
+            local p = site(X, Y0, 7196)
+            p.digX = X
+            local inSq, outSq, grp = at(X, Y0 + 3), at(X - 3, Y0 + 3), {}
+            local inO = box(inSq, grp, false)
+            local outO, outC = box(outSq, grp, true)
+            local ok = dig(p, 1)
+            check(ok and not on(inSq, inO) and on(outSq, outO) and #outC.items == 1,
+                "RevC 1130 挖地下室：多格件只拆施工那格的那片，範圍外那片與裡面的東西留著（不整組拆）")
         end)()
 
         sb.KindDig, ItemTag.DIG_GRAVE = keepDig, keepTag
