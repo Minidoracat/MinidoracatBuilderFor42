@@ -104,7 +104,11 @@ local function errText(err, key)
     if err == "NOTHING" then return nil end
     if err == "NO_PERMISSION" then return getText("IGUI_MBLD_Admin_NoPermission") end
     if err == "BUSY" then return getText("IGUI_MBLD_Admin_Busy") end
-    if err == "TOO_LONG" then return getText("IGUI_MBLD_Admin_TooLong", getText("Sandbox_MinidoracatBuilder_" .. tostring(key))) end
+    if err == "TOO_LONG" then
+        -- 逐項設定是一筆一筆的：說「刪掉幾筆」（和容量行同一句），不是清單類的「打開一些」
+        if key == "Items" then return getText("IGUI_MBLD_Admin_ItemsFull", tostring(Policy.MAX)) end
+        return getText("IGUI_MBLD_Admin_TooLong", getText("Sandbox_MinidoracatBuilder_" .. tostring(key)))
+    end
     return getText("IGUI_MBLD_Admin_Error", key and (tostring(err) .. " " .. tostring(key)) or tostring(err))
 end
 
