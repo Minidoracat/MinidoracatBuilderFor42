@@ -10,7 +10,6 @@ local Place = MinidoracatBuilder.Place or {}
 MinidoracatBuilder.Place = Place
 
 local F, T = IsoFlagType, IsoObjectType
-local NO_TILE_ID = 20000000 -- 非 tiledef sprite 的預設 id（IsoSprite.java:129-130）
 local NS, EW = GridSquareEdgeFacingDirection.NORTH_SOUTH, GridSquareEdgeFacingDirection.EAST_WEST
 
 -- 格子不存在時補建（原版 ISBuildIsoEntity.lua:526-538）；chunk 沒載入時建不出來（IsoCell.java:4336-4361）
@@ -593,7 +592,7 @@ local function curtainOk(spr, sq)
     if not (frame and frame:has(ns and F.WindowN or F.WindowW)) then return false end
     local tileset, num = spr:getName():match("^(.*)_(%d+)$")
     local closed = tileset and Entry.sprite(tileset .. "_" .. (tonumber(num) - 4))
-    if not closed or closed:getID() < 0 or closed:getID() == NO_TILE_ID then return false end
+    if not Entry.real(closed) then return false end
     local objects = sq:getObjects()
     for i = 0, objects:size() - 1 do
         local o = objects:get(i)
@@ -1267,6 +1266,15 @@ function Place.losesItems(sq)
             end
         end
     end
+    return false
+end
+
+-- 蓋這一格（kind、Check.item 格子的 role）會不會拆掉格上的舊地板（Place.clearFloor；挖地入口的洞是 openHole，拆同一類）：
+-- 地板、池塘每格都拆；挖地入口的洞會拆；樓梯、坡道、挖地入口的落腳平台只在沒有實心地板時（placeStairs、placeRamp 補平台前）
+function Place.clearsAt(kind, role, sq)
+    if kind == "floor" or kind == "water" then return true end
+    if kind == "dig" and role == "hole" then return true end
+    if role == "platform" and (kind == "stairs" or kind == "ramp" or kind == "dig") then return not sq:has(F.solidfloor) end
     return false
 end
 
@@ -2304,9 +2312,10 @@ function Place.built(obj, ...)
     if a and a ~= obj then obj, id = a, nil end
     id = id or (obj:hasModData() and obj:getModData().builderEntry)
     if not id then return false end
-    -- 名稱相符還要記號是登錄過的圖名：原版建造的名稱是一般字串，記號寫成同一個字串不算。圖塊包拿掉的（物件沒有圖名）
-    -- 記號查不到圖，照舊憑名稱認（空圖門換成原版門要照它認）
-    if obj:getName() == id and (Entry.sprite(id) or obj:getTextureName() == nil) then return true end
+    -- 名稱相符還要記號是登錄過的真圖（Entry.real：namedMap 的空名稱、佔位項不算）：原版建造的名稱是一般字串、遷移
+    -- 認不得的舊物件名稱設成空字串，記號寫成同一個字串不算。圖塊包拿掉的（物件沒有圖名）記號查不到圖，照舊憑名稱認
+    -- （空圖門換成原版門要照它認）
+    if obj:getName() == id and (Entry.real(Entry.sprite(id)) or obj:getTextureName() == nil) then return true end
     local ev = legacy(obj)
     if ev ~= true then return false, ev == "cap" end
     obj:setName(id)

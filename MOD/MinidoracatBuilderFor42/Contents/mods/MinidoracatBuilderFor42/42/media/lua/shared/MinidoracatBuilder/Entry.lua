@@ -149,12 +149,19 @@ function Entry.sprite(name)
     return named:get(name)
 end
 
+-- spr 是 tiledef 登錄過的真圖嗎。namedMap 另有佔位項：空名稱（ID −1，IsoSpriteManager 建構時放的）、只被 getSprite 問過的
+-- 名稱（NO_TILE_ID），Entry.sprite 照樣回它們。nil 回 false
+function Entry.real(spr)
+    if not spr then return false end
+    local id = spr:getID()
+    return id >= 0 and id ~= NO_TILE_ID
+end
+
 -- spr（圖名 name）自己是不是一個項目（目錄同一套規則，Catalog.scanSprite）：是回種類，不是回 nil＋原因碼（UNKNOWN／
 -- UNSUPPORTED）。只看圖塊、不看沙盒開關：Entry.resolve 與 Policy.validate（逐項覆寫只收項目）共用
 function Entry.standalone(spr, name)
     Rules.ensure()
-    local id = spr:getID()
-    if id < 0 or id == NO_TILE_ID then return nil, "UNKNOWN" end
+    if not Entry.real(spr) then return nil, "UNKNOWN" end
     local kind = Rules.classify(spr)
     if not kind then return nil, "UNKNOWN" end
     if not Entry.BUILDABLE[kind] then return nil, "UNSUPPORTED" end
@@ -366,7 +373,7 @@ function Entry.why(name, ...)
     local entry, res = Entry.resolve(name)
     if entry then return nil end
     local spr = Entry.sprite(name)
-    if not spr or spr:getID() < 0 or spr:getID() == NO_TILE_ID then return "UNKNOWN" end
+    if not Entry.real(spr) then return "UNKNOWN" end
     local p = spr:getProperties()
     local kind, code = Rules.classify(spr)
     local arg, alt

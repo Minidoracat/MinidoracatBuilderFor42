@@ -476,13 +476,8 @@ local function openBox(player, b)
     return container
 end
 
--- 能當材料的：同 Materials 的 usable（裝著東西的袋子、裝著液體的容器不算）
-local function usable(item)
-    if instanceof(item, "InventoryContainer") then return item:getInventory():getItems():isEmpty() end
-    return not item:isFluidContainer() or item:isEmptyOfFluid()
-end
-
--- 這一批要的種類各最多幾件（sets＝{ { [fullType]＝數量 }… }，一片一組）；要釘子時另算幾盒釘子盒
+-- 這一批要的種類各最多幾件（sets＝{ { [鍵]＝數量 }… }，一片一組；鍵＝Materials.keyOf，要全新的帶 Materials.FULL）；
+-- 要釘子時另算幾盒釘子盒
 local function wanted(sets)
     local want = {}
     for _, set in ipairs(sets) do
@@ -492,16 +487,24 @@ local function wanted(sets)
     return want
 end
 
--- 一個箱子裡這一批要的東西：{ it, ft, c＝這個箱子 }…，每種最多記要的件數，無關的東西不進表
+-- 一個箱子裡這一批要的東西：{ it, ft＝要的鍵, type＝fullType, c＝這個箱子 }…，每種最多記要的件數，無關的東西不進表。
+-- 能不能當材料照伺服器扣料的同一套（Materials.whole、要全新的 Materials.pristine）：要全新的那份（鍵帶 Materials.FULL）
+-- 先收全新的，滿了才算一般的那份
 local function scan(c, want)
-    local found, n = {}, {}
+    local found, n, FULL = {}, {}, Materials.FULL
     local items = c.container:getItems()
     for i = 0, items:size() - 1 do
         local it = items:get(i)
         local ft = it:getFullType()
-        if want[ft] and (n[ft] or 0) < want[ft] and usable(it) then
-            n[ft] = (n[ft] or 0) + 1
-            found[#found + 1] = { it = it, ft = ft, c = c }
+        local key
+        if want[FULL .. ft] and (n[FULL .. ft] or 0) < want[FULL .. ft] and Materials.pristine(it) then
+            key = FULL .. ft
+        elseif want[ft] and (n[ft] or 0) < want[ft] and Materials.whole(it) then
+            key = ft
+        end
+        if key then
+            n[key] = (n[key] or 0) + 1
+            found[#found + 1] = { it = it, ft = key, type = ft, c = c }
         end
     end
     return found
@@ -618,7 +621,7 @@ local function startFetch(player, sets)
             local before, actions = {}, {}
             for _, g in ipairs(picks) do
                 if g.c == c then
-                    before[g.ft] = inv:getCountTypeRecurse(g.ft)
+                    before[g.type] = inv:getCountTypeRecurse(g.type)
                     actions[#actions + 1] = ISInventoryTransferAction:new(player, g.it, c.container, inv)
                     ISTimedActionQueue.add(actions[#actions])
                 end
@@ -847,7 +850,7 @@ local function evaluate(player, b)
             -- Check.item 照同一份 work 算好的差額（原地替換已扣掉舊的退料）
             local set, any = {}, false
             for ft, n in pairs(extra.need) do
-                if ft:sub(1, #Materials.USE) ~= Materials.USE then set[ft], any = n, true end
+                if ft:sub(1, #Materials.USE) ~= Materials.USE then set[Materials.keyOf(cost, ft)], any = n, true end
             end
             if any then sets[#sets + 1] = set end
             Materials.take(work, cost)
