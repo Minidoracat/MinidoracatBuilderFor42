@@ -709,6 +709,18 @@ function Panel:filterTilesets(text)
     self.tsList:setItems(out)
 end
 
+-- 清單放不下 3 列時收起兩行說明（小畫面、大字級；E2E f1130pui-b5 只剩約 15 px）
+function Panel:layoutTs()
+    local list, pane = self.tsList, self.panes.tilesets
+    local full = self.tsNoteY + 2 * self.fh + GAP
+    self.tsNoteShown = pane.height - full >= 3 * (list.rowHeight + list.padding) + list.padding
+    local y = self.tsNoteShown and full or self.tsNoteY
+    if list:getY() ~= y or list.height ~= pane.height - y then
+        list:setY(y)
+        list:resize(list.width, pane.height - y)
+    end
+end
+
 -- 三段的幾何（cell 座標），同 NavList rev 30：段寬＝字寬＋16、整組靠右留 PAD；可用寬（列寬−44）放不下全段再留 4 個字高
 -- 給名稱時精簡：框寬＝min(最寬選項＋2 字高, max(可用−4 字高, 可用的一半))，兩端各一格字高寬的箭頭。照列寬快取
 function Panel:segGeom(w)
@@ -1554,10 +1566,34 @@ function Panel:setStatus()
     end
     self.statusLines = out
     self.statusColor = color
+    self:fitFoot()
     if self.locked ~= sending then
         self.locked = sending
         self:syncControls()
     end
+end
+
+-- 狀態只有一行時第二行不佔高度：底部跟著長縮，內容區與貼著它底邊的清單、捲動區一起改高
+function Panel:fitFoot()
+    local n = #self.statusLines > 1 and 2 or 1
+    if n == self.footN or not self.panes then return end
+    self.footN = n
+    local foot, footH = self.foot, n * self.fh + GAP + self.btnH
+    local d = foot.height - footH
+    foot:setY(foot:getY() + d)
+    foot:setHeight(footH)
+    self.revertBtn:setY(footH - self.btnH)
+    self.applyBtn:setY(footH - self.btnH)
+    for _, pane in pairs(self.panes) do
+        local h = pane.height
+        pane:setHeight(h + d)
+        for _, el in pairs(pane.children) do
+            if el:getY() + el.height == h then
+                if el.resize then el:resize(el.width, el.height + d) else el:setHeight(el.height + d) end
+            end
+        end
+    end
+    self:layoutTs()
 end
 
 function Panel:applied(ok)
@@ -1659,9 +1695,16 @@ function Panel:buildLists(bodyY, bodyH)
                 enabled = self.editable } } } } } })
     panes.tilesets:addChild(self.ntNav)
     local noteY = self.ntNav:getY() + self.ntNav.height + GAP
+    self.tsNoteY = noteY
     panes.tilesets.render = function(el)
-        local c = self.colors.textMuted
-        for i, s in ipairs(self.tsNote or EMPTY) do el:drawText(s, PAD, noteY + (i - 1) * fh, c.r, c.g, c.b, c.a or 1, self.font) end
+        local c, lines, y = self.colors.textMuted, self.tsNote or EMPTY, noteY
+        if not self.tsNoteShown then
+            -- 說明收起來時只留「建置中…」，畫在清單列的下面（放不下就不畫）
+            local l = self.tsList
+            lines, y = self.ready and EMPTY or lines, l:getY() + math.min(l:contentHeight(), l.height) + GAP
+            if y + #lines * fh > el.height then return end
+        end
+        for i, s in ipairs(lines) do el:drawText(s, PAD, y + (i - 1) * fh, c.r, c.g, c.b, c.a or 1, self.font) end
     end
     local listY = noteY + noteH + fh
     self.tsList = UI.VirtualList.new({ x = PAD, y = listY, width = self.innerW, height = bodyH - listY,
@@ -1768,7 +1811,7 @@ function Panel.new(UI, playerNum)
     local sx, sy = getPlayerScreenLeft(playerNum), getPlayerScreenTop(playerNum)
     local sw, sh = getPlayerScreenWidth(playerNum), getPlayerScreenHeight(playerNum)
     local w = math.min(sw - 40, math.max(math.floor(560 * s), self.tabs.width + 2 * PAD))
-    local h = math.min(sh - 80, math.floor(600 * s))
+    local h = math.min(sh - 40, math.floor(600 * s))
     self.w, self.innerW = w, w - 2 * PAD
     local win = UI.Window.new({ x = sx + math.floor((sw - w) / 2), y = sy + math.floor((sh - h) / 2), width = w, height = h,
         title = getText("IGUI_MBLD_Admin_Title"), icon = "settings", theme = theme, opaque = true,
@@ -1787,11 +1830,13 @@ function Panel.new(UI, playerNum)
     self.tabs:setY(top)
     win:addChild(self.tabs)
     local btnH = fh + 10
-    local footH = 2 * fh + GAP + btnH
+    self.btnH, self.footN = btnH, 1
+    local footH = fh + GAP + btnH -- 狀態先一行，兩行時 fitFoot 長高
     local footY = h - PAD - footH
     local bodyY = top + self.tabs.height + GAP
     self:buildFoot(footY, footH, btnH)
     self:buildLists(bodyY, footY - GAP - bodyY)
+    self:layoutTs()
     self:show("kinds")
     win:addToUIManager()
     return self
