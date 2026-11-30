@@ -1099,6 +1099,12 @@ function Panel:pickMaterial(i)
     if not self.picker then
         self.picker = UI.ItemPicker.new({ theme = self.theme, font = self.font, title = getText("IGUI_MBLD_Admin_ItemPickMat"),
             target = self, onPick = function(t, rec) t:setMaterial(rec.fullType) end })
+        -- 疊層的背板用 surface 色，深色主題 a=0.8，底下編輯器的字會透上來（E2E f1130pui-b6 截圖）：先鋪一層不透明的同色
+        local pre, bg = self.picker.prerender, self.colors.surface
+        self.picker.prerender = function(pk)
+            pk:drawRect(0, 0, pk.width, pk.height, 1, bg.r, bg.g, bg.b)
+            pre(pk)
+        end
         win:addChild(self.picker)
         -- 疊層開著時頁面的控制項不該被方向鍵走到（ARCHITECTURE §3.14 焦點接線）
         win.keyboardTargets = function(w)

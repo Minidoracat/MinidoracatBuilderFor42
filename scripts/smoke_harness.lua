@@ -38497,7 +38497,8 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
         local rowsP = { { ft = "", cnt = "1", ftField = { setText = function(_, s) typed = s end } }, { ft = "Base.Nails", cnt = "1" } }
         local checkedP = 0
         local mp = setmetatable({ UI = pkUI, win = { width = 400, height = 300, contentTop = function() return 20 end, addChild = function() end },
-            cur = { rows = rowsP }, editable = function() return true end, checkItem = function() checkedP = checkedP + 1 end }, Admin.Panel)
+            cur = { rows = rowsP }, colors = { surface = { r = 0, g = 0, b = 0 } }, editable = function() return true end,
+            checkItem = function() checkedP = checkedP + 1 end }, Admin.Panel)
         mp:pickMaterial(1)
         local tgtOpen = mp.win.keyboardTargets(mp.win)
         pk.opts.onPick(pk.opts.target, { fullType = "Base.Plank" })
