@@ -583,8 +583,9 @@ local function buildPanel(m, UI)
     if total > win.width then win:setWidth(total) end
     done:setX(win.width - PAD - done.width)
     for _, b in ipairs({ room, clear, done }) do b:setY(by) end
-    win:setHeight(by + done.height + PAD)
     local sTop, sh = getPlayerScreenTop(pn), getPlayerScreenHeight(pn)
+    -- shortcut: 只吃掉底部留白（960×540 德文字級 5 差 2 px），比 PAD 還超出時按鈕會被切，要再矮就得讓說明捲動
+    win:setHeight(math.min(by + done.height + PAD, sh))
     if win.y + win.height > sTop + sh then win:setY(math.max(sTop, sTop + sh - win.height)) end
     win:addToUIManager()
     if JoypadState.players[pn + 1] then setJoypadFocus(pn, nil) end -- 手把留給游標（框架顯示視窗時會接手手把）
