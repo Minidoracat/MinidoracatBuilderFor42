@@ -493,6 +493,8 @@ IsoThumpable = { new = function(_, sq, name, north)
     function o:getContainerByIndex(i) return (self.boxes or {})[i + 1] end
     function o:getThumpDmg() return self.set.setThumpDmg or 8 end
     function o:getName() return self.set.setName end
+    function o:isBlockAllTheSquare() return self.set.setBlockAllTheSquare == true end
+    function o:isStairs() return self.set.setIsStairs == true end
     return o
 end }
 -- 假物品與背包（getSomeTypeEvalRecurse／getFirstTagEvalRecurse 照原版：最多 n 個、過 predicate）。耗材：it.uses＝剩幾次
@@ -1638,7 +1640,8 @@ do
         sprite("top_test_01_0", 955, { flags = { "solid" }, keys = { IsTableTop = "" } }),
         sprite("shelf_test_01_0", 956, { flags = { "solid" }, keys = { MoveType = "WallObject", container = "shelves" } }),
         sprite("rug_test_01_0", 957, { flags = { "solid" }, keys = { MoveType = "FloorRug", Material = "Wood", PickUpWeight = "40" } }),
-        sprite("post_test_01_0", 959, { flags = { "WallSE" } }) })
+        sprite("post_test_01_0", 959, { flags = { "WallSE" } }),
+        sprite("deco_test_01_0", 960, { keys = { BlocksPlacement = "", CloseSneakBonus = "" } }) }) -- 同 fears_dead_animals_10
     local function put(id, x, name)
         local P = player({ id = id, x = x + 0.5, y = 61.5, here = square(x, 61, 0) })
         P.inv:add(item("Base.Hammer", { HAMMER = true }))
@@ -1647,8 +1650,14 @@ do
         return build(P, id, name, { x, 60, 0 }) and sq.objects[1] or nil
     end
     local wo = put(34, 64, "wood_test_01_0")
-    check(wo and wo.set.setIsThumpable == true and wo.set.setMaxHealth == 60 and wo.set.setThumpDmg == 1,
-        "木頭材質、搬運重量 40：血量 40 × 1.5 = 60、一隻就能打")
+    check(wo and wo.set.setIsThumpable == true and wo.set.setMaxHealth == 60 and wo.set.setThumpDmg == 1
+        and wo.set.setBlockAllTheSquare == true and wo.set.setCanPassThrough == false,
+        "木頭材質、搬運重量 40：血量 40 × 1.5 = 60、一隻就能打；solidtrans 照樣整格擋、不可穿過")
+    -- issue #10：只帶 BlocksPlacement（沒有 solid／solidtrans）的裝飾人走得過，也不能擋整格（擋整格會給車建實心碰撞）
+    local deco = put(40, 76, "deco_test_01_0")
+    check(deco and Rules.classify(spriteMap["deco_test_01_0"]) == "solid" and deco.set.setCanPassThrough == true
+        and deco.set.setBlockAllTheSquare == false and deco.set.setIsThumpable == false,
+        "只帶 BlocksPlacement 的實心類裝飾：可穿過、不擋整格（車開得過）、殭屍不打")
     for _, t in ipairs({ { 35, 66, "top_test_01_0", "放在桌上的（IsTableTop）" }, { 36, 68, "shelf_test_01_0", "掛牆的容器" },
         { 37, 70, "rug_test_01_0", "地毯（木頭、搬運重量 40）" } }) do
         local o = put(t[1], t[2], t[3])
@@ -3187,6 +3196,9 @@ local function dismantleScenario()
         function o:getKeyId() return self.keyId end
         function o:setKeyId(v) self.keyId = v end
         function o:getAttachedAnimSprite() return nil end -- 引擎：沒有附加圖時是 null
+        function o:isBlockAllTheSquare() return self.block == true end
+        function o:setBlockAllTheSquare(v) self.block = v end
+        function o:isStairs() return self.stairs == true end
         sq.objects[#sq.objects + 1] = o
         return o
     end
@@ -4000,6 +4012,46 @@ local function dismantleScenario()
         local r = Floors.get(OL)
         return onServer == nil and kept and r and r.i["Base.Plank"] == "2" and next(OL.mats) == nil
     end)(), "讀檔時帳本還沒建好：退料留在 buildMaterials（單機照它退，專用伺服器不照），下次載入才搬進帳本")
+    -- issue #10：1.7.0 以前只帶 BlocksPlacement 的也擋整格（車撞得到）。讀檔兩端都清旗標、重算那格（引擎重算時排車的碰撞）；
+    -- 帶 solid 的、樓梯、已經清過的不動，不是本工具蓋的（沒記號、記號對不上名稱）不碰
+    check((function()
+        local Place = MinidoracatBuilder.Place
+        local decoS = sprite("dd_01_0", 2290, { keys = { BlocksPlacement = "", CloseSneakBonus = "" } })
+        local solidS2 = sprite("dd_01_1", 2291, { flags = { "solid" }, keys = { BlocksPlacement = "" } })
+        local stairS = sprite("dd_01_2", 2292, { type = T.stairsBW, keys = { BlocksPlacement = "" } })
+        for _, s in ipairs({ decoS, solidS2, stairS }) do spriteMap[s:getName()] = s end
+        local recalc = {}
+        local function mk(x, spr, block)
+            local sq = engineSq(x, 90, 0)
+            function sq:RecalcProperties() recalc[x] = (recalc[x] or 0) + 1 end
+            local o = ours(sq, spr, {})
+            o.name, o.block = spr:getName(), block
+            return o
+        end
+        local OD, OS, OT, OA = mk(90, decoS, true), mk(91, solidS2, true), mk(92, stairS, true), mk(93, decoS, false)
+        OT.stairs = true
+        local NF, NV = mk(94, decoS, true), mk(95, decoS, true)
+        NF.name = "Wooden Crate" -- 原版物件被寫了記號：名稱不是記號那張圖
+        NV.md = {} -- 原版或地圖物件：沒有記號
+        NV.hasModData = function() return false end
+        for _, o in ipairs({ OD, OS, OT, OA, NF, NV }) do Place.migrate(o) end
+        Place.migrate(OD) -- 重跑：已經清過，不再重算
+        local server = OD.block == false and recalc[90] == 1 and OS.block and recalc[91] == nil and OT.block
+            and recalc[92] == nil and OA.block == false and recalc[93] == nil and NF.block and recalc[94] == nil
+            and NV.block and recalc[95] == nil
+        -- 客戶端（車的碰撞在客戶端算）：伺服器送來的物件照記號認，也清
+        local realC, realS = isClient, isServer
+        isClient, isServer = function() return true end, function() return false end
+        local OC, NC = mk(96, decoS, true), mk(97, decoS, true)
+        NC.md = {}
+        NC.hasModData = function() return false end
+        Place.migrate(OC)
+        Place.migrate(NC)
+        isClient, isServer = realC, realS
+        for _, s in ipairs({ decoS, solidS2, stairS }) do spriteMap[s:getName()] = nil end
+        return server and OC.block == false and recalc[96] == 1 and NC.block and recalc[97] == nil
+    end)(), "讀檔（兩端）：本工具蓋、只帶 BlocksPlacement 又擋整格的清掉旗標並重算那格一次；實心、樓梯、已清過的不動不重算，"
+        .. "沒記號或記號對不上名稱的不碰")
 
     -- 右鍵選單：點地板也列出正上方那格的屋頂；樓梯三片只列一次
     local Menu = (function() require "MinidoracatBuilder/Menu" return MinidoracatBuilder.Menu end)()
@@ -6502,6 +6554,7 @@ print("情境二十七：沙盒「殭屍打不壞」「殭屍敲不破門」「�
         function x:getContainerByIndex(i) return self.boxes[i + 1] end
         function x:isFloor() return false end
         function x:isCorner() return false end
+        function x:isBlockAllTheSquare() return false end -- 擋整格的讀檔回修另有情境（情境二十一）
         function x:getName() return self.name end
         function x:getKeyId() return -1 end
         function x:setName(v) self.name = v end

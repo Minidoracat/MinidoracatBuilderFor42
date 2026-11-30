@@ -1201,9 +1201,10 @@ local function thumpable(c, kind, north)
     -- 其餘屬性照原版 entity 建造推（ISBuildIsoEntity:setInfo，ISBuildIsoEntity.lua:620-637）
     obj:setCanPassThrough(not corner and not (p:has(F.solid) or p:has(F.solidtrans) or p:has(F.WallN)
         or p:has(F.WallNTrans) or p:has(F.WallW) or p:has(F.WallWTrans) or p:has(F.WallNW)))
-    -- 草與野花（Rules.isGrass）帶 BlocksPlacement 的也不擋整格：擋整格的 IsoThumpable 會建實心碰撞（IsoChunk.java:2025-2057、
-    -- IsoThumpable.java:858-866），原版地圖的草是一般物件、走得過去
-    obj:setBlockAllTheSquare(solid or (p:has("BlocksPlacement") and not Rules.isGrass(kind, p)))
+    -- 只有實心（solid／solidtrans）的才擋整格，同原版搬家具放下（ISMoveableSpriteProps.lua:2379-2386）：擋整格的 IsoThumpable
+    -- 會建實心車輛碰撞（IsoChunk.calcPhysics），只帶 BlocksPlacement 的裝飾人走得過、車卻撞上（issue #10）。樓梯照原版
+    -- entity 建造（ISBuildIsoEntity.lua:624）照 BlocksPlacement：車撞樓梯另有形狀，不靠這個旗標
+    obj:setBlockAllTheSquare(solid or (kind == "stairs" and p:has("BlocksPlacement")))
     obj:setIsHoppable(kind == "fence")
     obj:setIsDoorFrame(kind == "doorFrame")
     obj:setCorner(corner)
@@ -2789,6 +2790,16 @@ function Place.migrate(obj)
     if obj:getName() == nil then obj:setName("") end
     if not sq then return end
     local spr = obj:getSprite()
+    -- 1.7.0 以前只帶 BlocksPlacement 的也擋整格（thumpable 那段）：清掉，車才開得過。兩端都跑（客戶端自己算車的碰撞）；
+    -- 先查旗標，沒擋整格的只多這一次呼叫。shortcut: 帶 solid 的格邊舊物件（原版加 CommunityTilePack 共 27 張圖）不回修，
+    -- 要查種類，每件實心家具讀檔都得多分類一次；有人回報再補
+    if ok and obj:isBlockAllTheSquare() and spr and not obj:isStairs() then
+        local p = spr:getProperties()
+        if not (p:has(F.solid) or p:has(F.solidtrans)) then
+            obj:setBlockAllTheSquare(false)
+            sq:RecalcProperties()
+        end
+    end
     if groundFloor(obj, sq) then
         if obj:isDismantable() then obj:setIsDismantable(false) end
         local Floors = MinidoracatBuilder.Floors
