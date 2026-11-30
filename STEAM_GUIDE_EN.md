@@ -452,6 +452,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [list]
 [*] [b]Dirt walls[/b]: dirt walls form around what you dig, the ground is dirt, and it counts as indoors.
 [*] [b]Replacing the outer dirt walls[/b]: build a solid wall on an outer edge (the side against undug earth) with Build Anything and the dirt wall there moves aside; dismantle that wall later and the dirt wall comes back by itself.
+[*] [b]Beside the entrance stairs[/b]: the outer dirt walls along both sides of the stairs can be replaced the same way; the one behind the top step still can't.
 [*] [b]No openings on the outer edge[/b]: door frames, window frames, see-through walls, and things you can climb over such as low walls and fences can't go on an outer edge; the cursor turns red. A wall with the same tile as the dirt wall says This tile already has the same piece, because that edge already is that dirt wall.
 [*] [b]Vanilla build menu and paint[/b]: walls from the vanilla build menu can't go on an outer edge, so use Build Anything to replace a dirt wall; vanilla paint and signs can be painted on dirt walls.
 [*] [b]Corner posts[/b]: an inward corner of an L-shaped basement gets a dirt-colored corner post by itself; when you build a wall beside that corner, the post moves aside.

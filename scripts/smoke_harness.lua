@@ -17424,7 +17424,9 @@ print("情境五十一：柵欄門不用門框（2026-11-14 Workshop 回饋）�
         "柵欄門照一般格邊：那條邊有柵欄、有門、門框裡已有門、樓上腳下沒有地板都擋；沒有開門圖的不蓋")
     -- 沒有門框的柵欄門照樣過樓梯出入口與多格家具兩關（審查 1114 Codex）：格上沒有樓梯，只有某一條邊被原版判成出入口
     local gateN = door("fg_gaten_01_1", 9520, { "doorN" }, { CustomName = "Fence gate" })
+    local plainN = door("fg_doorn_01_1", 9530, { "doorN" }, { CustomName = "Door" })
     list[#list + 1], list[#list + 2] = gateN, door("fg_gaten_01_3", 9522, { "doorN", "open" }, {})
+    list[#list + 1], list[#list + 2] = plainN, door("fg_doorn_01_3", 9291, { "doorN", "open" }, {})
     world(list)
     local realStair = buildUtil.stairIsBlockingPlacement
     local function exits(blockNorth)
@@ -17436,7 +17438,7 @@ print("情境五十一：柵欄門不用門框（2026-11-14 Workshop 回饋）�
     local wOnN, nOnN = exits(true)
     local wOnW, nOnW = exits(false)
     check(wOnN and not nOnN and not wOnW and nOnW, "柵欄門不擋樓梯出入口：照門佔的邊查（朝北的查北邊、朝西的查西邊）")
-    -- issue #11：樓梯格只擋自己行進方向那條邊。西邊的門：往西爬（dir=false）擋，往北爬（dir=true）是側邊可放
+    -- issue #11：樓梯格只擋自己行進方向那條邊。西邊的門：往西爬（dir=false）擋，往北爬（dir=true）是側邊可放；北邊的門反過來
     local function onStairs(dir, spr, flags)
         buildUtil.stairIsBlockingPlacement = function(sq, _, north) return sq:HasStairs() and north == dir end
         local ok = Place.check("door", spr, square(236, 230, 0, { stairs = true, flags = flags }))
@@ -17446,6 +17448,8 @@ print("情境五十一：柵欄門不用門框（2026-11-14 Workshop 回饋）�
     check(not onStairs(false, gate) and onStairs(true, gate), "柵欄門在樓梯格：行進方向那條邊擋，側邊可蓋")
     check(not onStairs(false, plain, { DoorWallW = true, cutW = true }) and onStairs(true, plain, { DoorWallW = true, cutW = true }),
         "一般的門放進樓梯格現成的門框：行進方向那條邊擋，側邊可放")
+    check(not onStairs(true, plainN, { DoorWallN = true, cutN = true }) and onStairs(false, plainN, { DoorWallN = true, cutN = true }),
+        "朝北的一般門放進樓梯格現成的門框：往北爬時那條邊擋，往西爬時是側邊可放")
     local function cut(px, py) -- 格上有多格家具的一片，它在整組裡的位置是 (px, py)
         local sq = square(238, 230, 0)
         local piece = sprite("fg_sofa_01_1", 9521, {})
