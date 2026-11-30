@@ -14,7 +14,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Check the details[/b]: select an item, and the right side lists materials, tools, XP and how it is removed.
 [*] [b]Place it[/b]: press Build or double-click the item, then click the ground.
 [*] [b]Drag a row[/b]: hold the left button and drag to build a row of walls, posts, floors, fences or roofs.
-[*] [b]Pay for it[/b]: keep the materials in your bags or on the ground next to you, and your character walks over and builds.
+[*] [b]Pay for it[/b]: keep the materials in your bags, on the ground next to you or in containers right around you, and your character walks over and builds.
 [*] [b]Build a whole house from a blueprint[/b]: press Plan in the window to draw a blueprint on the ground first, then press Build from blueprint and your character builds it piece by piece, see Blueprints: planning.
 [/olist]
 [h3]Requirements[/h3]
@@ -122,7 +122,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Consumables[/b]: when the server turns on Vanilla recipe materials, clay cement, torch fuel and welding rods are shown as have / need uses.
 [*] [b]Experience[/b]: which skill gets how much XP, or Experience: none.
 [*] [b]Notes[/b]: kinds with extra rules, such as stairs, roofs, lights and curtains, get a note.
-[*] [b]Roofs[/b]: for a sloped roof whose set is recognized, the preview shows that set on a 5×4 sample house, and a row of shape buttons below it (Gable, Hip, Shed, plus Flat for 45-degree sets) lets you pick a shape with the mouse or a gamepad; the preview follows, and Roof helper opens with that shape. A narrow window has no shape buttons.
+[*] [b]Roofs[/b]: for a sloped roof whose set is recognized, the preview shows that set on a 5×4 sample house; the main button is Roof helper, and Build becomes Build piece by piece for placing one piece at a time. Pick the shape in the Roof Helper panel.
 [*] [b]Scrolling[/b]: when the details are taller than the window, scroll with the mouse wheel or the scroll bar.
 [*] [b]Admin shortcuts[/b]: see Admin panel.
 [/list]
@@ -361,6 +361,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [h3]Stairs[/h3]
 [list]
 [*] [b]All three steps at once[/b]: one action builds the set, and you can go up and down right away.
+[*] [b]Which level[/b]: the cursor says "Climbs from Level 1 to Level 2", marks the bottom step "Go up from here", and draws only the outline of the landing above, marked "To Level 2".
 [*] [b]Landing[/b]: if the level above has no floor at the top, one is added.
 [*] [b]Where[/b]: all three steps need a floor under them (the ground on the first floor counts).
 [*] [b]Where not[/b]: on water, tall grass, trees or anything that blocks, or below an existing floor.
@@ -389,7 +390,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]From the second floor up[/b]: something has to hold it up: a wall or roof piece right below, a roof piece diagonally below (beside it one level down), or a floor or roof beside it on the same level. A floor or ceiling right below doesn't count. That's why roof pieces and flat tops that step up a level can be built in order.
 [*] [b]Above stairs[/b]: not allowed directly above stairs.
 [*] [b]Which level[/b]: the cursor builds one level up at the same spot on screen by default.
-[*] [b]Changing level[/b]: PgUp/PgDn switches between one level up and this level. If your keyboard has no such keys, rebind them under Options, Key Bindings, "Minidoracat Build Anything".
+[*] [b]Changing level[/b]: PgUp/PgDn switches between one level up and this level, and the hint says which level you'd build on, for example "PgDn: build on Level 1". If your keyboard has no such keys, rebind them under Options, Key Bindings, "Minidoracat Build Anything".
 [*] [b]Dragging a row[/b]: start from the supported end, since each tile holds up the next.
 [*] [b]Keeping rain out[/b]: once a rain-proof roof is built, the square below is no longer outdoors.
 [*] [b]Counting as indoors (temperature)[/b]: the level above also needs a floor. In single player an enclosed room counts as indoors once at least half of it is covered; on multiplayer servers, and for rooms attached to map buildings, every cell must be covered. Right-click Does this count as indoors? shows which tiles are missing; see the next section.
@@ -571,6 +572,7 @@ Tiles without dismantle materials cost this, by material (multiplier 1):
 [*] [b]Grass and wildflowers[/b]: 3 Grass Cuttings, no tools; still 3 when the material multiplier is below 1.
 [*] [b]Well[/b]: 40 Stone + 8 Large Smooth Flat Stone + 1 Rope + 1 Bucket (empty; a bucket with water in it doesn't count). [b]Hand pump[/b]: 6 Iron Pipe + 4 Steel Sheet - Small + 6 Screws.
 [*] [b]Water[/b]: no materials, whatever the material multiplier.
+[*] [b]Thin wall-detail posts[/b] (walls_detailing_02_0–7): 1 Plank + 1 Nails; they stand on the floor and don't block.
 [/list]
 [h3]Material read from the tile name[/h3]
 These tiles don't say what they are made of. They used to cost as wood, and now cost by the material their tile name shows (multiplier 1):
@@ -584,15 +586,26 @@ These tiles don't say what they are made of. They used to cost as wood, and now 
 [tr][td]Shopfront and escalator glass walls (30 tiles)[/td][td]3 Steel Rod + 4 Glass Pane[/td][td]Welding Torch + Welder Mask[/td][td]Welding 3[/td][/tr]
 [tr][td]Log wall gables (36 tiles in walls_logs)[/td][td]4 Log[/td][td]Hammer[/td][td]None[/td][/tr]
 [tr][td]All-metal railings (7 tiles in fixtures_railings_01)[/td][td]2 Steel Rod[/td][td]Welding Torch + Welder Mask[/td][td]Welding 3[/td][/tr]
+[tr][td]Log fences (3 tiles in crafted_04)[/td][td]2 Log[/td][td]None[/td][td]None[/td][/tr]
+[tr][td]Metal-framed windows (fixtures_windows_metal)[/td][td]4 Glass Pane + 2 Steel Rod[/td][td]Welding Torch + Welder Mask[/td][td]Welding 3[/td][/tr]
+[tr][td]Construction site metal pipe railings (12 tiles in construction_01)[/td][td]2 Steel Rod[/td][td]Welding Torch + Welder Mask[/td][td]Welding 3[/td][/tr]
 [/table]
 [list]
 [*] [b]Unchanged[/b]: log window frames and door frames, wooden and painted railings, and posts such as railing posts and mall glass posts (costed as walls).
+[*] [b]Hardcore follows the main material[/b]: other metal, brick and stone objects that don't say what they're made of (damaged chain-link fences, metal counters, tile floors) cost the same, but Require vanilla skill levels asks for Welding or Masonry, and Vanilla recipe materials takes torch fuel, Welding Rods or concrete; tile floors you can pick up need no skill and take 1 use of concrete.
 [*] [b]Already built[/b]: dismantling them also needs the new tools, a Welding Torch and Welder Mask for metal and a Mason's Trowel for brick; what comes back follows what was paid.
 [/list]
-[h3]Where to keep materials[/h3]
+=== 🧰 Materials: where they come from
 [list]
 [*] [b]Bags or the ground next to you[/b]: your inventory, bags and the ground beside you all count.
-[*] [b]Behind a wall[/b]: nothing there is taken.
+[*] [b]Nearby containers[/b]: when those run short, crates, cabinets and other containers on the tiles right around you (same level, reachable, not locked) are used too, consumables included; tools must be on you.
+[*] [b]Order[/b]: inventory, then the ground next to you, then nearby containers. Vehicles, corpses and bags on the ground aren't searched.
+[*] [b]Where it comes from[/b]: under the materials, the details show Carried, Ground and Nearby containers counts, and the cursor says "Will use from nearby containers: …"; a narrow window doesn't split them.
+[*] [b]Safehouses[/b]: vanilla's looting rules apply, so containers and ground items vanilla won't let you take aren't used.
+[*] [b]Building from a blueprint[/b]: the blueprint's materials tab and Build from blueprint don't count nearby containers when checking what's short, so put what it needs in a supply box.
+[*] [b]Behind a wall[/b]: nothing behind a wall or a closed door or window is taken.
+[*] [b]Only whole items count[/b]: a partly used Sack of Dirt, Gravel or Sand isn't a full sack; tools and parts an admin sets on the Per item tab must be brand new (full condition, head and sharpness). Ordinary materials such as Planks and Steel Rods count as usual.
+[*] [b]Prices set by the server[/b]: admins can set a tile's materials and skill, and the details say "The server admin set this item's materials or skill.", see Admin panel.
 [*] [b]Box of Nails[/b]: when you are short of nails, a Box of Nails in your inventory is opened and the leftovers go back into your inventory.
 [/list]
 === 🧰 Tools and XP
@@ -669,7 +682,7 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [*] [b]Masonry[/b]: clay cement or concrete, 4 uses per bucket.
 [*] [b]Metal[/b]: Welding Torch fuel (10 uses per torch) and Welding Rods (20 uses per pack).
 [*] [b]Stone walls[/b]: take Stone Block instead of Brick: 6 for a wall or post, 5 for a window frame, 4 for a door frame.
-[*] [b]Where they come from[/b]: your inventory first, then the ground next to you.
+[*] [b]Where they come from[/b]: your inventory first, then the ground next to you, then nearby containers.
 [*] [b]Empty buckets[/b]: turn back into empty buckets as in vanilla.
 [*] [b]Details[/b]: consumables are shown as have / need uses.
 [*] [b]Material multiplier[/b]: applies to uses too, rounded up.
@@ -804,13 +817,14 @@ Draw a whole building on the ground as a blueprint first (only a ghost, nothing 
 [*] [b]Multi-tile things[/b]: multi-tile recipe facilities (drying racks, charcoal kilns and so on), multi-tile furniture, double doors and garage doors are drawn whole in the plan.
 [*] [b]Finish[/b]: press Done on the toolbar, or Plan in the window again; the blueprint is saved and the blueprint panel opens. If a saved blueprint was changed, you're asked how to save it first, see Limits and saving. To drop this round of changes, press Cancel.
 [*] [b]One at a time[/b]: only one blueprint can be on the ground.
+[*] [b]Floors in one cell[/b]: a cell holds only one floor per level; the later one replaces the earlier one, with a notice saying how many were removed. Older blueprints keep only the later floor when loaded.
 [*] [b]A whole roof[/b]: select a sloped roof and press Roof helper, then drag an area to add the whole roof to the blueprint, see Blueprints: Roof Helper.
 [/list]
 [h3]Toolbar[/h3]
 [list]
 [*] [b]Draw, Select, Erase[/b]: switch the tool.
 [*] [b]Undo, Redo[/b]: Ctrl+Z and Ctrl+Y by default, up to 50 steps.
-[*] [b]Floors[/b]: Floor down and Floor up, or PgUp/PgDn, change the floor you draw on; floors below are faded and floors above aren't drawn.
+[*] [b]Floors[/b]: Floor down and Floor up, or PgUp/PgDn, change the floor you draw on, shown as "Level N"; floors below are faded and floors above aren't drawn.
 [*] [b]Piece count[/b]: shows "N/4,096 pieces".
 [*] [b]Library[/b]: opens the blueprint library.
 [*] [b]Hide/Show[/b]: hides the blueprint ghost on the ground, only hides it and doesn't save; it can also have a key (Blueprint: hide/show, unbound by default).
@@ -839,7 +853,7 @@ Draw a whole building on the ground as a blueprint first (only a ghost, nothing 
 Pick a sloped roof, drag over the house's footprint on the ground, and the whole roof is added to the blueprint at once. Then build from the blueprint or follow it yourself.
 [h3]Opening it[/h3]
 [list]
-[*] [b]How[/b]: select a sloped roof piece in the build window; the Full set button in the details becomes Roof helper (icon only in a narrow window). Press it to open the Roof Helper panel.
+[*] [b]How[/b]: select a sloped roof piece in the build window; the Full set button in the details becomes Roof helper and is the main button (icon only in a narrow window). Press it to open the Roof Helper panel. To place pieces one at a time, press Build piece by piece.
 [*] [b]Which roofs[/b]: any sloped roof has the button, but only 30-degree and 45-degree sets that can be recognized as a full set can use it. For sets that can't form a whole roof, or whose tiles are disabled by the server (for example 30-degree sets when the server turns ceilings off), it's greyed out and the details say why. Right after you join a game, the button may take a moment to appear.
 [*] [b]Planning turns on[/b]: if you aren't planning yet, pressing it starts planning, and the roof goes one level above the one you stand on by default.
 [/list]
@@ -847,12 +861,17 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 <!-- 圖：拖到一半的 30 度雙斜 4×5 預覽，右上是屋頂助手面板 -->
 {{img:24-roof-helper-en.jpg}}
 [list]
-[*] [b]Shape[/b]: a row of shape buttons: Gable, Hip or Shed; 45-degree sets also have Flat. Opening Roof helper from the details keeps the shape picked with the buttons there.
+[*] [b]Shape[/b]: a row of shape buttons: Gable, Hip or Shed; 45-degree sets also have Flat. The shape is picked only here.
 [*] [b]Direction[/b]: for Gable, pick Ridge east-west or Ridge north-south; for Shed, pick which way the low side faces: all four for 30-degree sets, only south or east for 45-degree sets.
 [*] [b]Gable walls[/b]: pick a wall set from Gable Walls to close the triangles at both ends of the roof; the default is None. Only Gable and Shed roofs get gable walls: with Hip or Flat the list is disabled, and your pick is kept for when you switch back. If that set isn't a complete gable set or its pitch doesn't match the roof, it goes back to None and says why; while the gable tiles are still loading, the panel asks you to wait before dragging.
 [*] [b]Full walls under the gable[/b]: with gable walls on, the middle of a 45-degree roof spanning 7 tiles or more, and the sides of a Shed roof where it steps up a level, get full walls copied from the house wall one level down on that edge, in the same color as the house. Where no house wall can be found along the whole edge, those tiles are left empty, and the panel and a notice say how many you need to wall yourself.
-[*] [b]Floor[/b]: the panel says "Roof on floor N"; change it with + and -. Roof pieces rest on the walls right below them, so on a taller house raise it to one level above the top walls (support rules: "Roofs" under Rules for each kind: stairs, ramps and roofs).
-[*] [b]Drag an area[/b]: press it, then hold the left mouse button and drag over the house's footprint; the box by the mouse shows the shape, size and piece count. Let go and the roof is added to the blueprint as one batch, with a notice giving the piece count and what to do next: put the materials in a supply box and press Build from blueprint, or Undo to take it all back. If the whole roof is already in the blueprint, it says so instead.
+[*] [b]Floor[/b]: the panel says "Roof on Level N"; change it with + and -. Roof pieces rest on the walls right below them, so on a taller house raise it to one level above the top walls (support rules: "Roofs" under Rules for each kind: stairs, ramps and roofs).
+[*] [b]Three steps[/b]: the panel lists them: drag over the house's footprint; let go to add it to the blueprint as one batch (not built yet, one Undo removes it); press Build from blueprint to pay and build.
+[*] [b]Drag an area[/b]: hold the left mouse button and drag over the house's footprint; every roof piece is drawn as a ghost, and the box by the mouse shows the shape, size, piece count and level. If the whole roof is already in the blueprint, it says so instead.
+[*] [b]Walls all around[/b]: if that level has walls all around the area, letting go first asks whether to Move to the level above or Keep on this level; a gamepad can pick too.
+[*] [b]Build from blueprint[/b]: planning started by the Roof Helper ends when you let go, and the panel shows Build from blueprint; once building starts, the panel closes. The button builds only the blueprint you just added; if it was swapped, changed or moved, it says why and goes away.
+[*] [b]Blueprint already had pieces[/b]: letting go ends planning, the panel gives the blueprint's total piece count, and the blueprint panel opens so you decide there.
+[*] [b]Already planning[/b]: you stay in planning, and a notice gives the piece count and what to do next: put the materials in a supply box and press Build from blueprint.
 [*] [b]Taking it back[/b]: one planning Undo (Ctrl+Z) removes the whole roof.
 [/list]
 [h3]Rules[/h3]
@@ -860,7 +879,7 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 {{img:25-roof-result-en.jpg}}
 [list]
 [*] [b]Area size[/b]: at least 2 tiles per side. 30-degree Gable and Hip roofs span up to 11 tiles; 45-degree sets without flat tops span up to 6.
-[*] [b]Ceilings[/b]: 30-degree and 45-degree sloped roofs get a ceiling tile under every tile, which an enclosed room needs to count as indoors and stay dry; tiles that already have a floor on the roof's level get none. That means more pieces and materials: a 30-degree roof has twice as many pieces as tiles (for example 96 for a 6×8 Gable, not counting gable walls), and a 45-degree 6×4 Gable has 36 and a 5×5 Hip 40.
+[*] [b]Ceilings[/b]: 30-degree and 45-degree sloped roofs get a ceiling tile under every tile, which an enclosed room needs to count as indoors and stay dry; tiles that already have a floor on the roof's level, or a floor in the blueprint, get none. That means more pieces and materials: a 30-degree roof has twice as many pieces as tiles (for example 96 for a 6×8 Gable, not counting gable walls), and a 45-degree 6×4 Gable has 36 and a 5×5 Hip 40.
 [*] [b]45-degree roofs[/b]: only the south and east slopes are drawn; add gable walls to close the sides.
 [*] [b]45-degree Hip roofs[/b]: for sets without half tiles, the short side must be even, or 7 tiles or more.
 [*] [b]When it can't be added[/b]: going past the blueprint limits (64 tiles per side, 4 floors, 4,096 pieces) or needing tiles the server turned off shows a notice with the reason, and nothing is added.
@@ -888,7 +907,7 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [/list]
 [h3]Materials tab[/h3]
 [list]
-[*] [b]Materials list[/b]: what the unbuilt pieces need together, with Need, Have and Short, short ones first; tools and build recipe materials are listed too. With build cheat on it says no materials are used.
+[*] [b]Materials list[/b]: what the unbuilt pieces need together, with Need, Have and Short, short ones first; tools and build recipe materials are listed too. Have doesn't count nearby containers. With build cheat on it says no materials are used.
 [*] [b]Pieces that can't be built[/b]: grouped by reason, for example short on materials, blocked, tile not available here or turned off by the server; press Show on a group and those pieces flash in the world. The grey group "Waiting for nearby pieces to be built first" needs no action: once the nearby pieces are in place, Build from blueprint carries on with them.
 [*] [b]Supply boxes[/b]: lists the boxes you picked, and Remove stops using one, see Blueprints: building from a blueprint and supply boxes.
 [*] [b]Enough for the whole thing?[/b]: each piece only checks itself; the materials list shows what the whole blueprint needs.
@@ -1030,19 +1049,41 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [/list]
 === ⚙️ Admin panel
 {{img:14-admin-en.jpg}}
-Players who can change sandbox options can turn what can be built on or off for every player in game. The panel changes the sandbox options in the next chapter.
+Players who can change sandbox options can decide in game what every player can build. The panel changes the sandbox options in the next chapter.
 [h3]Opening it[/h3]
 [list]
 [*] [b]Who sees it[/b]: players who can change sandbox options, that is admins in multiplayer and the host of a game hosted from the game, and you yourself in singleplayer.
 [*] [b]Where[/b]: the Manage button at the right end of the Per row slider row in the Build Anything window.
 [/list]
-[h3]Four pages[/h3]
+[h3]Five pages[/h3]
 [list]
-[*] [b]Kinds[/b]: turn the 26 kinds on or off, such as floors, walls, posts, ramps and furniture. Wells and Hand Pumps, Water and Basements are off by default; the others are on.
-[*] [b]Sources[/b]: turn all tiles from a mod on or off.
-[*] [b]Tilesets[/b]: click a row to turn that tileset on or off, and filter the list with the box at the top.
-[*] [b]Rules[/b]: the thirteen rules from the sandbox page: Enable building, Who can build, Where players can build, Maximum build distance, Most items at once, Most pieces per tile, Material cost multiplier, Require vanilla skill levels, Vanilla recipe materials, Zombies can't break builds, Zombies can't break doors, Container capacity multiplier and Allow building from blueprints.
+[*] [b]Kinds[/b]: set each of the 26 kinds, such as floors, walls, posts, ramps and furniture, to Everyone, Admins only or Off. Wells and Hand Pumps, Water and Basements are off by default; the others are Everyone.
+[*] [b]Sources[/b]: set all tiles from a mod to Everyone, Admins only or Off.
+[*] [b]Tilesets[/b]: set each tileset to Everyone, Admins only or Off, and filter the list with the box at the top; tilesets you don't change follow Other tilesets (Everyone / Admins only) at the top.
+[*] [b]Per item[/b]: settings for a single tile, see Per item below.
+[*] [b]Rules[/b]: the fourteen rules from the sandbox page: Enable building, Who can build, Where players can build, Who can fill basements, Maximum build distance, Most items at once, Most pieces per tile, Material cost multiplier, Require vanilla skill levels, Vanilla recipe materials, Zombies can't break builds, Zombies can't break doors, Container capacity multiplier and Allow building from blueprints.
 [*] [b]Server records[/b]: at the bottom of the Rules page, how many entries, files and how much space each of the server's five records uses (Floors and water; Floor and wall overlays; Lights, appliances, stair landings, garage doors and double doors; Circuits; Basements). When a file gets too big, the server moves on to the next one by itself.
+[/list]
+[h3]Who can build[/h3]
+[list]
+[*] [b]Everyone[/b]: as usual.
+[*] [b]Admins only[/b]: only players allowed to use the build cheat can build it; other players still see it in the catalog, dimmed with a lock, and the details say only admins can build it.
+[*] [b]Off[/b]: nobody can build it.
+[*] [b]Which one wins[/b]: anything set to Off stays off; otherwise Who can build on the Per item page comes first, then the strictest of kind, source and tileset.
+[*] [b]Opening only a few tilesets[/b]: set Other tilesets to Admins only, then set the ones you want to Everyone; tile packs installed later aren't opened to players automatically.
+[*] [b]Strict servers[/b]: set Where players can build on the Rules page to Own safehouses only, and players can build only inside their own safehouses.
+[*] [b]UI framework[/b]: the three choices on Kinds and Sources, and picking from the item list on Per item, need the latest Minidoracat UI Library; older versions show only a switch, and materials must be typed as item IDs.
+[/list]
+[h3]Per item[/h3]
+[list]
+[*] [b]Adding one[/b]: type a name, tile name or tileset in "Search for a tile to add or change" and click a result; entries you've set are listed below, click one to change or delete it.
+[*] [b]Who can build[/b]: No separate setting (follows kind, source and tileset), Everyone, Admins only or Off. A tile set to Off is dimmed with a lock in the players' catalog.
+[*] [b]Skill[/b]: Automatic, or one skill and a level (0–10), required only with Require vanilla skill levels on.
+[*] [b]Materials[/b]: press Change materials, up to 6 kinds at 1–100 each, using Pick from the item list or typing the full item ID (for example Base.Plank). Amounts are multiplied by the material cost multiplier and can't be less than what dismantling gives back; tools and consumables stay automatic.
+[*] [b]Mistakes[/b]: shown with the reason as you type; the server skips a bad entry entirely.
+[*] [b]Room left[/b]: the top shows about how many more entries fit. All per-item settings are stored in one sandbox option, up to 32,000 bytes.
+[*] [b]Multi-tile items[/b]: multi-tile furniture, stairs and door sets can only be set on the tile the catalog lists; other facings follow that tile.
+[*] [b]What players see[/b]: the details say "The server admin set this item's materials or skill."
 [/list]
 [h3]Applying[/h3]
 [list]
@@ -1075,14 +1116,18 @@ On the Minidoracat Build Anything page of the sandbox settings, or in game with 
 [tr][td]Most pieces per tile[/td][td]3[/td][td]1–5[/td][td]With Overlap on, how many blocking objects and containers one tile can hold. 1 turns Overlap off. Only affects new builds; pieces already built stay[/td][/tr]
 [tr][td]Material cost multiplier[/td][td]1.0[/td][td]0–10[/td][td]Multiplies every material amount, rounded up. 0 = no ordinary materials, but tools are still needed. Tiles with dismantle materials, curtains and light bulbs never go below 1; doors other than garage doors always cost at least 2 Door Hinge + 1 Doorknob a piece, plus 2 Plank without dismantle materials[/td][/tr]
 [tr][td]Require vanilla skill levels[/td][td]Off[/td][td]On/off[/td][td]Each item needs the skill level of the matching vanilla recipe, for example a wooden wall needs Carpentry 2, a wooden window Carpentry 5, wooden stairs Carpentry 6, a brick wall Masonry 2 and a metal wall Welding 3. Furniture and containers have no vanilla recipe, so they need Carpentry 1, 3 or 5 by carry weight, or Welding 3 if metal. Wall hangings, overlays, curtains and lights need no skill. The build cheat isn't affected, and dismantling still needs no skill. See Hardcore options[/td][/tr]
-[tr][td]Vanilla recipe materials[/td][td]Off[/td][td]On/off[/td][td]Items also use up the consumables of the matching vanilla recipe: masonry uses clay cement or concrete (4 uses per bucket), metal uses Welding Torch fuel (10 uses per torch) and Welding Rods (20 uses per pack). Stone walls take Stone Block instead of Brick. Consumables come from your inventory and the ground next to you, aren't refunded when dismantled and give no extra XP. The material cost multiplier applies to uses too. See Hardcore options[/td][/tr]
+[tr][td]Vanilla recipe materials[/td][td]Off[/td][td]On/off[/td][td]Items also use up the consumables of the matching vanilla recipe: masonry uses clay cement or concrete (4 uses per bucket), metal uses Welding Torch fuel (10 uses per torch) and Welding Rods (20 uses per pack). Stone walls take Stone Block instead of Brick. Consumables come from your inventory, the ground next to you and nearby containers, aren't refunded when dismantled and give no extra XP. The material cost multiplier applies to uses too. See Hardcore options[/td][/tr]
 [tr][td]Zombies can't break builds[/td][td]Off[/td][td]On/off[/td][td]Zombies don't attack walls, fences, posts, stairs, furniture, containers or blocking lights built with this mod, and don't path through them. Player weapons can't break them either; sledgehammers and dismantling still work. Zombies still climb over low fences like vanilla, and crawling zombies still bang on them but can't break them. Windows and boards nailed over them still break like vanilla. Things already built change only when their area loads again: restart the server in multiplayer, reload the save in singleplayer[/td][/tr]
 [tr][td]Zombies can't break doors[/td][td]Off[/td][td]On/off[/td][td]Doors built with this mod get very high durability: zombies still bang on them but can't break them. Doors built before this option existed aren't recognized and break like vanilla. Doors already built change only when their area loads again: restart the server in multiplayer, reload the save in singleplayer[/td][/tr]
-[tr][td]Container capacity multiplier[/td][td]1.0[/td][td]1–10[/td][td]Multiplies the capacity of containers built with this mod, rounded, up to 100 (the game's limit), fridge freezers too. When it goes down, the items inside stay, but no more fit. Containers already built change only when their area loads again: restart the server in multiplayer, reload the save in singleplayer[/td][/tr]
+[tr][td]Container capacity multiplier[/td][td]1.0[/td][td]1–10[/td][td]Multiplies the capacity of containers built with this mod, rounded, up to 100 (the game's limit), fridge freezers too. When it goes down, the items inside stay, but no more fit. At 1 this mod leaves capacity alone, so containers upgraded by other mods keep theirs; to bring enlarged ones back, let their area load once at the old multiplier, then set it to 1. Containers already built change only when their area loads again: restart the server in multiplayer, reload the save in singleplayer[/td][/tr]
 [tr][td]Allow building from blueprints[/td][td]On[/td][td]On/off[/td][td]When on, players can have their character build a placed blueprint piece by piece, and fetch materials from supply boxes they pick. Every piece is still checked for distance, safehouse, materials and skill, just like building by hand. When off, building from blueprints can't start; planning blueprints, the library and the materials list still work[/td][/tr]
 [tr][td]Who can fill basements[/td][td]Same as dismantling[/td][td]Same as dismantling / Admins only / No one[/td][td]Who can fill dug basement tiles back in. Same as dismantling: anyone allowed to dismantle there (Who can build and safehouse rules). Admins only: only players allowed to use the build cheat. No one: filling is turned off. Applies even when basement digging is off[/td][/tr]
 [tr][td]Disabled sources (mod IDs)[/td][td]MinidoracatKnoxPassFor42;MinidoracatEconomyFor42;Machinery;Neat_Building;zodi_cisterns;LifestyleHobbies[/td][td]Mod IDs separated by semicolons[/td][td]Tiles from these mods can't be built. By default the Minidoracat family mods, mods whose tiles belong to their own build menus, and Lifestyle: Hobbies, which gives hobby functions by tile name, are off. The default only applies to new worlds, and existing worlds keep the setting in their save[/td][/tr]
 [tr][td]Disabled tilesets[/td][td]Empty[/td][td]Tileset names separated by semicolons[/td][td]Tiles from these tilesets can't be built, for example walls_exterior_house_01[/td][/tr]
+[tr][td]Admin-only kinds / Admin-only sources (mod IDs) / Admin-only tilesets[/td][td]Empty[/td][td]Kind IDs, mod IDs or tileset names separated by semicolons[/td][td]Only admins can build these; players still see them in the catalog with a lock. See Admin panel[/td][/tr]
+[tr][td]Open tilesets[/td][td]Empty[/td][td]Tileset names separated by semicolons[/td][td]Everyone can build these even when Other tilesets is Admins only[/td][/tr]
+[tr][td]Other tilesets[/td][td]Everyone[/td][td]Everyone / Admins only[/td][td]Who can build tilesets not listed in the two options above[/td][/tr]
+[tr][td]Per-item settings[/td][td]Empty[/td][td]One entry per tile, separated by semicolons[/td][td]Who can build, skill and materials for single tiles, for example fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2; easiest to edit on the admin panel's Per item page. A bad entry is skipped and logged in the server's console.txt; up to 32,000 bytes[/td][/tr]
 [/table]
 [list]
 [*] [b]Build cheat[/b]: with the build cheat on you never pay and need no tools, and like vanilla your character doesn't walk over and there is no distance limit. Multiplayer only counts Build Cheat mode in Edit your Admin Powers; in singleplayer the debug menu and admin panel switches count too (on by default in debug mode, as in vanilla).
@@ -1305,7 +1350,7 @@ You can add the mod mid-save. When you remove it, everything you built stays, bu
 [*] Once a rain-proof roof is built, the square below is no longer outdoors.
 [*] For the room to count as indoors (temperature), the level above also needs a floor. In single player an enclosed room counts as indoors once at least half of it is covered; on multiplayer servers, and for rooms attached to map buildings, every cell must be covered.
 [*] [b]Right-click Build Anything > Does this count as indoors?[/b]: shows whether the area counts as indoors and which tiles are missing; Fill Ceiling adds them to the blueprint. See Does this count as indoors? and Fill Ceiling under stairs, ramps and roofs.
-[*] Sloped roofs from the Roof Helper, 30-degree and 45-degree, get a ceiling tile under every tile (except tiles that already have a floor on the roof's level). Once built from blueprint, an enclosed room counts as indoors and you stay dry inside when it rains; this holds for Gable, Hip and Shed alike.
+[*] Sloped roofs from the Roof Helper, 30-degree and 45-degree, get a ceiling tile under every tile (except tiles that already have a floor on the roof's level or in the blueprint). Once built from blueprint, an enclosed room counts as indoors and you stay dry inside when it rains; this holds for Gable, Hip and Shed alike.
 [*] Houses built in older versions sometimes didn't count as indoors even when enclosed and roofed. After updating, they fix themselves when you load the game and return to the house; no need to rebuild.
 [/list]
 [h3]Why do I get little or no XP?[/h3]

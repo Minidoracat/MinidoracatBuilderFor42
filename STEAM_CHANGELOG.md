@@ -1,41 +1,39 @@
-[h1]Minidoracat Build Anything for B42 42.22.2-1.6.0[/h1]
-[i]2026-11-29[/i]
+[h1]Minidoracat Build Anything for B42 42.22.2-VERSION[/h1]
+[i]2026-12-DD[/i]
 
 [b]English summary[/b]
 [list]
-[*] New: basements dug with this mod can be filled back in. Use Fill Basement Tile, click an entrance to fill its whole stairway, or right-click inside and pick Build Anything > Fill Whole Basement.
-[*] New: right-click Build Anything > Does this count as indoors? to see whether the area is enclosed and covered. Fill Ceiling adds the missing tiles to your blueprint.
-[*] New in Options > Mods: Always show roofs on your level (off by default), and Roofs above you: See-through (default), Real roofs, or off.
-[*] Changed: right-click entries now sit under one Build Anything item. Turning a blueprint selection four times returns it to the start.
-[*] Fixed: doors and curtains built from a tile pack that was later removed no longer break the save. Basement light states are now saved.
-[*] Server and players must update together (placement rule version 28). New sandbox option: Who can fill basements.
+[*] New: admins can set who builds what (Everyone, Admins only or Off) per kind, source, tileset or single tile, and set a tile's skill and materials on the new Per item tab.
+[*] New: when your inventory and the ground run short, building takes materials from unlocked containers right around you. The details show where each material comes from.
+[*] Changed: Roof helper is now the main button for sloped roofs and walks you through drag, add to blueprint, then Build from blueprint. Floors read Level 1, Level 2 everywhere.
+[*] Changed: hardcore skill and consumables follow the real material of metal, brick and stone objects. Container capacity multiplier 1 no longer touches capacity.
+[*] Fixed: a blueprint cell holds only one floor per level. Items hidden in a floor stash are no longer lost when you build over it.
+[*] Server and players must update together (placement rule version 29). Six new sandbox options for build permissions.
 [/list]
 
 [h3]✨ 新增[/h3]
 [list]
-[*] [b]回填地下室[/b]：本工具挖開的格子可以填回土。用「回填這一格」逐格填或拖一片；點入口填掉整座樓梯；在地下室裡按右鍵「自由建造 > 回填整座」一次填完
-[*] [b]右鍵「自由建造 > 這裡算室內嗎？」[/b]：寫出這一區有沒有圍好、上一層蓋住幾格、算不算室內、作物會不會淋雨；缺的格子按「補封頂」排進藍圖
-[*] [b]不拿建造工具也能看到同一層的屋頂[/b]：「選項 > 模組」的新選項（預設關），可以綁鍵切換
-[*] [b]樓上的屋頂也看得到[/b]：同一頁的「樓上的屋頂」可選不顯示、半透明（預設）或真的屋頂
+[*] [b]伺服器可以決定誰能蓋什麼[/b]：照種類、來源 MOD、圖塊組或單張圖設成「所有人」「只給管理員」或「關」；新頁籤「逐項」可以指定單張圖的技能與材料
+[*] [b]蓋東西時會用旁邊箱子裡的材料[/b]：背包和腳邊不夠時，從身邊一圈走得到、沒上鎖的箱子拿；詳情寫出各從哪裡拿
+[*] [b]牆面裝飾的 8 張細柱可以蓋了[/b]：立在地上、不擋路
 [/list]
 
 [h3]🔄 變更[/h3]
 [list]
-[*] [b]右鍵選單收進一個「自由建造」項目[/b]：拆除、換成、挑圖塊、接線、線路、材料箱都在它底下；開燈／關燈照舊在最外層
-[*] [b]中文名稱統一成「自由建造」[/b]：取代原本的「建造工坊」
-[*] [b]屋頂詳情[/b]：預覽改畫這一套蓋在示範房上的樣子，形狀用一排鈕直接選
-[*] [b]藍圖[/b]：配方蓋的多格設施畫出整件，規劃時就顯示能不能蓋；轉向繞整份選取，連轉 4 次回到原位
-[*] [b]拆除[/b]：一區拆除一次框完上下兩層；地下室最後一座入口樓梯要確認才拆
+[*] [b]屋頂助手一步一步帶你蓋[/b]：斜屋頂的主按鈕變成「屋頂助手」；拖出範圍、加進藍圖、按「照圖蓋」，四周有牆時先問屋頂放幾樓
+[*] [b]樓層一律寫「N 樓」[/b]：放樓梯時寫「從 1 樓爬到 2 樓」，標出從哪裡上
+[*] [b]價錢與技能照實際材料[/b]：金屬、磚、石物件改要金工或石工；原木圍欄、金屬框的窗、工地的金屬管欄杆改了價錢
+[*] [b]「容器容量倍率」設成 1 時不再改容量[/b]：其他 MOD 升級過的容器不會被蓋回原值
+[*] [b]整件材料要沒用過的才算一件[/b]：用過一部分的泥土袋、碎石袋、沙包不算一袋
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]用別的圖塊包蓋的門、窗簾，拿掉圖塊包後存檔出錯[/b]：門自動換成原版木門，窗簾變成 1 張床單
-[*] [b]地下室的燈在走遠回來或重開後，開關狀態跑掉[/b]（1.5.0 起）：現在會記進存檔
-[*] [b]拆掉地下室最後一座入口樓梯後留下一個洞[/b]（1.5.0 起）：洞口補成泥土地
-[*] [b]走近或傳送到地下室時偶爾跳一次錯誤[/b]（1.5.0 起）：現在會自動重試
-[*] [b]二樓以上一次拆整排地板會停在半路[/b]：現在會拆完
-[*] [b]1280×720 配最大字級時建造視窗比畫面高[/b]：現在會縮到畫面內
+[*] [b]藍圖同一格排了好幾種地板[/b]：現在後排的換掉先排的
+[*] [b]在藏了東西的地板藏匿處上鋪地板或挖洞，東西會消失[/b]：現在會先請你清空
+[*] [b]材料核對有時算錯[/b]：預覽和實際扣料一致
+[*] [b]通知蓋住建造視窗右上角[/b]：現在會讓開
+[*] 強化了「殭屍打不壞」「殭屍敲不破門」「容器容量倍率」的驗證
 [/list]
 
-[b]伺服器管理員[/b]：伺服器與玩家要一起更新（放置規則版本 28），版本不同時伺服器會拒絕放置並提示更新。新的沙盒選項「誰能回填地下室」（預設和拆除一樣）。這裡只列重點，完整清單見 GitHub 的 CHANGELOG。
+[b]伺服器管理員[/b]：伺服器與玩家要一起更新（放置規則版本 29）。新的沙盒選項「只給管理員的種類」「只給管理員的來源（MOD ID）」「只給管理員的圖塊組」「開放的圖塊組」「其他圖塊組」「逐項設定」，也能在管理面板改；三選一要配最新版的 Minidoracat UI 框架。這裡只列重點，完整清單見 GitHub 的 CHANGELOG。
