@@ -38506,6 +38506,33 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
         check(rowsP[1].ft == "Base.Plank" and typed == "Base.Plank" and checkedP == 1 and rowsP[2].ft == "Base.Nails"
             and tgtOpen == "picker" and mp.win.keyboardTargets(mp.win) == "page",
             "逐項材料：從物品清單挑到的填進按下的那一列並重驗；清單開著時方向鍵只走清單（" .. tostring(rowsP[1].ft) .. "）")
+        -- 小畫面：狀態一行時第二行不佔高度、貼底的清單跟著長縮；圖塊組清單放不下 3 列就收起說明
+        local function el(y, h, extra)
+            local e = { y = y, height = h, width = 100, children = {} }
+            function e:getY() return self.y end
+            function e:setY(v) self.y = v end
+            function e:setHeight(v) self.height = v end
+            for k, v in pairs(extra or {}) do e[k] = v end
+            return e
+        end
+        local tl = el(60, 40, { rowHeight = 24, padding = 2, resize = function(s, _, h) s.height = h end })
+        local box, filt = el(0, 100), el(0, 20)
+        local tsP, kP = el(0, 100), el(0, 100)
+        tsP.children = { tl, filt }
+        kP.children = { box }
+        local fp = setmetatable({ fh = 10, btnH = 20, footN = 1, foot = el(200, 36), revertBtn = el(16, 20), applyBtn = el(16, 20),
+            panes = { tilesets = tsP, kinds = kP }, tsList = tl, tsNoteY = 20 }, Admin.Panel)
+        fp.statusLines = { "a", "b" }
+        fp:fitFoot()
+        local two = fp.foot.y == 190 and fp.foot.height == 46 and fp.applyBtn.y == 26 and kP.height == 90 and box.height == 90
+            and filt.height == 20 and not fp.tsNoteShown and tl.y == 20 and tl.height == 70
+        fp.statusLines = { "a" }
+        fp:fitFoot()
+        local one = fp.foot.y == 200 and kP.height == 100 and box.height == 100 and tl.y == 20 and tl.height == 80
+        tsP.height = 200
+        fp:layoutTs()
+        check(two and one and fp.tsNoteShown and tl.y == 46 and tl.height == 154,
+            "管理面板小畫面：狀態一行不留空行、兩行時內容區讓出一行；圖塊組清單放不下 3 列就收起說明、清單往上補")
         -- 逐項：新增 → 驗證失敗（數量 0、重複的材料）→ 修好存檔 → 再開來刪
         clean(1)
         p:reload()
