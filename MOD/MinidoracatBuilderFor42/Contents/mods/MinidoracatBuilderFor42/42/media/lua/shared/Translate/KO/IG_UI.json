@@ -1037,6 +1037,7 @@
   "IGUI_MBLD_Admin_ItemCustomMat": "재료 바꾸기",
   "IGUI_MBLD_Admin_ItemAddMat": "재료 추가",
   "IGUI_MBLD_Admin_ItemRemoveMat": "이 재료 빼기",
+  "IGUI_MBLD_Admin_ItemPickMat": "아이템 목록에서 고르기",
   "IGUI_MBLD_Admin_ItemAutoCost": "자동 가격: %1",
   "IGUI_MBLD_Admin_ItemFloor": "최소: %1(해체하면 돌려받는 양)",
   "IGUI_MBLD_Admin_ItemMatNote": "수량에는 비용 배율이 다시 곱해집니다. 도구와 소모품은 자동 그대로입니다. 재료를 적지 않으면 자동 가격을 씁니다.",

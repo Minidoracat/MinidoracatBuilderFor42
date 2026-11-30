@@ -1037,6 +1037,7 @@
   "IGUI_MBLD_Admin_ItemCustomMat": "改材料",
   "IGUI_MBLD_Admin_ItemAddMat": "加一種材料",
   "IGUI_MBLD_Admin_ItemRemoveMat": "拿掉這種材料",
+  "IGUI_MBLD_Admin_ItemPickMat": "從物品清單挑選",
   "IGUI_MBLD_Admin_ItemAutoCost": "自動算的價：%1",
   "IGUI_MBLD_Admin_ItemFloor": "至少要：%1（拆掉拿得回的）",
   "IGUI_MBLD_Admin_ItemMatNote": "數量會再乘上成本倍率；工具與耗材照自動算；沒列材料就照自動算。",

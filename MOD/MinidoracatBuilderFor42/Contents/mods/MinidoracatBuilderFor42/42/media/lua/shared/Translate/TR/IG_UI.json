@@ -1037,6 +1037,7 @@
   "IGUI_MBLD_Admin_ItemCustomMat": "Malzemeleri değiştir",
   "IGUI_MBLD_Admin_ItemAddMat": "Malzeme ekle",
   "IGUI_MBLD_Admin_ItemRemoveMat": "Bu malzemeyi çıkar",
+  "IGUI_MBLD_Admin_ItemPickMat": "Eşya listesinden seç",
   "IGUI_MBLD_Admin_ItemAutoCost": "Otomatik fiyat: %1",
   "IGUI_MBLD_Admin_ItemFloor": "En az: %1 (sökünce geri gelen)",
   "IGUI_MBLD_Admin_ItemMatNote": "Miktarlar ayrıca maliyet çarpanıyla çarpılır. Aletler ve sarf malzemeleri otomatik kalır. Malzeme yazılmazsa otomatik fiyat kullanılır.",

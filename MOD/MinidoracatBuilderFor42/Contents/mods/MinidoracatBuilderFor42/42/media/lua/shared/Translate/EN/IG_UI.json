@@ -1037,6 +1037,7 @@
   "IGUI_MBLD_Admin_ItemCustomMat": "Change materials",
   "IGUI_MBLD_Admin_ItemAddMat": "Add a material",
   "IGUI_MBLD_Admin_ItemRemoveMat": "Remove this material",
+  "IGUI_MBLD_Admin_ItemPickMat": "Pick from the item list",
   "IGUI_MBLD_Admin_ItemAutoCost": "Automatic price: %1",
   "IGUI_MBLD_Admin_ItemFloor": "At least: %1 (what dismantling gives back)",
   "IGUI_MBLD_Admin_ItemMatNote": "Amounts are multiplied by the cost multiplier. Tools and consumables stay automatic. With no materials listed, the automatic price is used.",

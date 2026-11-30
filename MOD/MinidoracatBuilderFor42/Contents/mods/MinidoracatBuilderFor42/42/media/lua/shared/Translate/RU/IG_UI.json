@@ -1037,6 +1037,7 @@
   "IGUI_MBLD_Admin_ItemCustomMat": "Изменить материалы",
   "IGUI_MBLD_Admin_ItemAddMat": "Добавить материал",
   "IGUI_MBLD_Admin_ItemRemoveMat": "Убрать этот материал",
+  "IGUI_MBLD_Admin_ItemPickMat": "Выбрать из списка предметов",
   "IGUI_MBLD_Admin_ItemAutoCost": "Автоматическая цена: %1",
   "IGUI_MBLD_Admin_ItemFloor": "Не меньше: %1 (что возвращает разборка)",
   "IGUI_MBLD_Admin_ItemMatNote": "Количество ещё умножается на множитель стоимости. Инструменты и расходники остаются автоматическими. Без материалов действует автоматическая цена.",

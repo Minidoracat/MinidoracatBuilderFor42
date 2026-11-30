@@ -1093,6 +1093,35 @@ function Panel:removeRow(i)
     self:checkItem()
 end
 
+-- 材料欄旁的放大鏡：框架的物品挑選疊層蓋住視窗內容區，挑到的 fullType 填進那一列
+function Panel:pickMaterial(i)
+    local UI, win = self.UI, self.win
+    if not self.picker then
+        self.picker = UI.ItemPicker.new({ theme = self.theme, font = self.font, title = getText("IGUI_MBLD_Admin_ItemPickMat"),
+            target = self, onPick = function(t, rec) t:setMaterial(rec.fullType) end })
+        win:addChild(self.picker)
+        -- 疊層開著時頁面的控制項不該被方向鍵走到（ARCHITECTURE §3.14 焦點接線）
+        win.keyboardTargets = function(w)
+            if self.picker:isOpen() then return self.picker:keyboardTargets() end
+            return UI.Focus.collectTargets(w)
+        end
+    end
+    self.pickRow = i
+    local top = win:contentTop()
+    self.picker:setX(0)
+    self.picker:setY(top)
+    self.picker:resize(win.width, win.height - top)
+    self.picker:open()
+end
+
+function Panel:setMaterial(ft)
+    local r = self.cur and self.editable() and self.cur.rows[self.pickRow]
+    if not r then return end
+    r.ft = ft
+    r.ftField:setText(ft) -- setText 不觸發 onChange
+    self:checkItem()
+end
+
 -- 欄位改了：重組這一筆、驗、放進草稿；錯的那一格標紅（setInvalid 也是鍵盤焦點的說明）
 function Panel:checkItem()
     local cur = self.cur
@@ -1211,12 +1240,20 @@ function Panel:buildEditor()
         self.edMore:setX(cw - self.edMore.width)
         y = y + btnH + GAP
         local cntW, rmW = 4 * fh, btnH
+        local pickW = UI.ItemPicker and btnH or 0 -- 舊框架沒有物品挑選疊層：只能手打
+        local ftW = cw - cntW - rmW - 2 * GAP - (pickW > 0 and pickW + GAP or 0)
         for i, r in ipairs(cur.rows) do
-            r.ftField = add(UI.TextField.new({ x = 0, y = y, width = cw - cntW - rmW - 2 * GAP, text = r.ft,
+            r.ftField = add(UI.TextField.new({ x = 0, y = y, width = ftW, text = r.ft,
                 placeholder = "Base.Plank", theme = theme, onChange = function(_, s)
                     r.ft = s
                     self:checkItem()
                 end }))
+            if pickW > 0 then
+                local pick = add(UI.Button.new({ x = ftW + GAP, y = y, width = pickW, height = r.ftField.height, title = "",
+                    icon = "search", style = "ghost", theme = theme, target = self, onClick = function(t) t:pickMaterial(i) end }))
+                pick:setTooltip(getText("IGUI_MBLD_Admin_ItemPickMat"))
+                pick._focusLabel = getText("IGUI_MBLD_Admin_ItemPickMat")
+            end
             r.cntField = add(UI.TextField.new({ x = cw - cntW - rmW - GAP, y = y, width = cntW, text = r.cnt, onlyNumbers = true,
                 maxLength = 3, theme = theme, onChange = function(_, s)
                     r.cnt = s
@@ -1731,6 +1768,10 @@ function Panel.new(UI, playerNum)
         title = getText("IGUI_MBLD_Admin_Title"), icon = "settings", theme = theme, opaque = true,
         onClose = function(wnd) UI.Dropdown.close(wnd) end }) -- 只關這個視窗的下拉（ARCH §3.17）
     win.onEscape = function()
+        if self.picker and self.picker:isOpen() then
+            self.picker:cancel()
+            return true
+        end
         win:close()
         return true
     end

@@ -1037,6 +1037,7 @@
   "IGUI_MBLD_Admin_ItemCustomMat": "Changer les matériaux",
   "IGUI_MBLD_Admin_ItemAddMat": "Ajouter un matériau",
   "IGUI_MBLD_Admin_ItemRemoveMat": "Retirer ce matériau",
+  "IGUI_MBLD_Admin_ItemPickMat": "Choisir dans la liste des objets",
   "IGUI_MBLD_Admin_ItemAutoCost": "Prix automatique : %1",
   "IGUI_MBLD_Admin_ItemFloor": "Au moins : %1 (ce que rend le démontage)",
   "IGUI_MBLD_Admin_ItemMatNote": "Les quantités sont multipliées par le multiplicateur de coût. Outils et consommables restent automatiques. Sans matériaux, le prix automatique s'applique.",

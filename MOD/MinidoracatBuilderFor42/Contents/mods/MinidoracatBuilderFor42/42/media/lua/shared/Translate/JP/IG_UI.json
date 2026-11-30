@@ -1037,6 +1037,7 @@
   "IGUI_MBLD_Admin_ItemCustomMat": "素材を変更",
   "IGUI_MBLD_Admin_ItemAddMat": "素材を追加",
   "IGUI_MBLD_Admin_ItemRemoveMat": "この素材を外す",
+  "IGUI_MBLD_Admin_ItemPickMat": "アイテム一覧から選ぶ",
   "IGUI_MBLD_Admin_ItemAutoCost": "自動の価格：%1",
   "IGUI_MBLD_Admin_ItemFloor": "最低：%1（解体で戻る分）",
   "IGUI_MBLD_Admin_ItemMatNote": "数量はさらにコスト倍率がかかります。道具と消耗品は自動のままです。素材を書かなければ自動の価格になります。",

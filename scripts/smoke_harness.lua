@@ -38486,6 +38486,25 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
             editable = function() return true end }, Admin.Panel)
         local okClose = pcall(ep.syncItems, ep)
         check(okClose and ep.edLevel == nil and ep.edMore == nil and ep.edBox == nil, "逐項編輯器關掉：等級與加材料鈕一起拿掉，不再讀編輯中的那一筆")
+        -- 材料欄的放大鏡：挑到的物品填進按下的那一列、重驗；疊層開著時方向鍵只走疊層
+        local pk = { open = false }
+        local pkUI = { Focus = { collectTargets = function() return "page" end }, ItemPicker = { new = function(o)
+            pk.opts = o
+            return { setX = function() end, setY = function() end, resize = function() end, open = function() pk.open = true end,
+                isOpen = function() return pk.open end, cancel = function() pk.open = false end, keyboardTargets = function() return "picker" end }
+        end } }
+        local typed
+        local rowsP = { { ft = "", cnt = "1", ftField = { setText = function(_, s) typed = s end } }, { ft = "Base.Nails", cnt = "1" } }
+        local checkedP = 0
+        local mp = setmetatable({ UI = pkUI, win = { width = 400, height = 300, contentTop = function() return 20 end, addChild = function() end },
+            cur = { rows = rowsP }, editable = function() return true end, checkItem = function() checkedP = checkedP + 1 end }, Admin.Panel)
+        mp:pickMaterial(1)
+        local tgtOpen = mp.win.keyboardTargets(mp.win)
+        pk.opts.onPick(pk.opts.target, { fullType = "Base.Plank" })
+        pk.open = false
+        check(rowsP[1].ft == "Base.Plank" and typed == "Base.Plank" and checkedP == 1 and rowsP[2].ft == "Base.Nails"
+            and tgtOpen == "picker" and mp.win.keyboardTargets(mp.win) == "page",
+            "逐項材料：從物品清單挑到的填進按下的那一列並重驗；清單開著時方向鍵只走清單（" .. tostring(rowsP[1].ft) .. "）")
         -- 逐項：新增 → 驗證失敗（數量 0、重複的材料）→ 修好存檔 → 再開來刪
         clean(1)
         p:reload()
