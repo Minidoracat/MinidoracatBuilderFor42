@@ -9456,8 +9456,24 @@ print("情境三十八：2026-11-07 Workshop 回饋：牆型窗（窗和窗框�
     check(not Place.check("window", plain, empty) and Place.check("window", plain, withFrame),
         "一般的窗照舊：沒有窗框不能放，有窗框、還沒有窗才能放")
     check(not Place.check("window", framed, square(212, 210, 0, { flags = { WallW = true } }))
-        and not Place.check("window", framed, square(213, 210, 1)) and not Place.check("window", framed, square(214, 210, 0, { stairs = true })),
-        "牆型窗照一般格邊：那條邊有牆、樓上腳下沒有地板、格上有樓梯都擋")
+        and not Place.check("window", framed, square(213, 210, 1)),
+        "牆型窗照一般格邊：那條邊有牆、樓上腳下沒有地板都擋")
+    -- issue #11：樓梯格只擋自己行進方向那條邊（照原版 stairIsBlockingPlacement 不帶隔壁格），側邊、柱子照一般格子。
+    -- 西邊的窗：往西爬（dir=false）是行進邊要擋，往北爬（dir=true）是側邊可蓋
+    local realStair = buildUtil.stairIsBlockingPlacement
+    local postS = sprite("fbwin_post_01_0", 9290, { flags = { "WallSE" } })
+    local function onStairs(dir, kind, spr, flags)
+        buildUtil.stairIsBlockingPlacement = function(sq, _, north) return sq:HasStairs() and north == dir end
+        local ok = Place.check(kind, spr, square(214, 210, 0, { stairs = true, flags = flags }))
+        buildUtil.stairIsBlockingPlacement = realStair
+        return ok == true
+    end
+    check(not onStairs(false, "window", framed) and onStairs(true, "window", framed),
+        "牆型窗在樓梯格：行進方向那條邊擋，側邊可蓋")
+    check(not onStairs(false, "window", plain, { WindowW = true, cutW = true, collideW = true })
+        and onStairs(true, "window", plain, { WindowW = true, cutW = true, collideW = true }),
+        "一般的窗放進樓梯格現成的窗框：行進方向那條邊擋，側邊可放")
+    check(onStairs(false, "post", postS) and onStairs(true, "post", postS), "柱子不佔邊：樓梯格上照一般格子可立")
 
     -- 蓋：照舊建 IsoWindow（north 照佔的邊）；沒有窗框，照牆插在最後一個地板後面（格上沒有地板就加在最後）
     local made = {}
@@ -9632,7 +9648,7 @@ print("情境三十八之二：2026-11-21 回饋：全高窗放進同形狀的�
     IsoWindow = realWindow
     check(made and bq.objects[1] == o1 and bq.objects[2] == o2 and bq.objects[3] == made and bq.objects[4] == o3,
         "蓋全高窗：插在同形狀的牆飾後面")
-    check(B.Entry.digest():sub(1, 4) == "r29:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
+    check(B.Entry.digest():sub(1, 4) == "r30:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
 
     -- 預覽提醒 RAMP_EXIT：坡道頂的出口那條邊（這一層與上一層）要放會擋路的牆、門、窗框、柵欄時提醒；門框、柱子不擋路不提醒
     local function top(dir, id)
@@ -17404,9 +17420,8 @@ print("情境五十一：柵欄門不用門框（2026-11-14 Workshop 回饋）�
         and Place.check("door", railing, empty) == true and Place.check("door", gate, framed) == true,
         "柵欄門：空著的邊可蓋，放進門框也照舊可以")
     check(not Place.check("door", gate, fenced) and not Place.check("door", gate, taken) and not Place.check("door", gate, full)
-        and not Place.check("door", gate, square(235, 230, 1)) and not Place.check("door", gate, square(236, 230, 0, { stairs = true }))
-        and not Place.check("door", lone, empty),
-        "柵欄門照一般格邊：那條邊有柵欄、有門、門框裡已有門、樓上腳下沒有地板、格上有樓梯都擋；沒有開門圖的不蓋")
+        and not Place.check("door", gate, square(235, 230, 1)) and not Place.check("door", lone, empty),
+        "柵欄門照一般格邊：那條邊有柵欄、有門、門框裡已有門、樓上腳下沒有地板都擋；沒有開門圖的不蓋")
     -- 沒有門框的柵欄門照樣過樓梯出入口與多格家具兩關（審查 1114 Codex）：格上沒有樓梯，只有某一條邊被原版判成出入口
     local gateN = door("fg_gaten_01_1", 9520, { "doorN" }, { CustomName = "Fence gate" })
     list[#list + 1], list[#list + 2] = gateN, door("fg_gaten_01_3", 9522, { "doorN", "open" }, {})
@@ -17421,6 +17436,16 @@ print("情境五十一：柵欄門不用門框（2026-11-14 Workshop 回饋）�
     local wOnN, nOnN = exits(true)
     local wOnW, nOnW = exits(false)
     check(wOnN and not nOnN and not wOnW and nOnW, "柵欄門不擋樓梯出入口：照門佔的邊查（朝北的查北邊、朝西的查西邊）")
+    -- issue #11：樓梯格只擋自己行進方向那條邊。西邊的門：往西爬（dir=false）擋，往北爬（dir=true）是側邊可放
+    local function onStairs(dir, spr, flags)
+        buildUtil.stairIsBlockingPlacement = function(sq, _, north) return sq:HasStairs() and north == dir end
+        local ok = Place.check("door", spr, square(236, 230, 0, { stairs = true, flags = flags }))
+        buildUtil.stairIsBlockingPlacement = realStair
+        return ok == true
+    end
+    check(not onStairs(false, gate) and onStairs(true, gate), "柵欄門在樓梯格：行進方向那條邊擋，側邊可蓋")
+    check(not onStairs(false, plain, { DoorWallW = true, cutW = true }) and onStairs(true, plain, { DoorWallW = true, cutW = true }),
+        "一般的門放進樓梯格現成的門框：行進方向那條邊擋，側邊可放")
     local function cut(px, py) -- 格上有多格家具的一片，它在整組裡的位置是 (px, py)
         local sq = square(238, 230, 0)
         local piece = sprite("fg_sofa_01_1", 9521, {})

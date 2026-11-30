@@ -908,8 +908,13 @@ function Place.check(kind, spr, sq, ...)
     if kind == "roof" then return Place.roofAt(sq:getX(), sq:getY(), sq:getZ(), planned) end
     if kind == "curtain" then return curtainOk(spr, sq) end
     if Entry.EDGE[kind] then
-        if sq:HasStairs() then return false end
         local n, w = Entry.edges(kind, spr)
+        -- 樓梯格只擋自己行進方向那條邊（門、窗放進現成的框也一樣），側邊與柱子照一般格子：原版只擋同方向
+        -- （ISBuildUtil.lua:446-451，不帶 doAdjacent 只看這一格）。入口、出口那條邊由下面帶隔壁格的那次查
+        if (n and buildUtil.stairIsBlockingPlacement(sq, false, true))
+            or (w and buildUtil.stairIsBlockingPlacement(sq, false, false)) then
+            return false
+        end
         local refused, dirtN, dirtW = basement(sq, spr, n, w)
         if refused then return false end
         if kind == "door" and not Rules.grouped(p) then

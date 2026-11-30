@@ -453,7 +453,6 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Dirt walls[/b]: dirt walls form around what you dig, the ground is dirt, and it counts as indoors.
 [*] [b]Replacing the outer dirt walls[/b]: build a solid wall on an outer edge (the side against undug earth) with Build Anything and the dirt wall there moves aside; dismantle that wall later and the dirt wall comes back by itself.
 [*] [b]No openings on the outer edge[/b]: door frames, window frames, see-through walls, and things you can climb over such as low walls and fences can't go on an outer edge; the cursor turns red. A wall with the same tile as the dirt wall says This tile already has the same piece, because that edge already is that dirt wall.
-[*] [b]Beside the entrance stairs[/b]: walls, doors and windows can't go on the stair tiles, so the outer dirt walls beside the stairs can't be replaced.
 [*] [b]Vanilla build menu and paint[/b]: walls from the vanilla build menu can't go on an outer edge, so use Build Anything to replace a dirt wall; vanilla paint and signs can be painted on dirt walls.
 [*] [b]Corner posts[/b]: an inward corner of an L-shaped basement gets a dirt-colored corner post by itself; when you build a wall beside that corner, the post moves aside.
 [*] [b]Inside[/b]: walls, doors and furniture between dug tiles follow the usual rules.
@@ -1271,7 +1270,6 @@ end)
 [*] [b]Multiplayer: wall switches in basements[/b]: a wall switch wired to a circuit that you just put up on a basement's corner tile goes back to off after that area unloads and reloads, so press it once; it stops happening after a server restart. Wall switches placed in a basement by other mods remember their state once that room's light has been switched once.
 [*] [b]Two circuits' wall switches in one room[/b]: when a room has two or more wall switches wired to different circuits, after pressing one the other may need two presses to switch.
 [*] [b]Together with Basement Building[/b]: its switches may affect lights in basements dug with this tool before it was installed.
-[*] [b]Stair row in Basement Building basements[/b]: with Basement Building active, the outer walls along the row with its stairs may not be buildable, since walls can't go on a tile that has stairs.
 [*] [b]Basement console messages[/b]: invalid room metaID and invalid building metaID appearing in pairs where there are basements when loading, and duplicate BuildingDef.metaID ERROR after expanding a basement, are expected; the basements still count as indoors.
 [*] [b]Vanilla actions underground[/b]: moving the vanilla Dig Graves cursor past the dirt walls, or moving multi-tile furniture past a wall underground, prints vanilla errors in the console without affecting the game.
 [*] [b]Areas outside the map[/b]: digging basements inside mods that open areas outside the map, such as RV interiors, hasn't been tested.
