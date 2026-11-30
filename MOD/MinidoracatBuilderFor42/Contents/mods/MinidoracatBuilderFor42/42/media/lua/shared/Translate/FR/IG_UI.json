@@ -1053,5 +1053,6 @@
   "IGUI_MBLD_Admin_ItemWhy_ITEM": "Objet inconnu : %1. Écrivez l'ID complet, par exemple Base.Plank.",
   "IGUI_MBLD_Admin_ItemWhy_COUNT": "La quantité de %1 doit être de 1 à 100.",
   "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1 doit valoir au moins ce que rend le démontage.",
-  "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 apparaît deux fois."
+  "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 apparaît deux fois.",
+  "IGUI_MBLD_Wire_AutoFull": "Le circuit de cette pièce est plein (%1 lampes max.), cet interrupteur n'y a donc pas été ajouté. Câblez à la main les lampes posées plus tard (clic droit sur un interrupteur, Câblage...)."
 }

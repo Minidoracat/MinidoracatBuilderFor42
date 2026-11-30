@@ -1053,5 +1053,6 @@
   "IGUI_MBLD_Admin_ItemWhy_ITEM": "アイテムがありません：%1。Base.Plank のように完全な ID を書いてください。",
   "IGUI_MBLD_Admin_ItemWhy_COUNT": "%1 の数量は 1 から 100 です。",
   "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1 は解体で戻る分以上にしてください。",
-  "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 が 2 回あります。"
+  "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 が 2 回あります。",
+  "IGUI_MBLD_Wire_AutoFull": "この部屋の回路は満杯です（照明は最大 %1）。このスイッチは回路に加えていません。後で置いた照明は手動で配線してください（スイッチを右クリック、「配線...」）。"
 }

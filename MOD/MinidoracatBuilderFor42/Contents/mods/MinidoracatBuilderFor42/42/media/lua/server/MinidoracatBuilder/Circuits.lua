@@ -1,7 +1,7 @@
 -- 線路（第六階段，設計稿「燈與開關」）：本工具蓋的開關控制同一條線路上的燈。只在伺服器（單機在本機跑同一套）。
 -- 帳本是 Ledger.circuits（Store，跟世界一起存檔、一起回溯；客戶端只拿得到自己查的那一條）：
 --   [編號] = { s = { [鍵] = true }, l = { [鍵] = true } }，鍵＝Ledger.key；下一個編號記在 Ledger 主系統的 circuits.next。
---   一條線路最多 MAX_S 個開關、MAX_L 片燈（多格燈每片各算一片、整組一起進出）；一個開關、一片燈只屬於一條線路。
+--   一條線路最多 MAX_S 個開關、Check.maxLights() 片燈（沙盒；多格燈每片各算一片、整組一起進出）；一個開關、一片燈只屬於一條線路。
 --   沒有開關的線路刪掉（燈停在當時的狀態）；沒有燈的線路（兩個開關先接成雙切、燈之後才放）按開關時照原版。
 --   反查表 byKey 不存，第一次用到時從 c 重建（只有一份真相）。
 -- 開關＝帳本裡（本工具蓋的）、sprite 過 Rules.switchProps（沒有 lightR、沒有 streetlight、不能搬）的 IsoLightSwitch。
@@ -25,13 +25,13 @@ local Ledger, Check = B.Ledger, B.Check
 local LOG = "[MinidoracatBuilderFor42] "
 local MODULE = "MinidoracatBuilder"
 local CC = Check.CIRCUIT -- 開關、燈上限與範圍（Check.lua；客戶端說明用同一份）
-Circuits.MAX_S, Circuits.MAX_L, Circuits.RANGE, Circuits.LEVELS = CC.MAX_S, CC.MAX_L, CC.RANGE, CC.LEVELS
+Circuits.MAX_S, Circuits.RANGE, Circuits.LEVELS = CC.MAX_S, CC.RANGE, CC.LEVELS -- 燈數上限即時讀 Check.maxLights()
 Circuits.PRESS_REACH = 2 -- 按的人離開關或燈（同一層）
 Circuits.PRESS_MS, Circuits.WIRE_MS = 500, 250 -- 同一條線路（或同一盞燈）多久只切一次；同一個人多久只收一個接線指令
 Circuits.QUERY_MS, Circuits.QUERY_MAX = 1000, 8 -- 只查一條線路（右鍵燈）另算：每人每 QUERY_MS 最多 QUERY_MAX 個
 Circuits.ROOM_MAX = 400 -- 自動接線只認這麼大以內的封閉區域（沒封好的會和室外連成一大片）
 Circuits.SYNC_MAX = 4096 -- 按開關後補同步：沿區域最多走幾格（客戶端替封閉、屋頂過半的區域建房間，WorldRegionToMetaGrid.java:183）
-Circuits.MAX_CAND = 64 -- 接線模式一次回幾個附近的燈與開關（封包大小）；線路上的成員一定在裡面
+Circuits.MAX_CAND = 64 -- 接線模式一次回幾個不在這條線路上的燈與開關（封包大小）；線路上的成員另外一定全放
 Circuits.LOG_MS = 5000 -- 拒絕的 log 每人每個拒絕碼多久最多一行
 local USE_OPTS = { label = "MinidoracatBuilder:switch" }
 
@@ -593,7 +593,7 @@ end
 
 -- 加燈之前查：fresh＝還不在 id 這條的片數。回 nil 或 FULL／OUT_OF_RANGE
 local function lampFits(sKeys, lampCount, pk, fresh)
-    if lampCount + fresh > Circuits.MAX_L then return "FULL" end
+    if lampCount + fresh > Check.maxLights() then return "FULL" end
     if not fits(sKeys, pk) then return "OUT_OF_RANGE" end
     return nil
 end
@@ -613,11 +613,12 @@ local function groupsOf(d, switches)
 end
 
 -- 開關放下或按「接同一房間」：同一個封閉房間裡、還沒接在別條線路的燈接上。開關自己還沒有線路時，房間裡另一個開關的線路
--- 放得下就併進去（雙切）；都沒有線路的話和房間裡另一個開關接成一條。別條線路的燈不搶、只記數。每片燈、被併的開關與
+-- 放得下、燈也還沒到上限就併進去（雙切；燈滿了的不併、記 full，玩家才在同一間拆得出第二條）；都沒有線路的話和房間裡
+-- 另一個開關接成一條。別條線路的燈不搶、只記數。每片燈、被併的開關與
 -- 成員都照預覽查 BUILD（不寫稽核；沒權限的跳過），全部查完才寫入。地下室先照現在的牆確認分房（Basement.resplit）：
 -- 那一塊有格子沒載入、分不了就回 PART_UNLOADED、不接，不照舊的分法接到牆另一邊（客戶端不關接線模式，眼前的燈照樣手動接）。
 -- 回 code（NOT_ENCLOSED／PART_UNLOADED／INTERNAL）或 nil, { id（沒有線路時 nil）, n = 接上幾片, taken = 別條線路的幾盞, skipped = 太遠、
--- 線路滿了或沒權限的幾盞, jx, jy = 併進的那個開關, later = 之後放進房間的燈會自動接上 }
+-- 線路滿了或沒權限的幾盞, jx, jy = 併進的那個開關, later = 之後放進房間的燈會自動接上, full = 房間裡有燈已滿、沒併進去的線路 }
 function Circuits.autoWire(player, sw)
     local d = data()
     if not d then return "INTERNAL" end
@@ -641,7 +642,9 @@ function Circuits.autoWire(player, sw)
             if oid and not joinId then
                 local oc = d.c[oid]
                 local s2 = concat(keys(oc.s), { swKey })
-                if #s2 <= Circuits.MAX_S and fits(s2, keys(oc.l))
+                if count(oc.l) >= Check.maxLights() then
+                    info.full = true
+                elseif #s2 <= Circuits.MAX_S and fits(s2, keys(oc.l))
                     and not deniedKeys(player, concat(keys(oc.s), keys(oc.l)), true) then
                     joinId, joinRef, sKeys, lampCount = oid, o, s2, count(oc.l)
                     info.jx, info.jy = o:getSquare():getX(), o:getSquare():getY()
@@ -744,8 +747,8 @@ local function sideList(set)
 end
 
 -- 開關附近（RANGE 格、上下 LEVELS 層）可接的燈與本工具的開關：{ x, y, z, e, k = "l"／"s", c = 線路編號或 nil }。
--- 這條線路的成員先放（一定在），再從同一層、由近到遠（一圈一圈）收，收滿 MAX_CAND 就停。不在線路上、那格沒有
--- BUILD 權限的不列（預覽，不寫稽核）。
+-- 這條線路的成員先放（一定全在），再從同一層、由近到遠（一圈一圈）收不在線路上的，另外收滿 MAX_CAND 個就停（共用名額的話
+-- 燈數上限調高後成員會佔滿、看不到新燈）。不在線路上、那格沒有 BUILD 權限的不列（預覽，不寫稽核）。
 local function candidates(player, d, sw)
     local out, seen, cell, R, L = {}, { [sw] = true }, getCell(), Circuits.RANGE, Circuits.LEVELS
     local id = live(d, Ledger.key(sw))
@@ -759,13 +762,14 @@ local function candidates(player, d, sw)
         for _, o in ipairs(ms) do if not seen[o] then add(o, "s") end end
         for _, o in ipairs(ml) do if not seen[o] then add(o, "l") end end
     end
+    local cap = #out + Circuits.MAX_CAND
     local sq = sw:getSquare()
     local sx, sy, sz = sq:getX(), sq:getY(), sq:getZ()
     local function scan(x, y, z)
         local s = cell:getGridSquare(x, y, z)
         local objs = s and s:getObjects()
         for i = 0, (objs and objs:size() or 0) - 1 do
-            if #out >= Circuits.MAX_CAND then return end
+            if #out >= cap then return end
             local o = objs:get(i)
             if not seen[o] and instanceof(o, "IsoLightSwitch") then
                 local kind = (Circuits.isLamp(o) and "l") or (Circuits.isSwitch(o) and "s") or nil
@@ -782,7 +786,7 @@ local function candidates(player, d, sw)
         for r = 0, R do
             for dy = -r, r do
                 for dx = -r, r do
-                    if #out >= Circuits.MAX_CAND then return out end
+                    if #out >= cap then return out end
                     if math.abs(dx) == r or math.abs(dy) == r then scan(sx + dx, sy + dy, z) end
                 end
             end
@@ -847,9 +851,10 @@ function Circuits.placed(player, objs)
         if code ~= "PART_UNLOADED" then matchRoom(first) end -- 分不了房時不照舊的那一間對齊開關狀態
         if code then return reply(player, nil, d, nil, { auto = "switch", code = code }) end
         print(LOG .. "CIRCUIT auto user=" .. server().who(player) .. " id=" .. tostring(info.id) .. " lamps=" .. info.n
-            .. " taken=" .. info.taken .. " skipped=" .. info.skipped .. " joined=" .. tostring(info.jx ~= nil))
+            .. " taken=" .. info.taken .. " skipped=" .. info.skipped .. " joined=" .. tostring(info.jx ~= nil)
+            .. " full=" .. tostring(info.full == true))
         return reply(player, nil, d, info.id, { auto = "switch", n = info.n, taken = info.taken, skipped = info.skipped,
-            jx = info.jx, jy = info.jy, later = info.later })
+            jx = info.jx, jy = info.jy, later = info.later, full = info.full })
     elseif Circuits.isLamp(first) then
         local id, miss = Circuits.lampPlaced(player, first)
         if id then
@@ -941,7 +946,7 @@ function OP.join(player, d, id, swKey, other, sw)
     if why then return why end
     local sKeys = concat(id and keys(d.c[id].s) or { swKey }, oS)
     local lKeys = concat(id and keys(d.c[id].l) or {}, oL)
-    if #sKeys > Circuits.MAX_S or #lKeys > Circuits.MAX_L then return "FULL" end
+    if #sKeys > Circuits.MAX_S or #lKeys > Check.maxLights() then return "FULL" end
     if not fits(sKeys, lKeys) then return "OUT_OF_RANGE" end
     id = id or newCircuit(d, { swKey })
     for _, k in ipairs(oS) do put(d, id, "s", k) end -- 原線路最後一個開關移走時 drop 會刪掉那條（燈的反查一起清）
@@ -962,7 +967,8 @@ end
 function OP.room(player, _, _, _, _, sw)
     local code, info = Circuits.autoWire(player, sw)
     if code then return code end
-    return nil, { n = info.n, taken = info.taken, skipped = info.skipped, jx = info.jx, jy = info.jy, later = info.later }, info.id
+    return nil, { n = info.n, taken = info.taken, skipped = info.skipped, jx = info.jx, jy = info.jy, later = info.later,
+        full = info.full }, info.id
 end
 
 -- wire：{ q, op, x, y, z, e（開關；unplug 時是燈）, tx, ty, tz, te（add／remove 的燈、join 的開關）, cand }

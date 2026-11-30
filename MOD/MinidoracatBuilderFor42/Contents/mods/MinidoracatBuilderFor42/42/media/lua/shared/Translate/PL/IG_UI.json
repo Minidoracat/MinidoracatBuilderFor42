@@ -1053,5 +1053,6 @@
   "IGUI_MBLD_Admin_ItemWhy_ITEM": "Nie ma takiego przedmiotu: %1. Wpisz pełne ID, np. Base.Plank.",
   "IGUI_MBLD_Admin_ItemWhy_COUNT": "Ilość %1 musi wynosić od 1 do 100.",
   "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1 musi być co najmniej tyle, ile zwraca rozbiórka.",
-  "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 występuje dwa razy."
+  "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 występuje dwa razy.",
+  "IGUI_MBLD_Wire_AutoFull": "Obwód w tym pokoju jest pełny (maks. lamp: %1), więc ten przełącznik nie został do niego dodany. Lampy postawione później podłącz ręcznie (PPM na przełączniku, „Podłączanie...”)."
 }

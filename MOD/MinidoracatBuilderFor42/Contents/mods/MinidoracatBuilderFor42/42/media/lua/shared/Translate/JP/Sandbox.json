@@ -105,5 +105,7 @@
     "Sandbox_MinidoracatBuilder_Items": "項目ごとの設定",
     "Sandbox_MinidoracatBuilder_Items_tooltip": "タイル1枚につき1件、セミコロンで区切ります。各件はタイル名で始め、| の後に項目を順不同で続けます：対象（open＝全員、admin＝管理者のみ、off＝無効）、スキル（スキルID:レベル、0〜10）、資材（モジュール.アイテム:数、複数は + でつなぐ、最大6種類、各1〜100）。例：fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2;\n資材はコスト倍率が掛かり、解体で戻る量より少なくはできません。どこかで無効になっていれば無効です。そうでなければここの対象が優先され、なければ種類・提供元・タイルセットのうち最も厳しいものになります。誤った件は丸ごと無視され、console.txt に記録されます。上限 32,000 文字。",
     "Sandbox_MinidoracatBuilder_NewTilesets_option1": "全員",
-    "Sandbox_MinidoracatBuilder_NewTilesets_option2": "管理者のみ"
+    "Sandbox_MinidoracatBuilder_NewTilesets_option2": "管理者のみ",
+    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit": "1 回路の照明の最大数",
+    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "16〜64。1 つの回路で操作できる照明の最大数です。2 タイルの照明は 2 つと数えます。値を上げると、スイッチを 1 回押すたびに一度に更新する照明が増え、サーバーと近くのプレイヤーの負荷も増えます。\n下げても既存の回路は壊れません。これまでどおり切り替えや配線の取り外しはできますが、上限を下回るまで新しい照明はつなげません。"
 }

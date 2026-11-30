@@ -58,6 +58,10 @@ option MinidoracatBuilder.ContainerCapacityMultiplier
 option MinidoracatBuilder.AllowAutoBuild
 {type = boolean, default = true, page = MinidoracatBuilder, translation = MinidoracatBuilder_AllowAutoBuild,}
 
+/* 一條線路最多幾片燈（Discord 許願，使用者 2026-11-30 核准 16～64、預設 16）：多格燈每片算一片。伺服器每次接線即時重讀（Check.maxLights）；調低後已超過的線路照樣能按、能拔、能清，只是不能再加 */
+option MinidoracatBuilder.MaxLightsPerCircuit
+{type = integer, min = 16, max = 64, default = 16, page = MinidoracatBuilder, translation = MinidoracatBuilder_MaxLightsPerCircuit,}
+
 /* 關掉的來源：MOD ID，以分號分隔（不能用逗號：ScriptParser 拿它當欄位分隔）。預設關家族 MOD、entity 來源（設計稿）與照圖塊名稱給嗜好功能的 LifestyleHobbies（使用者 2026-11-07 選） */
 option MinidoracatBuilder.DisabledSources
 {type = string, default = MinidoracatKnoxPassFor42;MinidoracatEconomyFor42;Machinery;Neat_Building;zodi_cisterns;LifestyleHobbies, page = MinidoracatBuilder, translation = MinidoracatBuilder_DisabledSources,}

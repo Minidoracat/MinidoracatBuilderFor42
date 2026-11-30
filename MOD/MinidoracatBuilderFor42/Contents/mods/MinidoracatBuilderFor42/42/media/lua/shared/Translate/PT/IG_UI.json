@@ -1053,5 +1053,6 @@
   "IGUI_MBLD_Admin_ItemWhy_ITEM": "Item inexistente: %1. Escreva o ID completo, como Base.Plank.",
   "IGUI_MBLD_Admin_ItemWhy_COUNT": "A quantidade de %1 deve ser de 1 a 100.",
   "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1 deve ser pelo menos o que desmontar devolve.",
-  "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 aparece duas vezes."
+  "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 aparece duas vezes.",
+  "IGUI_MBLD_Wire_AutoFull": "O circuito deste cômodo está cheio (até %1 luzes), então este interruptor não foi adicionado a ele. Conecte à mão as luzes colocadas depois (botão direito num interruptor, Fiação...)."
 }

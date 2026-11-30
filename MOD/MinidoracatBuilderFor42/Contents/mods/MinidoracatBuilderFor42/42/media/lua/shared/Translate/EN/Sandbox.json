@@ -105,5 +105,7 @@
     "Sandbox_MinidoracatBuilder_Items": "Per-item settings",
     "Sandbox_MinidoracatBuilder_Items_tooltip": "One entry per tile, separated by semicolons. Start each entry with the tile name, then add fields after |, in any order: who (open = everyone, admin = admins only, off = turned off), skill (SkillID:level, 0-10) and materials (Module.Item:count, joined with +, up to 6 kinds, 1-100 each). Example: fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2;\nMaterials are multiplied by the cost multiplier and can't be less than what dismantling gives back. Anything turned off stays off; otherwise who set here comes first, then the strictest of kind, source and tileset. A bad entry is skipped and logged in console.txt. Up to 32,000 characters.",
     "Sandbox_MinidoracatBuilder_NewTilesets_option1": "Everyone",
-    "Sandbox_MinidoracatBuilder_NewTilesets_option2": "Admins only"
+    "Sandbox_MinidoracatBuilder_NewTilesets_option2": "Admins only",
+    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit": "Most lights per circuit",
+    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "16 to 64. The most lights one circuit can control; a two-tile light counts as two. The higher it is, the more lights each switch press updates at once, which means more work for the server and nearby players.\nLowering it doesn't break existing circuits: they still switch and can be unwired, but take no new lights until they're under the limit."
 }

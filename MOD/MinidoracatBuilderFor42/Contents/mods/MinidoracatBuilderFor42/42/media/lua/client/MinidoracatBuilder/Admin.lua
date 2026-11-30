@@ -57,6 +57,7 @@ Admin.RULES = {
     { key = "ContainerCapacityMultiplier", kind = "number", min = 1, max = 10, step = 0.1, default = 1,
         note = "IGUI_MBLD_Admin_CapacityNote" }, -- 說明前多一句：設成 1 就不接管
     { key = "AllowAutoBuild", kind = "bool", default = true },
+    { key = "MaxLightsPerCircuit", kind = "number", min = 16, max = 64, step = 1, default = 16 },
 }
 local TABS = { "kinds", "sources", "tilesets", "items", "rules" }
 local ROW_MAX = 6 -- 逐項一筆最多幾種材料（Policy.MAX_ITEMS）
