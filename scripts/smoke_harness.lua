@@ -2863,6 +2863,28 @@ local function newKinds()
     check(nok and TN and at(squares["47,42,0"], "stn_01_1") and BN and TN.north == false and TN.mats["Base.Plank"] == "13"
         and at(npl, "carpentry_02_57") and npl.md and npl.md.ConnectedToStairstrue == true,
         "N 型樓梯：三片沿 +y、north＝false，平台在北邊一格的二樓、記 ConnectedToStairstrue")
+    -- RevC 1130：樓梯片那格會清掉帶 canBeRemoved 的物件：那件是裝著東西的容器 → NOT_EMPTY、不動；空的照蓋、被清掉
+    do
+        square(40, 63, 1)
+        for x = 40, 45 do for y = 62, 64 do if not squares[x .. "," .. y .. ",0"] then square(x, y, 0) end end end
+        local mq = squares["42,63,0"]
+        local o = oldPiece(mq, {})
+        local c = inventory()
+        local axe = c:add(item("Base.Axe"))
+        c.isEmpty = function(self) return #self.items == 0 end
+        function o:getContainerCount() return 1 end
+        function o:getContainerByIndex() return c end
+        local SB = who(2111, 44.5, 63.5)
+        give(SB, { ["Base.Plank"] = 13, ["Base.Nails"] = 8 })
+        local bok1, _, ba1 = build(SB, 1, "stw_01_0", { 41, 63, 0 })
+        local kept = has(mq, o) and c.items[1] == axe and SB.inv:count("Base.Plank") == 13
+        c:Remove(axe)
+        nowMs = nowMs + 5000
+        local bok2, _, ba2 = build(SB, 2, "stw_01_0", { 41, 63, 0 })
+        check(not bok1 and ba1.code == "NOT_EMPTY" and kept and bok2 and not has(mq, o),
+            "RevC 1130 樓梯：樓梯片那格帶 canBeRemoved 的容器有東西 → NOT_EMPTY、什麼都不動；清空後照蓋、那件被清掉（"
+            .. tostring(ba1 and ba1.code) .. " " .. tostring(ba2 and ba2.code) .. "）")
+    end
     check(Check.item(who(2110, 46.5, 45.5), "stw_01_0", 0, { 50, 45, 0 }) == "TOO_FAR",
         "樓梯的距離只看三片：離平台近（3 格）、離頂片 4 格，太遠")
     local cs = square(42, 55, 0)
@@ -4039,19 +4061,23 @@ local function dismantleScenario()
         local server = OD.block == false and recalc[90] == 1 and OS.block and recalc[91] == nil and OT.block
             and recalc[92] == nil and OA.block == false and recalc[93] == nil and NF.block and recalc[94] == nil
             and NV.block and recalc[95] == nil
-        -- 客戶端（車的碰撞在客戶端算）：伺服器送來的物件照記號認，也清
+        -- 客戶端（車的碰撞在客戶端算）：記號以外也照伺服器那一句核對名稱，名稱相符的清；記號對不上名稱的（別的客戶端同步進來的
+        -- 記號）、沒記號的不碰，兩端一致
         local realC, realS = isClient, isServer
         isClient, isServer = function() return true end, function() return false end
-        local OC, NC = mk(96, decoS, true), mk(97, decoS, true)
+        local OC, NC, NFC = mk(96, decoS, true), mk(97, decoS, true), mk(98, decoS, true)
         NC.md = {}
         NC.hasModData = function() return false end
+        NFC.name = "Wooden Crate"
         Place.migrate(OC)
         Place.migrate(NC)
+        Place.migrate(NFC)
         isClient, isServer = realC, realS
         for _, s in ipairs({ decoS, solidS2, stairS }) do spriteMap[s:getName()] = nil end
         return server and OC.block == false and recalc[96] == 1 and NC.block and recalc[97] == nil
+            and NFC.block and recalc[98] == nil
     end)(), "讀檔（兩端）：本工具蓋、只帶 BlocksPlacement 又擋整格的清掉旗標並重算那格一次；實心、樓梯、已清過的不動不重算，"
-        .. "沒記號或記號對不上名稱的不碰")
+        .. "沒記號或記號對不上名稱的不碰（客戶端也照名稱核對）")
 
     -- 右鍵選單：點地板也列出正上方那格的屋頂；樓梯三片只列一次
     local Menu = (function() require "MinidoracatBuilder/Menu" return MinidoracatBuilder.Menu end)()
@@ -5134,6 +5160,15 @@ local function circuitScenario()
         "自動接線的通知：沒接上寫原因、線路已有燈寫現況、只有一組開關時才說之後會試著自動接")
     check(notice({ auto = "switch", n = 0, l = {}, full = true, later = false }) == "IGUI_MBLD_Wire_AutoFull",
         "自動接線：房間裡的線路燈已滿、沒併進去：說明原因與之後手動接")
+    -- 框架缺 textWrap（接線面板一定用 UI.Text.wrap）：說要更新框架、不開面板，原本的接線模式不動
+    local realMUI, realSpecW = MinidoracatUI, getSpecificPlayer
+    MinidoracatUI = { v1 = { API_MAJOR = 1, API_REVISION = 99, CAPABILITIES = { window = true, controls = true } } }
+    getSpecificPlayer = function() return PB end
+    toldW = nil
+    local opened = Wiring.open(0, m.sw)
+    MinidoracatUI, getSpecificPlayer = realMUI, realSpecW
+    check(opened == false and toldW == "IGUI_MBLD_NeedFramework" and Wiring.mode == m,
+        "框架沒有 textWrap：開接線模式說要更新框架、不開面板（" .. tostring(toldW) .. "）")
     MinidoracatBuilder.Messages.toast = realToast
     check(Wiring.hoverText({ k = "s", status = "wired", e = "cs_01_0" }, 1, 1) == "IGUI_MBLD_Wire_PadRemove"
         and Wiring.hoverText({ k = "s", status = "free", e = "cs_01_0" }, 1, 1) == "IGUI_MBLD_Wire_PadJoin",
@@ -5303,8 +5338,25 @@ local function circuitScenario()
     check(mem == 64 and other == 5, "不在線路上的另有 MAX_CAND 個名額，收滿就停（" .. mem .. "/" .. other .. "）")
     on, off = split(ask(PC, O.CA))
     check(cap(999) == 64 and wire(PC, "add", O.CA, off[1]).code == "FULL", "沙盒寫 999：照 64 算，第 65 盞 FULL")
+    -- 滿的線路本來就併不了（太遠、沒權限）時不記 full：只差燈數才算「線路滿了」
+    local keepRange = Circuits.RANGE
+    Circuits.RANGE = 5 -- 開關 CA（3 格）照樣掃得到，它線路上的燈超出範圍
+    O.CD = light(215, 203, swS, "ours")
+    sent = {}
+    Circuits.placed(PC, { O.CD })
+    local rFar = last()
+    Circuits.RANGE = keepRange
+    fire("OnObjectAboutToBeRemoved", O.CD)
+    at(212, 203).owner, at(213, 203).owner = "someone", "someone"
+    O.CE = light(215, 204, swS, "ours")
+    sent = {}
+    Circuits.placed(PC, { O.CE })
+    local rDenied = last()
+    at(212, 203).owner, at(213, 203).owner = nil, nil
+    check(rFar.full == nil and rFar.jx == nil and rDenied.full == nil and rDenied.jx == nil,
+        "滿的線路太遠或沒權限：不記 full（不說線路滿了）、不併（" .. tostring(rFar.full) .. " " .. tostring(rDenied.full) .. "）")
     cap(nil)
-    for _, o in ipairs({ O.CA, O.CB, O.CC }) do fire("OnObjectAboutToBeRemoved", o) end
+    for _, o in ipairs({ O.CA, O.CB, O.CC, O.CE }) do fire("OnObjectAboutToBeRemoved", o) end
     left = Ledger.circuits:stats().n
     check(left == 3 and HARNESS_DRIFT() == "", "燈數上限情境的開關都拿走：線路刪掉，帳本一致（" .. left .. "）")
     for x = 200, 215 do for y = 200, 215 do squares[x .. "," .. y .. ",0"] = nil end end
@@ -13890,6 +13942,30 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
             check(not ok1 and a1.code == "NOT_EMPTY" and not ok2 and a2.code == "NO_MATERIAL",
                 "RevA 1130 挖入口：洞上的藏匿處有東西 → NOT_EMPTY；已有實心地板的落腳平台上的藏匿處不拆、照放行（"
                 .. tostring(a1.code) .. " " .. tostring(a2.code) .. "）")
+        end)()
+
+        -- RevC 1130：入口樓梯那幾格會清掉帶 canBeRemoved 的物件：那件是裝著東西的容器 → NOT_EMPTY、不動；空的照挖、被清掉
+        ;(function()
+            local X = 3140
+            local p, _, hs = site(X, Y0, 7192)
+            local top = at(X, Y0)
+            local o = obj(top, "t_bushbox", false, { "canBeRemoved" })
+            local c = inventory()
+            local axe = c:add(item("Base.Axe"))
+            c.isEmpty = function(self) return #self.items == 0 end
+            function o:getContainerCount() return 1 end
+            function o:getContainerByIndex() return c end
+            top.objects[#top.objects + 1] = o
+            local function on() for _, v in ipairs(top.objects) do if v == o then return true end end return false end
+            local ok1, _, a1 = build(p, 1, S, { X, Y0, 0, 0 })
+            local kept = on() and c.items[1] == axe and #hs[0].objects == 1
+            c:Remove(axe)
+            local ok0, _, a0 = build(p, 2, S, { X, Y0, 0, 0 })
+            give(p, not ok0 and a0.need or {})
+            local ok2, _, a2 = build(p, 3, S, { X, Y0, 0, 0 })
+            check(not ok1 and a1.code == "NOT_EMPTY" and kept and a0.code == "NO_MATERIAL" and ok2 and not on(),
+                "RevC 1130 挖入口：樓梯格上帶 canBeRemoved 的容器有東西 → NOT_EMPTY、什麼都不動；清空後照挖、那件被清掉（"
+                .. tostring(a1.code) .. " " .. tostring(a0.code) .. " " .. tostring(a2 and a2.code) .. "）")
         end)()
 
         sb.KindDig, ItemTag.DIG_GRAVE = keepDig, keepTag
@@ -24320,6 +24396,26 @@ end)()
     R.stop()
     K.inv:Remove(fresh)
 
+    -- 1130 RevC：覆寫讓圓木牆多收 1 根散釘（自動價沒有釘子）：散釘不標全新，身上沒散釘、箱子只有一盒時照樣去拿那盒
+    local logW = sprite("walls_logs_16", 4100, { flags = { "WallW" }, keys = { WallW = "" } })
+    local logCost = Cost.sum(Cost.forItem("wall", { logW }, 1, { items = { ["Base.Log"] = 4, ["Base.Nails"] = 1 }, cells = 1 }))
+    local boxN = crate(square(164, 100, 0), stock("Base.NailsBox", 1, 0.5))
+    newPlan()
+    store = { boxes = {} }
+    R.addBox(boxN)
+    put("rn_wall", 49, 0, 0)
+    local wN = (49 + OX) .. "," .. OY .. ",0"
+    S[at[wN]] = "short"
+    CODE[wN] = { code = "NO_MATERIAL", extra = { need = { ["Base.Nails"] = 1 } }, need = { ["Base.Nails"] = 1 },
+        strict = logCost.strict }
+    actions, walks = {}, {}
+    R.start(K)
+    run(1)
+    check(logCost.strict["Base.Nails"] == nil and #actions == 1 and actions[1].item.ft == "Base.NailsBox" and actions[1].src == boxN,
+        "RevC 1130 覆寫多收散釘：成本不標散釘要全新，照圖蓋去拿箱子裡那盒釘子（" .. tostring(#actions) .. "）")
+    R.stop()
+    CODE[wN] = nil
+
     -- 開工時就背不動（身上只有第一片的料）：第二片先放著、不算跳過，第一片蓋好、背包輕了再回去拿。
     -- 箱子裡和這一批無關的東西不檢查、不進候選
     local looked = 0
@@ -25731,6 +25827,30 @@ print("情境（坡道）：分類、整組、轉向、成本、能不能蓋、�
             and #nPart == 1 and nPart[1].id == Entry.STAIR_FLOOR and nPart[1].y == 403 and nPart[1].z == 1,
             "坡道（Ramp）✗ 框選含平台的 N 型樓梯：藍圖只有樓梯一項；底片在框外時平台照一般地板收")
         P.pos.x, P.pos.y = 421.5, 431.5
+    end
+
+    -- RevC 1130：坡道片那格會清掉帶 canBeRemoved 的物件：那件是裝著東西的容器 → NOT_EMPTY、不動；空的照蓋、被清掉
+    do
+        fresh()
+        esq(418, 410, 1)
+        local g = at(418, 425)
+        local o = oldPiece(g, {})
+        local c = inventory()
+        local axe = c:add(item("Base.Axe"))
+        c.isEmpty = function(self) return #self.items == 0 end
+        function o:getContainerCount() return 1 end
+        function o:getContainerByIndex() return c end
+        function o:getSquare() return g end
+        local function on() for _, v in ipairs(g.objects) do if v == o then return true end end return false end
+        local before = stock()
+        local ok1, code1 = build(170, 418)
+        local kept = on() and c.items[1] == axe and column(418) == 0 and stock() == before
+        c:Remove(axe)
+        fresh()
+        local ok2, code2 = build(171, 418)
+        check(not ok1 and code1 == "NOT_EMPTY" and kept and ok2 and not on() and column(418) == 20,
+            "RevC 1130 坡道：坡道片那格帶 canBeRemoved 的容器有東西 → NOT_EMPTY、什麼都不動；清空後照蓋、那件被清掉（"
+            .. tostring(code1) .. " " .. tostring(code2) .. "）")
     end
 
     -- 伺服器
@@ -39154,6 +39274,15 @@ print("情境：1130 RevA——同一件不重複算、整件要全新、覆寫�
     check(auto["Base.Plank"] ~= nil and ov.strict["Base.Saw"] == true and ov.strict["Base.Plank"] == nil
         and ov0.strict["Base.Saw"] == true and ov0.strict["Base.Plank"] == nil,
         "逐項覆寫：這一項自動價不收的（鋸子）要耐久滿，自動價也收的（木板）不要；倍率 0.5 一樣")
+    local logW = sprite("walls_logs_16", 4100, { flags = { "WallW" }, keys = { WallW = "" } })
+    local logC = Cost.sum(Cost.forItem("wall", { logW }, 1, { items = { ["Base.Log"] = 4, [NAILS] = 1, ["Base.Saw"] = 1 }, cells = 1 }))
+    local PL = player({ id = 11306 })
+    give(PL, { ["Base.Log"] = 4, [BOX] = 1, ["Base.Saw"] = 1 })
+    PL.inv:add(item("Base.Hammer", { HAMMER = true }))
+    local okL, planL = agree(PL, logC)
+    check(logC.strict[NAILS] == nil and logC.strict["Base.Saw"] == true and logC.strict["Base.Log"] == nil
+        and okL and planL ~= nil and #planL.boxes == 1,
+        "覆寫讓圓木牆多收散釘（自動價沒有釘子）：散釘不標全新（鋸子照標）；身上只有一盒釘子：預覽與伺服器都夠、拆盒付")
 
     -- R9：耗材只能從旁邊的箱子拿時，游標的「從箱子拿」也列出次數
     local function furniture(sq)
@@ -39234,10 +39363,12 @@ print("情境：1130 RevA——同一件不重複算、整件要全新、覆寫�
     end
     local vanilla = mk("Wooden Wall", "walls_exterior_wooden_01_24")
     local ours, gone = mk("walls_test_01_4", "walls_test_01_4"), mk("gone_pack_01_0", nil)
-    local bV, bO, bG = Place.built(vanilla), Place.built(ours), Place.built(gone)
+    local blank = mk("", nil) -- 遷移補了空名稱、記號也寫成空字串的無圖舊物件
+    local bV, bO, bG, bB = Place.built(vanilla), Place.built(ours), Place.built(gone), Place.built(blank)
     MinidoracatBuilder.Ledger = realLedger
-    check(bV == false and vanilla.renamed == nil and bO == true and bG == true,
-        "記號＝名稱＝「Wooden Wall」（不是圖名）不認；記號是登錄過的圖名、或圖塊包拿掉（沒有圖名）的照認")
+    check(bV == false and vanilla.renamed == nil and bO == true and bG == true and bB == false,
+        "記號＝名稱＝「Wooden Wall」（不是圖名）不認；記號是登錄過的圖名、或圖塊包拿掉（沒有圖名）的照認；"
+        .. "名稱與記號都是空字串、沒有圖名的不認")
 
     -- R5a：沙盒字串照 UTF-8 位元組算剩多少
     check(Policy.bytes("ab") == 2 and Policy.bytes("中文") == 6 and Policy.remaining("中") == Policy.MAX - 3,

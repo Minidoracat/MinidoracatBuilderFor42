@@ -631,7 +631,7 @@ end
 function Wiring.open(playerNum, sw)
     local player = getSpecificPlayer(playerNum)
     if not player then return false end
-    local UI = B.Window.ui({ "window", "controls" })
+    local UI = B.Window.ui({ "window", "controls", "textWrap" })
     if not UI then
         Messages.toast(player, getText("IGUI_MBLD_NeedFramework"), title())
         return false

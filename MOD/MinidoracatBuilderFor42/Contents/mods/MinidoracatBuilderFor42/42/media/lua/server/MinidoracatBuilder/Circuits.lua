@@ -642,12 +642,15 @@ function Circuits.autoWire(player, sw)
             if oid and not joinId then
                 local oc = d.c[oid]
                 local s2 = concat(keys(oc.s), { swKey })
-                if count(oc.l) >= Check.maxLights() then
-                    info.full = true
-                elseif #s2 <= Circuits.MAX_S and fits(s2, keys(oc.l))
+                -- 開關數、距離、權限都過、只差燈數才記 full：併不了的線路滿不滿不關玩家的事（沒權限的也不洩漏）
+                if #s2 <= Circuits.MAX_S and fits(s2, keys(oc.l))
                     and not deniedKeys(player, concat(keys(oc.s), keys(oc.l)), true) then
-                    joinId, joinRef, sKeys, lampCount = oid, o, s2, count(oc.l)
-                    info.jx, info.jy = o:getSquare():getX(), o:getSquare():getY()
+                    if count(oc.l) >= Check.maxLights() then
+                        info.full = true
+                    else
+                        joinId, joinRef, sKeys, lampCount = oid, o, s2, count(oc.l)
+                        info.jx, info.jy = o:getSquare():getX(), o:getSquare():getY()
+                    end
                 end
             end
         end
