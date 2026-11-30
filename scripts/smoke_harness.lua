@@ -14106,6 +14106,37 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                 .. tostring(aA and aA.code) .. "）")
         end)()
 
+        -- RevC 1130 T1b：Basement.checkCell 照引擎 addFloor 的判斷逐項鎖（未鋪地的格子、role dig）：名稱前綴、污水、非樹植被擋；
+        -- 名稱中段才出現草疊圖、floors_rugs 開頭（帶 noStart 也不拆）、植被的樹放行
+        ;(function()
+            local function piece(tex, flags, typ)
+                local set = {}
+                for _, f in ipairs(flags) do set[f] = true end
+                return { getProperties = function()
+                        return { has = function(_, k) return type(k) == "table" and set[k.name] == true end,
+                            get = function() return nil end }
+                    end,
+                    getTextureName = function() return tex end,
+                    getType = function() return typ or IsoObjectType.normal end }
+            end
+            local function cellWith(o)
+                return { getFloor = function() return nil end, getObjects = function() return javaList({ o }) end }
+            end
+            local bad = {}
+            for _, t in ipairs({
+                { "名稱 blends_grassoverlays 開頭", piece("blends_grassoverlays_01_0", {}), false },
+                { "只帶 taintedWater", piece("t_puddle_01_0", { "taintedWater" }), false },
+                { "只帶 vegitation、不是樹", piece("t_bush_01_0", { "vegitation" }), false },
+                { "名稱中段才有 blends_grassoverlays", piece("t_blends_grassoverlays_01_0", {}), true },
+                { "floors_rugs 開頭、帶 noStart", piece("floors_rugs_01_0", { "noStart" }), true },
+                { "只帶 vegitation 的樹", piece("t_tree_01_0", { "vegitation" }, IsoObjectType.tree), true } }) do
+                local ok, code = Basement.checkCell(cellWith(t[2]), "dig", nil)
+                if ok ~= t[3] or (not t[3] and code ~= "BLOCKED") then bad[#bad + 1] = t[1] .. "=" .. tostring(code) end
+            end
+            check(#bad == 0, "RevC 1130 checkCell 照引擎 addFloor：名稱前綴、污水、非樹植被擋；中段草疊圖、floors_rugs、樹放行（"
+                .. table.concat(bad, " ") .. "）")
+        end)()
+
         sb.KindDig, ItemTag.DIG_GRAVE = keepDig, keepTag
         spriteMap, spriteOrder = keepMap, keepOrder
     end)()
