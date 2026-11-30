@@ -2469,9 +2469,26 @@ local function holeOk(o)
     return true
 end
 
+-- 鋪泥土的 addFloor 會拆的那幾類（照引擎原樣：名稱 floors_rugs 開頭的不拆），伺服器上整組拆：未鋪地的格子上有就不挖
+local function floorEats(o)
+    local p = o:getProperties()
+    if not p then return false end
+    local tex = o:getTextureName() or ""
+    if tex:find("floors_rugs", 1, true) == 1 then return false end
+    return p:has(F.solidfloor) or p:has(F.noStart) or p:has(F.taintedWater)
+        or (p:has(F.vegitation) and o:getType() ~= T.tree) or tex:find("blends_grassoverlays", 1, true) == 1
+end
+
 -- Place.check 的 dig 分支：回 true，或 false 與原因碼
 function Basement.checkCell(sq, role, spr)
-    if role == "dig" or role == "fill" then return true end -- 已經有地板也過（帳本缺的格子挖了就重新記）；回填照 fillPre
+    if role == "fill" then return true end -- 回填照 fillPre
+    if (role == "dig" or STAIR[role]) and sq and not sq:getFloor() then
+        local objects = sq:getObjects()
+        for i = 0, objects:size() - 1 do
+            if floorEats(objects:get(i)) then return false, "BLOCKED" end
+        end
+    end
+    if role == "dig" then return true end -- 已經有地板也過（帳本缺的格子挖了就重新記）
     if role == "platform" then
         if not sq:getFloor() or sq:isSolid() or sq:isSolidTrans() then return false, "BLOCKED" end
         return true
