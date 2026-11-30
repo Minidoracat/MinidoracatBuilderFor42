@@ -2809,7 +2809,7 @@ function Place.migrate(obj)
     if not sq then return end
     local spr = obj:getSprite()
     -- 1.7.0 以前只帶 BlocksPlacement 的也擋整格（thumpable 那段）：清掉，車才開得過。兩端都跑（客戶端自己算車的碰撞）；
-    -- 先查旗標，沒擋整格的只多這一次呼叫。客戶端的 Place.built 一律認，這裡另照伺服器那一句（named）核對名稱：記號可能是
+    -- 先查旗標，沒擋整格的只多這一次呼叫。客戶端的 Place.built 一律認，這裡另照伺服器那一句（nameMatches）核對名稱：記號可能是
     -- 別的客戶端同步進來的，兩端認的要一樣，車的碰撞才一致。名稱跟著區塊資料送到客戶端（IsoObject 的存檔與送區塊同一套）。
     -- shortcut: 帶 solid 的格邊舊物件（原版加 CommunityTilePack 共 27 張圖）不回修，
     -- 要查種類，每件實心家具讀檔都得多分類一次；有人回報再補
