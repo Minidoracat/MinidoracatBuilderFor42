@@ -709,6 +709,7 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [*] [b]Closed room[/b]: an enclosed area of at most 400 squares.
 [*] [b]Which lights[/b]: lights on the same level within 16 tiles of the switch.
 [*] [b]Two-way[/b]: place a second switch in the same room and the two share one circuit, so either one switches the whole row of lights.
+[*] [b]Full room circuit[/b]: a new switch isn't added to it, and a notice says why; wire lights placed later by hand (right-click a switch, Wiring...).
 [*] [b]Lights placed later[/b]: when the room has only one group of switches, lights placed in it later are wired too when possible.
 [*] [b]When it doesn't wire[/b]: several groups of switches in the room, a full circuit, too far from the switch, or no permission, with a notice saying why.
 [*] [b]Too big or not closed[/b]: placing a switch there gives a This isn't a closed room notice, so wire it by hand.
@@ -742,7 +743,8 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [/list]
 [h3]Limits and permissions[/h3]
 [list]
-[*] [b]One circuit[/b]: up to 4 switches and 16 lights (a two-tile light counts as two).
+[*] [b]One circuit[/b]: up to 4 switches; the light limit is set by the server (16 by default, up to 64), and a two-tile light counts as two.
+[*] [b]When the limit is lowered[/b]: circuits already wired still switch and can be unwired, but take no new lights until they're under the limit.
 [*] [b]Distance[/b]: switches and lights must be within 16 tiles across and 2 levels of each other.
 [*] [b]Build permission[/b]: needed on every square the wiring touches, and if any square fails, nothing is wired.
 [*] [b]Which squares count[/b]: each tile of a two-tile light, and the other switch's whole circuit when you join two switches.
@@ -1061,7 +1063,7 @@ Players who can change sandbox options can decide in game what every player can 
 [*] [b]Sources[/b]: set all tiles from a mod to Everyone, Admins only or Off.
 [*] [b]Tilesets[/b]: set each tileset to Everyone, Admins only or Off, and filter the list with the box at the top; tilesets you don't change follow Other tilesets (Everyone / Admins only) at the top.
 [*] [b]Per item[/b]: settings for a single tile, see Per item below.
-[*] [b]Rules[/b]: the fourteen rules from the sandbox page: Enable building, Who can build, Where players can build, Who can fill basements, Maximum build distance, Most items at once, Most pieces per tile, Material cost multiplier, Require vanilla skill levels, Vanilla recipe materials, Zombies can't break builds, Zombies can't break doors, Container capacity multiplier and Allow building from blueprints.
+[*] [b]Rules[/b]: the fifteen rules from the sandbox page: Enable building, Who can build, Where players can build, Who can fill basements, Maximum build distance, Most items at once, Most pieces per tile, Material cost multiplier, Require vanilla skill levels, Vanilla recipe materials, Zombies can't break builds, Zombies can't break doors, Container capacity multiplier, Allow building from blueprints and Most lights per circuit.
 [*] [b]Server records[/b]: at the bottom of the Rules page, how many entries, files and how much space each of the server's five records uses (Floors and water; Floor and wall overlays; Lights, appliances, stair landings, garage doors and double doors; Circuits; Basements). When a file gets too big, the server moves on to the next one by itself.
 [/list]
 [h3]Who can build[/h3]
@@ -1071,7 +1073,7 @@ Players who can change sandbox options can decide in game what every player can 
 [*] [b]Off[/b]: nobody can build it.
 [*] [b]Which one wins[/b]: anything set to Off stays off; otherwise Who can build on the Per item page comes first, then the strictest of kind, source and tileset.
 [*] [b]Opening only a few tilesets[/b]: set Other tilesets to Admins only, then set the ones you want to Everyone; tile packs installed later aren't opened to players automatically.
-[*] [b]Strict servers[/b]: set Where players can build on the Rules page to Own safehouses only, and players can build only inside their own safehouses.
+[*] [b]Strict servers[/b]: set Where players can build on the Rules page to Own safehouses only, and players can build only inside their own safehouses, not on public roads or unclaimed land.
 [*] [b]UI framework[/b]: the three choices on Kinds and Sources, and picking from the item list on Per item, need the latest Minidoracat UI Library; older versions show only a switch, and materials must be typed as item IDs.
 [/list]
 [h3]Per item[/h3]
@@ -1110,7 +1112,7 @@ On the Minidoracat Build Anything page of the sandbox settings, or in game with 
 [tr][th]Option[/th][th]Default[/th][th]Range[/th][th]What it does[/th][/tr]
 [tr][td]Enable building[/td][td]On[/td][td]On/off[/td][td]When off, the server refuses every build request from this mod. Things already built stay[/td][/tr]
 [tr][td]Who can build[/td][td]Everyone[/td][td]Everyone / Admins only[/td][td]Admins only: only players allowed to use the build cheat can build[/td][/tr]
-[tr][td]Where players can build[/td][td]Like vanilla[/td][td]Like vanilla / Own safehouses only[/td][td]Like vanilla: unclaimed land and safehouses where the player may build. Own safehouses only: only inside safehouses where the player may build[/td][/tr]
+[tr][td]Where players can build[/td][td]Like vanilla[/td][td]Like vanilla / Own safehouses only[/td][td]Like vanilla: unclaimed land and safehouses where the player may build. Own safehouses only: only inside safehouses where the player may build, so nothing on public roads or unclaimed land; for stricter servers[/td][/tr]
 [tr][td]Maximum build distance (tiles)[/td][td]3[/td][td]2–8[/td][td]From the player to the nearest square of the item, at most one floor above or below[/td][/tr]
 [tr][td]Most items at once[/td][td]32[/td][td]1–64[/td][td]The most items one build or dismantle request can take. Dragging more than this builds them in batches one after another, and Undo last build also removes in batches; dismantling an area still takes at most this many items at once. Also the widest garage door (2 when set lower)[/td][/tr]
 [tr][td]Most pieces per tile[/td][td]3[/td][td]1–5[/td][td]With Overlap on, how many blocking objects and containers one tile can hold. 1 turns Overlap off. Only affects new builds; pieces already built stay[/td][/tr]
@@ -1122,12 +1124,7 @@ On the Minidoracat Build Anything page of the sandbox settings, or in game with 
 [tr][td]Container capacity multiplier[/td][td]1.0[/td][td]1–10[/td][td]Multiplies the capacity of containers built with this mod, rounded, up to 100 (the game's limit), fridge freezers too. When it goes down, the items inside stay, but no more fit. At 1 this mod leaves capacity alone, so containers upgraded by other mods keep theirs; to bring enlarged ones back, let their area load once at the old multiplier, then set it to 1. Containers already built change only when their area loads again: restart the server in multiplayer, reload the save in singleplayer[/td][/tr]
 [tr][td]Allow building from blueprints[/td][td]On[/td][td]On/off[/td][td]When on, players can have their character build a placed blueprint piece by piece, and fetch materials from supply boxes they pick. Every piece is still checked for distance, safehouse, materials and skill, just like building by hand. When off, building from blueprints can't start; planning blueprints, the library and the materials list still work[/td][/tr]
 [tr][td]Who can fill basements[/td][td]Same as dismantling[/td][td]Same as dismantling / Admins only / No one[/td][td]Who can fill dug basement tiles back in. Same as dismantling: anyone allowed to dismantle there (Who can build and safehouse rules). Admins only: only players allowed to use the build cheat. No one: filling is turned off. Applies even when basement digging is off[/td][/tr]
-[tr][td]Disabled sources (mod IDs)[/td][td]MinidoracatKnoxPassFor42;MinidoracatEconomyFor42;Machinery;Neat_Building;zodi_cisterns;LifestyleHobbies[/td][td]Mod IDs separated by semicolons[/td][td]Tiles from these mods can't be built. By default the Minidoracat family mods, mods whose tiles belong to their own build menus, and Lifestyle: Hobbies, which gives hobby functions by tile name, are off. The default only applies to new worlds, and existing worlds keep the setting in their save[/td][/tr]
-[tr][td]Disabled tilesets[/td][td]Empty[/td][td]Tileset names separated by semicolons[/td][td]Tiles from these tilesets can't be built, for example walls_exterior_house_01[/td][/tr]
-[tr][td]Admin-only kinds / Admin-only sources (mod IDs) / Admin-only tilesets[/td][td]Empty[/td][td]Kind IDs, mod IDs or tileset names separated by semicolons[/td][td]Only admins can build these; players still see them in the catalog with a lock. See Admin panel[/td][/tr]
-[tr][td]Open tilesets[/td][td]Empty[/td][td]Tileset names separated by semicolons[/td][td]Everyone can build these even when Other tilesets is Admins only[/td][/tr]
-[tr][td]Other tilesets[/td][td]Everyone[/td][td]Everyone / Admins only[/td][td]Who can build tilesets not listed in the two options above[/td][/tr]
-[tr][td]Per-item settings[/td][td]Empty[/td][td]One entry per tile, separated by semicolons[/td][td]Who can build, skill and materials for single tiles, for example fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2; easiest to edit on the admin panel's Per item page. A bad entry is skipped and logged in the server's console.txt; up to 32,000 bytes[/td][/tr]
+[tr][td]Most lights per circuit[/td][td]16[/td][td]16–64[/td][td]The most lights one circuit can control; a two-tile light counts as two. A change applies from the next wiring. Higher values mean more lights updated per switch press, so more work for the server and nearby players. Lowering it doesn't remove existing wiring, but those circuits take no new lights until they're under the limit[/td][/tr]
 [/table]
 [list]
 [*] [b]Build cheat[/b]: with the build cheat on you never pay and need no tools, and like vanilla your character doesn't walk over and there is no distance limit. Multiplayer only counts Build Cheat mode in Edit your Admin Powers; in singleplayer the debug menu and admin panel switches count too (on by default in debug mode, as in vanilla).
@@ -1137,6 +1134,17 @@ On the Minidoracat Build Anything page of the sandbox settings, or in game with 
 [*] [b]With Admins only[/b]: ordinary players can't wire, admins can, and lights and switches still work.
 [*] [b]Safehouse[/b]: with Minidoracat Safehouse installed, every square follows its safehouse permissions.
 [/list]
+=== ⚙️ Sandbox options: who can build what
+Also on the Minidoracat Build Anything page; you can change them on the Sources, Tilesets, Kinds and Per item pages of the Manage panel too, see Admin panel.
+[table]
+[tr][th]Option[/th][th]Default[/th][th]Range[/th][th]What it does[/th][/tr]
+[tr][td]Disabled sources (mod IDs)[/td][td]MinidoracatKnoxPassFor42;MinidoracatEconomyFor42;Machinery;Neat_Building;zodi_cisterns;LifestyleHobbies[/td][td]Mod IDs separated by semicolons[/td][td]Tiles from these mods can't be built. By default the Minidoracat family mods, mods whose tiles belong to their own build menus, and Lifestyle: Hobbies, which gives hobby functions by tile name, are off. The default only applies to new worlds, and existing worlds keep the setting in their save[/td][/tr]
+[tr][td]Disabled tilesets[/td][td]Empty[/td][td]Tileset names separated by semicolons[/td][td]Tiles from these tilesets can't be built, for example walls_exterior_house_01[/td][/tr]
+[tr][td]Admin-only kinds / Admin-only sources (mod IDs) / Admin-only tilesets[/td][td]Empty[/td][td]Kind IDs, mod IDs or tileset names separated by semicolons[/td][td]Only admins can build these; players still see them in the catalog with a lock. See Admin panel[/td][/tr]
+[tr][td]Open tilesets[/td][td]Empty[/td][td]Tileset names separated by semicolons[/td][td]Everyone can build these even when Other tilesets is Admins only[/td][/tr]
+[tr][td]Other tilesets[/td][td]Everyone[/td][td]Everyone / Admins only[/td][td]Who can build tilesets not listed in the two options above[/td][/tr]
+[tr][td]Per-item settings[/td][td]Empty[/td][td]One entry per tile, separated by semicolons[/td][td]Who can build, skill and materials for single tiles, for example fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2; easiest to edit on the admin panel's Per item page. A bad entry is skipped and logged in the server's console.txt; up to 32,000 bytes[/td][/tr]
+[/table]
 === ⚙️ Sandbox options: what can be built
 The other page, Minidoracat Build Anything: what can be built, has 26 checkboxes, all on by default except Wells and Hand Pumps, Water and Basements. A kind that is off can't be seen or built by players, and things already built stay and can still be dismantled.
 [table]
