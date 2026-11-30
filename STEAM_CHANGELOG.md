@@ -1,5 +1,5 @@
-[h1]Minidoracat Build Anything for B42 42.22.2-VERSION[/h1]
-[i]2026-12-DD[/i]
+[h1]Minidoracat Build Anything for B42 42.22.2-1.7.0[/h1]
+[i]2026-11-30[/i]
 
 [b]English summary[/b]
 [list]
