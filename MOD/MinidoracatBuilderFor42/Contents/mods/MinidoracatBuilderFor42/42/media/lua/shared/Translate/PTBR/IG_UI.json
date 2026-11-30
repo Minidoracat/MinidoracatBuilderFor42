@@ -199,6 +199,7 @@
   "IGUI_MBLD_Plan_Up": "Subir",
   "IGUI_MBLD_Plan_Down": "Descer",
   "IGUI_MBLD_Plan_Level": "Nível %1 (este projeto: níveis 1–%2)",
+  "IGUI_MBLD_Plan_LevelAt": "%1 (este projeto: %2–%3)",
   "IGUI_MBLD_Plan_Cell": "Coluna %1, linha %2: %3 peças. Pressione A para mostrá-las.",
   "IGUI_MBLD_Plan_ColItem": "Material",
   "IGUI_MBLD_Plan_ColNeed": "Precisa",

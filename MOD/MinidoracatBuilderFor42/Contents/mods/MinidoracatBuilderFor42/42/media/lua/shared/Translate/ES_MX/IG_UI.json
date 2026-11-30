@@ -199,6 +199,7 @@
   "IGUI_MBLD_Plan_Up": "Subir nivel",
   "IGUI_MBLD_Plan_Down": "Bajar nivel",
   "IGUI_MBLD_Plan_Level": "Nivel %1 (este plano: niveles 1–%2)",
+  "IGUI_MBLD_Plan_LevelAt": "%1 (este plano: %2–%3)",
   "IGUI_MBLD_Plan_Cell": "Columna %1, fila %2: %3 piezas. Pulsa A para mostrarlas.",
   "IGUI_MBLD_Plan_ColItem": "Material",
   "IGUI_MBLD_Plan_ColNeed": "Necesitas",

@@ -199,6 +199,7 @@
   "IGUI_MBLD_Plan_Up": "Etage hoch",
   "IGUI_MBLD_Plan_Down": "Etage runter",
   "IGUI_MBLD_Plan_Level": "Ebene %1 (dieser Bauplan: Ebenen 1–%2)",
+  "IGUI_MBLD_Plan_LevelAt": "%1 (dieser Bauplan: %2–%3)",
   "IGUI_MBLD_Plan_Cell": "Spalte %1, Zeile %2: %3 Teile. Drück A, um sie zu zeigen.",
   "IGUI_MBLD_Plan_ColItem": "Material",
   "IGUI_MBLD_Plan_ColNeed": "Nötig",

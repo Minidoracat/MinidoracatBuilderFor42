@@ -275,7 +275,7 @@ function Admin.apply(changes, ...)
     local live = getSandboxOptions()
     -- 先全部檢查再動手：set 遇到不存在的選項會丟例外（SandboxOptions.java:568-579），單機時會改到一半
     for k, v in pairs(expect) do
-        if type(v) == "string" and #v > Admin.MAX_STRING then return false, "TOO_LONG", k end
+        if type(v) == "string" and Policy.bytes(v) > Admin.MAX_STRING then return false, "TOO_LONG", k end
         if live:getOptionByName(PREFIX .. k) == nil then return false, "UNKNOWN_OPTION", k end
     end
     if isClient() then
@@ -932,12 +932,12 @@ function Panel:itemWhy(part)
     return whyText(why, detail), rec, why, detail
 end
 
--- 照草稿存下去後 Items 還剩幾個位元組（同 Policy.remaining：上限−長度；改到的筆照長度增減，每筆含結尾「;」）
+-- 照草稿存下去後 Items 還剩幾個位元組（同 Policy.remaining：上限−UTF-8 位元組數；改到的筆照位元組增減，每筆含結尾「;」）
 function Panel:itemsLeft()
-    local used = #self.base.raw.Items
+    local used = Policy.bytes(self.base.raw.Items)
     for name, part in pairs(self.edit.items) do
         local old = self:itemBase(name)
-        used = used + (part == "" and 0 or #part + 1) - (old == "" and 0 or #old + 1)
+        used = used + (part == "" and 0 or Policy.bytes(part) + 1) - (old == "" and 0 or Policy.bytes(old) + 1)
     end
     return Policy.MAX - used
 end
@@ -951,7 +951,7 @@ function Panel:findSprites(q)
             out[#out + 1] = { name = name, kind = kind }
         end
     end
-    if Entry.sprite(q) then add(q, nil) end
+    if Policy.validate({ name = q }) then add(q, nil) end -- 完整圖名照伺服器同一套驗：多格家具的非原點片這類不列
     if not self.ready then return out end
     local ql = string.lower(q)
     local keys, items, kinds = Index.nameKey, Index.nameItem, Index.nameKind
@@ -989,11 +989,19 @@ function Panel:buildItems()
     for _, t in ipairs({ self.base.items, self.base.bad, self.edit.items }) do
         for name in pairs(t) do names[name] = true end
     end
+    -- 搜尋每打一字就重列：同一筆字串的驗證結果記著（reload 時清掉）
+    local memo = self.whyMemo or {}
+    self.whyMemo = memo
     for name in pairs(names) do
         local part = self:itemPart(name)
         if part ~= "" then
             have[name] = true
-            local why, rec = self:itemWhy(part)
+            local m = memo[part]
+            if not m then
+                m = { self:itemWhy(part) }
+                memo[part] = m
+            end
+            local why, rec = m[1], m[2]
             local label = Names.of(name, rec and rec.kind) or name
             if ql == "" or string.find(string.lower(label .. "|" .. name), ql, 1, true) then
                 rows[#rows + 1] = { name = name, key = string.lower(label), label = label,
@@ -1040,18 +1048,16 @@ function Panel:openItem(name)
     local cur = self.edit.items[name] ~= nil and self.curs[name]
     if not cur then
         local part = self:itemPart(name)
-        local spr = Entry.sprite(name)
         cur = { name = name, rows = {}, level = 0 }
         local why, rec
         if part ~= "" then why, rec = self:itemWhy(part) end
-        if spr then
-            B.Rules.ensure()
-            cur.kind = B.Rules.classify(spr)
-        end
-        if not (cur.kind and Entry.BUILDABLE[cur.kind]) or part ~= "" and not rec then
+        local probe = { name = name } -- 圖本身能不能設（同伺服器 Policy.validate：不存在、不能蓋、非原點片都不行）
+        if not Policy.validate(probe) or part ~= "" and not rec then
             cur.broken = part ~= "" and part or name -- 認不得的圖、整筆格式壞：只能刪
             cur.text = why or whyText("NAME", nil)
         else
+            local spr = Entry.sprite(name)
+            cur.kind = probe.kind
             cur.sprites = {}
             for j, o in ipairs(Entry.cells(spr)) do cur.sprites[j] = o[4] end
             cur.floor = Policy.floorOf(cur.kind, cur.sprites)
@@ -1473,7 +1479,7 @@ function Panel:reload(...)
         b.rules[r.key] = v
     end
     b.rules.NewTilesets = tonumber(s.NewTilesets) or 1
-    self.base = b
+    self.base, self.whyMemo = b, nil
     self.edit = { kinds = {}, sources = {}, tilesets = {}, items = {}, rules = {} }
     local n = 0
     if old then

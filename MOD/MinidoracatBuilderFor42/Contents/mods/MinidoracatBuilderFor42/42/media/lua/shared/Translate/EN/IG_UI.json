@@ -199,6 +199,7 @@
   "IGUI_MBLD_Plan_Up": "Level up",
   "IGUI_MBLD_Plan_Down": "Level down",
   "IGUI_MBLD_Plan_Level": "Level %1 (this blueprint: levels 1–%2)",
+  "IGUI_MBLD_Plan_LevelAt": "%1 (this blueprint: %2–%3)",
   "IGUI_MBLD_Plan_Cell": "Column %1, row %2: %3 pieces. Press A to show them.",
   "IGUI_MBLD_Plan_ColItem": "Material",
   "IGUI_MBLD_Plan_ColNeed": "Need",

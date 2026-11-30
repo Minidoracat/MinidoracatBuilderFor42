@@ -237,7 +237,8 @@ function Cursor.preview(player, name, d, anchors, S, ...)
             ok = ok + 1
             if work and info then
                 if info.replace then
-                    Materials.take(work, { items = info.pay or {}, uses = info.total and info.total.uses })
+                    Materials.take(work, { items = info.pay or {}, uses = info.total and info.total.uses,
+                        strict = info.total and info.total.strict })
                 elseif info.total then
                     Materials.take(work, info.total)
                 end
@@ -1202,7 +1203,7 @@ function Cursor:areaShow(res, x1, y1, x2, y2, z)
         if skip == nil then skip = c[4] end
         seen[B.Place.key(x, y, cz)] = true
         if c.good then
-            ghost(g, x, y, cz, c.spr and getSprite(c.spr) or nil, 0, WHITE, good)
+            ghost(g, x, y, cz, c.spr and Entry.sprite(c.spr) or nil, 0, WHITE, good)
             if c.bare then g.fa[g.n] = 0 end
         elseif not skip then
             ghost(g, x, y, cz, nil, 0, WHITE, bad)

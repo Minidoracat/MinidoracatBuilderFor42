@@ -464,19 +464,22 @@ function Panel:refreshMap()
     if not plan then return end
     local _, _, z0, _, _, z1 = Plan.bounds(plan)
     z0, z1 = z0 or 0, z1 or 0
+    local PM = B.PlanMode
+    local oz = nil -- 已定位時原點那層的世界 z（擺放中沒有原點）
+    if PM and PM.origin then oz = select(3, PM.origin()) end
     if self.z == nil or self.z < z0 or self.z > z1 then
-        local PM = B.PlanMode
         -- PlanMode.level 是世界 z，片的 z 相對原點：減掉原點那層（擺放中沒有原點就從最低層看）
         local lv = PM and PM.level and PM.level()
-        local oz = nil
-        if PM and PM.origin then oz = select(3, PM.origin()) end
         if lv and oz then lv = lv - oz else lv = nil end
         self.z = (lv and lv >= z0 and lv <= z1) and lv or z0
     end
     self.grid = P.grid(plan, self.z)
     self.upBtn:setEnabled(self.z < z1)
     self.downBtn:setEnabled(self.z > z0)
-    L.setLines(self.levelText, { { getText("IGUI_MBLD_Plan_Level", tostring(self.z - z0 + 1), tostring(z1 - z0 + 1)), "text" } })
+    -- 已定位：寫世界樓層（同遊戲裡的樓層，地下層照 Messages.floor）；沒定位只能寫藍圖裡第幾層
+    local text = oz and getText("IGUI_MBLD_Plan_LevelAt", Messages.floor(oz + self.z), Messages.floor(oz + z0), Messages.floor(oz + z1))
+        or getText("IGUI_MBLD_Plan_Level", tostring(self.z - z0 + 1), tostring(z1 - z0 + 1))
+    L.setLines(self.levelText, { { text, "text" } })
 end
 
 -- 材料頁的結構簽名：片組與材料箱、材料的種數變了才重建控制項，其他只換字

@@ -199,6 +199,7 @@
   "IGUI_MBLD_Plan_Up": "위층",
   "IGUI_MBLD_Plan_Down": "아래층",
   "IGUI_MBLD_Plan_Level": "%1층(이 청사진: 1~%2층)",
+  "IGUI_MBLD_Plan_LevelAt": "%1(이 청사진: %2~%3)",
   "IGUI_MBLD_Plan_Cell": "%1열 %2행: %3조각. A를 누르면 위치를 표시합니다.",
   "IGUI_MBLD_Plan_ColItem": "재료",
   "IGUI_MBLD_Plan_ColNeed": "필요",

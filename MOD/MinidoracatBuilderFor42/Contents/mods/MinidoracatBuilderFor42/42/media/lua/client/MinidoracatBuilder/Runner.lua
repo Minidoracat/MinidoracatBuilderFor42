@@ -835,7 +835,8 @@ local function evaluate(player, b)
             print(LOG .. "runner check failed e=" .. tostring(b.id) .. ": " .. tostring(code))
             code, extra, info = "INTERNAL", nil, nil
         end
-        local cost = info and (info.replace and { items = info.pay or {}, uses = info.total and info.total.uses } or info.total)
+        local cost = info and (info.replace and { items = info.pay or {}, uses = info.total and info.total.uses,
+            strict = info.total and info.total.strict } or info.total)
         if code == nil then
             if cost then Materials.take(work, cost) end
             ok[#ok + 1] = { c = c, a = a, info = info }

@@ -199,6 +199,7 @@
   "IGUI_MBLD_Plan_Up": "Poziom wyżej",
   "IGUI_MBLD_Plan_Down": "Poziom niżej",
   "IGUI_MBLD_Plan_Level": "Poziom %1 (ten projekt: poziomy 1–%2)",
+  "IGUI_MBLD_Plan_LevelAt": "%1 (ten projekt: %2–%3)",
   "IGUI_MBLD_Plan_Cell": "Kolumna %1, wiersz %2, elementy: %3. Naciśnij A, by je pokazać.",
   "IGUI_MBLD_Plan_ColItem": "Materiał",
   "IGUI_MBLD_Plan_ColNeed": "Trzeba",
