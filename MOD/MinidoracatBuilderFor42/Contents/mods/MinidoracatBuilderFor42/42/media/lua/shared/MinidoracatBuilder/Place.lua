@@ -2314,12 +2314,9 @@ local function legacy(obj)
     return false
 end
 
--- 這件是不是本 MOD 蓋的（整組門看第一片）。記號（modData）只用來挑候選：伺服器與單機再看物件名稱，本 MOD 蓋好、搬家具放下時
--- 都設成記號那張圖名（引擎欄位，跟著存檔）；名稱對不上的照 legacy 認，認了補上名稱。客戶端照記號（它算的只給自己看，
--- 伺服器送來的物件為準）。id＝記號（nil＝取物件的頂層記號）。第二個回傳值：沒認成，但容量可以照倍率（legacy 的 "cap"）
 -- 引擎欄位 name 對得上記號嗎（Place.built 的第一句；客戶端讀檔清擋整格旗標前也照這一句核對，migrate）。整組門看第一片。
 -- 回 對不對得上、認的那件、記號
-local function named(obj, ...)
+local function nameMatches(obj, ...)
     local id = ...
     local a = Place.doorAnchor(obj)
     if a and a ~= obj then obj, id = a, nil end
@@ -2330,9 +2327,12 @@ local function named(obj, ...)
     -- （空圖門換成原版門要照它認），但空字串記號不算（遷移補的空名稱會對上）
     return obj:getName() == id and (Entry.real(Entry.sprite(id)) or (obj:getTextureName() == nil and id ~= "")), obj, id
 end
+-- 這件是不是本 MOD 蓋的（整組門看第一片）。記號（modData）只用來挑候選：伺服器與單機再看物件名稱，本 MOD 蓋好、搬家具放下時
+-- 都設成記號那張圖名（引擎欄位，跟著存檔）；名稱對不上的照 legacy 認，認了補上名稱。客戶端照記號（它算的只給自己看，
+-- 伺服器送來的物件為準）。id＝記號（nil＝取物件的頂層記號）。第二個回傳值：沒認成，但容量可以照倍率（legacy 的 "cap"）
 function Place.built(obj, ...)
     if isClient() then return true end
-    local ok, o, id = named(obj, ...)
+    local ok, o, id = nameMatches(obj, ...)
     if ok then return true end
     if not id then return false end
     local ev = legacy(o)
@@ -2813,7 +2813,8 @@ function Place.migrate(obj)
     -- 別的客戶端同步進來的，兩端認的要一樣，車的碰撞才一致。名稱跟著區塊資料送到客戶端（IsoObject 的存檔與送區塊同一套）。
     -- shortcut: 帶 solid 的格邊舊物件（原版加 CommunityTilePack 共 27 張圖）不回修，
     -- 要查種類，每件實心家具讀檔都得多分類一次；有人回報再補
-    if ok and obj:isBlockAllTheSquare() and spr and not obj:isStairs() and (not isClient() or named(obj, md.builderEntry)) then
+    if ok and obj:isBlockAllTheSquare() and spr and not obj:isStairs()
+        and (not isClient() or nameMatches(obj, md.builderEntry)) then
         local p = spr:getProperties()
         if not (p:has(F.solid) or p:has(F.solidtrans)) then
             obj:setBlockAllTheSquare(false)
