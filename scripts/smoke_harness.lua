@@ -39109,8 +39109,18 @@ print("情境（RevB 1130）：管理頁照位元組算容量、完整圖名照�
     p.base = { raw = { Items = "rb_wall_01_1|admin;" }, items = { rb_wall_01_1 = "rb_wall_01_1|admin" }, bad = {} }
     p.edit = { kinds = {}, sources = {}, tilesets = {}, items = { rb_wall_01_1 = "rb_wall_01_1|admin|Woodwork:3" }, rules = {} }
     Policy.bytes = function(s) return #s * 3 end
+    p.base.itemsLeft = Policy.remaining(p.base.raw.Items) -- reload 時算的那份
     check(p:itemsLeft() == Policy.MAX - (19 * 3 + (29 * 3 + 1) - (18 * 3 + 1)),
         "RevB 1130 管理頁：逐項剩餘容量照位元組算（底稿與改到的筆都是）（" .. p:itemsLeft() .. "）")
+    -- 第 2 輪 S10：沙盒原本那份（最長 32000）不在每次重列時重算
+    local rawN = 0
+    Policy.bytes = function(s)
+        if s == p.base.raw.Items then rawN = rawN + 1 end
+        return #s * 3
+    end
+    p:itemsLeft()
+    p:itemsLeft()
+    check(rawN == 0, "RevB 1130 第 2 輪 管理頁：逐項剩餘容量不重算沙盒原本那份（reload 時算一次；" .. rawN .. " 次）")
     Policy.bytes = real.bytes
 
     -- R17：搜尋框每打一字重列，同一筆字串只驗一次；重讀沙盒後重驗
@@ -39153,13 +39163,13 @@ print("情境（RevB 1130）：管理頁照位元組算容量、完整圖名照�
     getCell = function() return { getGridSquare = function() return nil end } end
     Roof.shapes = function() return { { id = "flat", dirs = {} } } end
     Roof.layout = function(_, _, _, x1, y1, _, _, z) return { { id = "roofs_t_0", cells = { { x1, y1, z } } } }, nil end
-    local pm = { on = false, p = { n = 0, rev = 0 } }
+    local pm = { on = false, p = { n = 0, rev = 0, ox = 20, oy = 20, oz = 0 } }
     B.PlanMode = { addMany = function() pm.p.n = pm.p.n + 1 return 1 end, planning = function() return pm.on end,
         level = function() return 0 end, setLevel = function() end, toggle = function() pm.on = true return true end,
         plan = function() return pm.p end, stopEdit = function() pm.on = false return true end,
         askFinish = function() pm.on = false return true end }
     local goes, closed, status = 0, false, nil
-    B.PlanPanel = { onGo = function() goes = goes + 1 return nil end }
+    B.PlanPanel = { onGo = function() goes = goes + 1 return nil end, running = real.PP.running }
     B.Messages.toast = function() end
     RP.panel = { setStatus = function(_, text, warn, ...)
         local a = ...
@@ -39167,7 +39177,7 @@ print("情境（RevB 1130）：管理頁照位元組算容量、完整圖名照�
     end, win = { close = function() closed = true end } }
     local st = RP.st
     local function press(change)
-        pm.on, pm.p, goes, closed, status = false, { n = 0, rev = 0 }, 0, false, nil
+        pm.on, pm.p, goes, closed, status = false, { n = 0, rev = 0, ox = 20, oy = 20, oz = 0 }, 0, false, nil
         st.pn, st.set, st.shape, st.dir, st.own, st.pend = 0, { ts = "roofs_t", base = 0, fam = "30" }, "flat", nil, nil, nil
         RP.release(20, 20, 20, 20)
         local btn = status and status.a
@@ -39183,9 +39193,19 @@ print("情境（RevB 1130）：管理頁照位元組算容量、完整圖名照�
     busy = busy and goes == 0 and not closed and status.text == "IGUI_MBLD_Plan_Start_BUSY" and status.a == nil
     local paused = press(function() B.Runner.state = function() return "paused" end end)
     paused = paused and goes == 1 and closed
+    -- 第 2 輪 S8：整張搬到別處、別層（版本不變）也收掉；「在跑」照 PlanPanel.running（同一份判斷，不另列狀態）
+    local moved = true
+    for _, mv in ipairs({ function() pm.p.ox = 21 end, function() pm.p.oy = 19 end, function() pm.p.oz = 1 end }) do
+        moved = moved and press(mv) and goes == 0 and not closed and status.text == "IGUI_MBLD_Run_PLAN_GONE"
+            and status.a == nil
+    end
+    local shared = press(function() B.PlanPanel.running = function() return true end end)
+    shared = shared and goes == 0 and status.text == "IGUI_MBLD_Plan_Start_BUSY"
+    B.PlanPanel.running = real.PP.running
     B.Runner.state = real.state
     check(swapped and edited and gone and busy and paused,
         "RevB 1130 屋頂一鍵：地上換了別張或改過再按 → 不開始、說藍圖換了、收掉這一鍵；照圖蓋在跑時按 → 不暫停、說已經在蓋；暫停中照常開始")
+    check(moved and shared, "RevB 1130 第 2 輪 屋頂一鍵：整張藍圖搬到別處或別層再按 → 不開始、說藍圖換了；照圖蓋在不在跑照 PlanPanel.running")
     Roof.shapes, Roof.layout, RP.panel = keepRoof[1], keepRoof[2], keepPanel
     for k in pairs(RP.st) do RP.st[k] = nil end
     for k, v in pairs(keepSt) do RP.st[k] = v end
@@ -39294,6 +39314,51 @@ print("情境（RevB 1130）：管理頁照位元組算容量、完整圖名照�
     getText, getSpecificPlayer, getCell, getSprite, getCore = real.text, real.spec, real.cell, real.sprite, real.core
     getSandboxOptions, isClient = real.sbo, real.client
     spriteMap, spriteOrder = realMap, realOrder
+end)()
+
+print("情境（RevB 1130 第 2 輪）：藍圖材料頁照耐久分配（要全新的先吃全新的，一般需求吃剩下的）")
+;(function()
+    local B = MinidoracatBuilder
+    local Plan, PC, Materials = B.Plan, B.PlanCheck, B.Materials
+    local realMap, realOrder = spriteMap, spriteOrder
+    local real = { costs = B.Policy.costs, sum = Materials.summary, PM = B.PlanMode }
+    world({ sprite("rs_wall_01_0", 9301, { flags = { "WallN" }, keys = { WallN = "" } }),
+        sprite("rs_wall_01_1", 9302, { flags = { "WallN" }, keys = { WallN = "" } }) })
+    local SAW = "Base.Saw"
+    -- rs_wall_01_0 的覆寫要一把全新的鋸子（strict）；rs_wall_01_1 照一般收一把（磨損的也行）
+    B.Policy.costs = function(_, _, _, _, name)
+        if name == "rs_wall_01_0" then return { { items = { [SAW] = 1 }, tools = {}, strict = { [SAW] = true } } } end
+        return { { items = { [SAW] = 1 }, tools = {} } }
+    end
+    local whole, full
+    Materials.summary = function()
+        local items = setmetatable({}, { __index = function(_, k)
+            if k == SAW then return whole end
+            if k == Materials.keyOf({ strict = { [SAW] = true } }, SAW) then return full end
+            return 0
+        end })
+        return { items = items, uses = {}, tools = {}, cheat = false }
+    end
+    local function sheet(ids, w, f)
+        local pl = Plan.new("s6")
+        for i, id in ipairs(ids) do Plan.add(pl, i, 0, 0, 0, 0, Plan.item(pl, id)) end
+        B.PlanMode = { plan = function() return pl end, origin = function() return 700, 700, 0 end }
+        PC.reset()
+        whole, full = w, f
+        local m = PC.materials({ getPlayerNum = function() return 0 end })
+        return m.need[SAW], m.have[SAW]
+    end
+    local n1, h1 = sheet({ "rs_wall_01_0" }, 1, 0) -- 只有一把磨損的：要全新那片蓋不了
+    local n2, h2 = sheet({ "rs_wall_01_0", "rs_wall_01_1" }, 2, 1) -- 全新 1＋磨損 1：全新給嚴格那片，磨損給一般那片
+    local n3, h3 = sheet({ "rs_wall_01_0", "rs_wall_01_1" }, 2, 0) -- 兩把都磨損：只夠一般那片
+    local n4, h4 = sheet({ "rs_wall_01_0", "rs_wall_01_1" }, 6, 1) -- 全新 1＋磨損 5：磨損的只算到一般需求那麼多
+    local n5, h5 = sheet({ "rs_wall_01_1" }, 3, 0) -- 沒有嚴格需求：照舊全部算
+    B.Policy.costs, Materials.summary, B.PlanMode = real.costs, real.sum, real.PM
+    PC.reset()
+    spriteMap, spriteOrder = realMap, realOrder
+    check(n1 == 1 and h1 == 0 and n2 == 2 and h2 == 2 and n3 == 2 and h3 == 1 and n4 == 2 and h4 == 2 and n5 == 1 and h5 == 3,
+        "RevB 1130 第 2 輪 藍圖材料頁：要全新的需求先吃全新的、一般需求吃剩下的；只有磨損的不算備齊（"
+        .. table.concat({ tostring(h1), tostring(h2), tostring(h3), tostring(h4), tostring(h5) }, ",") .. "）")
 end)()
 
 print()

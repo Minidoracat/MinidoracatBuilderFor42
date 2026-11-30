@@ -21,6 +21,11 @@ P.SAMPLE, P.SLOW_MS = 32, 1 -- 每 32 幀算一次平均繪製時間，超過 1 
 P.START_CODES = { OFF = true, NO_PLAN = true, NOTHING = true, BUSY = true }
 local PAD, GAP = 8, 6
 local ACTIVE = { pick = true, build = true, fetch = true }
+-- 照圖蓋正在跑（挑片、蓋、拿料；暫停不算）：onGo 這時按下會變成暫停。屋頂助手的一鍵（RoofPanel.go）也照這個判斷
+function P.running()
+    local R = B.Runner
+    return R ~= nil and R.state ~= nil and ACTIVE[R.state()] == true
+end
 
 -- 平面圖的狀態等級：一格取最差的（數字大的）。在等旁邊先蓋好的片（細節碼 WAIT）算能蓋，同地上的虛影
 local RANK = { done = 1, ok = 2, far = 3, short = 4, blocked = 5, missing = 5, off = 5, closed = 5 }
@@ -57,7 +62,7 @@ end
 function P.onGo(pn)
     local R = B.Runner
     if not (R and R.start) then return getText("IGUI_MBLD_Lib_NoPlanMode") end
-    if ACTIVE[R.state()] then
+    if P.running() then
         R.pause()
         return nil
     end

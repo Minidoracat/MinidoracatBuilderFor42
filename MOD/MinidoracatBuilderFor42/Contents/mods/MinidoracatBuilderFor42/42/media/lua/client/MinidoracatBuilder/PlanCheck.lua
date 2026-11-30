@@ -808,6 +808,8 @@ function PlanCheck.materials(player)
     end
     local all, toolSeen, recipeN = {}, {}, {}
     local list = {}
+    -- 要耐久全滿的需求（那一片的 cost.strict）：種類 → { 件數, 那片的成本（Materials.keyOf 照它取 FULL 鍵） }
+    local strictNeed = {}
     B.Plan.each(plan, function(p)
         local it = plan.items[p.it]
         if it and PlanCheck.state(p) ~= "done" and PlanCheck.item(it.id) == "ok" then
@@ -815,16 +817,33 @@ function PlanCheck.materials(player)
                 recipeN[it.id] = (recipeN[it.id] or 0) + 1
             else
                 local c = costOf(it.id, p.d, p.x + ox, p.y + oy, p.w)
-                if c then list[#list + 1] = c end
+                if c then
+                    list[#list + 1] = c
+                    for ft in pairs(c.strict or {}) do
+                        local n = c.items[ft]
+                        if n then
+                            local s = strictNeed[ft] or { 0, c }
+                            s[1] = s[1] + n
+                            strictNeed[ft] = s
+                        end
+                    end
+                end
             end
         end
     end)
     all = Cost.sum(list)
     local S = Materials.summary(player, true)
     out.cheat = S.cheat
+    -- 現有＝這些需求用得上的件數：耐久全滿的先給嚴格需求，一般需求吃剩下的（磨損的只算到一般需求那麼多）。
+    -- 這樣「現有 ≥ 需求」正好是蓋得起，和伺服器挑料（Materials.plan 每片照自己的 strict）一致；顯示仍一種一列
     for ft, n in pairs(all.items) do
         out.need[ft] = n
-        out.have[ft] = S.items[ft]
+        local s, have = strictNeed[ft], S.items[ft]
+        if s then
+            local full = S.items[Materials.keyOf(s[2], ft)]
+            have = full + math.min(have - full, n - s[1])
+        end
+        out.have[ft] = have
     end
     for key, n in pairs(all.uses or {}) do
         out.need[Materials.USE .. key] = n

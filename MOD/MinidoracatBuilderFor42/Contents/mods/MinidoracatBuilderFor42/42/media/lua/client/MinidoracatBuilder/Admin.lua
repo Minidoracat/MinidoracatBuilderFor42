@@ -932,14 +932,15 @@ function Panel:itemWhy(part)
     return whyText(why, detail), rec, why, detail
 end
 
--- 照草稿存下去後 Items 還剩幾個位元組（同 Policy.remaining：上限−UTF-8 位元組數；改到的筆照位元組增減，每筆含結尾「;」）
+-- 照草稿存下去後 Items 還剩幾個位元組：沙盒原本那份的剩餘（reload 時 Policy.remaining 算一次，搜尋每打一字都會叫這裡），
+-- 改到的筆照 UTF-8 位元組增減，每筆含結尾「;」
 function Panel:itemsLeft()
-    local used = Policy.bytes(self.base.raw.Items)
+    local left = self.base.itemsLeft
     for name, part in pairs(self.edit.items) do
         local old = self:itemBase(name)
-        used = used + (part == "" and 0 or Policy.bytes(part) + 1) - (old == "" and 0 or Policy.bytes(old) + 1)
+        left = left - (part == "" and 0 or Policy.bytes(part) + 1) + (old == "" and 0 or Policy.bytes(old) + 1)
     end
-    return Policy.MAX - used
+    return left
 end
 
 -- 搜尋可加的圖：完整圖名（不在目錄的也算）、有名稱的項目（顯示名｜原名）、圖塊組名命中就列它能蓋的全部；最多 FIND_MAX 張
@@ -1479,6 +1480,7 @@ function Panel:reload(...)
         b.rules[r.key] = v
     end
     b.rules.NewTilesets = tonumber(s.NewTilesets) or 1
+    b.itemsLeft = Policy.remaining(b.raw.Items)
     self.base, self.whyMemo = b, nil
     self.edit = { kinds = {}, sources = {}, tilesets = {}, items = {}, rules = {} }
     local n = 0
