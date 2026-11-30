@@ -10373,8 +10373,10 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
     local Basement, Ledger = B.Basement, B.BasementLedger
     local D = Basement.DIRT
     local function sp(name, flags, t) return sprite(name, 0, { flags = flags, type = t }) end
-    -- 土牆三張圖照引擎帶牆的旗標；後面換了 namedMap 的情境（HARNESS_ENGINE）也照這三張建
-    local dirtSpr = { [D.W] = sp(D.W, { "WallW" }), [D.N] = sp(D.N, { "WallN" }), [D.NW] = sp(D.NW, { "WallNW" }) }
+    -- 土牆三張圖照本 MOD 圖塊補丁的旗標（WallW／WallN／WallNW＋wall；另有 MaterialType，沒有 solidfloor、noStart、植被、污水）；
+    -- 後面換了 namedMap 的情境（HARNESS_ENGINE）也照這三張建
+    local dirtSpr = { [D.W] = sp(D.W, { "WallW", "wall" }), [D.N] = sp(D.N, { "WallN", "wall" }),
+        [D.NW] = sp(D.NW, { "WallNW", "wall" }) }
     world({ dirtSpr[D.W], dirtSpr[D.N], dirtSpr[D.NW], sp("t_winN", { "WindowN" }),
         sp("t_frameN", { "WallNTrans" }), sp("t_wallN", { "WallN" }) })
     -- 格上物件：圖照 namedMap（flags 有給就自己做一張）；thump＝IsoThumpable、light＝IsoLightSwitch
@@ -14061,6 +14063,47 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
             check(ok and on(wSq, wall) and on(rSq, loose) and #lc.items == 1 and Basement.has(X, Y0 + 3, Z),
                 "RevC 1130 挖地下室：沒有地板的室格上只有牆、只帶 canBeRemoved 的 → 照挖、那件還在（引擎鋪地板不拆）（"
                 .. tostring(a and a.code) .. "）")
+            -- 貼著已挖好的室擴一格：那格北邊掛著本 MOD 的土牆（補丁屬性只有牆，引擎鋪地板不拆）→ 照挖
+            X = 4460
+            p = digAt(X, 7201)
+            ok = dig(p, 1)
+            local tx, ty = X, Y0 + 5
+            local before = dirtAt(tx, ty)
+            local q = player({ id = 7202, x = tx + 0.5, y = ty - 0.5, z = Z })
+            local qs = q.inv:add(item("Base.Shovel", { DIG_GRAVE = true }))
+            function qs:damageCheck() return false end
+            local okC, _, aC = build(q, 1, Entry.DIG_CELL, { tx, ty, Z, 0 })
+            if not okC and aC and aC.code == "NO_MATERIAL" then
+                give(q, aC.need or {})
+                okC, _, aC = build(q, 2, Entry.DIG_CELL, { tx, ty, Z, 0 })
+            end
+            check(ok and before == "N" and okC and Basement.has(tx, ty, Z),
+                "RevC 1130 挖地下室：貼著室擴一格（那格北邊有本 MOD 的土牆）→ 照挖（" .. tostring(before) .. " "
+                .. tostring(aC and aC.code) .. "）")
+            -- 加開入口（kind dig、樓梯 3 格已在挖好的塊裡、已有泥土地）：樓梯片上只帶 noStart、裝著東西的那件 → 照挖、
+            -- 那件與內容物都在（有地板的樓梯片只照清草那一套）
+            local XA, YA = 4500, 3650
+            for x = XA - 2, XA + 5 do for y = YA - 1, YA + 1 do ug(x, y) ug(x, y, 0) end end
+            local platA = ug(XA - 1, YA, 0, { floor = {}, flags = { solidfloor = true } })
+            for x = XA, XA + 2 do
+                local hsq = ug(x, YA, 0, { floor = {} })
+                hsq.objects[1] = obj(hsq, "t_floor", false, { "solidfloor" })
+            end
+            for x = XA, XA + 4 do ug(x, YA, nil, { floor = {} }) end
+            Basement.add({ { XA, YA }, { XA + 1, YA }, { XA + 2, YA }, { XA + 3, YA }, { XA + 4, YA } })
+            local midA = at(XA + 1, YA)
+            local oA, cA = box(midA, {}, true)
+            local pA = player({ id = 7203, x = XA - 0.5, y = YA + 0.5, here = platA })
+            pA.inv:add(item("Base.Shovel", { DIG_GRAVE = true })).damageCheck = function() return false end
+            pA.inv:add(item("Base.Hammer", { HAMMER = true }))
+            local okA, _, aA = build(pA, 1, E, { XA, YA, 0, 0 })
+            if not okA and aA and aA.code == "NO_MATERIAL" then
+                give(pA, aA.need or {})
+                okA, _, aA = build(pA, 2, E, { XA, YA, 0, 0 })
+            end
+            check(okA and on(midA, oA) and #cA.items == 1,
+                "RevC 1130 加開入口：有泥土地的樓梯片上只帶 noStart、裝著東西的那件 → 照挖、那件與內容物都在（"
+                .. tostring(aA and aA.code) .. "）")
         end)()
 
         sb.KindDig, ItemTag.DIG_GRAVE = keepDig, keepTag
