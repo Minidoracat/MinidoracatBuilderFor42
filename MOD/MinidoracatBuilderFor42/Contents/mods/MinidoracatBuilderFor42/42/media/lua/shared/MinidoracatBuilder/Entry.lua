@@ -115,22 +115,29 @@ Entry.setCache = setCache -- Policy 的只給管理員、開放清單同一種�
 
 -- 規則版本＋會改變判斷的設定。兩端都從 SandboxVars 算（客戶端連線時伺服器整包推送，之後改了也即時轉送），
 -- 不必另外傳。只用來給玩家看得懂的錯誤，不是安全機制：伺服器照樣每格重算。
--- 字串沒變就回上次的（建造視窗每秒比一次；停用清單可能很長，Kahlua 逐字算雜湊不便宜）
-local lastRaw, lastDigest
+-- 各欄和上次一樣就回上次的（建造視窗每秒比一次；停用清單、Items 可能很長：逐欄比是比參照，串起來、逐字算雜湊都不便宜）
+local DIGEST_KEYS = { "CostMultiplier", "WhereCanBuild", "DisabledSources", "DisabledTilesets", "RequireSkill",
+    "RecipeMaterials", "AdminKinds", "AdminSources", "AdminTilesets", "OpenTilesets", "NewTilesets", "Items" }
+local lastField, lastDigest = {}, nil
 function Entry.digest()
     local s = Entry.settings()
     local bits = {}
     for i, k in ipairs(Entry.KINDS) do bits[i] = Entry.kindOn(k, s) and "1" or "0" end
+    bits = table.concat(bits)
+    local changed = lastDigest == nil or bits ~= lastField.bits
+    lastField.bits = bits
+    for _, k in ipairs(DIGEST_KEYS) do
+        if s[k] ~= lastField[k] then changed, lastField[k] = true, s[k] end
+    end
+    if not changed then return lastDigest end
     local raw = table.concat({ tostring(s.CostMultiplier or 1), tostring(s.WhereCanBuild or 1),
-        s.DisabledSources or "", s.DisabledTilesets or "", table.concat(bits),
+        s.DisabledSources or "", s.DisabledTilesets or "", bits,
         tostring(s.RequireSkill == true), tostring(s.RecipeMaterials == true),
         s.AdminKinds or "", s.AdminSources or "", s.AdminTilesets or "", s.OpenTilesets or "",
         tostring(s.NewTilesets or 1), s.Items or "" }, "|")
-    if raw ~= lastRaw then
-        local h = 5381
-        for i = 1, #raw do h = (h * 33 + raw:byte(i)) % 2147483647 end
-        lastRaw, lastDigest = raw, "r" .. Entry.VERSION .. ":" .. h
-    end
+    local h = 5381
+    for i = 1, #raw do h = (h * 33 + raw:byte(i)) % 2147483647 end
+    lastDigest = "r" .. Entry.VERSION .. ":" .. h
     return lastDigest
 end
 
@@ -142,12 +149,9 @@ function Entry.sprite(name)
     return named:get(name)
 end
 
--- 回 entry＝{ name, spr, kind, tileset, num, mod, admin }，或 nil＋原因碼（UNKNOWN／UNSUPPORTED／DISABLED；挖掘開著、土牆圖塊補丁
--- 沒生效時 DIG_PATCH，Basement.patched：說真正的原因，不說「管理員關掉了」）。admin＝只給管理員蓋（Policy.tier；
--- 回填照 WhoCanFill，不分級）；單張關掉的（Items 的 off）也回 DISABLED
-function Entry.resolve(name)
-    local spr = Entry.sprite(name)
-    if not spr then return nil, "UNKNOWN" end
+-- spr（圖名 name）自己是不是一個項目（目錄同一套規則，Catalog.scanSprite）：是回種類，不是回 nil＋原因碼（UNKNOWN／
+-- UNSUPPORTED）。只看圖塊、不看沙盒開關：Entry.resolve 與 Policy.validate（逐項覆寫只收項目）共用
+function Entry.standalone(spr, name)
     Rules.ensure()
     local id = spr:getID()
     if id < 0 or id == NO_TILE_ID then return nil, "UNKNOWN" end
@@ -165,8 +169,20 @@ function Entry.resolve(name)
     -- 車庫門、雙開門只收湊得成整組的頭片、第 1 片（目錄同一條規則，Catalog.scanSprite）
     if kind == "door" and Rules.grouped(spr:getProperties()) and not Entry.doorSet(spr) then return nil, "UNKNOWN" end
     if Rules.BAD_GRID[name] then return nil, "UNKNOWN" end -- 格位拼不起來的不列（目錄同一條規則，Catalog.scanSprite）
+    if not name:match("^.*_%d+$") then return nil, "UNKNOWN" end
+    return kind
+end
+
+-- 回 entry＝{ name, spr, kind, tileset, num, mod, admin }，或 nil＋原因碼（UNKNOWN／UNSUPPORTED／DISABLED；挖掘開著、土牆圖塊補丁
+-- 沒生效時 DIG_PATCH，Basement.patched：說真正的原因，不說「管理員關掉了」）。admin＝只給管理員蓋（Policy.tier；
+-- 回填照 WhoCanFill，不分級）；單張關掉的（Items 的 off）也回 DISABLED
+function Entry.resolve(name)
+    local spr = Entry.sprite(name)
+    if not spr then return nil, "UNKNOWN" end
+    local kind, code = Entry.standalone(spr, name)
+    if not kind then return nil, code end
+    local id = spr:getID()
     local tileset, num = name:match("^(.*)_(%d+)$")
-    if not tileset then return nil, "UNKNOWN" end
     local file = Sources.fileOf(id)
     local mod = Sources.isModFile(file) and Sources.map()[file] or nil
     local s = Entry.settings()

@@ -508,12 +508,13 @@ function Cost.of(kind, spr, multiplier)
         uniform = builder, uses = uses }
 end
 
--- 把多格的成本加總（扣料與顯示用）；tools 取聯集
+-- 把多格的成本加總（扣料與顯示用）；tools 取聯集，strict（Cost.forItem：要耐久滿的種類）取聯集
 function Cost.sum(list)
-    local items, tools, seen, uses = {}, {}, {}, {}
+    local items, tools, seen, uses, strict = {}, {}, {}, {}, {}
     for _, c in ipairs(list) do
         for ft, n in pairs(c.items) do items[ft] = (items[ft] or 0) + n end
         for key, n in pairs(c.uses or EMPTY) do uses[key] = (uses[key] or 0) + n end
+        for ft in pairs(c.strict or EMPTY) do strict[ft] = true end
         for _, t in ipairs(c.tools) do
             if not seen[t] then
                 seen[t] = true
@@ -521,7 +522,7 @@ function Cost.sum(list)
             end
         end
     end
-    return { items = items, tools = tools, uses = uses }
+    return { items = items, tools = tools, uses = uses, strict = strict }
 end
 
 -- 一個項目各格的成本（sprites＝各格 sprite，依 Entry.cells 的順序）。原版拆多格物件時每一片都照被點的那片材質給
@@ -629,10 +630,17 @@ function Cost.forItem(kind, sprites, multiplier, ov)
         end
     end
     for ft in pairs(feeKeys) do fee[ft] = items[ft] end
+    -- 這一項自動價不收的種類（工具、零件…）只收耐久滿的（Materials 的 strict）：拆掉退全新的，收磨損的就能換新。
+    -- 自動價也收的（木板、鐵條…）照自動價，磨損的照收
+    local auto, strict = Cost.sum((multiplier or 1) == 1 and each or Cost.forCells(kind, sprites, 1)).items, {}
+    for ft in pairs(items) do
+        if not auto[ft] then strict[ft] = true end
+    end
     local tools = Cost.sum(each).tools
     for i, c in ipairs(each) do
         each[i] = { items = i == 1 and items or {}, tools = tools, perkOf = perkOf, chanceOf = chanceOf,
-            fee = i == 1 and fee or {}, back = back, scrap = c.scrap, uniform = uniform, uses = c.uses }
+            fee = i == 1 and fee or {}, back = back, scrap = c.scrap, uniform = uniform, uses = c.uses,
+            strict = i == 1 and strict or nil }
     end
     return each
 end

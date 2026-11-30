@@ -1245,33 +1245,51 @@ function Place.isRug(name, p)
 end
 local function isRug(o, p) return Place.isRug(o:getTextureName(), p) end
 
+-- Place.clearFloor 會拆掉的那件嗎：IsoThumpable 的地板照建的時候設的 isFloor 拆，不看現在的圖（地板帳本一格只記一筆，
+-- Floors）；地毯留著；其他拆地板、可拆的覆蓋、水面、植被（樹除外）與草
+function Place.clears(o)
+    if instanceof(o, "IsoThumpable") and o:isFloor() then return true end
+    local p = o:getProperties()
+    if isRug(o, p) then return false end
+    if p and (p:has(F.canBeRemoved) or p:has(F.solidfloor) or p:has(F.noStart) or p:has(F.taintedWater)
+        or (p:has(F.vegitation) and o:getType() ~= T.tree)) then return true end
+    return (o:getTextureName() or ""):find("blends_grassoverlays", 1, true) ~= nil
+end
+
+-- 換地板會連著拆掉、裡面還有東西的那件（原版的地板藏匿處這類帶容器的地板）：拆了東西就跟著沒了，Check.item 照它拒絕
+function Place.losesItems(sq)
+    local objects = sq:getObjects()
+    for i = 0, objects:size() - 1 do
+        local o = objects:get(i)
+        if o:getContainerCount() > 0 and Place.clears(o) then
+            for k = 0, o:getContainerCount() - 1 do
+                if not o:getContainerByIndex(k):isEmpty() then return true end
+            end
+        end
+    end
+    return false
+end
+
 -- 地板：照原版 floor.OnCreate（buildRecipeCode.lua:372-437），差別是先拆舊的再放新的（同一格先刪後加，索引才對得上），
 -- 地毯留著、新地板插在地毯前面；沒有地毯時插回舊地板原本的位置（原版加在最後：同一格已有家具時
 -- 地板排到家具後面，之後蓋的牆照「插在最後一個地板後面」也跟著排到家具後面，見 edgeIndex）。舊物件只拆這一格的那片：
--- 多格的一組照原版整組拆會動到沒驗證過的格子（IsoGridSquare.java:5933-5956）。IsoThumpable 的地板照建的時候設的
--- isFloor 拆，不看現在的圖：地板帳本一格只記一筆（Floors）。回新地板該插的位置，或 nil（加在最後）
+-- 多格的一組照原版整組拆會動到沒驗證過的格子（IsoGridSquare.java:5933-5956）。拆哪些照 Place.clears。
+-- 回新地板該插的位置，或 nil（加在最後）
 function Place.clearFloor(sq)
     local objects, rug, at = sq:getObjects(), nil, nil
     for i = objects:size() - 1, 0, -1 do
         local o = objects:get(i)
         local p = o:getProperties()
-        local tex = o:getTextureName() or ""
-        local floor = instanceof(o, "IsoThumpable") and o:isFloor()
-        local remove = floor
-        if not floor and isRug(o, p) then
-            rug = o
-        elseif not floor then
-            remove = p and (p:has(F.canBeRemoved) or p:has(F.solidfloor) or p:has(F.noStart) or p:has(F.taintedWater)
-                or (p:has(F.vegitation) and o:getType() ~= T.tree)) or tex:find("blends_grassoverlays", 1, true)
-        end
-        if remove then
+        if Place.clears(o) then
             sq:transmitRemoveItemFromSquare(o, false)
             -- 由後往前拆：拆到地板記它的位置；之後拆掉它前面的東西，位置跟著往前一格
-            if floor or (p and p:has(F.solidfloor)) then
+            if (instanceof(o, "IsoThumpable") and o:isFloor()) or (p and p:has(F.solidfloor)) then
                 at = i
             elseif at then
                 at = at - 1
             end
+        elseif isRug(o, p) then
+            rug = o
         end
     end
     return rug and objects:indexOf(rug) or at
@@ -2286,7 +2304,9 @@ function Place.built(obj, ...)
     if a and a ~= obj then obj, id = a, nil end
     id = id or (obj:hasModData() and obj:getModData().builderEntry)
     if not id then return false end
-    if obj:getName() == id then return true end
+    -- 名稱相符還要記號是登錄過的圖名：原版建造的名稱是一般字串，記號寫成同一個字串不算。圖塊包拿掉的（物件沒有圖名）
+    -- 記號查不到圖，照舊憑名稱認（空圖門換成原版門要照它認）
+    if obj:getName() == id and (Entry.sprite(id) or obj:getTextureName() == nil) then return true end
     local ev = legacy(obj)
     if ev ~= true then return false, ev == "cap" end
     obj:setName(id)

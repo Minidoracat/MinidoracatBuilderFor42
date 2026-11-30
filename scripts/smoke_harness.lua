@@ -501,6 +501,8 @@ ItemTag = { HAMMER = "HAMMER", MASONS_TROWEL = "MASONS_TROWEL", BLOW_TORCH = "BL
 function instanceof() return false end
 -- Kahlua 的字串擴充（原版 SFarmingSystem 用它認溫室）：純文字比對
 function string.contains(s, sub) return string.find(s, sub, 1, true) ~= nil end
+-- 假技能（多半用 "perk:技能" 字串）的父類別：都當一般技能（分類回 Perks.None 的情況在 1130 RevA 那段另用表物件驗）
+function string.getParent() return "perk:Category" end
 -- 拆除退料的亂數：ZombRand(n) 回 0..n−1；HARNESS_ROLL＝"max"（全退）／"min"（只退 1）切換（拆除情境用）。
 -- 主程式的區域變數快到 200 個上限，這幾個用全域
 HARNESS_ROLL = "max"
@@ -605,6 +607,10 @@ local function item(ft, tags)
     function it:isBroken() return false end
     function it:getContainer() return self.box end
     function it:getCurrentUses() return self.uses or 0 end
+    -- 一件全新的次數（maxUses 沒寫＝和現在一樣，滿的）；耐久 cond／condMax（沒寫＝10／10）
+    function it:getMaxUses() return self.maxUses or self:getCurrentUses() end
+    function it:getCondition() return self.cond or self:getConditionMax() end
+    function it:getConditionMax() return self.condMax or 10 end
     function it:hasTag(t) return self.tags[t] == true end
     -- 照引擎：沒有流體元件不是流體容器（InventoryItem.java:5122-5132）；fluid＝裝的量，0 是空的
     function it:isFluidContainer() return self.fluid ~= nil end
@@ -38858,6 +38864,203 @@ print("情境：旁邊的箱子取料——同層 3×3、走得到、沒上鎖�
     check(tS < 50 and tP < 50, "9 格放滿容器：摘要與 plan 各一次在 50 ms 內（harness）")
 
     sendRemoveItemFromContainer, sendItemStats, print, buildUtil.useDrainable = realRemove, realStats, realPrint, realUse
+    spriteMap, spriteOrder = realMap, realOrder
+end)()
+
+print("情境：1130 RevA——同一件不重複算、整件要全新、覆寫的工具要沒磨損、耗材從箱子拿、藏匿處不拆、記號名稱、技能分類、分級、digest")
+;(function()
+    nowMs = nowMs + 180000
+    local Place, Policy = MinidoracatBuilder.Place, MinidoracatBuilder.Policy
+    local realMap, realOrder = spriteMap, spriteOrder
+    local NAILS, BOX, TORCH = "Base.Nails", "Base.NailsBox", "Base.BlowTorch"
+    local function same(a, b)
+        if a == nil or b == nil then return a == b end
+        for k, v in pairs(a) do if b[k] ~= v then return false end end
+        for k, v in pairs(b) do if a[k] ~= v then return false end end
+        return true
+    end
+    -- plan 與預覽（summary＋short）結論一樣；回 plan、short 的 missing
+    local function agree(p, cost)
+        local plan, m1 = Materials.plan(p, cost)
+        local m2 = Materials.short(Materials.summary(p), cost)
+        return (plan ~= nil) == (m2 == nil) and same(m1, m2), plan, m2
+    end
+
+    -- R1：整盒釘子與散釘同時要時，挑走的那盒不能再拆；整件噴槍與噴槍次數同時要時，那把的次數不能再用
+    local P1 = player({ id = 11301 })
+    give(P1, { [BOX] = 1 })
+    local okN, planN, mN = agree(P1, { items = { [BOX] = 1, [NAILS] = 50 }, tools = {} })
+    give(P1, { [BOX] = 1 })
+    local okN2, planN2 = agree(P1, { items = { [BOX] = 1, [NAILS] = 50 }, tools = {} })
+    check(okN and planN == nil and mN and mN[NAILS] == 50 and mN[BOX] == nil and okN2 and planN2 ~= nil
+        and #planN2.take == 1 and #planN2.boxes == 1 and planN2.take[1] ~= planN2.boxes[1],
+        "成本要釘子盒 1＋釘子 50、只有一盒：預覽與伺服器都缺釘子 50；兩盒時一盒整盒收、另一盒拆（不是同一盒）")
+    local P2 = player({ id = 11302 })
+    P2.inv:add(item(TORCH)).uses = 10
+    local okT, planT, mT = agree(P2, { items = { [TORCH] = 1 }, uses = { [TORCH] = 5 }, tools = {} })
+    P2.inv:add(item(TORCH)).uses = 10
+    local okT2, planT2 = agree(P2, { items = { [TORCH] = 1 }, uses = { [TORCH] = 5 }, tools = {} })
+    check(okT and planT == nil and mT and mT["use:" .. TORCH] == 5 and okT2 and planT2 ~= nil
+        and planT2.uses[1].item ~= planT2.take[1],
+        "成本要噴槍 1 把＋噴槍 5 次、只有一把：預覽與伺服器都缺 5 次；兩把時整把收一把、另一把用次數")
+
+    -- R4：剩餘次數不滿的不算一件；覆寫寫進來、自動價不收的種類要耐久滿，自動價也收的（木板）磨損照收
+    local P3 = player({ id = 11303 })
+    local bag = P3.inv:add(item("Base.Dirtbag"))
+    bag.uses, bag.maxUses = 3, 4
+    local okU, planU, mU = agree(P3, { items = { ["Base.Dirtbag"] = 1 }, tools = {} })
+    check(okU and planU == nil and mU and mU["Base.Dirtbag"] == 1, "挖過的土袋（3／4）不算一袋：預覽與伺服器都缺 1")
+    local saw = P3.inv:add(item("Base.Saw"))
+    saw.cond = 5
+    P3.inv:add(item("Base.Plank")).cond = 3
+    local SC = { items = { ["Base.Saw"] = 1, ["Base.Plank"] = 1 }, tools = {}, strict = { ["Base.Saw"] = true } }
+    local okS, planS, mS = agree(P3, SC)
+    local S3 = Materials.summary(P3)
+    local fullKey = Materials.keyOf(SC, "Base.Saw")
+    check(okS and planS == nil and mS and mS["Base.Saw"] == 1 and mS["Base.Plank"] == nil and S3.items[fullKey] == 0
+        and S3.items["Base.Saw"] == 1, "覆寫的磨損鋸子（5／10）不算、磨損木板照算：預覽與伺服器都只缺鋸子 1")
+    P3.inv:add(item("Base.Saw"))
+    local okS2, planS2 = agree(P3, SC)
+    check(okS2 and planS2 ~= nil and planS2.take[1] ~= saw and planS2.take[2] ~= saw, "多一把全新的鋸子：兩邊都夠，收全新那把")
+    local ov = Cost.sum(Cost.forItem("wall", { wallN }, 1, { items = { ["Base.Saw"] = 1, ["Base.Plank"] = 9 }, cells = 1 }))
+    local ov0 = Cost.sum(Cost.forItem("wall", { wallN }, 0.5, { items = { ["Base.Saw"] = 1, ["Base.Plank"] = 9 }, cells = 1 }))
+    local auto = Cost.sum(Cost.forCells("wall", { wallN }, 1)).items
+    check(auto["Base.Plank"] ~= nil and ov.strict["Base.Saw"] == true and ov.strict["Base.Plank"] == nil
+        and ov0.strict["Base.Saw"] == true and ov0.strict["Base.Plank"] == nil,
+        "逐項覆寫：這一項自動價不收的（鋸子）要耐久滿，自動價也收的（木板）不要；倍率 0.5 一樣")
+
+    -- R9：耗材只能從旁邊的箱子拿時，游標的「從箱子拿」也列出次數
+    local function furniture(sq)
+        local c = inventory()
+        function c:getSomeTypeEval(ft, pred, m) return self:getSomeTypeEvalRecurse(ft, pred, m) end
+        function c:getCountTypeEval(ft, pred) return self:getCountTypeEvalRecurse(ft, pred) end
+        function c:getAllType(ft) return self:getAllTypeRecurse(ft) end
+        function c:getAllTag(tag) return self:getAllTagRecurse(tag) end
+        function c:isLockedToCharacter() return false end
+        local o = { boxes = { c } }
+        function o:getContainerCount() return 1 end
+        function o:getContainerByIndex(k) return self.boxes[k + 1] end
+        function o:getObjectIndex()
+            for i, v in ipairs(sq.objects) do if v == self then return i - 1 end end
+            return -1
+        end
+        sq.objects[#sq.objects + 1] = o
+        return c
+    end
+    for y = 620, 622 do for x = 620, 622 do square(x, y, 0) end end
+    local H = squares["621,621,0"]
+    local P4 = player({ id = 11304, x = 621.5, y = 621.5, here = H })
+    P4.inv:add(item(TORCH)).uses = 3
+    furniture(squares["622,621,0"]):add(item(TORCH)).uses = 10
+    local S4 = Materials.summary(P4)
+    local work = {}
+    for k, v in pairs(S4) do work[k] = v end
+    work.items = setmetatable({}, { __index = S4.items })
+    work.uses = setmetatable({}, { __index = S4.uses })
+    Materials.take(work, { items = {}, uses = { [TORCH] = 7 } })
+    local fb = Materials.fromBoxes(S4, work)
+    check(S4.uses[TORCH] == 13 and S4.useParts[TORCH][1] == 3 and S4.useParts[TORCH][3] == 10 and fb
+        and fb["use:" .. TORCH] == 4, "噴槍要 7 次、身上 3 次：游標標出從旁邊的箱子拿 4 次（摘要記身上 3、箱子 10）")
+
+    -- R3：換地板會拆掉的藏匿處裡還有東西：預覽與伺服器都 NOT_EMPTY、什麼都不動；清空後照常換
+    world({ wallN, floorS })
+    local X, Y = 59, 41
+    local sq = square(X, Y, 0)
+    local stash = { boxes = { inventory() } }
+    stash.boxes[1].isEmpty = function(c) return #c.items == 0 end
+    local prop = { has = function(_, k) return type(k) == "table" and k.name == "solidfloor" end, get = function() return nil end }
+    function stash:getProperties() return prop end
+    function stash:getTextureName() return "floors_interior_tilesandwood_01_stash" end
+    function stash:getType() return IsoObjectType.normal end
+    function stash:getSprite() return nil end
+    function stash:hasModData() return false end
+    function stash:getContainerCount() return 1 end
+    function stash:getContainerByIndex(k) return self.boxes[k + 1] end
+    sq.objects[1] = stash
+    local axe = stash.boxes[1]:add(item("Base.Axe"))
+    local P5 = player({ id = 11305, x = X + 0.5, y = Y + 1.5 })
+    P5.inv:add(item("Base.Hammer", { HAMMER = true }))
+    give(P5, { ["Base.Plank"] = 3, [NAILS] = 9 })
+    local cP = Check.item(P5, "floor_01_0", 0, { X, Y, 0 }, { preview = true })
+    nowMs = nowMs + 5000
+    local ok1, _, a1 = build(P5, 113051, "floor_01_0", { X, Y, 0 })
+    check(cP == "NOT_EMPTY" and not ok1 and a1.code == "NOT_EMPTY" and #sq.objects == 1 and sq.objects[1] == stash
+        and stash.boxes[1].items[1] == axe and P5.inv:count("Base.Plank") == 3,
+        "藏匿處裡有東西：預覽與伺服器都 NOT_EMPTY，藏匿處、裡面的東西、身上的料都不動")
+    stash.boxes[1]:Remove(axe)
+    nowMs = nowMs + 5000
+    local ok2 = build(P5, 113052, "floor_01_0", { X, Y, 0 })
+    check(ok2 and sq.objects[1] ~= stash and sq.objects[1].name == "floor_01_0", "藏匿處清空了：照常換成新地板")
+
+    -- R2：名稱與記號相同、記號卻不是登錄過的圖名（原版建造的一般名稱）不認；本工具蓋的、圖塊包拿掉的照認
+    local realLedger = MinidoracatBuilder.Ledger
+    MinidoracatBuilder.Ledger = nil
+    local function mk(name, tex)
+        local o = { md = { builderEntry = name } }
+        function o:getName() return name end
+        function o:hasModData() return true end
+        function o:getModData() return self.md end
+        function o:getTextureName() return tex end
+        function o:setName(v) self.renamed = v end
+        function o:getContainerCount() return 0 end
+        function o:getSprite() return nil end
+        return o
+    end
+    local vanilla = mk("Wooden Wall", "walls_exterior_wooden_01_24")
+    local ours, gone = mk("walls_test_01_4", "walls_test_01_4"), mk("gone_pack_01_0", nil)
+    local bV, bO, bG = Place.built(vanilla), Place.built(ours), Place.built(gone)
+    MinidoracatBuilder.Ledger = realLedger
+    check(bV == false and vanilla.renamed == nil and bO == true and bG == true,
+        "記號＝名稱＝「Wooden Wall」（不是圖名）不認；記號是登錄過的圖名、或圖塊包拿掉（沒有圖名）的照認")
+
+    -- R5a：沙盒字串照 UTF-8 位元組算剩多少
+    check(Policy.bytes("ab") == 2 and Policy.bytes("中文") == 6 and Policy.remaining("中") == Policy.MAX - 3,
+        "Policy.bytes：中文一字 3 位元組，remaining 照位元組扣")
+
+    -- R14：技能分類（父類別是 None）不能寫
+    local realFS, realNone, realMax = Perks.FromString, Perks.None, Perks.MAX
+    local cat = {}
+    Perks.None, Perks.MAX = {}, {}
+    local P = { Crafting = { getParent = function() return Perks.None end }, Woodwork = { getParent = function() return cat end } }
+    Perks.FromString = function(s) return P[s] or Perks.MAX end
+    local pW, pC, pN = Policy.perkOk("Woodwork"), Policy.perkOk("Crafting"), Policy.perkOk("Nope")
+    Perks.FromString, Perks.None, Perks.MAX = realFS, realNone, realMax
+    check(pW and not pC and not pN, "技能：一般技能可以；分類（Crafting）與認不得的不行")
+
+    -- R8a：轉面、交替片照請求那張的給誰；放下那張自己寫了照它；不是自己一個項目的片寫覆寫回 NAME
+    local wa = sprite("ra_wall_01_0", 7201, { flags = { "WallN" }, keys = { WallN = "" } })
+    local wb = sprite("ra_wall_01_1", 7202, { flags = { "WallN" }, keys = { WallN = "" } })
+    local anchor = sprite("ra_wall_01_2", 7203, { flags = { "WallN" }, keys = { WallN = "" } })
+    local part = sprite("ra_wall_01_3", 7204, { flags = { "WallN" }, keys = { WallN = "" } })
+    part.grid = { getAnchorSprite = function() return anchor end }
+    world({ wa, wb, anchor, part })
+    local oldItems, oldKinds = sb.Items, sb.AdminKinds
+    sb.AdminKinds, sb.Items = "wall", "ra_wall_01_0|open"
+    local tAsked, tNone = Policy.tierOf(wb, "wall", "ra_wall_01_0"), Policy.tierOf(wb, "wall", nil)
+    sb.Items = "ra_wall_01_0|open;ra_wall_01_1|off"
+    local tOwn = Policy.tierOf(wb, "wall", "ra_wall_01_0")
+    local vOk, vWhy = Policy.validate(Policy.read("ra_wall_01_3|admin"))
+    sb.Items, sb.AdminKinds = oldItems, oldKinds
+    check(tAsked == "open" and tNone == "admin" and tOwn == "off" and vOk == false and vWhy == "NAME",
+        "分級：交替片照請求那張（open）、沒請求照種類（admin）、自己寫了照自己（off）；多格的非原點片覆寫回 NAME")
+
+    -- R6：設定沒變時 digest 不重串整份設定
+    local realConcat, joined = table.concat, 0
+    sb.Items = "ra_wall_01_0|open;zz_mark"
+    Entry.digest()
+    table.concat = function(t, ...)
+        for _, v in ipairs(t) do if v == "ra_wall_01_0|open;zz_mark" then joined = joined + 1 end end
+        return realConcat(t, ...)
+    end
+    local d1, d2 = Entry.digest(), Entry.digest()
+    table.concat = realConcat
+    sb.Items = oldItems
+    local d3 = Entry.digest()
+    sb.Items = "ra_wall_01_0|open;zz_mark"
+    local d4 = Entry.digest()
+    sb.Items = oldItems
+    check(joined == 0 and d1 == d2 and d3 ~= d1 and d4 == d1, "digest：設定沒變不重串（0 次）；改了會變、改回一樣")
+
     spriteMap, spriteOrder = realMap, realOrder
 end)()
 

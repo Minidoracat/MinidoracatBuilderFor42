@@ -60,23 +60,24 @@ function Policy.read(part)
     return rec
 end
 
-local function perkOk(id)
+-- 能寫的技能：原版技能頁列的那些（Admin 的技能下拉同一份）。父類別是 None 的是分類（Crafting、Combat…），不能升級、
+-- 等級永遠 0，不算（ISCharacterInfo.lua:268-272）
+function Policy.perkOk(id)
     local p = Perks.FromString(id) -- 認不得的 ID 回 Perks.MAX（PerkFactory.Perks.FromString）
-    return p ~= nil and p ~= Perks.MAX and p ~= Perks.None
+    return p ~= nil and p ~= Perks.MAX and p ~= Perks.None and p:getParent() ~= Perks.None
 end
 
 -- 驗一筆（Policy.read 的結果）。合法回 true，並在 rec 填上 kind、cells（目錄那一張的格數）、floor（下限）；
--- 不合法回 false, 原因碼, 細節：NAME 圖名不存在或不是能蓋的種類、WHO、PERK 不是有效技能、LEVEL 不在 0–10、
+-- 不合法回 false, 原因碼, 細節：NAME 圖名不存在、不是能蓋的種類或不是自己一個項目（多格的其他格、樓梯／整組門／坡道的
+-- 其他片：覆寫照放的那張與請求的那張查，寫在這些片上不會生效）、WHO、PERK 不是有效技能、LEVEL 不在 0–10、
 -- TOO_MANY 材料超過 6 種、ITEM 物品不存在（細節＝fullType）、COUNT 數量不在 1–100、FLOOR 低於拆掉拿得回的
 -- （細節＝fullType：要寫、而且至少 Policy.floorOf 那麼多）
 function Policy.validate(rec)
     local spr = rec.name ~= Entry.DIG_FILL and Entry.sprite(rec.name)
-    if not spr then return false, "NAME" end
-    Rules.ensure()
-    local kind = Rules.classify(spr)
-    if not (kind and Entry.BUILDABLE[kind]) then return false, "NAME" end
+    local kind = spr and Entry.standalone(spr, rec.name)
+    if not kind then return false, "NAME" end
     if rec.who ~= nil and not Policy.WHO[rec.who] then return false, "WHO" end
-    if rec.perk ~= nil and not perkOk(rec.perk) then return false, "PERK", rec.perk end
+    if rec.perk ~= nil and not Policy.perkOk(rec.perk) then return false, "PERK", rec.perk end
     local lv = rec.level
     if rec.perk ~= nil and not (type(lv) == "number" and lv % 1 == 0 and lv >= 0 and lv <= Policy.MAX_LEVEL) then
         return false, "LEVEL"
@@ -178,8 +179,25 @@ function Policy.encode(map)
     return table.concat(out)
 end
 
+-- 字串寫成 UTF-8 的位元組數（沙盒封包照這個記長度）。Kahlua 的字串是 UTF-16：byte 回碼元、# 是碼元數（同 Plan.lua）；
+-- 代理對兩個碼元合起來 4 位元組。標準 Lua（離線測試）的字串本來就是 UTF-8 位元組
+local UTF16 = pcall(string.char, 0x100) -- Kahlua 的 char 收得下 255 以上的碼元；標準 Lua 超過 255 丟錯
+function Policy.bytes(s)
+    local n = #s
+    if not UTF16 then return n end
+    for i = 1, #s do
+        local c = s:byte(i)
+        if c >= 0x800 then
+            n = n + ((c >= 0xD800 and c <= 0xDFFF) and 1 or 2)
+        elseif c >= 0x80 then
+            n = n + 1
+        end
+    end
+    return n
+end
+
 -- 這份字串還剩幾個位元組可寫（負的就是超過上限）
-function Policy.remaining(raw) return Policy.MAX - #(raw or "") end
+function Policy.remaining(raw) return Policy.MAX - Policy.bytes(raw or "") end
 
 -- 單張的覆寫：rec 或 nil
 function Policy.item(name, ...)
@@ -199,13 +217,18 @@ function Policy.tier(name, kind, tileset, mod, s)
     return tonumber(s.NewTilesets) == 2 and "admin" or "open"
 end
 
--- spr 這一張自己的分級（kind＝項目的種類）：實際放的那張和請求的不同時（別的朝向、交替柵欄）Check.item 也照它查
-function Policy.tierOf(spr, kind)
-    local name = spr:getName()
+-- spr 這一張自己的分級（kind＝項目的種類）：實際放的那張和請求的不同時（別的朝向、交替柵欄）Check.item 也照它查。
+-- 單張寫了給誰：先照放的那張、再照請求的那張（name，可省；同 Policy.override），都沒寫才照種類、來源、圖塊組
+function Policy.tierOf(spr, kind, ...)
+    local asked = ...
+    local name, s = spr:getName(), Entry.settings()
+    local map = Policy.parse(s.Items)
+    local rec = asked and not (map[name] and map[name].who) and map[asked]
+    if rec and rec.who then return rec.who end
     local Sources = MinidoracatBuilder.Sources
     local file = Sources.fileOf(spr:getID())
     local mod = Sources.isModFile(file) and Sources.map()[file] or nil
-    return Policy.tier(name, kind, name:match("^(.*)_%d+$"), mod, Entry.settings())
+    return Policy.tier(name, kind, name:match("^(.*)_%d+$"), mod, s)
 end
 
 -- 管理員：伺服器問連線的角色能力 UseBuildCheat（能開建造作弊的角色；不是「開著建造作弊」）；客戶端問自己的角色

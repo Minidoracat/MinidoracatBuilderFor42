@@ -163,13 +163,13 @@ function Check.occupied(sq, me)
     return not list:isEmpty() and not (me ~= nil and list:size() == 1 and list:get(0) == me)
 end
 
--- fn(a, b) 的單一回傳值照 memo[slot][key] 記（nil 記成 false）；沒有 memo（或鍵是 nil）照算
-local function once(memo, slot, key, fn, a, b)
-    if not memo or key == nil then return fn(a, b) end
+-- fn(a, b, c) 的單一回傳值照 memo[slot][key] 記（nil 記成 false）；沒有 memo（或鍵是 nil）照算。三個引數都要傳（Kahlua 少傳不補 nil）
+local function once(memo, slot, key, fn, a, b, c)
+    if not memo or key == nil then return fn(a, b, c) end
     local t = memo[slot]
     local v = t[key]
     if v == nil then
-        v = fn(a, b) or false
+        v = fn(a, b, c) or false
         t[key] = v
     end
     return v or nil
@@ -222,13 +222,13 @@ function Check.item(player, name, d, anchor, ...)
     local overlap = opts ~= nil and opts.overlap == true and Place.OVERLAP[entry.kind] == true
     info.entry = entry
     if Policy.locked(entry, player) then return "ADMIN_ONLY", nil, info end
-    local spr = once(memo, "face", d, Entry.face, entry, d)
+    local spr = once(memo, "face", d, Entry.face, entry, d, nil)
     if not spr then return "BAD_FACE", nil, info end
     spr = Entry.alternate(spr, anchor[1], anchor[2]) -- 交替柵欄：這一格放的那張（成本、放置、記號都照它）
     info.spr = spr
-    -- 實際放的那張（別的朝向、交替柵欄）自己也照分級：單張關掉、只給管理員的都算
+    -- 實際放的那張（別的朝向、交替柵欄）自己也照分級：單張關掉、只給管理員的都算；那張沒寫給誰時照請求的項目寫的
     if spr ~= entry.spr then
-        local tier = once(memo, "tier", spr, Policy.tierOf, spr, entry.kind)
+        local tier = once(memo, "tier", spr, Policy.tierOf, spr, entry.kind, entry.name)
         if tier == "off" then return "DISABLED", nil, info end
         if tier == "admin" and not Policy.isAdmin(player) then return "ADMIN_ONLY", nil, info end
     end
@@ -243,7 +243,7 @@ function Check.item(player, name, d, anchor, ...)
         end
         offs = Entry.groupCells(set, w)
     else
-        offs = once(memo, "cells", spr, Entry.cells, spr, nil)
+        offs = once(memo, "cells", spr, Entry.cells, spr, nil, nil)
     end
     for j, o in ipairs(offs) do
         cells[j] = { x = anchor[1] + o[1], y = anchor[2] + o[2], z = anchor[3] + o[3], spr = o[4], role = o[5] }
@@ -370,6 +370,10 @@ function Check.item(player, name, d, anchor, ...)
                 and Check.occupied(c.sq, walk and not Materials.cheat(player) and player or nil) then
                 return "OCCUPIED", { x = c.x, y = c.y, z = c.z }, info
             end
+            -- 換地板、挖地會連著拆掉的那件（原版的地板藏匿處）裡還有東西：拆了東西就沒了，先清空（同替換的 NOT_EMPTY）
+            if (entry.kind == "floor" or entry.kind == "dig") and Place.losesItems(c.sq) then
+                return "NOT_EMPTY", { x = c.x, y = c.y, z = c.z }, info
+            end
             c.yoff, c.over = yoff, over == true or nil
             for k2 = j + 1, #cells do -- 多格之間不能隔著牆（ISMoveableSpriteProps.lua:1616-1716 的 isWallBetweenParts）
                 local o = cells[k2]
@@ -414,7 +418,7 @@ function Check.item(player, name, d, anchor, ...)
     if info.replace and info.replace.had then
         info.pay, info.back = Check.net(total.items, info.replace.had)
         local tools = Cost.sum({ total, { items = {}, tools = Dismantle.tools(oldKind, info.replace.plan) } }).tools
-        need = { items = info.pay, tools = tools, uses = total.uses } -- 耗材不在舊的退料表裡：照付
+        need = { items = info.pay, tools = tools, uses = total.uses, strict = total.strict } -- 耗材不在舊的退料表裡：照付
     end
     local S = preview and opts.summary
     if S and not S.cheat then

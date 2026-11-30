@@ -1778,20 +1778,22 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
     text(ops, getText("IGUI_MBLD_Detail_Materials"), 0, y, c.textMuted, v.font)
     y = y + lh
     local any, boxed = false, false
+    -- 不只在身上時，下一行寫各從哪裡來（身上 4 · 旁邊的箱子 9）；S.parts／S.useParts 在讀過那一種之後才有
+    local function sources(p)
+        if not (p and (p[2] > 0 or p[3] > 0)) then return end
+        local src = {}
+        if p[1] > 0 then src[#src + 1] = getText("IGUI_MBLD_From_Carried", tostring(p[1])) end
+        if p[2] > 0 then src[#src + 1] = getText("IGUI_MBLD_From_Ground", tostring(p[2])) end
+        if p[3] > 0 then src[#src + 1] = getText("IGUI_MBLD_From_Boxes", tostring(p[3])) end
+        y = para(v, ops, table.concat(src, getText("IGUI_MBLD_Sep")), 20, y, dw - 20, c.textMuted)
+        boxed = boxed or p[3] > 0
+    end
     for ft, need in pairs(total.items) do
         any = true
+        local k = B.Materials.keyOf(total, ft) -- 覆寫材料要耐久滿的那幾種只數全新的（同缺料判斷）
         y = matRow(v, ops, y, dw, itemTexOf(ft), getItemName(ft) or ft,
-            getText("IGUI_MBLD_HaveNeed", tostring(v.S and v.S.items[ft] or 0), tostring(need)), missing and missing[ft])
-        -- 不只在身上時，下一行寫各從哪裡來（身上 4 · 旁邊的箱子 9）；S.parts 在讀過 S.items 那一種之後才有
-        local p = v.S and v.S.parts and v.S.parts[ft]
-        if p and (p[2] > 0 or p[3] > 0) then
-            local src = {}
-            if p[1] > 0 then src[#src + 1] = getText("IGUI_MBLD_From_Carried", tostring(p[1])) end
-            if p[2] > 0 then src[#src + 1] = getText("IGUI_MBLD_From_Ground", tostring(p[2])) end
-            if p[3] > 0 then src[#src + 1] = getText("IGUI_MBLD_From_Boxes", tostring(p[3])) end
-            y = para(v, ops, table.concat(src, getText("IGUI_MBLD_Sep")), 20, y, dw - 20, c.textMuted)
-            boxed = boxed or p[3] > 0
-        end
+            getText("IGUI_MBLD_HaveNeed", tostring(v.S and v.S.items[k] or 0), tostring(need)), missing and missing[ft])
+        sources(v.S and v.S.parts and v.S.parts[k])
     end
     -- 硬核「原版材料」的耗材寫次數（一桶黏土漿 4 次、噴槍 10 次、焊條 20 次）
     for key, need in pairs(total.uses or EMPTY) do
@@ -1799,6 +1801,7 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
         y = matRow(v, ops, y, dw, itemTexOf(USE_ICON[key] or key), Messages.useName(key),
             getText("IGUI_MBLD_UsesHaveNeed", tostring(v.S and v.S.uses[key] or 0), tostring(need)),
             missing and missing[B.Materials.USE .. key])
+        sources(v.S and v.S.useParts and v.S.useParts[key])
     end
     if not any then
         text(ops, getText("IGUI_MBLD_Detail_NoMaterials"), 0, y, c.text, v.font)

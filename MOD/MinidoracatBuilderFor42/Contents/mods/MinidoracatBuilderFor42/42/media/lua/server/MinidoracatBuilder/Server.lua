@@ -488,7 +488,7 @@ function Server.complete(player, n, i)
     if not Materials.cheat(player) then -- 多人只認 isBuildCheat（要 UseBuildCheat 能力）；單機另認原版 ISBuildMenu.cheat
         local missing, mtools
         -- 耗材（硬核「原版材料」）不在舊的退料表裡，替換時照樣整份付
-        plan, missing, mtools = Materials.plan(player, { items = pay, tools = tools, uses = total.uses })
+        plan, missing, mtools = Materials.plan(player, { items = pay, tools = tools, uses = total.uses, strict = total.strict })
         if not plan then
             return Server.refuse(player, n, i, missing and "NO_MATERIAL" or "NO_TOOL", { need = missing, tools = mtools })
         end
@@ -561,7 +561,7 @@ function Server.complete(player, n, i)
         for j, c in ipairs(cells) do rehang(player, c.sq, saved[j]) end -- 替換只有單格，舊的就在 cells[1]
         print(LOG .. (rep and "replace" or "build") .. " failed e=" .. it.e .. ": " .. tostring(err))
         if gone then
-            local _, miss, mt = Materials.plan(player, { items = pay, tools = tools, uses = total.uses })
+            local _, miss, mt = Materials.plan(player, { items = pay, tools = tools, uses = total.uses, strict = total.strict })
             return Server.refuse(player, n, i, "NO_MATERIAL", { need = miss or {}, tools = mt })
         end
         return Server.refuse(player, n, i, "INTERNAL")

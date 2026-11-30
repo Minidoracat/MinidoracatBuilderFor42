@@ -22,6 +22,15 @@ local function usable(item)
     if instanceof(item, "InventoryContainer") then return item:getInventory():getItems():isEmpty() end
     return not item:isFluidContainer() or item:isEmptyOfFluid()
 end
+-- 整件材料只收剩餘次數滿的（吃過的、挖過的土袋、用過的噴槍不算一件；一般物品 1／1）：拆掉照一件全新的退
+local function whole(item) return usable(item) and item:getCurrentUses() >= item:getMaxUses() end
+-- 另要耐久滿：管理員逐項覆寫寫進來、這一項自動成本不收的種類（cost.strict，Cost.forItem）。工具類收磨損的、拆掉退全新的
+local function pristine(item) return whole(item) and item:getCondition() >= item:getConditionMax() end
+local function predOf(cost, ft) return cost.strict and cost.strict[ft] and pristine or whole end
+-- 摘要裡「耐久也滿」那一份的鍵（Materials.short 與建造視窗的材料列照 cost.strict 讀這一份）
+local FULL = "full:"
+local function keyOf(cost, ft) return cost.strict and cost.strict[ft] and FULL .. ft or ft end
+Materials.keyOf = keyOf
 
 -- 玩家所在格與同層周圍 8 格裡走得到、原版安全屋規則准這位玩家拿的格子，逐格交給 fn(sq)，fn 回 true 就停。
 -- canReachTo：超過 1 格、不同層、牆、關著的門窗都不算（IsoGridSquare.java:934-956）；isSafehouseAllowLoot 同伺服器搬運
@@ -76,13 +85,15 @@ local function boxList(player)
     return out
 end
 
--- 只收 want（fullType → 還缺幾個，會被扣）裡的種類與數量。回 fullType → { IsoWorldInventoryObject, ... }
-local function groundItems(player, want)
+-- 只收 want（fullType → 還缺幾個，會被扣）裡的種類與數量，跳過 reserved 裡的（plan 這次已預留的）、記進 reserved。
+-- 回 fullType → { IsoWorldInventoryObject, ... }
+local function groundItems(player, want, cost, reserved)
     local out = {}
     eachGround(player, function(wo, item)
         local ft = item:getFullType()
         local need = want[ft]
-        if need and need > 0 then
+        if need and need > 0 and not reserved[item] and predOf(cost, ft)(item) then
+            reserved[item] = true
             local bucket = out[ft] or {}
             out[ft] = bucket
             bucket[#bucket + 1] = wo
@@ -92,12 +103,14 @@ local function groundItems(player, want)
     return out
 end
 
--- 每種幾個。summary 用：地上掃一次，不是每種材料各掃一次（視窗每秒重算，查過的材料常有 25 種）。
+-- 每種幾個（FULL 字首的是耐久也滿的）。summary 用：地上掃一次，不是每種材料各掃一次（視窗每秒重算，查過的材料常有 25 種）。
 local function groundCounts(player)
     local out = {}
     eachGround(player, function(_, item)
+        if not whole(item) then return end
         local ft = item:getFullType()
         out[ft] = (out[ft] or 0) + 1
+        if item:getCondition() >= item:getConditionMax() then out[FULL .. ft] = (out[FULL .. ft] or 0) + 1 end
     end)
     return out
 end
@@ -157,16 +170,18 @@ local function isUse(key, item)
     return ItemTag[tag] ~= nil and item:hasTag(ItemTag[tag])
 end
 -- 找到 n 次為止：身上 → 地上 → 旁邊的容器（頂層，不進箱裡的袋子）。回 { { item, n＝用幾次, 在哪（c＝所在容器，
--- 家具容器的另有 o、sq；地上的是 wo、sq）}, ... }, 找到幾次。summary 傳 math.huge 數全部；carried＝不找容器（同 summary）
-local function findUses(player, key, n, carried)
+-- 家具容器的另有 o、sq；地上的是 wo、sq）}, ... }, 找到幾次。summary 傳 math.huge 數全部；carried＝不找容器（同 summary）。
+-- reserved＝plan 這次已預留的物品（跳過，用到的也記進去：同一件不會同時是整件材料又是耗材）；summary 傳 nil
+local function findUses(player, key, n, carried, reserved)
     local out, got = {}, 0
     local function take(item, wo, o, sq)
-        local u = item:getCurrentUses()
+        local u = not (reserved and reserved[item]) and item:getCurrentUses() or 0
         if u > 0 then
             local k = math.min(u, n - got)
             out[#out + 1] = { item = item, n = k, c = not wo and item:getContainer() or nil, o = o, wo = wo,
                 sq = sq or wo and wo:getSquare() or nil }
             got = got + k
+            if reserved then reserved[item] = true end
         end
         return got >= n
     end
@@ -198,18 +213,29 @@ local function anyShort(short)
 end
 
 -- cost＝Cost.sum 的結果。回 plan，或 nil, missing（fullType → 還差幾個；耗材 use:鍵 → 還差幾次）, tools（缺的 ItemTag 欄位名）。
--- plan.from 記下每一件（take、boxes）在哪個容器（家具容器的另記家具 o 與格子 sq）、地上的在哪一格，給 held 重驗、log 用
+-- plan.from 記下每一件（take、boxes）在哪個容器（家具容器的另記家具 o 與格子 sq）、地上的在哪一格，給 held 重驗、log 用。
+-- 同一件物品只用一次（reserved，物品當鍵）：整件材料先挑、再拆釘子盒、最後耗材，後面的找法跳過前面挑走的
 function Materials.plan(player, cost)
     local inv = player:getInventory()
     local missingTools = Materials.missingTools(player, cost.tools)
-    local take, from, short, nearby = {}, {}, {}, false
+    local take, from, short, nearby, reserved, preds = {}, {}, {}, false, {}, {}
+    local function free(ft) -- 這種材料的條件（predOf），而且這次還沒預留
+        local p = preds[ft]
+        if not p then
+            local base = predOf(cost, ft)
+            p = function(item) return not reserved[item] and base(item) end
+            preds[ft] = p
+        end
+        return p
+    end
     local function keep(into, item, o, sq)
+        reserved[item] = true
         into[#into + 1] = item
         from[#from + 1] = { item = item, c = item:getContainer(), o = o, sq = sq }
         nearby = nearby or o ~= nil
     end
     for ft, n in pairs(cost.items) do
-        local got = inv:getSomeTypeEvalRecurse(ft, usable, n)
+        local got = inv:getSomeTypeEvalRecurse(ft, free(ft), n)
         for i = 0, got:size() - 1 do keep(take, got:get(i), nil, nil) end
         if got:size() < n then short[ft] = n - got:size() end
     end
@@ -217,7 +243,7 @@ function Materials.plan(player, cost)
     if anyShort(short) then
         local want = {}
         for ft, k in pairs(short) do want[ft] = k end
-        for ft, list in pairs(groundItems(player, want)) do
+        for ft, list in pairs(groundItems(player, want, cost, reserved)) do
             for _, wo in ipairs(list) do
                 ground[#ground + 1] = wo
                 from[#from + 1] = { wo = wo, sq = wo:getSquare() }
@@ -226,7 +252,7 @@ function Materials.plan(player, cost)
         end
         local nails = short[NAILS]
         if nails and nails > 0 then
-            local got = inv:getSomeTypeEvalRecurse(NAILS_BOX, usable, math.ceil(nails / PER_BOX))
+            local got = inv:getSomeTypeEvalRecurse(NAILS_BOX, free(NAILS_BOX), math.ceil(nails / PER_BOX))
             for i = 0, got:size() - 1 do keep(boxes, got:get(i), nil, nil) end
             short[NAILS] = nails - got:size() * PER_BOX
         end
@@ -236,7 +262,7 @@ function Materials.plan(player, cost)
         eachBox(player, function(c, o, sq)
             for ft, k in pairs(short) do
                 if k > 0 then
-                    local got = c:getSomeTypeEval(ft, usable, k)
+                    local got = c:getSomeTypeEval(ft, free(ft), k)
                     for i = 0, got:size() - 1 do keep(take, got:get(i), o, sq) end
                     short[ft] = k - got:size()
                 end
@@ -246,7 +272,7 @@ function Materials.plan(player, cost)
     end
     if (short[NAILS] or 0) > 0 then
         eachBox(player, function(c, o, sq)
-            local got = c:getSomeTypeEval(NAILS_BOX, usable, math.ceil(short[NAILS] / PER_BOX))
+            local got = c:getSomeTypeEval(NAILS_BOX, free(NAILS_BOX), math.ceil(short[NAILS] / PER_BOX))
             for i = 0, got:size() - 1 do keep(boxes, got:get(i), o, sq) end
             short[NAILS] = short[NAILS] - got:size() * PER_BOX
             return short[NAILS] <= 0
@@ -262,7 +288,7 @@ function Materials.plan(player, cost)
     end
     local uses = {}
     for key, n in pairs(cost.uses or EMPTY) do
-        local found, got = findUses(player, key, n, nil)
+        local found, got = findUses(player, key, n, nil, reserved)
         for _, u in ipairs(found) do
             uses[#uses + 1] = u
             nearby = nearby or u.o ~= nil
@@ -333,9 +359,11 @@ end
 
 -- 玩家此刻可用材料的摘要（客戶端預覽、目錄變暗用；不動任何東西）。和 plan 同一套找法：背包（含袋子）＋周圍 3×3
 -- 走得到、可拿的地上物品＋旁邊可拿的家具容器（頂層），Base.Nails 另加背包與容器裡的釘子盒每盒 100 根。
--- S.items[fullType]＝數量、S.uses[耗材鍵]＝次數、S.tools[ItemTag 欄位名]＝true|false、S.levels[技能 ID]＝等級（硬核
+-- S.items[fullType]＝數量（整件的條件同 plan：剩餘次數滿；FULL 字首的鍵另要耐久滿，cost.strict 的種類讀它）、
+-- S.uses[耗材鍵]＝次數、S.tools[ItemTag 欄位名]＝true|false、S.levels[技能 ID]＝等級（硬核
 -- 「需要技能」，Check.affordable 讀），都是第一次讀到才查（每種一次 Java 查詢，之後讀表），所以 pairs(S.items) 只列出
--- 查過的種類。S.parts[fullType]＝{ 身上, 地上, 旁邊的容器 }（讀過 S.items 那一種才有）。S.cheat＝建造作弊
+-- 查過的種類。S.parts[鍵]、S.useParts[耗材鍵]＝{ 身上, 地上, 旁邊的容器 }（讀過那一種才有）。S.per[fullType]＝那種物品
+-- 一件全新的次數（成本同一種又是整件又是耗材時才讀）。S.cheat＝建造作弊
 -- （Materials.cheat；伺服器不扣料，Check 看它）。容器清單第一次讀材料時走一次，之後每種材料每個容器一次 Java 查詢。
 -- 第二個參數 carried＝true：不算旁邊的容器（照圖蓋挑批與藍圖每片的缺料預覽：蓋的位置不一定搆得到現在旁邊的箱子，
 -- 照圖蓋照自己的材料箱去拿；兩邊用同一份才不會預覽夠、照圖蓋卻跳過）。
@@ -345,26 +373,53 @@ function Materials.summary(player, ...)
     local carried = ...
     local inv = player:getInventory()
     local ground, boxes
-    local parts = {}
-    local items = setmetatable({}, { __index = function(t, ft)
+    local parts, useParts = {}, {}
+    local items = setmetatable({}, { __index = function(t, k)
         ground = ground or groundCounts(player)
         boxes = boxes or (carried and EMPTY or boxList(player))
-        local mine, box = inv:getCountTypeEvalRecurse(ft, usable), 0
-        for _, c in ipairs(boxes) do box = box + c:getCountTypeEval(ft, usable) end
+        local strict = k:sub(1, #FULL) == FULL
+        local ft, pred = strict and k:sub(#FULL + 1) or k, strict and pristine or whole
+        local mine, box = inv:getCountTypeEvalRecurse(ft, pred), 0
+        for _, c in ipairs(boxes) do box = box + c:getCountTypeEval(ft, pred) end
         if ft == NAILS then
-            mine = mine + inv:getCountTypeEvalRecurse(NAILS_BOX, usable) * PER_BOX
-            for _, c in ipairs(boxes) do box = box + c:getCountTypeEval(NAILS_BOX, usable) * PER_BOX end
+            mine = mine + inv:getCountTypeEvalRecurse(NAILS_BOX, whole) * PER_BOX
+            for _, c in ipairs(boxes) do box = box + c:getCountTypeEval(NAILS_BOX, whole) * PER_BOX end
         end
-        local floor = ground[ft] or 0
-        parts[ft] = { mine, floor, box }
+        local floor = ground[k] or 0
+        parts[k] = { mine, floor, box }
         local n = mine + floor + box
-        rawset(t, ft, n)
+        rawset(t, k, n)
         return n
     end })
     local uses = setmetatable({}, { __index = function(t, key)
-        local _, n = findUses(player, key, math.huge, carried)
+        local found, n = findUses(player, key, math.huge, carried, nil)
+        local p = { 0, 0, 0 }
+        for _, u in ipairs(found) do
+            local i = u.wo and 2 or u.o and 3 or 1
+            p[i] = p[i] + u.n
+        end
+        useParts[key] = p
         rawset(t, key, n)
         return n
+    end })
+    local per = setmetatable({}, { __index = function(t, ft)
+        local it = inv:getFirstTypeEvalRecurse(ft, whole)
+        if not it then
+            eachGround(player, function(_, i)
+                if i:getFullType() == ft and whole(i) then it = i end
+                return it ~= nil
+            end)
+        end
+        if not it and not carried then
+            eachBox(player, function(c)
+                local l = c:getSomeTypeEval(ft, whole, 1)
+                if l:size() > 0 then it = l:get(0) end
+                return it ~= nil
+            end)
+        end
+        local v = it and it:getMaxUses() or 0
+        rawset(t, ft, v)
+        return v
     end })
     local tools = setmetatable({}, { __index = function(t, name)
         local v = hasTool(inv, name)
@@ -376,22 +431,25 @@ function Materials.summary(player, ...)
         rawset(t, perk, v)
         return v
     end })
-    return { items = items, uses = uses, tools = tools, levels = levels, parts = parts, cheat = Materials.cheat(player),
-        player = player }
+    return { items = items, uses = uses, tools = tools, levels = levels, parts = parts, useParts = useParts, per = per,
+        cheat = Materials.cheat(player), player = player }
 end
 
--- 拖曳預覽用掉的材料（摘要 S 與照順序扣過的副本 work 的差）裡，身上與地上不夠、要從旁邊容器拿的：fullType → 數量；
--- 沒有回 nil。照 plan 的順序（身上 → 地上 → 容器）
+-- 拖曳預覽用掉的材料與耗材（摘要 S 與照順序扣過的副本 work 的差）裡，身上與地上不夠、要從旁邊容器拿的：fullType → 數量、
+-- use:耗材鍵 → 次數；沒有回 nil。照 plan 的順序（身上 → 地上 → 容器）
 function Materials.fromBoxes(S, work)
     local out
-    for ft, left in pairs(work.items) do
-        local p = S.parts[ft]
-        local n = p and math.min(S.items[ft] - left - p[1] - p[2], p[3]) or 0
+    local function add(k, used, p)
+        local n = p and math.min(used - p[1] - p[2], p[3]) or 0
         if n > 0 then
             out = out or {}
-            out[ft] = n
+            out[k] = n
         end
     end
+    for k, left in pairs(work.items) do
+        if k:sub(1, #FULL) ~= FULL then add(k, S.items[k] - left, S.parts[k]) end
+    end
+    for key, left in pairs(work.uses) do add(USE .. key, S.uses[key] - left, S.useParts[key]) end
     return out
 end
 
@@ -414,6 +472,26 @@ function Materials.same(a, b)
     return true
 end
 
+-- 成本同時要整盒釘子與散釘：整盒先挑（身上 → 地上 → 容器，plan 的預留），身上與容器挑走的那幾盒不能再拆來當散釘。
+-- 回那幾盒的釘子數（摘要的 Base.Nails 含它們）
+local function boxedNails(S, cost)
+    local b = cost.items[NAILS_BOX]
+    if not (b and cost.items[NAILS]) then return 0 end
+    local k = keyOf(cost, NAILS_BOX)
+    local _ = S.items[k] -- 讀過才有 parts
+    local p = S.parts[k]
+    local mine = math.min(b, p[1])
+    local floor = math.min(b - mine, p[2])
+    return PER_BOX * (mine + math.min(b - mine - floor, p[3]))
+end
+
+-- 成本同一種又是整件又是耗材：整件先挑（都是全新的，一件 S.per 次），那幾件的次數不能再當耗材用
+local function wholeUses(S, cost, key)
+    local k = cost.items[key]
+    if not k then return 0 end
+    return math.min(k, S.items[keyOf(cost, key)]) * S.per[key]
+end
+
 -- 摘要夠不夠付 cost（Cost.sum 的結果）。回 missing（fullType → 還差幾個；耗材是 use:鍵 → 還差幾次）或 nil、
 -- tools（缺的 ItemTag 欄位名）或 nil；同一個玩家狀態下，和 plan 的 missing、tools 相同（plan 成功時兩個都是 nil）。
 -- 不看建造作弊。
@@ -426,14 +504,15 @@ function Materials.short(S, cost)
         end
     end
     for ft, n in pairs(cost.items) do
-        local have = S.items[ft]
+        local have = S.items[keyOf(cost, ft)]
+        if ft == NAILS then have = have - boxedNails(S, cost) end
         if have < n then
             missing = missing or {}
             missing[ft] = n - have
         end
     end
     for key, n in pairs(cost.uses or EMPTY) do
-        local have = S.uses[key]
+        local have = S.uses[key] - wholeUses(S, cost, key)
         if have < n then
             missing = missing or {}
             missing[USE .. key] = n - have
@@ -442,15 +521,18 @@ function Materials.short(S, cost)
     return missing, missingTools
 end
 
--- 從摘要扣掉 cost.items 與耗材（拖曳時照順序逐格累計：前面的格子用掉的，後面的不能再算）；不夠的扣到 0
+local function deduct(t, k, n)
+    local left = t[k] - n
+    t[k] = left > 0 and left or 0
+end
+-- 從摘要扣掉 cost.items 與耗材（拖曳時照順序逐格累計：前面的格子用掉的，後面的不能再算）；不夠的扣到 0。
+-- 成本同時要整盒釘子與散釘、同一種又是整件又是耗材時，挑走的整件拆不出、用不到的那份也扣（保守：照全部都會用到算）
 function Materials.take(S, cost)
+    local extraNails = cost.items[NAILS] and (cost.items[NAILS_BOX] or 0) * PER_BOX or 0
+    for key, n in pairs(cost.uses or EMPTY) do deduct(S.uses, key, n + (cost.items[key] or 0) * S.per[key]) end
     for ft, n in pairs(cost.items) do
-        local left = S.items[ft] - n
-        S.items[ft] = left > 0 and left or 0
-    end
-    for key, n in pairs(cost.uses or EMPTY) do
-        local left = S.uses[key] - n
-        S.uses[key] = left > 0 and left or 0
+        deduct(S.items, ft, ft == NAILS and n + extraNails or n)
+        if cost.strict and cost.strict[ft] then deduct(S.items, FULL .. ft, n) end
     end
 end
 

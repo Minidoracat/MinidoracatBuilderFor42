@@ -10,7 +10,7 @@ MinidoracatBuilder.Messages = Messages
 local Entry, USE = MinidoracatBuilder.Entry, MinidoracatBuilder.Materials.USE
 
 -- 每個碼一個翻譯鍵 IGUI_MBLD_Refuse_<碼>：伺服器的拒絕碼（Server.intent／Check.item，含 Place.check 的放不下原因
--- SAME_TILE、VEHICLE、OCCUPIED、STACK_FULL、NOT_SURFACE、NOT_NATURAL、兩層樓高的物件上一層沒有樓層的 NO_UPPER、疊放模式的 SQUARE_FULL，原地替換時舊的那件的 NOT_EMPTY、ATTACHED、NOT_OURS，硬核「需要技能」的
+-- SAME_TILE、VEHICLE、OCCUPIED、STACK_FULL、NOT_SURFACE、NOT_NATURAL、兩層樓高的物件上一層沒有樓層的 NO_UPPER、疊放模式的 SQUARE_FULL，原地替換時舊的那件（換地板、挖地會拆的藏匿處也算）的 NOT_EMPTY、ATTACHED、NOT_OURS，硬核「需要技能」的
 -- SKILL），加上客戶端自己判斷的
 -- WALK（一格都還沒蓋就停下）、NO_ROOM（第 i 格旁邊沒有空位可站，Client.lua 的 queue）、游標的 OVER_MAX（超過一次拖曳
 -- 最多幾項，extra.max）、NO_FACE（長方形那一邊這款沒有對應的朝向）與 STAND_OUTSIDE（拖一片水面時自己站在範圍裡），
