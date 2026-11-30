@@ -187,7 +187,16 @@ function Indoor.lines(res)
             add("note", "IGUI_MBLD_Indoor_UnderWait")
         else
             add("bad", "IGUI_MBLD_Indoor_UnderNot")
-            if u == "adopt" then add("note", "IGUI_MBLD_Indoor_UnderAdopt", tostring(B.Basement.MAX)) end
+            if u == "adopt" then
+                -- 建議靠挖一格：裝了 Basement Building（Basement.pre 回 DIG_BD）或挖不了（管理員關掉、土牆補丁沒生效）
+                -- 時照做也挖不了，改說為什麼挖不了
+                local off = B.Basement.bd() and "DIG_BD" or Entry.why(Entry.DIG_CELL)
+                if off then
+                    out[#out + 1] = { s = Messages.refusal(off:sub(1, 8) == "DISABLED" and "DISABLED" or off), tone = "note" }
+                else
+                    add("note", "IGUI_MBLD_Indoor_UnderAdopt", tostring(B.Basement.MAX))
+                end
+            end
         end
         return out
     end

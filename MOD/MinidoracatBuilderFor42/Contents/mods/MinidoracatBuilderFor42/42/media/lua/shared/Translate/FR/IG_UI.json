@@ -199,6 +199,7 @@
   "IGUI_MBLD_Plan_Up": "Étage sup.",
   "IGUI_MBLD_Plan_Down": "Étage inf.",
   "IGUI_MBLD_Plan_Level": "Niveau %1 (ce plan : niveaux 1–%2)",
+  "IGUI_MBLD_Plan_LevelAt": "%1 (ce plan : %2–%3)",
   "IGUI_MBLD_Plan_Cell": "Colonne %1, ligne %2 : %3 pièces. Appuyez sur A pour les montrer.",
   "IGUI_MBLD_Plan_ColItem": "Matériau",
   "IGUI_MBLD_Plan_ColNeed": "Requis",

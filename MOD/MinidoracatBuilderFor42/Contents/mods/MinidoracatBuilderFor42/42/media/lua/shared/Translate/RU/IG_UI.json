@@ -199,6 +199,7 @@
   "IGUI_MBLD_Plan_Up": "Уровень выше",
   "IGUI_MBLD_Plan_Down": "Уровень ниже",
   "IGUI_MBLD_Plan_Level": "Этаж %1 (в чертеже этажи 1–%2)",
+  "IGUI_MBLD_Plan_LevelAt": "%1 (в чертеже %2–%3)",
   "IGUI_MBLD_Plan_Cell": "Столбец %1, строка %2, деталей: %3. Нажмите A, чтобы показать их.",
   "IGUI_MBLD_Plan_ColItem": "Материал",
   "IGUI_MBLD_Plan_ColNeed": "Нужно",

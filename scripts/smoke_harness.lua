@@ -749,6 +749,10 @@ local Rules, Sources = MinidoracatBuilder.Rules, MinidoracatBuilder.Sources
 local Index, Catalog = MinidoracatBuilder.Index, MinidoracatBuilder.Catalog
 local Entry, Cost, Server = MinidoracatBuilder.Entry, MinidoracatBuilder.Cost, MinidoracatBuilder.Server
 local Check, Materials = MinidoracatBuilder.Check, MinidoracatBuilder.Materials
+-- Policy.bytes（UTF-8 位元組數）由另一批在 Policy.lua 加；還沒有時放等效替身給 Admin 用。合併後拿掉
+if MinidoracatBuilder.Policy and not MinidoracatBuilder.Policy.bytes then
+    MinidoracatBuilder.Policy.bytes = function(s) return #s end
+end
 
 -- ===== 測試工具 =====
 local failures = 0
@@ -20807,9 +20811,11 @@ end)()
     local fi = Plan.item(full, "pm_floor_01_0")
     for y = 0, 63 do for x = 0, 63 do Plan.add(full, x, y, 0, 0, 0, fi) end end
     full.ox, full.oy, full.oz = 0, 0, 0
+    -- 同格換一種朝向的樓板＝原地換掉舊的（片數不變），其他項目多一片才 FULL
     check(PM.overflow(full, { { 5, 5, 0, 0 } }, "pm_floor_01_0", 0) == nil
-        and PM.overflow(full, { { 5, 5, 0, 1 } }, "pm_floor_01_0", 0) == "FULL",
-        "4,096 片：重複的片不算數，多一片新的 FULL")
+        and PM.overflow(full, { { 5, 5, 0, 1 } }, "pm_floor_01_0", 0) == nil
+        and PM.overflow(full, { { 5, 5, 0, 0 } }, "pm_wall_01_1", 0) == "FULL",
+        "4,096 片：重複的片不算數、同格換樓板不算新增，多一片別的 FULL")
     -- 朝向只有一種寫法：椅子自己那張圖朝南，游標轉一圈回到南（d＝3）和剛開的 0 是同一片
     local cf = Plan.new("cf")
     for y = 0, 63 do for x = 0, 63 do if x + y > 0 then Plan.add(cf, x, y, 0, 0, 0, Plan.item(cf, "pm_floor_01_0")) end end end
@@ -22412,6 +22418,7 @@ end)()
         check(P.v.goBtn.enabled == true, "反面：規劃完成後又能按")
         B.PlanMode.state = nil
         local v = P.v
+        HARNESS_PLANPANEL = getmetatable(v) -- 檔尾 RevB 1130 段直接叫 Panel:refreshMap
         v:show("map")
         v:refreshMap()
         local cv = v.canvas
@@ -34431,12 +34438,14 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     local Bs = B.Basement
     local keepHas = Bs.has
     Bs.has = function(x, y, z) return z == -1 and y == 195 and (x == 195 or x == 197) end
+    local keepWhy = Entry.why -- 這裡測挖得了的情形（挖一格能蓋）；挖不了另見 RevB 1130 段
+    Entry.why = function(n, ...) if n == Entry.DIG_CELL then return nil end return keepWhy(n, ...) end
     local function under(x, z, o) return Indoor.lines(Indoor.check(cell(x, 195, z, o))) end
     local okU, Lu, Lr, Lw, Lbd, Ld = pcall(function()
         return under(195, -1, { floor = {}, mapRoom = Bs.ROOM }), under(196, -1, { floor = {}, mapRoom = "aparosa_basementdig" }),
             under(197, -1, { floor = {} }), under(198, -1, { floor = {} }), under(199, -2, { floor = {} })
     end)
-    Bs.has = keepHas
+    Bs.has, Entry.why = keepHas, keepWhy
     check(okU and #Lu == 1 and has(Lu, "IGUI_MBLD_Indoor_Under") == "ok" and #Lr == 1 and has(Lr, "IGUI_MBLD_Indoor_UnderRoom") == "ok"
         and #Lw == 1 and has(Lw, "IGUI_MBLD_Indoor_UnderWait") == "note",
         "室內檢查（地下）：本工具的房間（含接手後）算室內；別的地下房間算室內；在集合裡還沒登錄的說暫時不算、停手再查（" .. tostring(Lu) .. "）")
@@ -37903,7 +37912,11 @@ end)()
         toggle = function()
             pm.on, pm.toggles = true, pm.toggles + 1
             return true
-        end, plan = function() return { n = pm.n } end,
+        end, plan = function() -- 同一張藍圖（RP.go 認身分與版本）
+            pm.p = pm.p or { rev = 0 }
+            pm.p.n = pm.n
+            return pm.p
+        end,
         stopEdit = function()
             pm.on, pm.stops = false, pm.stops + 1
             return true
@@ -38017,8 +38030,11 @@ end)()
     end
     local warnC, textC, mutedC = { r = 1 }, { r = 2 }, { r = 3 }
     local cur = setmetatable({ colors = { warning = warnC, text = textC, textMuted = mutedC } }, { __index = Cursor })
+    local keepRoofSpr = spriteMap.roofs_t_0 -- 虛影照 Entry.sprite 查圖
+    spriteMap.roofs_t_0 = sprite("roofs_t_0", 9001)
     cur:areaShow({ cells = { { x = 5, y = 5, z = 1, good = true }, { x = 5, y = 5, z = 1, good = true, spr = "roofs_t_0", bare = true } },
         lines = { "a", { "w", "warning" }, "h" } }, 5, 5, 5, 5, 0)
+    spriteMap.roofs_t_0 = keepRoofSpr
     local g = cur.g
     check(g.spr[1] == nil and g.fa[1] > 0 and g.spr[2] and g.spr[2].name == "roofs_t_0" and g.fa[2] == 0
         and cur.src[2] == textC and cur.src[3] == "w" and cur.src[4] == warnC and cur.src[6] == mutedC,
@@ -38858,6 +38874,226 @@ print("情境：旁邊的箱子取料——同層 3×3、走得到、沒上鎖�
     check(tS < 50 and tP < 50, "9 格放滿容器：摘要與 plan 各一次在 50 ms 內（harness）")
 
     sendRemoveItemFromContainer, sendItemStats, print, buildUtil.useDrainable = realRemove, realStats, realPrint, realUse
+    spriteMap, spriteOrder = realMap, realOrder
+end)()
+
+print("情境（RevB 1130）：管理頁照位元組算容量、完整圖名照伺服器驗；屋頂一鍵只蓋那一張；滿額換樓板；停用的舊樓板照樣換；"
+    .. "地下室挖不了不教挖；屋頂虛影查圖；平面圖寫世界樓層")
+;(function()
+    local B = MinidoracatBuilder
+    local Policy, Admin, Plan = B.Policy, B.Admin, B.Plan
+    local realMap, realOrder = spriteMap, spriteOrder
+    local real = { text = getText, spec = getSpecificPlayer, cell = getCell, sprite = getSprite, core = getCore,
+        sbo = getSandboxOptions, client = isClient, bytes = Policy.bytes, validate = Policy.validate, why = Entry.why,
+        toast = B.Messages.toast, PM = B.PlanMode, PP = B.PlanPanel, state = B.Runner.state, bdOn = B.Basement.bdOn,
+        dts = sb.DisabledTilesets }
+    local wall = sprite("rb_wall_01_1", 9201, { flags = { "WallN" }, keys = { WallN = "" } })
+    local fA = sprite("rb_floor_01_0", 9202, { flags = { "solidfloor" } })
+    local fB = sprite("rc_floor_01_0", 9203, { flags = { "solidfloor" } })
+    world({ wall, fA, fB })
+    getText = function(k, ...) return table.concat({ k, ... }, "|") end
+
+    -- R5b：沙盒字串照 UTF-8 位元組擋（Kahlua 的 # 數字元，中文一字 3 位元組；這裡的 Lua # 本來就是位元組，用替身分開兩者）
+    local MARK = "中文說明"
+    Policy.bytes = function(s) return s == MARK and Admin.MAX_STRING + 1 or #s end
+    isClient = function() return false end
+    getSandboxOptions = function() return { getOptionByName = function() return nil end } end
+    local okL, eL, kL = Admin.apply({ rules = { AdminKinds = MARK } })
+    check(okL == false and eL == "TOO_LONG" and kL == "AdminKinds",
+        "RevB 1130 管理頁：字串超過 32000 位元組（字元數沒超過）回 TOO_LONG、不送（" .. tostring(eL) .. "）")
+    local ui = { Text = { fit = function(s) return s end, wrap = function(s) return { s } end } }
+    local p = setmetatable({ UI = ui, colors = setmetatable({}, { __index = function() return {} end }), font = 0, fh = 16,
+        innerW = 400, curs = {}, modeOpts = {}, editable = function() return true end }, Admin.Panel)
+    for _, m in ipairs({ "rebuild", "syncControls", "setStatus", "buildEditor", "syncItems", "checkItem", "noteItems" }) do
+        p[m] = function() end
+    end
+    p.base = { raw = { Items = "rb_wall_01_1|admin;" }, items = { rb_wall_01_1 = "rb_wall_01_1|admin" }, bad = {} }
+    p.edit = { kinds = {}, sources = {}, tilesets = {}, items = { rb_wall_01_1 = "rb_wall_01_1|admin|Woodwork:3" }, rules = {} }
+    Policy.bytes = function(s) return #s * 3 end
+    check(p:itemsLeft() == Policy.MAX - (19 * 3 + (29 * 3 + 1) - (18 * 3 + 1)),
+        "RevB 1130 管理頁：逐項剩餘容量照位元組算（底稿與改到的筆都是）（" .. p:itemsLeft() .. "）")
+    Policy.bytes = real.bytes
+
+    -- R17：搜尋框每打一字重列，同一筆字串只驗一次；重讀沙盒後重驗
+    local whyN = 0
+    p.itemWhy = function() whyN = whyN + 1 return nil, { kind = "wall" } end
+    p.itemSummary = function() return "" end
+    local filter = "zz"
+    p.itemList, p.itemFilter = { setItems = function() end }, { getText = function() return filter end }
+    p.findSprites = function() return {} end
+    p:buildItems()
+    filter = "zzz"
+    p:buildItems()
+    local once = whyN == 1
+    p.whyMemo = nil -- reload 清掉
+    p:buildItems()
+    check(once and whyN == 2, "RevB 1130 管理頁：逐項清單重列時同一筆只驗一次，重讀後再驗（" .. whyN .. "）")
+    p.itemWhy, p.itemSummary, p.findSprites, p.itemList = nil, nil, nil, nil
+
+    -- R8b：完整圖名照 Policy.validate（伺服器同一套）：驗不過（例：多格家具的非原點片）不列、打開是壞的那筆
+    p.base.items, p.edit.items, p.curs = {}, {}, {}
+    Policy.validate = function(rec)
+        if rec.name == "rb_wall_01_1" then return false, "NAME" end
+        return real.validate(rec)
+    end
+    local found = p:findSprites("rb_wall_01_1")
+    p:openItem("rb_wall_01_1")
+    local blocked = #found == 0 and p.cur.broken == "rb_wall_01_1" and p.cur.kind == nil
+    Policy.validate = real.validate
+    p.curs = {}
+    local found2 = p:findSprites("rb_wall_01_1")
+    p:openItem("rb_wall_01_1")
+    check(blocked and #found2 == 1 and p.cur.broken == nil and p.cur.kind == "wall",
+        "RevB 1130 管理頁：伺服器驗不過的完整圖名不列、打開只能刪；驗得過的照常列、照常編")
+
+    -- R7：屋頂一鍵「照圖蓋」只蓋放開時那張、那個版本；照圖蓋已在跑不叫 onGo（會變成暫停）
+    local RP, Roof = B.RoofPanel, B.Roof
+    local keepRoof, keepSt, keepPanel = { Roof.shapes, Roof.layout }, {}, RP.panel
+    for k, v in pairs(RP.st) do keepSt[k] = v end
+    getSpecificPlayer = function() return { getZ = function() return 0 end } end
+    getCell = function() return { getGridSquare = function() return nil end } end
+    Roof.shapes = function() return { { id = "flat", dirs = {} } } end
+    Roof.layout = function(_, _, _, x1, y1, _, _, z) return { { id = "roofs_t_0", cells = { { x1, y1, z } } } }, nil end
+    local pm = { on = false, p = { n = 0, rev = 0 } }
+    B.PlanMode = { addMany = function() pm.p.n = pm.p.n + 1 return 1 end, planning = function() return pm.on end,
+        level = function() return 0 end, setLevel = function() end, toggle = function() pm.on = true return true end,
+        plan = function() return pm.p end, stopEdit = function() pm.on = false return true end,
+        askFinish = function() pm.on = false return true end }
+    local goes, closed, status = 0, false, nil
+    B.PlanPanel = { onGo = function() goes = goes + 1 return nil end }
+    B.Messages.toast = function() end
+    RP.panel = { setStatus = function(_, text, warn, ...)
+        local a = ...
+        status = text and { text = text, warn = warn, a = a } or nil
+    end, win = { close = function() closed = true end } }
+    local st = RP.st
+    local function press(change)
+        pm.on, pm.p, goes, closed, status = false, { n = 0, rev = 0 }, 0, false, nil
+        st.pn, st.set, st.shape, st.dir, st.own, st.pend = 0, { ts = "roofs_t", base = 0, fam = "30" }, "flat", nil, nil, nil
+        RP.release(20, 20, 20, 20)
+        local btn = status and status.a
+        change()
+        if btn then btn[2]() end
+        return btn ~= nil
+    end
+    local swapped = press(function() pm.p = { n = 3, rev = 9 } end)
+    local gone = goes == 0 and not closed and status.text == "IGUI_MBLD_Run_PLAN_GONE" and status.warn == true and status.a == nil
+    local edited = press(function() pm.p.rev = pm.p.rev + 1 end)
+    gone = gone and goes == 0 and status.text == "IGUI_MBLD_Run_PLAN_GONE" and status.a == nil
+    local busy = press(function() B.Runner.state = function() return "build" end end)
+    busy = busy and goes == 0 and not closed and status.text == "IGUI_MBLD_Plan_Start_BUSY" and status.a == nil
+    local paused = press(function() B.Runner.state = function() return "paused" end end)
+    paused = paused and goes == 1 and closed
+    B.Runner.state = real.state
+    check(swapped and edited and gone and busy and paused,
+        "RevB 1130 屋頂一鍵：地上換了別張或改過再按 → 不開始、說藍圖換了、收掉這一鍵；照圖蓋在跑時按 → 不暫停、說已經在蓋；暫停中照常開始")
+    Roof.shapes, Roof.layout, RP.panel = keepRoof[1], keepRoof[2], keepPanel
+    for k in pairs(RP.st) do RP.st[k] = nil end
+    for k, v in pairs(keepSt) do RP.st[k] = v end
+    B.PlanMode, B.PlanPanel, B.Messages.toast = real.PM, real.PP, real.toast
+
+    -- R10、R11：滿 4096 片時原地換樓板（先拿掉舊的再加，算一步）；停用的舊樓板照樣認得、照樣換掉
+    local PM = B.PlanMode
+    local toasts = {}
+    B.Messages.toast = function(_, t) toasts[#toasts + 1] = t end
+    getSpecificPlayer = function() return { getX = function() return 100 end, getY = function() return 100 end, getZ = function() return 0 end } end
+    getCell = function() return { getGridSquare = function() return nil end, getDrag = function() return nil end, setDrag = function() end } end
+    if PM.state() ~= "none" then PM.clear() end
+    local okT = PM.toggle(0)
+    local plan = PM.plan()
+    local fi = Plan.item(plan, "rb_floor_01_0")
+    for y = 0, 63 do for x = 0, 63 do Plan.add(plan, x, y, 0, 0, 0, fi) end end
+    sb.DisabledTilesets = "rb_floor_01" -- 舊樓板後來被管理員停用
+    local okF = PM.addCells(0, "rc_floor_01_0", { { 105, 105, 0, 0 } })
+    local top = Plan.at(plan, 5, 5, 0)
+    local swapOk = okT and okF == true and plan.n == 4096 and #top == 1 and plan.items[top[1].it].id == "rc_floor_01_0"
+        and toasts[#toasts] == "IGUI_MBLD_PlanFloorSwap|1"
+    local undoOk = PM.undo() and plan.n == 4096 and plan.items[Plan.at(plan, 5, 5, 0)[1].it].id == "rb_floor_01_0"
+    local okW, whyW = PM.addCells(0, "rb_wall_01_1", { { 105, 105, 0, 0 } })
+    check(swapOk and undoOk and okW == nil and whyW == "FULL" and plan.n == 4096,
+        "RevB 1130 規劃：滿 4096 片時新樓板原地換掉同格的舊樓板（舊的被停用也認得），一步、上一步整個回來；別的項目照樣 FULL")
+    sb.DisabledTilesets = real.dts
+    -- 小藍圖：停用的舊樓板照樣被新樓板換掉（不是滿額的路徑）
+    local list = {}
+    Plan.each(plan, function(q) list[#list + 1] = q end)
+    Plan.remove(plan, list)
+    Plan.add(plan, 1, 1, 0, 0, 0, fi)
+    sb.DisabledTilesets = "rb_floor_01"
+    PM.addCells(0, "rc_floor_01_0", { { 101, 101, 0, 0 } })
+    local one = Plan.at(plan, 1, 1, 0)
+    check(plan.n == 1 and #one == 1 and plan.items[one[1].it].id == "rc_floor_01_0",
+        "RevB 1130 規劃：管理員停用了舊樓板之後在同格排新樓板，舊的照樣被換掉（不會同格兩種樓板）")
+    sb.DisabledTilesets = real.dts
+    list = {}
+    Plan.each(plan, function(q) list[#list + 1] = q end)
+    Plan.remove(plan, list)
+    PM.stopEdit() -- 空的、沒存過：直接丟掉
+    B.Messages.toast = real.toast
+
+    -- R12：地下格教「挖一格收進來」只在挖得了時說；裝了 Basement Building、挖掘關掉時改說為什麼挖不了
+    local Indoor = B.Indoor
+    local function has(L, key)
+        for _, l in ipairs(L) do if l.s == key then return l.tone end end
+        return nil
+    end
+    B.Basement.bdOn = true
+    local Lbd = Indoor.lines({ under = "adopt" })
+    B.Basement.bdOn = false
+    Entry.why = function(n, ...) if n == Entry.DIG_CELL then return "DISABLED_KIND", "dig" end return real.why(n, ...) end
+    local Loff = Indoor.lines({ under = "adopt" })
+    Entry.why = function(n, ...) if n == Entry.DIG_CELL then return nil end return real.why(n, ...) end
+    local Lok = Indoor.lines({ under = "adopt" })
+    Entry.why, B.Basement.bdOn = real.why, real.bdOn
+    check(has(Lbd, "IGUI_MBLD_Indoor_UnderNot") == "bad" and not has(Lbd, "IGUI_MBLD_Indoor_UnderAdopt|" .. B.Basement.MAX)
+        and has(Lbd, "IGUI_MBLD_Refuse_DIG_BD") == "note" and not has(Loff, "IGUI_MBLD_Indoor_UnderAdopt|" .. B.Basement.MAX)
+        and has(Loff, "IGUI_MBLD_Refuse_DISABLED") == "note" and has(Lok, "IGUI_MBLD_Indoor_UnderAdopt|" .. B.Basement.MAX) == "note",
+        "RevB 1130 室內檢查（地下）：裝了 Basement Building 或挖掘關掉時不教挖一格、說為什麼挖不了；挖得了照常教")
+
+    -- R13：屋頂虛影照 Entry.sprite 查圖，不叫全域 getSprite
+    local Cursor = B.Cursor
+    getSprite = function() error("getSprite") end
+    getCore = function()
+        local col = { getR = function() return 1 end, getG = function() return 1 end, getB = function() return 1 end }
+        return { getGoodHighlitedColor = function() return col end, getBadHighlitedColor = function() return col end }
+    end
+    spriteMap.roofs_t_0 = sprite("roofs_t_0", 9204)
+    local cur = setmetatable({ colors = { warning = {}, text = {}, textMuted = {} } }, { __index = Cursor })
+    local okC = pcall(cur.areaShow, cur, { cells = { { x = 5, y = 5, z = 1, good = true, spr = "roofs_t_0", bare = true } }, lines = { "a" } },
+        5, 5, 5, 5, 0)
+    check(okC and cur.g.spr[1] == spriteMap.roofs_t_0, "RevB 1130 屋頂虛影：照 Entry.sprite 查圖（不叫全域 getSprite）")
+
+    -- R16：平面圖已定位時寫世界樓層（地下層照 Messages.floor），沒定位寫藍圖裡第幾層
+    local P, L = B.PlanPanel, B.PlanLibrary
+    local keepGrid, keepSet = P.grid, L.setLines
+    local shown
+    P.grid = function() return {} end
+    L.setLines = function(_, lines) shown = lines[1][1] end
+    local mp = Plan.new("m")
+    local mi = Plan.item(mp, "rb_wall_01_1")
+    Plan.add(mp, 0, 0, 0, 0, 0, mi)
+    Plan.add(mp, 0, 0, 1, 0, 0, mi)
+    local origin = { 10, 10, -1 }
+    B.PlanMode = { plan = function() return mp end, origin = function() return origin[1], origin[2], origin[3] end,
+        level = function() return -1 end }
+    local btn = { setEnabled = function() end }
+    local view = setmetatable({ upBtn = btn, downBtn = btn, levelText = {} }, HARNESS_PLANPANEL)
+    view:refreshMap()
+    local under = shown
+    origin = { 10, 10, 2 }
+    view.z = 1
+    view:refreshMap()
+    local up = shown
+    origin = {}
+    view.z = 1
+    view:refreshMap()
+    check(under == "IGUI_MBLD_Plan_LevelAt|IGUI_MBLD_FloorUnder|1|IGUI_MBLD_FloorUnder|1|IGUI_MBLD_PlanFloor|1"
+        and up == "IGUI_MBLD_Plan_LevelAt|IGUI_MBLD_PlanFloor|4|IGUI_MBLD_PlanFloor|3|IGUI_MBLD_PlanFloor|4"
+        and shown == "IGUI_MBLD_Plan_Level|2|2",
+        "RevB 1130 平面圖：已定位寫世界樓層（地下 1 層、4 樓），擺放中沒原點寫藍圖第幾層（" .. tostring(under) .. "）")
+    P.grid, L.setLines, B.PlanMode = keepGrid, keepSet, real.PM
+
+    getText, getSpecificPlayer, getCell, getSprite, getCore = real.text, real.spec, real.cell, real.sprite, real.core
+    getSandboxOptions, isClient = real.sbo, real.client
     spriteMap, spriteOrder = realMap, realOrder
 end)()
 

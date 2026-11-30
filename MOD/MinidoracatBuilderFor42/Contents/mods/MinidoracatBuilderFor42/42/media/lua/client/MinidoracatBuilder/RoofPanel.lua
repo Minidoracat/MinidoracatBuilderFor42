@@ -313,8 +313,11 @@ function RP.release(x1, y1, x2, y2, ...)
     end
     if st.own and before == 0 and PM.stopEdit() then
         st.own = nil
+        -- 這一鍵只蓋這次排的這張：記下藍圖與它的版本，按下時換了、改過就不蓋（RP.go）
+        local want = PM.plan()
+        want = { want, want and want.rev }
         status(player, getText("IGUI_MBLD_Roof_Queued", tostring(n)), false,
-            { getText("IGUI_MBLD_Plan_Go"), function() RP.go() end })
+            { getText("IGUI_MBLD_Plan_Go"), function() RP.go(want) end })
     elseif st.own and before > 0 and PM.askFinish() then
         -- 藍圖原本就有別的片：不給一鍵（會連舊的一起蓋），結束規劃、打開藍圖總覽（存過的檔先問覆寫或另存）
         st.own = nil
@@ -347,13 +350,23 @@ function RP.resolve(z)
     return RP.release(p[1], p[2], p[3], p[4], z == p.z)
 end
 
--- 「照圖蓋」一鍵（藍圖原本是空的、助手自己開的規劃已結束）：開始了就收起面板，開始不了把原因寫在面板上
-function RP.go()
-    local st, P = RP.st, B.PlanPanel
+-- 「照圖蓋」一鍵（藍圖原本是空的、助手自己開的規劃已結束）：開始了就收起面板，開始不了把原因寫在面板上。
+-- want＝放開時記下的 { 藍圖, 版本 }（用 ... 收）：按下時地上換了別張或改過，或照圖蓋已在跑（P.onGo 會變成暫停），
+-- 不叫 P.onGo、收掉這一鍵、說原因
+function RP.go(...)
+    local want = ...
+    local st, P, PM, R = RP.st, B.PlanPanel, B.PlanMode, B.Runner
+    local player = getSpecificPlayer(st.pn or 0)
+    local plan = PM and PM.plan and PM.plan()
+    if want and (plan ~= want[1] or not plan or plan.rev ~= want[2]) then
+        return status(player, getText("IGUI_MBLD_Run_PLAN_GONE"), true)
+    end
+    local rs = R and R.state and R.state()
+    if rs == "pick" or rs == "build" or rs == "fetch" then return status(player, getText("IGUI_MBLD_Plan_Start_BUSY"), true) end
     local why = getText("IGUI_MBLD_Lib_NoPlanMode")
     if P and P.onGo then why = P.onGo(st.pn or 0) end
     if why then
-        return status(getSpecificPlayer(st.pn or 0), why, true, { getText("IGUI_MBLD_Plan_Go"), function() RP.go() end })
+        return status(player, why, true, { getText("IGUI_MBLD_Plan_Go"), function() RP.go(want) end })
     end
     if RP.panel then RP.panel.win:close() end
 end

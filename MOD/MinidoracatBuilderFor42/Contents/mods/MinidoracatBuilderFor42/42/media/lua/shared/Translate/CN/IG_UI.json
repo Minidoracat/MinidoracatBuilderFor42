@@ -199,6 +199,7 @@
   "IGUI_MBLD_Plan_Up": "上一层",
   "IGUI_MBLD_Plan_Down": "下一层",
   "IGUI_MBLD_Plan_Level": "%1 楼（这张蓝图 1～%2 楼）",
+  "IGUI_MBLD_Plan_LevelAt": "%1（这张蓝图 %2～%3）",
   "IGUI_MBLD_Plan_Cell": "第 %1 列第 %2 行：%3 块。按 A 查看位置。",
   "IGUI_MBLD_Plan_ColItem": "材料",
   "IGUI_MBLD_Plan_ColNeed": "需要",

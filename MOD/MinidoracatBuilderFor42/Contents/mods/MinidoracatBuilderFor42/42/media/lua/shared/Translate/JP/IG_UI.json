@@ -199,6 +199,7 @@
   "IGUI_MBLD_Plan_Up": "上の階",
   "IGUI_MBLD_Plan_Down": "下の階",
   "IGUI_MBLD_Plan_Level": "%1 階（この設計図は 1～%2 階）",
+  "IGUI_MBLD_Plan_LevelAt": "%1（この設計図は %2～%3）",
   "IGUI_MBLD_Plan_Cell": "%1 列目、%2 行目：%3 個。A で場所を表示します。",
   "IGUI_MBLD_Plan_ColItem": "材料",
   "IGUI_MBLD_Plan_ColNeed": "必要",

@@ -127,15 +127,7 @@ local function limitWhy(n, x0, y0, z0, x1, y1, z1)
     return nil
 end
 
--- 這幾格（世界座標 { x, y, z, d }）能不能加進藍圖：回 nil，或 DIG（挖地下室的項目不進藍圖）／FULL／TOO_WIDE／TOO_HIGH
--- （超出上限）。重複的片不算
-function PM.overflow(plan, cells, id, o)
-    if B.Rules.DIG[id] then return "DIG" end
-    local x0, y0, z0, x1, y1, z1 = Plan.bounds(plan)
-    return limitWhy(tally(plan, cells, id, o, plan.n, x0, y0, z0, x1, y1, z1))
-end
-
--- 樓板（Entry 種類 floor 的圖塊項目）照朝向佔的格子（相對錨點，同 Runner.footOf）；不是樓板回 nil。給 Plan.oneFloor。
+-- 樓板（圖本身分類是 floor 的圖塊項目）照朝向佔的格子（相對錨點，同 Runner.footOf）；不是樓板回 nil。給 Plan.oneFloor。
 -- 每次叫都新開一份記憶（目錄、沙盒會變）
 local ONE_CELL = { { 0, 0, 0 } }
 local function floorSlots()
@@ -145,8 +137,12 @@ local function floorSlots()
         if type(id) ~= "string" then return nil end
         local byD = seen[id]
         if byD == nil then
-            local e = tileEntry(id)
-            byD = e and e.kind == "floor" and { e = e } or false
+            -- 照圖本身認（不經 Entry.resolve）：管理員後來停用的舊樓板照樣認得，新樓板才換得掉它
+            local spr = Entry.sprite(id)
+            B.Rules.ensure()
+            local tileset, num = id:match("^(.*)_(%d+)$")
+            byD = spr and B.Rules.classify(spr) == "floor"
+                and { e = { name = id, spr = spr, kind = "floor", tileset = tileset, num = tonumber(num) } } or false
             seen[id] = byD
         end
         if not byD then return nil end
@@ -160,9 +156,45 @@ local function floorSlots()
     end
 end
 
--- 同一格同一層只留一片樓板（Plan.oneFloor）：fresh＝這一步新加或搬來的片，nil＝整張照片的順序。拿掉了就說一聲。回拿掉幾片
-local function oneFloor(plan, fresh)
-    local n = Plan.oneFloor(plan, floorSlots(), fresh)
+-- 這幾格（世界座標 { x, y, z, d }）的新樓板會換掉的現有片（同 Plan.oneFloor：佔到同一格的先排樓板）。不是樓板回空表
+local function replacedFloors(plan, cells, id, o)
+    local slotOf, item, out, taken = floorSlots(), { id = id }, {}, {}
+    local entry, last, d = tileEntry(id), nil, nil
+    for _, c in ipairs(cells) do
+        local x, y, z = c[1] - plan.ox, c[2] - plan.oy, c[3] - plan.oz
+        if c[4] ~= last then last, d = c[4], canon(entry, c[4]) end
+        local f = slotOf({ d = d }, item)
+        if not f then return out end
+        if not dupOf(plan, x, y, z, d, o, id) then
+            for _, s in ipairs(f) do taken[(x + s[1]) .. "," .. (y + s[2]) .. "," .. (z + s[3])] = true end
+        end
+    end
+    Plan.each(plan, function(p)
+        for _, s in ipairs(slotOf(p, plan.items[p.it]) or {}) do
+            if taken[(p.x + s[1]) .. "," .. (p.y + s[2]) .. "," .. (p.z + s[3])] then
+                out[#out + 1] = p
+                break
+            end
+        end
+    end)
+    return out
+end
+
+-- 這幾格（世界座標 { x, y, z, d }）能不能加進藍圖：回 nil，或 DIG（挖地下室的項目不進藍圖）／FULL／TOO_WIDE／TOO_HIGH
+-- （超出上限）。重複的片不算；滿額時新樓板原地換掉的舊樓板先扣掉（record 會先拿掉它們）
+function PM.overflow(plan, cells, id, o)
+    if B.Rules.DIG[id] then return "DIG" end
+    local x0, y0, z0, x1, y1, z1 = Plan.bounds(plan)
+    local n
+    n, x0, y0, z0, x1, y1, z1 = tally(plan, cells, id, o, plan.n, x0, y0, z0, x1, y1, z1)
+    if n > Plan.MAX_PIECES then n = n - #replacedFloors(plan, cells, id, o) end
+    return limitWhy(n, x0, y0, z0, x1, y1, z1)
+end
+
+-- 同一格同一層只留一片樓板（Plan.oneFloor）：fresh＝這一步新加或搬來的片，nil＝整張照片的順序。拿掉了就說一聲
+-- （第 3 個參數選用：這一步先拿掉的樓板片數，一起說）。回拿掉幾片
+local function oneFloor(plan, fresh, ...)
+    local n = Plan.oneFloor(plan, floorSlots(), fresh) + (... or 0)
     if n > 0 then say(getText("IGUI_MBLD_PlanFloorSwap", tostring(n))) end
     return n
 end
@@ -200,8 +232,10 @@ local function record(id, cells, o)
     local why = PM.overflow(plan, cells, id, o)
     if why then return nil, why end
     Plan.begin(plan)
+    -- 滿額時 Plan.add 照現有片數擋：會被新樓板換掉的先拿掉（同一步），才加得進去
+    local swapped = plan.n + #cells > Plan.MAX_PIECES and Plan.remove(plan, replacedFloors(plan, cells, id, o)) or 0
     local added = addGroup(plan, id, cells, o)
-    oneFloor(plan, added)
+    oneFloor(plan, added, swapped)
     Plan.commit(plan)
     fire()
     return #added

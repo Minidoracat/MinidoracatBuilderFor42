@@ -199,6 +199,7 @@
   "IGUI_MBLD_Plan_Up": "Üst kat",
   "IGUI_MBLD_Plan_Down": "Alt kat",
   "IGUI_MBLD_Plan_Level": "Seviye %1 (bu plan: seviye 1–%2)",
+  "IGUI_MBLD_Plan_LevelAt": "%1 (bu plan: %2–%3)",
   "IGUI_MBLD_Plan_Cell": "Sütun %1, satır %2: %3 parça. Göstermek için A'ya bas.",
   "IGUI_MBLD_Plan_ColItem": "Malzeme",
   "IGUI_MBLD_Plan_ColNeed": "Gerek",

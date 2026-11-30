@@ -1202,7 +1202,7 @@ function Cursor:areaShow(res, x1, y1, x2, y2, z)
         if skip == nil then skip = c[4] end
         seen[B.Place.key(x, y, cz)] = true
         if c.good then
-            ghost(g, x, y, cz, c.spr and getSprite(c.spr) or nil, 0, WHITE, good)
+            ghost(g, x, y, cz, c.spr and Entry.sprite(c.spr) or nil, 0, WHITE, good)
             if c.bare then g.fa[g.n] = 0 end
         elseif not skip then
             ghost(g, x, y, cz, nil, 0, WHITE, bad)
