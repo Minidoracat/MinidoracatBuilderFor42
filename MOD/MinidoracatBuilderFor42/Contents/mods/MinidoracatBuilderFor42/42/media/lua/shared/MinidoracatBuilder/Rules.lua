@@ -275,6 +275,18 @@ end
 -- 獨立物件、不佔格邊、不擋路、本工具拆除照退。不當柱子：柱子擋斜走、算轉角（Place 的 thumpable）。同一組其他圖不動
 local DETAIL_POST = {}
 for i = 0, 7 do DETAIL_POST["walls_detailing_02_" .. i] = true end
+-- 礦脈與燧石、石灰岩巨石：原版照 CustomName 當成礦（IsoObject.isOre，IsoObject.java:6815-6823），十字鎬敲得出礦石與
+-- 石工經驗（ISPickAxeGroundCoverItem.lua:70-143），收什麼料都換得到，所以不列
+local ORE = { "ironOre", "copperOre", "FlintBoulder", "LimestoneBoulder" }
+local function isOre(p)
+    local cn = p:get("CustomName")
+    if not cn then return false end
+    for _, s in ipairs(ORE) do
+        if cn:find(s, 1, true) then return true end
+    end
+    return false
+end
+
 -- 前面的種類都不符時：掛牆物、窗上物件、地面覆蓋、牆面疊圖、附著物、實心物件、疊圖、柱子；都不符就不列
 local function decor(name, p, mt)
     if mt == "WallObject" or p:has(WallOverlay) then return "wallObject" end
@@ -290,6 +302,8 @@ local function decor(name, p, mt)
     end
     if p:has("BlocksPlacement") or p:has(solid) or p:has(solidtrans) then
         if stackReplaced(p) then return nil, "STACK" end
+        -- shortcut: 只在實心分支查（現有 34 張都在這），出現能搬的礦石圖時搬到 kindOfProps 開頭
+        if isOre(p) then return nil, "LUA" end
         return "solid"
     end
     if p:has("TileOverlay") or DETAIL_POST[name] then return "overlay" end

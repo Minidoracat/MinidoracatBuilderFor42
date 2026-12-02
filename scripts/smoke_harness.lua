@@ -1264,7 +1264,7 @@ c = cost("wall", { keys = { MaterialType = "Brick" } })
 check(c.items["Base.ClayBrick"] == 4 and c.items["Base.Plank"] == nil and c.tools[1] == "MASONS_TROWEL", "磚牆：黏土磚 4、抹刀")
 c = cost("wall", { keys = { MaterialType = "Metal_Large" } })
 check(c.items["Base.MetalBar"] == 3 and c.items["Base.SmallSheetMetal"] == 3 and #c.tools == 2, "金屬牆：鐵條＋金屬片、噴燈與面罩")
-c = cost("floor", { keys = { MaterialType = "Gravel" } })
+c = cost("floor", { keys = { FootstepMaterial = "Gravel" } }) -- 原版天然地面只在腳步聲寫材質，沒有 MaterialType
 check(c.items["Base.Gravelbag"] == 1 and #c.tools == 0, "碎石地板：一袋碎石、不用工具")
 c = cost("door", { keys = { MaterialType = "Brick" } })
 check(c.items["Base.Hinge"] == 2 and c.tools[1] == "HAMMER", "磚造門沒有對應配方：照木門")
@@ -38686,9 +38686,9 @@ print("情境（1130 #7、#8）：沒寫 MaterialType 的照主材料 Material �
         and skill("solid", "test_01_1", mat("Brick")):sub(1, 7) == "Masonry" and skill("fence", "test_01_2", mat("Stone")):sub(1, 7) == "Masonry",
         "沒寫 MaterialType：主材料 Metal* 歸金屬（焊接）、Brick／Stone 歸磚石（石工）")
     check(skill("fence", "test_01_3", mat("Wood", "Screws")) == "Woodwork3" and skill("fence", "test_01_4", mat("Wood", "MetalBars")) == "Woodwork3"
-        and skill("fence", "test_01_5", { keys = { MaterialType = "Wood", Material = "MetalBars" } }) == "Woodwork3"
+        and skill("fence", "test_01_5", { keys = { MaterialType = "Wood", Material = "MetalBars" } }) == "MetalWelding3"
         and skill("fence", "test_01_6", mat("Steel")) == "Woodwork3",
-        "反面：Material2 不看、MaterialType 優先、Steel（原版拆解用螺絲起子）照木頭")
+        "反面：Material2 不看、Steel（原版拆解用螺絲起子）照木頭；主材料是金屬的蓋過 MaterialType（1202：照實際收的料）")
 
     -- 粗圓木柵欄：圓木 2、不要工具、不要技能；同一組的柱 _119 不在名單
     local lf = c("fence", "crafted_04_114", mat("Wood", "Screws"))
@@ -40110,6 +40110,85 @@ print("情境：1130 RevA 第 2 輪——全新要看工具頭與鋒利度、佔
     local w9 = copy(S9)
     Materials.take(w9, { items = {}, uses = { [TORCH] = 3 }, tools = {} })
     check(rawget(S9.per, TORCH) == nil and w9.uses[TORCH] == 7, "RevA 1130 只扣耗材：不查一件全新的次數，照扣 3 次")
+end)()
+
+print("情境（1202 材料檢視）：礦脈巨石不列、天然地面整袋收拆了不退、金屬足音地板、硬核技能照主材料")
+;(function()
+    local function spr(name, o) return sprite(name, 4200, o) end
+    local function only(items, want)
+        for ft, n in pairs(items) do if want[ft] ~= n then return false end end
+        for ft, n in pairs(want) do if items[ft] ~= n then return false end end
+        return true
+    end
+    local function skill(kind, name, o) local p, lv = Cost.skillOf(kind, spr(name, o)) return tostring(p) .. tostring(lv) end
+    local function tools(c) return table.concat(c.tools, "+") end
+
+    -- 礦脈與巨石：原版照 CustomName 當成礦（IsoObject.isOre），不列；一般巨石照舊是實心物件
+    local ores = true
+    for i, cn in ipairs({ "ironOreSmall", "copperOreLarge", "FlintBoulderMedium", "LimestoneBoulder" }) do
+        local k, why = Rules.classify(spr("ore_01_" .. i, { keys = { CustomName = cn, BlocksPlacement = "" } }))
+        ores = ores and k == nil and why == "LUA"
+    end
+    check(ores and Rules.classify(spr("ore_01_9", { keys = { CustomName = "Boulder", BlocksPlacement = "" } })) == "solid",
+        "礦脈、燧石與石灰岩巨石：不列（原因 LUA）；一般巨石照舊是實心物件")
+
+    -- 天然地面：腳步聲 Dirt／Grass／Sand／Gravel、黏土地 FloorMaterial=Clay
+    local function fl(o, m) return Cost.of("floor", spr("nat_01_0", o), m) end
+    local ground = true
+    for fm, bag in pairs({ Dirt = "Base.Dirtbag", Grass = "Base.Dirtbag", Sand = "Base.Sandbag", Gravel = "Base.Gravelbag" }) do
+        local o = { keys = { FootstepMaterial = fm } }
+        local c = fl(o)
+        ground = ground and only(c.items, { [bag] = 1 }) and only(c.fee, { [bag] = 1 }) and #c.tools == 0
+            and next(Cost.xp({ c }, player())) == nil and Cost.skillOf("floor", spr("nat_01_0", o)) == nil
+    end
+    check(ground, "天然地面：一整袋、全記在 fee（地板帳本與 buildMaterials 都不退）、不用工具、沒有經驗、硬核不要求技能")
+    local clay = { keys = { FloorMaterial = "Clay" } }
+    check(only(fl(clay).items, { ["Base.Claybag"] = 1 }) and only(fl(clay, 0).items, { ["Base.Claybag"] = 1 })
+        and only(fl(clay, 0.5).items, { ["Base.Claybag"] = 1 }) and only(fl(clay, 0).fee, { ["Base.Claybag"] = 1 })
+        and only(fl({ keys = { FootstepMaterial = "Dirt" } }, 0).items, { ["Base.Dirtbag"] = 1 }),
+        "黏土地板收一袋黏土；倍率 0、0.5 也收 1 袋（黏土地鏟一次就是滿袋，收不到一袋就能刷）")
+
+    -- 金屬格柵地板（腳步聲 Metal）：既有的金屬地板價
+    local metal = { keys = { FootstepMaterial = "Metal" } }
+    local mf = fl(metal)
+    sb.RecipeMaterials = true
+    local mfHard = fl(metal)
+    sb.RecipeMaterials = nil
+    check(only(mf.items, { ["Base.SmallSheetMetal"] = 1 }) and tools(mf) == "BLOW_TORCH+WELDING_MASK" and next(mf.fee) == nil
+        and only(mfHard.uses, { [Cost.TORCH] = 1, [Cost.RODS] = 1 }) and Cost.skillOf("floor", spr("nat_01_0", metal)) == nil,
+        "金屬格柵地板：小金屬片 1、噴槍＋面罩、硬核噴槍 1＋焊條 1、拆了照退、不要求技能")
+
+    -- 反面：其他腳步聲照木地板；MaterialType 優先於腳步聲；能撿起的地磚照 TILE_FEE
+    local others = true
+    for _, fm in ipairs({ "Ceramic", "Concrete", "Carpet", "Wood" }) do
+        others = others and only(fl({ keys = { FootstepMaterial = fm } }).items, { ["Base.Plank"] = 1, ["Base.Nails"] = 1 })
+    end
+    local tile = fl({ keys = { FootstepMaterial = "Grass", IsMoveAble = "", MoveType = "FloorTile" } })
+    check(others and only(fl({ keys = { MaterialType = "Brick", FootstepMaterial = "Grass" } }).items, { ["Base.ClayTile"] = 4 })
+        and tile.items["Base.Dirtbag"] == nil and tile.items["Base.Plank"] == 2 and tile.fee["Base.Plank"] == 1,
+        "反面：磁磚、水泥、地毯、木頭腳步聲照木地板；寫了 MaterialType 的照它；能撿起的地磚不改收袋子")
+
+    -- 硬核技能照主材料：原版拆解定義給焊接的（Plumbing）、主材料是金屬的蓋過 MaterialType；磚石家具照石工
+    scrapDefs.Plumbing = { perk = perkObj("MetalWelding"), tools = { "Base.BlowTorch" },
+        returnItems = { { returnItem = "Base.MetalPipe", maxAmount = 2 } } }
+    local fence = { keys = { Material = "MetalPlates", MaterialType = "Concrete" } }
+    local door = { flags = { "doorW" }, keys = { Material = "MetalPlates", MaterialType = "Plastic" } }
+    sb.RecipeMaterials = true
+    local fenceUses = Cost.of("fence", spr("mm_01_1", fence), 1).uses
+    local doorUses = Cost.of("door", spr("mm_01_2", door), 1).uses
+    sb.RecipeMaterials = nil
+    check(skill("furniture", "mm_01_0", { keys = { Material = "Plumbing" } }) == "MetalWelding3"
+        and skill("fence", "mm_01_1", fence) == "MetalWelding3" and only(fenceUses, { [Cost.TORCH] = 2, [Cost.RODS] = 2 })
+        and skill("door", "mm_01_2", door) == "MetalWelding3" and only(doorUses, { [Cost.TORCH] = 4, [Cost.RODS] = 4 })
+        and skill("furniture", "mm_01_3", { keys = { Material = "Stone", PickUpWeight = "400" } }) == "Masonry5"
+        and skill("container", "mm_01_4", { keys = { Material = "Brick", PickUpWeight = "10" } }) == "Masonry1",
+        "硬核：Plumbing 焊接 3；金屬板＋混凝土的柵欄焊接 3、耗材噴槍 2 焊條 2；金屬板＋塑膠的門焊接 3、噴槍 4 焊條 4；"
+        .. "石頭家具石工 5、磚造容器照重量石工 1")
+    check(skill("furniture", "mm_01_5", { keys = { Material = "Electric" } }):sub(1, 8) == "Woodwork"
+        and skill("furniture", "mm_01_6", { keys = { MaterialType = "Stone" } }):sub(1, 8) == "Woodwork"
+        and skill("furniture", "mm_01_7", { keys = { Material = "Mechanical", MaterialType = "Metal" } }) == "MetalWelding3",
+        "反面：電器照木工；只有 MaterialType=Stone、照木頭基本價收的照木工；MaterialType 是金屬的照舊焊接 3")
+    scrapDefs.Plumbing = nil
 end)()
 
 print()

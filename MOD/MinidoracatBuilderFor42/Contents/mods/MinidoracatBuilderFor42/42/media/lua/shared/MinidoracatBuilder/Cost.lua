@@ -73,8 +73,11 @@ local METAL = {
 -- 圓木：原版 LogWall（entities/walls/entity_logwall.txt）圓木 4＋布條或繩子 4（幾種任選一，扣料只認單一物品，不收）、
 -- 不用工具、不要技能。工具照原版拆圓木（Material=Log）的鐵鎚：拆除工具和蓋的時候一樣
 local LOG = { wall = { ["Base.Log"] = 4 } }
--- 土、碎石、沙地板（DirtFloor／GravelFloor／SandFloor，不用工具）
-local GROUND = { Dirt = "Base.Dirtbag", Grass = "Base.Dirtbag", Gravel = "Base.Gravelbag", Sand = "Base.Sandbag" }
+-- 土、草、碎石、沙、黏土地板（DirtFloor／GravelFloor／SandFloor，不用工具）：收一整袋，拆了不退（Cost.of 記在 fee）
+local GROUND = { Dirt = "Base.Dirtbag", Grass = "Base.Dirtbag", Gravel = "Base.Gravelbag", Sand = "Base.Sandbag",
+    Clay = "Base.Claybag" }
+-- 地板的材質多半只寫在腳步聲（FootstepMaterial），沒有 MaterialType；黏土地只有 FloorMaterial=Clay
+local FOOT = { Dirt = "Dirt", Grass = "Grass", Gravel = "Gravel", Sand = "Sand", Metal = "Metal" }
 local TOOLS = { wood = { "HAMMER" }, masonry = { "MASONS_TROWEL" }, metal = { "BLOW_TORCH", "WELDING_MASK" }, ground = {},
     electric = { "SCREWDRIVER" }, cloth = {}, log = { "HAMMER" } }
 local MASONRY_TYPES = { Brick = true, Stone = true, Cinderblock = true, Concrete = true, Ceramic = true }
@@ -272,29 +275,48 @@ local function mark(perkOf, ft, pid)
     end
 end
 
--- MaterialType（撞擊與腳步聲用的材質，iso/enums/MaterialType.java）→ wood／masonry／metal／ground／log；回 族, MaterialType。
--- 先查補表 MATERIAL。同一套的柱子、窗框、門框沒有 MaterialType 時照同一套牆的（Sets.wallMaterial；使用者 2026-11-01 選
--- 兩種模式都照：原版 46 套磚牆、金屬牆的 174 件原本照木頭收）。都沒有時看拆解用的主材料 Material（issue #7：損壞鐵絲網
--- 只寫 Material=MetalBars，照木頭要木工）：名稱帶 Metal 的歸金屬、Brick／Stone 歸磚石，同原版拆解定義的技能
--- （ISMoveableDefinitions：Metal* 全是噴槍＋焊接，Brick 石工）；Material2／3 是螺絲這類次要材料，不看。
+-- 拆解用的主材料 Material 決定的材質：名稱帶 Metal 或原版拆解定義給焊接的（Plumbing、Fridge）歸金屬，Brick／Stone 照名。
+-- 先登記的定義才算（ISMoveableDefinitions.lua:129）；Material2／3 是螺絲這類次要材料，不看
+local function mainMaterial(p)
+    local main = p:get("Material")
+    if not main then return nil end
+    if main == "Brick" or main == "Stone" then return main end
+    if main:find("Metal", 1, true) then return "Metal" end -- SmallMetalPlates 不是 Metal 開頭
+    local defs = ISMoveableDefinitions and ISMoveableDefinitions:getInstance()
+    local def = defs and defs.getScrapDefinition(main)
+    if def and def.perk and tostring(def.perk) == "MetalWelding" then return "Metal" end
+    return nil
+end
+
+-- MaterialType（撞擊與腳步聲用的材質，iso/enums/MaterialType.java）→ wood／masonry／metal／ground／log；
+-- 回 族, MaterialType, byMain（照主材料定的）。先查補表 MATERIAL；再看主材料（mainMaterial）：硬核技能與耗材照實際收的料
+-- （指南「照實際收哪一類材料」；issue #7 損壞鐵絲網原本照木頭要木工），所以蓋過 MaterialType 與同一套繼承。
+-- 都沒有時看 MaterialType；同一套的柱子、窗框、門框沒有 MaterialType 時照同一套牆的（Sets.wallMaterial；使用者
+-- 2026-11-01 選兩種模式都照：原版 46 套磚牆、金屬牆的 174 件原本照木頭收）。地板再看腳步聲（FOOT）、黏土地。
 -- 玻璃照 GLASS 那一種的 as，GLASS 沒有的種類照木頭
 local INHERIT = { post = true, windowFrame = true, doorFrame = true }
 local function family(kind, spr)
     local name = spr:getName()
     local tileset = name and name:match("^(.*)_%d+$")
-    local mt = name and MATERIAL[name] or tileset and MATERIAL[tileset] or spr:getProperties():get("MaterialType")
-    if not mt and INHERIT[kind] then mt = MinidoracatBuilder.Sets.wallMaterial(name) end
-    if not mt then -- SmallMetalPlates 不是 Metal 開頭，一律記成 Metal
-        local main = spr:getProperties():get("Material")
-        if main and main:find("Metal", 1, true) then mt = "Metal" elseif main == "Brick" or main == "Stone" then mt = main end
+    local p = spr:getProperties()
+    local mt = name and MATERIAL[name] or tileset and MATERIAL[tileset]
+    local byMain = false
+    if not mt then
+        mt = mainMaterial(p)
+        byMain = mt ~= nil
     end
-    if not mt then return "wood", nil end
-    if mt == "Glass" and GLASS[kind] then return GLASS[kind].as, mt end
-    if mt == "Log" and LOG[kind] then return "log", mt end
-    if mt:sub(1, 5) == "Metal" then return "metal", mt end
-    if MASONRY_TYPES[mt] then return "masonry", mt end
-    if kind == "floor" and GROUND[mt] then return "ground", mt end
-    return "wood", mt
+    if not mt then mt = p:get("MaterialType") end
+    if not mt and INHERIT[kind] then mt = MinidoracatBuilder.Sets.wallMaterial(name) end
+    if not mt and kind == "floor" then
+        mt = p:get("FloorMaterial") == "Clay" and "Clay" or FOOT[p:get("FootstepMaterial") or ""]
+    end
+    if not mt then return "wood", nil, false end
+    if mt == "Glass" and GLASS[kind] then return GLASS[kind].as, mt, false end
+    if mt == "Log" and LOG[kind] then return "log", mt, false end
+    if mt:sub(1, 5) == "Metal" then return "metal", mt, byMain end
+    if MASONRY_TYPES[mt] then return "masonry", mt, byMain end
+    if kind == "floor" and GROUND[mt] then return "ground", mt, false end
+    return "wood", mt, false
 end
 
 -- 照種類的基本價：回 base, 實際照哪一族收（這個材質沒有對應的配方時照木頭，例：磚造家具）
@@ -319,8 +341,8 @@ local function basePrice(kind, p, fam, mt)
     return WOOD[kind] or SMALL, "wood"
 end
 
--- 硬核「需要技能」：回 技能 ID, 等級；不要求的種類回 nil。照基本價那一族（拆解價的也照它：同一件要的技能不看怎麼收料）。
--- 牆型窗取窗框、窗兩者較高
+-- 硬核「需要技能」：回 技能 ID, 等級；不要求的種類回 nil。照基本價那一族（拆解價的也照它）；主材料定的（family 的
+-- byMain：金屬、磚石做的）照主材料，不因為那一族沒有這種類的基本價改回木頭。牆型窗取窗框、窗兩者較高
 function Cost.skillOf(kind, spr)
     local fx = fixedPrice(kind, spr)
     if fx and fx.rooted then
@@ -330,7 +352,9 @@ function Cost.skillOf(kind, spr)
     end
     if fx then return fx.level and fx.perk, fx.level end
     local p = spr:getProperties()
-    local _, fam = basePrice(kind, p, family(kind, spr))
+    local fam0, mt, byMain = family(kind, spr)
+    local _, fam = basePrice(kind, p, fam0, mt)
+    if byMain then fam = fam0 end
     local lv = SKILL[fam] and SKILL[fam][kind]
     if lv and kind == "window" and MinidoracatBuilder.Rules.framedWindow(spr:getType()) then
         lv = math.max(lv, SKILL[fam].windowFrame or 0)
@@ -463,7 +487,8 @@ function Cost.of(kind, spr, multiplier)
     else
         local base
         base, fam = basePrice(kind, p, fam, mt)
-        if kind == "curtain" and m < 1 then m = 1 end
+        -- 窗簾、天然地面倍率低於 1 也照 1 收：黏土地鏟一次就是一滿袋（ISShovelGround.lua:104-110），收不到一袋就能刷
+        if (kind == "curtain" or fam == "ground") and m < 1 then m = 1 end
         copyInto(base, items)
         -- 雙開門一組四片＝兩扇門（原版 entity_wood_doubledoor.txt：木板 8、釘子 8、鉸鏈 4、門把 2）：每片收半扇、進位
         -- （五金另照下面的 DOOR_DROPS 補）
@@ -503,6 +528,7 @@ function Cost.of(kind, spr, multiplier)
         end
     end
     local fee = {}
+    if fam == "ground" and not scrapped and not tile then copyInto(out, fee) end -- 天然地面整袋收、拆了不退
     if elec then
         local f = (out[ESCRAP] or 0) - math.ceil((items[ESCRAP] - 1) * m - 1e-9)
         if f > 0 then fee[ESCRAP] = f end

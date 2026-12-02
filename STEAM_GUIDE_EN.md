@@ -569,7 +569,8 @@ Tiles without dismantle materials cost this, by material (multiplier 1):
 [*] [b]Lights[/b]: 1 Scrap Electronics + 1 Electrical Wire.
 [*] [b]Curtains[/b]: 1 Sheet, 2 for long curtains.
 [*] [b]Doors[/b]: every door except garage doors, each double door piece too, costs at least 2 Door Hinge + 1 Doorknob, as much as it drops when broken; doors priced by dismantle output get these added when short, with no XP for the added ones. With the material multiplier below 1 this hardware isn't reduced, and doors without dismantle materials also cost at least 2 Plank; garage doors follow the multiplier.
-[*] [b]Dirt, gravel and sand floors[/b]: 1 Sack of Dirt, Sack of Gravel or Sack of Sand, no tools.
+[*] [b]Dirt, grass, gravel, sand and clay floors[/b]: 1 Sack of Dirt (dirt and grass), Sack of Gravel, Sack of Sand or Sack of Clay, a full sack, no tools. Still 1 sack with the material multiplier below 1; not refunded when dismantled.
+[*] [b]Metal grate floors[/b] (floors with metal footsteps): cost like a metal floor, 1 Steel Sheet - Small, and need a Welding Torch + Welder Mask.
 [*] [b]Grass and wildflowers[/b]: 3 Grass Cuttings, no tools; still 3 when the material multiplier is below 1.
 [*] [b]Ornamental plants you can move[/b]: by vanilla carry weight, up to 2 kg 3 Grass Cuttings, up to 5 kg 1 Tree Branch + 1 Twigs, heavier 2 Tree Branch + 2 Twigs; potted plants over 2 kg also take 1 Sack of Dirt. Plants in the ground need a digging tool, potted plants don't. No XP. Plants whose tile has dismantle materials that vanilla can scrap cost their dismantle output instead.
 [*] [b]Well[/b]: 40 Stone + 8 Large Smooth Flat Stone + 1 Rope + 1 Bucket (empty; a bucket with water in it doesn't count). [b]Hand pump[/b]: 6 Iron Pipe + 4 Steel Sheet - Small + 6 Screws.
@@ -594,7 +595,7 @@ These tiles don't say what they are made of. They used to cost as wood, and now 
 [/table]
 [list]
 [*] [b]Unchanged[/b]: log window frames and door frames, wooden and painted railings, and posts such as railing posts and mall glass posts (costed as walls).
-[*] [b]Hardcore follows the main material[/b]: other metal, brick and stone objects that don't say what they're made of (damaged chain-link fences, metal counters, tile floors) cost the same, but Require vanilla skill levels asks for Welding or Masonry, and Vanilla recipe materials takes torch fuel, Welding Rods or concrete; tile floors you can pick up need no skill and take 1 use of concrete.
+[*] [b]Hardcore follows the main material[/b]: objects that mainly scrap into metal, brick or stone (damaged chain-link fences, metal counters, pipes, fridges, stone statues) cost the same, but Require vanilla skill levels asks for Welding or Masonry, and Vanilla recipe materials takes torch fuel, Welding Rods or concrete, even when the tile also lists plastic, glass or concrete. Tile floors you can pick up need no skill and take 1 use of concrete.
 [*] [b]Already built[/b]: dismantling them also needs the new tools, a Welding Torch and Welder Mask for metal and a Mason's Trowel for brick; what comes back follows what was paid.
 [/list]
 === 🧰 Materials: where they come from
@@ -606,7 +607,7 @@ These tiles don't say what they are made of. They used to cost as wood, and now 
 [*] [b]Safehouses[/b]: vanilla's looting rules apply, so containers and ground items vanilla won't let you take aren't used.
 [*] [b]Building from a blueprint[/b]: the blueprint's materials tab and Build from blueprint don't count nearby containers when checking what's short, so put what it needs in a supply box.
 [*] [b]Behind a wall[/b]: nothing behind a wall or a closed door or window is taken.
-[*] [b]Only whole items count[/b]: a partly used Sack of Dirt, Gravel or Sand isn't a full sack; tools and parts an admin sets on the Per item tab must be brand new (full condition, head and sharpness). Ordinary materials such as Planks and Steel Rods count as usual.
+[*] [b]Only whole items count[/b]: a partly used Sack of Dirt, Gravel, Sand or Clay isn't a full sack; tools and parts an admin sets on the Per item tab must be brand new (full condition, head and sharpness). Ordinary materials such as Planks and Steel Rods count as usual.
 [*] [b]Prices set by the server[/b]: admins can set a tile's materials and skill, and the details say "The server admin set this item's materials or skill.", see Admin panel.
 [*] [b]Box of Nails[/b]: when you are short of nails, a Box of Nails in your inventory is opened and the leftovers go back into your inventory.
 [/list]
@@ -626,7 +627,7 @@ These tiles don't say what they are made of. They used to cost as wood, and now 
 [tr][td]Well[/td][td]Shovel or spade + Mason's Trowel[/td][/tr]
 [tr][td]Water[/td][td]Shovel or spade[/td][/tr]
 [tr][td]Basement digging[/td][td]Shovel or spade (an entrance also needs the wooden stairs' tools)[/td][/tr]
-[tr][td]Dirt, gravel and sand floors, curtains, grass and wildflowers[/td][td]None[/td][/tr]
+[tr][td]Dirt, grass, gravel, sand and clay floors, curtains, grass and wildflowers[/td][td]None[/td][/tr]
 [/table]
 [list]
 [*] [b]The details decide[/b]: Tools (carry them) in the details lists exactly what to carry.
@@ -641,7 +642,7 @@ These tiles don't say what they are made of. They used to cost as wood, and now 
 [*] [b]Things that dismantle into parts[/b]: XP goes to the skill that decides in vanilla whether that material comes back.
 [*] [b]Examples[/b]: Scrap Electronics and Electrical Wire give Electrical, Steel Sheet - Small gives Welding, Brick gives Masonry, Stone gives Strength, Plank and Nails give Carpentry.
 [*] [b]Everything else goes by material[/b]: wood gives Carpentry, masonry gives Masonry, metal gives Welding.
-[*] [b]Dirt, gravel and sand floors[/b]: no XP.
+[*] [b]Dirt, grass, gravel, sand and clay floors[/b]: no XP.
 [*] [b]Higher skill, less XP[/b]: for things vanilla dismantling can give back, the higher your level in that skill, the better your chance of getting the material back, so building gives less XP, and none once you would always get everything back.
 [*] [b]Things you dismantle with Build Anything[/b]: skill level doesn't matter, and XP follows the average number of items you don't get back.
 [*] [b]How it's counted[/b]: paying N of a material gives 5×(N−1)÷2, and paying 1 gives none.
@@ -655,7 +656,7 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [h3]Require vanilla skill levels[/h3]
 [list]
 [*] [b]Which level[/b]: each item needs the skill level of the matching vanilla recipe, see the table.
-[*] [b]Which skill[/b]: follows the kind of material it is costed as, so anything costed as wood needs Carpentry.
+[*] [b]Which skill[/b]: follows the kind of material it is costed as, so anything costed as wood needs Carpentry and anything made of metal needs Welding; appliances count as furniture and need Carpentry by weight.
 [*] [b]No skill needed[/b]: wall-mounted objects, window fittings, overlays, curtains, lights, floor overlays (half-tile floors included), water and basements (entrances and Dig Basement Tile).
 [*] [b]Wells and hand pumps[/b]: a well needs Masonry 4, a hand pump Welding 5.
 [*] [b]Ornamental plants you can move[/b]: plants in the ground need the Agriculture level vanilla asks to move them (level 1 for most vanilla plants, 2 for a few larger ones); potted plants need none.
@@ -1329,7 +1330,7 @@ You can add the mod mid-save. When you remove it, everything you built stays, bu
 [list]
 [*] Set the source back to All sources, the tab to All, and untick Only what I can build.
 [*] Search its full tile name, use the eyedropper to click it in the world, or right-click the ground and choose Build Anything > Pick tile. Tiles you can't build tell you why, for example the admin turned off their kind, source or tileset.
-[*] Some things are never in the catalog, such as tents, sleeping bags and other things that turn into a special item when picked up, and metal drums; Lifestyle: Hobbies tiles are off by default in new worlds. See For server admins: other mods' facilities. Rain collectors and other things from the vanilla build menu are the items marked Recipe.
+[*] Some things are never in the catalog, such as tents, sleeping bags and other things that turn into a special item when picked up, metal drums, and ore veins and boulders you can mine for ore; Lifestyle: Hobbies tiles are off by default in new worlds. See For server admins: other mods' facilities. Rain collectors and other things from the vanilla build menu are the items marked Recipe.
 [/list]
 [h3]An item is dimmed. Can I still build it?[/h3]
 [list]
@@ -1367,7 +1368,7 @@ You can add the mod mid-save. When you remove it, everything you built stays, bu
 [list]
 [*] The higher your skill, the better your chance of getting the materials back when dismantling, so building gives less XP.
 [*] Things that always come back in full give no XP.
-[*] Dirt, gravel and sand floors, and materials you didn't actually pay, give no XP.
+[*] Dirt, grass, gravel, sand and clay floors, and materials you didn't actually pay, give no XP.
 [/list]
 [h3]Can I dismantle things built in vanilla or other ways?[/h3]
 [list]

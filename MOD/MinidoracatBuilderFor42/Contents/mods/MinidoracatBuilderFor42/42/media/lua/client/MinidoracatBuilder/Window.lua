@@ -956,7 +956,7 @@ local MATERIAL_OF = {
     ["Base.ScrapMetal"] = "metal", ["Base.UnusableMetal"] = "metal", ["Base.CopperScrap"] = "metal",
     ["Base.ClayBrick"] = "masonry", ["Base.ClayTile"] = "masonry", ["Base.StoneBlock"] = "masonry",
     ["Base.Stone2"] = "masonry", ["Base.Sandbag"] = "masonry", ["Base.Dirtbag"] = "masonry",
-    ["Base.Gravelbag"] = "masonry", ["tag:base:concrete"] = "masonry",
+    ["Base.Gravelbag"] = "masonry", ["Base.Claybag"] = "masonry", ["tag:base:concrete"] = "masonry",
 }
 local MATERIAL_SETS = {} -- 「metal+wood」→ 共用的集合：三萬多項各存一張表太佔記憶體
 
