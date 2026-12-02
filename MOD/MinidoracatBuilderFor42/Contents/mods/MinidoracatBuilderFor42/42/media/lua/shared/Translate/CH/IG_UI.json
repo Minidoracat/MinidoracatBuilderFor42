@@ -920,6 +920,7 @@
   "IGUI_MBLD_Basement_Partial": "這次挖掘有一部分沒做好（例如入口的洞或外圍的土牆），材料已經扣掉。請把發生的時間告訴管理員，log 裡有「basement ... failed」那一行（多人遊戲時在伺服器的 log）。",
   "IGUI_MBLD_Refuse_DIG_HUNG": "這面土牆上掛著東西（畫、開關、牆面裝飾或漆）。先拿下來或拆掉，再往這邊挖。",
   "IGUI_MBLD_Roof_NoSet": "這一組排不成整棟的屋頂，可以一片一片放。放完右鍵「這裡算室內嗎？」補封頂。",
+  "IGUI_MBLD_Roof_Stripped": "原版的 15 組斜屋頂被別的 MOD（例如 ShowRoof）拿掉了屋頂屬性，這裡列不出來，屋頂助手也認不出。想看見同一層的屋頂，可以改開本 MOD 的選項「不拿建造工具也顯示同層屋頂」。",
   "IGUI_MBLD_Roof_Added": "屋頂已加進藍圖，共 %1 片。把材料放進材料箱，按「照圖蓋」。按復原鍵可以整個收回。",
   "IGUI_MBLD_Roof_InPlan": "這個屋頂已經在藍圖裡了，照圖蓋就會蓋起來",
   "IGUI_MBLD_Start_Title": "怎麼開始",

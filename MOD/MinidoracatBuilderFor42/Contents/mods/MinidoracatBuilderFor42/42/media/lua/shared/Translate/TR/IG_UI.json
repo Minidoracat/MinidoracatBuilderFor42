@@ -920,6 +920,7 @@
   "IGUI_MBLD_Basement_Partial": "Bu kazının bir kısmı tamamlanmadı (örneğin giriş açıklığı veya dış toprak duvarlar). Malzemeler yine de harcandı. Ne zaman olduğunu bir yöneticiye söyleyin: logda bir \"basement ... failed\" satırı var (çok oyunculu oyunda sunucunun logunda).",
   "IGUI_MBLD_Refuse_DIG_HUNG": "Bu toprak duvarda asılı bir şey var (tablo, anahtar, duvar süsü ya da boya). Buradan kazmadan önce indir ya da kaldır.",
   "IGUI_MBLD_Roof_NoSet": "Bu set tam bir çatı oluşturmaz ama parça parça koyabilirsin. Sonra sağ tıklayıp \"Burası iç mekân sayılır mı?\" ile boşlukları kapat.",
+  "IGUI_MBLD_Roof_Stripped": "Başka bir mod (örneğin ShowRoof) oyundaki 15 eğimli çatı setinin çatı özelliklerini kaldırmış; bu yüzden burada listelenmiyorlar ve Çatı Yardımcısı onları tanımıyor. Kendi katındaki çatıları görmek için bunun yerine bu modun \"Katındaki çatıları hep göster\" seçeneğini aç.",
   "IGUI_MBLD_Roof_Added": "Çatı plana eklendi: %1 parça. Malzemeleri bir malzeme sandığına koy ve Plana göre inşa et'e bas. Geri alma hepsini kaldırır.",
   "IGUI_MBLD_Roof_InPlan": "Bu çatı zaten planda; kurmak için plana göre inşa et",
   "IGUI_MBLD_Start_Title": "Nasıl başlanır",

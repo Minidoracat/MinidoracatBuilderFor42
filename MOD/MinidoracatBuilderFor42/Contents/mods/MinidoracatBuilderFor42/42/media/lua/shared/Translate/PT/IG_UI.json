@@ -920,6 +920,7 @@
   "IGUI_MBLD_Basement_Partial": "Parte desta escavação não foi concluída (por exemplo, a abertura da entrada ou as paredes de terra externas). Os materiais foram gastos mesmo assim. Diga a um admin quando aconteceu: o log tem uma linha \"basement ... failed\" (no multijogador, no log do servidor).",
   "IGUI_MBLD_Refuse_DIG_HUNG": "Há algo preso nesta parede de terra (um quadro, um interruptor, uma decoração de parede ou tinta). Tire-o ou remova-o antes de cavar por aqui.",
   "IGUI_MBLD_Roof_NoSet": "Este conjunto não forma um telhado inteiro, mas pode colocá-lo peça a peça. Depois, clique com o botão direito em «Isto conta como interior?» para tapar as falhas.",
+  "IGUI_MBLD_Roof_Stripped": "Outro mod (por exemplo, ShowRoof) removeu as propriedades de telhado dos 15 conjuntos de telhados inclinados do jogo base, por isso não aparecem aqui e o Assistente de telhado não os reconhece. Para ver os telhados do seu andar, ative antes a opção «Mostrar sempre os telhados do seu andar» deste mod.",
   "IGUI_MBLD_Roof_Added": "Telhado adicionado ao projeto: %1 peças. Ponha os materiais numa caixa de materiais e carregue em Construir pelo projeto. Desfazer remove tudo.",
   "IGUI_MBLD_Roof_InPlan": "Esse telhado já está no projeto; construa pelo projeto para colocá-lo",
   "IGUI_MBLD_Start_Title": "Como começar",

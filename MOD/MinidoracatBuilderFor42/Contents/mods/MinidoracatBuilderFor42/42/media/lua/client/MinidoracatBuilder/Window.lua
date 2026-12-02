@@ -2212,9 +2212,17 @@ end
 
 -- ===== 每幀：狀態列面板的 prerender（排在方格前面）=====
 
+-- 屋頂頁籤的說明列（issue #14）：原版屋頂被別的 MOD 拿掉屋頂屬性時才排。換頁籤的路徑很多（點頁籤、跳轉、換成、
+-- 種類被關），由 W.pump 每幀比對、變了才重排
+local function roofNoteWanted()
+    local R = B.Roof
+    return W.st.tab == "roof" and R ~= nil and R.vanillaStripped ~= nil and R.vanillaStripped() == true
+end
+
 function W.pump(panel)
     local v = W.v
     if not v then return end
+    if roofNoteWanted() ~= (v.roofNoteOn == true) then W.layout() end
     local now = getTimestampMs()
     if v.typedAt and now - v.typedAt >= W.DEBOUNCE_MS then
         v.typedAt = nil
@@ -2303,6 +2311,16 @@ function W.drawStatus(panel)
     panel:drawText(v.statusText, 0, 2, c.r, c.g, c.b, c.a or 1, v.font)
     if v.pad then
         panel:drawTextRight(v.padHint, panel.width, 2, c.r, c.g, c.b, c.a or 1, v.font)
+    end
+end
+
+function W.drawRoofNote(panel)
+    local v = W.v
+    local lines = v and v.roofNoteLines
+    if not lines then return end
+    local c = v.colors.warning
+    for i = 1, #lines do
+        panel:drawText(lines[i], 0, (i - 1) * (v.fh + 2), c.r, c.g, c.b, c.a or 1, v.font)
     end
 end
 
@@ -3364,6 +3382,20 @@ function W.layout()
         end
         y = y + h3 + GAP
     end
+    -- 屋頂頁籤的說明列（roofNoteWanted）：整段換行、排在頁籤下面，主體往下推
+    local note = v.roofNote
+    v.roofNoteOn = roofNoteWanted()
+    note:setVisible(v.roofNoteOn)
+    v.roofNoteLines = nil
+    if v.roofNoteOn then
+        v.roofNoteLines = v.UI.Text.wrap(getText("IGUI_MBLD_Roof_Stripped"), inner, v.font)
+        local nh = #v.roofNoteLines * (v.fh + 2)
+        note:setX(PAD)
+        note:setY(y)
+        note:setWidth(inner)
+        note:setHeight(nh)
+        y = y + nh + GAP
+    end
     -- 主體與狀態列
     local statusH = v.fh + 4
     v.status:setX(PAD)
@@ -3534,6 +3566,15 @@ function W.create(UI)
     status.render = W.drawStatus
     win:addChild(status)
     v.status = status
+    -- 屋頂頁籤的說明列（W.layout 排、W.drawRoofNote 畫）：只顯示、不收滑鼠
+    local roofNote = ISPanel:new(PAD, 0, 100, fh + 4)
+    roofNote.wantMouseEvents = false
+    roofNote:initialise()
+    roofNote.background = false
+    roofNote.render = W.drawRoofNote
+    roofNote:setVisible(false)
+    win:addChild(roofNote)
+    v.roofNote = roofNote
 
     -- 條件鈕（換成、整套；排在搜尋前面：焦點順序照畫面由上而下）：chip 樣式選中狀態＋關閉圖示，按了關掉那個條件
     v.chip = UI.Button.new({ x = PAD, y = 0, title = "", icon = "close", style = "chip", active = true, theme = theme,

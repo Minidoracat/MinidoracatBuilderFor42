@@ -920,6 +920,7 @@
   "IGUI_MBLD_Basement_Partial": "Une partie de ce creusement n'a pas été terminée (par exemple l'ouverture de l'entrée ou les murs de terre extérieurs). Les matériaux ont quand même été utilisés. Indiquez à un admin quand c'est arrivé : le log contient une ligne \"basement ... failed\" (en multijoueur, dans le log du serveur).",
   "IGUI_MBLD_Refuse_DIG_HUNG": "Quelque chose est fixé sur ce mur de terre (un tableau, un interrupteur, une décoration murale ou de la peinture). Décrochez-le ou retirez-le avant de creuser par ici.",
   "IGUI_MBLD_Roof_NoSet": "Ce lot ne forme pas un toit complet, mais vous pouvez le poser pièce par pièce. Ensuite, clic droit sur « Est-ce que ça compte comme intérieur ? » pour boucher les trous.",
+  "IGUI_MBLD_Roof_Stripped": "Un autre mod (par exemple ShowRoof) a retiré les propriétés de toit des 15 lots de toits en pente d'origine : ils n'apparaissent pas ici et l'Assistant toit ne les reconnaît pas. Pour voir les toits de votre étage, activez plutôt l'option « Toujours afficher les toits de votre étage » de ce mod.",
   "IGUI_MBLD_Roof_Added": "Toit ajouté au plan : %1 pièces. Mettez les matériaux dans une caisse de matériaux et appuyez sur Construire le plan. Une annulation le retire entièrement.",
   "IGUI_MBLD_Roof_InPlan": "Ce toit est déjà dans le plan ; construisez selon le plan pour le poser",
   "IGUI_MBLD_Start_Title": "Pour commencer",

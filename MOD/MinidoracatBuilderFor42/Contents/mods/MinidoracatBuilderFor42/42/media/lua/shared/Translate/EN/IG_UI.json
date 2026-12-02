@@ -920,6 +920,7 @@
   "IGUI_MBLD_Basement_Partial": "Part of this dig wasn't finished (for example the entrance opening or the outer dirt walls). The materials were still used. Tell an admin when it happened: the log has a \"basement ... failed\" line (in multiplayer, the server's log).",
   "IGUI_MBLD_Refuse_DIG_HUNG": "Something is mounted on this dirt wall (a picture, a switch, a wall decoration or paint). Take it down or remove it before digging through here.",
   "IGUI_MBLD_Roof_NoSet": "This set can't form a whole roof, but you can place it piece by piece. Afterwards, right-click \"Does this count as indoors?\" to seal the gaps.",
+  "IGUI_MBLD_Roof_Stripped": "Another mod (such as ShowRoof) removed the roof properties from the 15 vanilla sloped roof sets, so they aren't listed here and the Roof Helper can't recognize them. To see roofs on your level, turn on this mod's option \"Always show roofs on your level\" instead.",
   "IGUI_MBLD_Roof_Added": "Roof added to the blueprint: %1 pieces. Put the materials in a supply box and press Build from blueprint. Undo removes all of it.",
   "IGUI_MBLD_Roof_InPlan": "This roof is already in the blueprint; build from the blueprint to put it up",
   "IGUI_MBLD_Start_Title": "Getting started",

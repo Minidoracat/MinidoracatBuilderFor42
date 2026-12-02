@@ -920,6 +920,7 @@
   "IGUI_MBLD_Basement_Partial": "Una parte de esta excavación no se terminó (por ejemplo, la abertura de la entrada o los muros de tierra exteriores). Los materiales se gastaron igual. Avísale a un admin cuándo pasó: en el log hay una línea \"basement ... failed\" (en multijugador, en el log del servidor).",
   "IGUI_MBLD_Refuse_DIG_HUNG": "Hay algo colgado en esta pared de tierra (un cuadro, un interruptor, una decoración de pared o pintura). Descuélgalo o quítalo antes de cavar por aquí.",
   "IGUI_MBLD_Roof_NoSet": "Este grupo no forma un techo completo, pero puedes ponerlo pieza a pieza. Después, haz clic derecho en «¿Esto cuenta como interior?» para cerrar los huecos.",
+  "IGUI_MBLD_Roof_Stripped": "Otro mod (por ejemplo ShowRoof) quitó las propiedades de techo a los 15 grupos de techos inclinados del juego base, así que no aparecen aquí y el Asistente de techos no los reconoce. Para ver los techos de tu planta, activa en su lugar la opción «Mostrar siempre los techos de tu planta» de este mod.",
   "IGUI_MBLD_Roof_Added": "Techo añadido al plano: %1 piezas. Pon los materiales en una caja de materiales y pulsa Construir según el plano. Deshacer lo quita entero.",
   "IGUI_MBLD_Roof_InPlan": "Este techo ya está en el plano; construye según el plano para ponerlo",
   "IGUI_MBLD_Start_Title": "Cómo empezar",

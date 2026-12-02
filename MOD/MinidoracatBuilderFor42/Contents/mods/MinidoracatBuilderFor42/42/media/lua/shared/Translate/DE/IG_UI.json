@@ -920,6 +920,7 @@
   "IGUI_MBLD_Basement_Partial": "Ein Teil dieser Grabung wurde nicht fertig (z. B. die Eingangsöffnung oder die äußeren Erdwände). Das Material wurde trotzdem verbraucht. Sag einem Admin, wann es passiert ist: Im Log steht eine Zeile \"basement ... failed\" (im Mehrspielermodus im Log des Servers).",
   "IGUI_MBLD_Refuse_DIG_HUNG": "An dieser Erdwand hängt etwas (ein Bild, ein Schalter, eine Wanddeko oder Farbe). Erst abnehmen oder entfernen, dann hier durchgraben.",
   "IGUI_MBLD_Roof_NoSet": "Dieses Set ergibt kein ganzes Dach, du kannst es aber Stück für Stück setzen. Danach per Rechtsklick „Zählt das hier als drinnen?“ die Lücken schließen.",
+  "IGUI_MBLD_Roof_Stripped": "Eine andere Mod (z. B. ShowRoof) hat den 15 Vanilla-Schrägdachsets die Dacheigenschaften entfernt. Sie stehen deshalb nicht in dieser Liste, und der Dach-Assistent erkennt sie nicht. Um Dächer auf deiner Etage zu sehen, schalte stattdessen die Option „Dächer deiner Etage immer zeigen“ dieser Mod ein.",
   "IGUI_MBLD_Roof_Added": "Dach zum Bauplan hinzugefügt: %1 Teile. Leg das Material in eine Materialkiste und drück „Nach Plan bauen“. „Zurück“ entfernt alles wieder.",
   "IGUI_MBLD_Roof_InPlan": "Dieses Dach ist schon im Bauplan; bau nach Plan, um es zu errichten",
   "IGUI_MBLD_Start_Title": "So geht's",
