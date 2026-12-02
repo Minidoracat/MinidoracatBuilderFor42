@@ -554,9 +554,10 @@ Tiles without dismantle materials cost this, by material (multiplier 1):
 [table]
 [tr][th]Kind[/th][th]Wood[/th][th]Masonry[/th][th]Metal[/th][/tr]
 [tr][td]Floor[/td][td]1 Plank + 1 Nails[/td][td]4 Ceramic Tile[/td][td]1 Steel Sheet - Small[/td][/tr]
-[tr][td]Wall, post, window frame[/td][td]4 Plank + 6 Nails[/td][td]4 Brick[/td][td]3 Steel Rod + 3 Steel Sheet - Small[/td][/tr]
+[tr][td]Wall, window frame[/td][td]4 Plank + 6 Nails[/td][td]4 Brick[/td][td]3 Steel Rod + 3 Steel Sheet - Small[/td][/tr]
 [tr][td]Door frame[/td][td]4 Plank + 4 Nails[/td][td]4 Brick[/td][td]4 Steel Rod[/td][/tr]
 [tr][td]Fence[/td][td]2 Plank + 2 Nails[/td][td]2 Brick[/td][td]2 Steel Rod[/td][/tr]
+[tr][td]Post[/td][td]1 Plank + 1 Nails[/td][td]2 Brick[/td][td]2 Steel Rod[/td][/tr]
 [tr][td]Door[/td][td]4 Plank + 4 Nails + 2 Door Hinge + 1 Doorknob[/td][td]As wood[/td][td]3 Steel Sheet - Small + 2 Door Hinge + 1 Doorknob[/td][/tr]
 [tr][td]Window[/td][td]4 Glass Pane + 2 Plank + 4 Nails. A window drawn together with its frame costs the frame plus the window: 4 Glass Pane + 6 Plank + 10 Nails in wood[/td][td]As wood[/td][td]As wood[/td][/tr]
 [tr][td]Stairs (whole set)[/td][td]13 Plank + 8 Nails[/td][td]As wood[/td][td]4 Steel Rod + 6 Steel Sheet - Small[/td][/tr]
@@ -568,16 +569,19 @@ Tiles without dismantle materials cost this, by material (multiplier 1):
 [list]
 [*] [b]Lights[/b]: 1 Scrap Electronics + 1 Electrical Wire.
 [*] [b]Curtains[/b]: 1 Sheet, 2 for long curtains.
+[*] [b]Fabric[/b]: rugs (any weight, laid flat on the floor too), carpet floors that can't be moved, drapes and valances cost 1 Sheet. Furniture whose first dismantle material is fabric and that vanilla scraps into nothing goes by weight: up to 2 kg 1 Sheet, up to 5 kg 2 Sheet, heavier 2 Plank + 2 Nails + 2 Sheet. Sheets need no tools and give no XP. Trash piles and tent walls are unchanged.
+[*] [b]Stone, concrete and ceramic[/b]: stone walls cost 6 Stone Block (window frames 5, door frames 4), whether Vanilla recipe materials is on or not; stone statues, pedestals and other solid objects, rock floors and concrete floors that can't be moved cost 4 Stone, with no XP; ceramic floors that can't be moved cost 4 Clay Tile. All need a Mason's Trowel.
 [*] [b]Doors[/b]: every door except garage doors, each double door piece too, costs at least 2 Door Hinge + 1 Doorknob, as much as it drops when broken; doors priced by dismantle output get these added when short, with no XP for the added ones. With the material multiplier below 1 this hardware isn't reduced, and doors without dismantle materials also cost at least 2 Plank; garage doors follow the multiplier.
+[*] [b]Things that only scrap into hardware[/b]: tiles priced by dismantle output that only give Doorknobs, Door Hinges or Screws also cost their main material: 4 Glass Pane for glass doors, 4 Plank + 4 Nails for other doors (half for each double door piece), 2 Steel Rod for metal ladders, Planks and Nails by weight for furniture and containers; glowing signs that scrap into no electrical parts cost 1 Scrap Electronics + 1 Electrical Wire. This extra part is not refunded, follows the material multiplier and gives XP.
 [*] [b]Dirt, grass, gravel, sand and clay floors[/b]: 1 Sack of Dirt (dirt and grass), Sack of Gravel, Sack of Sand or Sack of Clay, a full sack, no tools. Still 1 sack with the material multiplier below 1; not refunded when dismantled.
 [*] [b]Metal grate floors[/b] (floors with metal footsteps): cost like a metal floor, 1 Steel Sheet - Small, and need a Welding Torch + Welder Mask.
-[*] [b]Grass and wildflowers[/b]: 3 Grass Cuttings, no tools; still 3 when the material multiplier is below 1.
+[*] [b]Grass, wildflowers and wall vines[/b]: 3 Grass Cuttings, no tools; still 3 when the material multiplier is below 1.
 [*] [b]Ornamental plants you can move[/b]: by vanilla carry weight, up to 2 kg 3 Grass Cuttings, up to 5 kg 1 Tree Branch + 1 Twigs, heavier 2 Tree Branch + 2 Twigs; potted plants over 2 kg also take 1 Sack of Dirt. Plants in the ground need a digging tool, potted plants don't. No XP. Plants whose tile has dismantle materials that vanilla can scrap cost their dismantle output instead.
 [*] [b]Well[/b]: 40 Stone + 8 Large Smooth Flat Stone + 1 Rope + 1 Bucket (empty; a bucket with water in it doesn't count). [b]Hand pump[/b]: 6 Iron Pipe + 4 Steel Sheet - Small + 6 Screws.
 [*] [b]Water[/b]: no materials, whatever the material multiplier.
 [*] [b]Thin wall-detail posts[/b] (walls_detailing_02_0–7): 1 Plank + 1 Nails; they stand on the floor and don't block.
 [/list]
-[h3]Material read from the tile name[/h3]
+=== 🧰 Materials: read from the tile name
 These tiles don't say what they are made of. They used to cost as wood, and now cost by the material their tile name shows (multiplier 1):
 [table]
 [tr][th]What[/th][th]Materials[/th][th]Tools[/th][th]Skill (when required)[/th][/tr]
@@ -590,11 +594,12 @@ These tiles don't say what they are made of. They used to cost as wood, and now 
 [tr][td]Log wall gables (36 tiles in walls_logs)[/td][td]4 Log[/td][td]Hammer[/td][td]None[/td][/tr]
 [tr][td]All-metal railings (7 tiles in fixtures_railings_01)[/td][td]2 Steel Rod[/td][td]Welding Torch + Welder Mask[/td][td]Welding 3[/td][/tr]
 [tr][td]Log fences (3 tiles in crafted_04)[/td][td]2 Log[/td][td]None[/td][td]None[/td][/tr]
+[tr][td]Log fence corner post (crafted_04_119)[/td][td]1 Log[/td][td]None[/td][td]None[/td][/tr]
 [tr][td]Metal-framed windows (fixtures_windows_metal)[/td][td]4 Glass Pane + 2 Steel Rod[/td][td]Welding Torch + Welder Mask[/td][td]Welding 3[/td][/tr]
 [tr][td]Construction site metal pipe railings (12 tiles in construction_01)[/td][td]2 Steel Rod[/td][td]Welding Torch + Welder Mask[/td][td]Welding 3[/td][/tr]
 [/table]
 [list]
-[*] [b]Unchanged[/b]: log window frames and door frames, wooden and painted railings, and posts such as railing posts and mall glass posts (costed as walls).
+[*] [b]Unchanged[/b]: log window frames and door frames, wooden and painted railings; posts such as railing posts and mall glass posts cost as wooden posts.
 [*] [b]Hardcore follows the main material[/b]: objects that mainly scrap into metal, brick or stone (damaged chain-link fences, metal counters, toilets, sinks, baths, stone statues) cost the same, but Require vanilla skill levels asks for Welding or Masonry, even when the tile also lists plastic, glass or concrete. With Vanilla recipe materials on, kinds that take consumables (walls, fences, doors) switch to that material's, torch fuel and Welding Rods for metal; furniture, containers and solid objects take none extra. Tile floors you can pick up need no skill and take 1 use of concrete.
 [*] [b]Already built[/b] (metal grate floors too): dismantling them also needs the new tools, a Welding Torch and Welder Mask for metal and a Mason's Trowel for brick; what comes back follows what was paid.
 [/list]
@@ -627,7 +632,7 @@ These tiles don't say what they are made of. They used to cost as wood, and now 
 [tr][td]Well[/td][td]Shovel or spade + Mason's Trowel[/td][/tr]
 [tr][td]Water[/td][td]Shovel or spade[/td][/tr]
 [tr][td]Basement digging[/td][td]Shovel or spade (an entrance also needs the wooden stairs' tools)[/td][/tr]
-[tr][td]Dirt, grass, gravel, sand and clay floors, curtains, grass and wildflowers[/td][td]None[/td][/tr]
+[tr][td]Dirt, grass, gravel, sand and clay floors, curtains, grass and wildflowers, wall vines, fabric that only takes Sheets[/td][td]None[/td][/tr]
 [/table]
 [list]
 [*] [b]The details decide[/b]: Tools (carry them) in the details lists exactly what to carry.
@@ -640,9 +645,9 @@ These tiles don't say what they are made of. They used to cost as wood, and now 
 [*] [b]Skill levels[/b]: none needed by default; only when the server turns on Require vanilla skill levels, see Hardcore options.
 [*] [b]5 XP per item[/b]: each material used gives 5 XP, then the vanilla XP multiplier applies.
 [*] [b]Things that dismantle into parts[/b]: XP goes to the skill that decides in vanilla whether that material comes back.
-[*] [b]Examples[/b]: Scrap Electronics and Electrical Wire give Electrical, Steel Sheet - Small gives Welding, Brick gives Masonry, Stone gives Strength, Plank and Nails give Carpentry.
+[*] [b]Examples[/b]: Scrap Electronics and Electrical Wire give Electrical, Steel Sheet - Small gives Welding, Brick gives Masonry, Plank and Nails give Carpentry; materials that vanilla dismantling ties to a passive skill such as Strength or Fitness (Stone, for example) give none.
 [*] [b]Everything else goes by material[/b]: wood gives Carpentry, masonry gives Masonry, metal gives Welding.
-[*] [b]Dirt, grass, gravel, sand and clay floors[/b]: no XP.
+[*] [b]Dirt, grass, gravel, sand and clay floors, Stone, Sheets[/b]: no XP.
 [*] [b]Higher skill, less XP[/b]: for things vanilla dismantling can give back, the higher your level in that skill, the better your chance of getting the material back, so building gives less XP, and none once you would always get everything back.
 [*] [b]Things you dismantle with Build Anything[/b]: skill level doesn't matter, and XP follows the average number of items you don't get back.
 [*] [b]How it's counted[/b]: paying N of a material gives 5×(N−1)÷2, and paying 1 gives none.
@@ -657,7 +662,7 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [list]
 [*] [b]Which level[/b]: each item needs the skill level of the matching vanilla recipe, see the table.
 [*] [b]Which skill[/b]: follows the kind of material it is costed as, so anything costed as wood needs Carpentry and anything made of metal needs Welding; appliances count as furniture and need Carpentry by weight.
-[*] [b]No skill needed[/b]: wall-mounted objects, window fittings, overlays, curtains, lights, floor overlays (half-tile floors included), water and basements (entrances and Dig Basement Tile).
+[*] [b]No skill needed[/b]: wall-mounted objects, window fittings, overlays, curtains, fabric that only takes Sheets, lights, floor overlays (half-tile floors included), water and basements (entrances and Dig Basement Tile).
 [*] [b]Wells and hand pumps[/b]: a well needs Masonry 4, a hand pump Welding 5.
 [*] [b]Ornamental plants you can move[/b]: plants in the ground need the Agriculture level vanilla asks to move them (level 1 for most vanilla plants, 2 for a few larger ones); potted plants need none.
 [*] [b]Skill too low[/b]: the cursor square turns red, and the box by the mouse and the notice say which skill and level you need.
@@ -685,7 +690,7 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [*] [b]Extra consumables[/b]: items also use up the consumables of the matching vanilla recipe, counted in uses, see the table; wood needs none.
 [*] [b]Masonry[/b]: clay cement or concrete, 4 uses per bucket.
 [*] [b]Metal[/b]: Welding Torch fuel (10 uses per torch) and Welding Rods (20 uses per pack).
-[*] [b]Stone walls[/b]: take Stone Block instead of Brick: 6 for a wall or post, 5 for a window frame, 4 for a door frame.
+[*] [b]Stone walls[/b]: take Stone Block in both modes (see Materials); with this option on they also take clay cement or concrete as in the table.
 [*] [b]Where they come from[/b]: your inventory first, then the ground next to you, then nearby containers.
 [*] [b]Empty buckets[/b]: turn back into empty buckets as in vanilla.
 [*] [b]Details[/b]: consumables are shown as have / need uses.
@@ -696,10 +701,11 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [table]
 [tr][th]Kind[/th][th]Masonry: clay cement or concrete[/th][th]Metal: torch fuel + welding rods[/th][/tr]
 [tr][td]Floor[/td][td]1 use[/td][td]1 + 1 uses[/td][/tr]
-[tr][td]Wall, post[/td][td]2 uses[/td][td]5 + 6 uses[/td][/tr]
+[tr][td]Wall[/td][td]2 uses[/td][td]5 + 6 uses[/td][/tr]
 [tr][td]Window frame[/td][td]2 uses[/td][td]5 + 2 uses[/td][/tr]
 [tr][td]Door frame[/td][td]2 uses[/td][td]4 + 4 uses[/td][/tr]
 [tr][td]Fence[/td][td]1 use[/td][td]2 + 2 uses[/td][/tr]
+[tr][td]Post[/td][td]1 use[/td][td]2 + 2 uses[/td][/tr]
 [tr][td]Door[/td][td]None[/td][td]4 + 4 uses[/td][/tr]
 [tr][td]Stairs (whole set)[/td][td]None[/td][td]4 + 4 uses[/td][/tr]
 [tr][td]Shopfront and escalator glass walls[/td][td]None[/td][td]1 + 2 uses[/td][/tr]

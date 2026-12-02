@@ -16,7 +16,7 @@ local PLANK, NAILS = "Base.Plank", "Base.Nails"
 local WOOD = {
     floor = { [PLANK] = 1, [NAILS] = 1 },                                   -- WoodFloorLvl1
     wall = { [PLANK] = 4, [NAILS] = 6 },                                    -- WoodenWallFrame＋WoodenWallLvl1
-    post = { [PLANK] = 4, [NAILS] = 6 },                                    -- 柱子原本算牆（使用者 2026-10-31 拆成新種類），價錢照舊
+    post = { [PLANK] = 1, [NAILS] = 1 },                                    -- WoodenPole（使用者 2026-12-02 選：柱子不擋格邊，不照牆）
     windowFrame = { [PLANK] = 4, [NAILS] = 6 },                             -- WoodenWallFrame＋WoodenWindowFrameLvl1
     doorFrame = { [PLANK] = 4, [NAILS] = 4 },                               -- WoodDoorFrameLvl1
     fence = { [PLANK] = 2, [NAILS] = 2 },                                   -- WoodFenceLvl1
@@ -52,17 +52,24 @@ local PIPE = "Base.MetalPipe"
 -- 窗簾：床單 1 張，長窗簾（CurtainSound=Long）2 張；不要工具、不給經驗。任何 IsoCurtain 都能用原版「移除窗簾」
 -- 拿回 1 張床單（IsoCurtain.removeSheet；ISWorldObjectContextMenu.lua:2234-2271），所以倍率低於 1 也照 1 收
 local CURTAIN, LONG_CURTAIN = { ["Base.Sheet"] = 1 }, { ["Base.Sheet"] = 2 }
+-- 布料（使用者 2026-12-02 選；原版拆布料沒有產出，Fabric 的拆解定義是空的）：不要工具、不給經驗、不要技能。
+--   地毯（MoveType=FloorRug，Material 是 Fabric 或沒寫；垃圾堆也是 FloorRug，材質是鋁罐、塑膠袋、紙，不算）、不能搬的地毯地板、
+--   MaterialType=Fabric 的小東西（布幕、簾頭）：床單 1。布做的家具（第一個 Material 是 Fabric）照搬運重量（同 BY_WEIGHT）：
+--   床單 1、床單 2、更重的還有骨架：木板 2＋釘子 2＋床單 2，照木頭要鐵鎚、木板釘子給木工。帳篷牆不改（不讓布變成便宜的擋屍牆）
+local SHEET = "Base.Sheet"
+local RUG = { [SHEET] = 1 }
+local CLOTH = { { [SHEET] = 1 }, { [SHEET] = 2 }, { [PLANK] = 2, [NAILS] = 2, [SHEET] = 2 } }
 -- 磚石：BrickWall／BrickFloor 等。原版另收的黏土漿、混凝土是照次數用的桶子，硬核「原版材料」打開時才收（Cost.USES）
 local MASONRY = {
     floor = { ["Base.ClayTile"] = 4 },
     wall = { ["Base.ClayBrick"] = 4 }, windowFrame = { ["Base.ClayBrick"] = 4 }, doorFrame = { ["Base.ClayBrick"] = 4 },
-    fence = { ["Base.ClayBrick"] = 2 }, solid = { ["Base.ClayBrick"] = 2 }, post = { ["Base.ClayBrick"] = 4 },
+    fence = { ["Base.ClayBrick"] = 2 }, solid = { ["Base.ClayBrick"] = 2 }, post = { ["Base.ClayBrick"] = 2 }, -- 柱子照柵欄
 }
 -- 金屬：MetalWallFrame＋MetalWallLvl1 等。焊條、噴槍燃料照次數用，硬核「原版材料」打開時才收（Cost.USES）
 local METAL = {
     floor = { ["Base.SmallSheetMetal"] = 1 },
     wall = { ["Base.MetalBar"] = 3, ["Base.SmallSheetMetal"] = 3 },
-    post = { ["Base.MetalBar"] = 3, ["Base.SmallSheetMetal"] = 3 },
+    post = { ["Base.MetalBar"] = 2 }, -- 柱子照柵欄（使用者 2026-12-02 選）
     windowFrame = { ["Base.MetalBar"] = 3, ["Base.SmallSheetMetal"] = 3 },
     doorFrame = { ["Base.MetalBar"] = 4 }, fence = { ["Base.MetalBar"] = 2 },
     door = { ["Base.SmallSheetMetal"] = 3, ["Base.Hinge"] = 2, ["Base.Doorknob"] = 1 },
@@ -76,8 +83,10 @@ local LOG = { wall = { ["Base.Log"] = 4 } }
 -- 土、草、碎石、沙、黏土地板（DirtFloor／GravelFloor／SandFloor，不用工具）：收一整袋，拆了不退（Cost.of 記在 fee）
 local GROUND = { Dirt = "Base.Dirtbag", Grass = "Base.Dirtbag", Gravel = "Base.Gravelbag", Sand = "Base.Sandbag",
     Clay = "Base.Claybag" }
--- 地板的材質多半只寫在腳步聲（FootstepMaterial），沒有 MaterialType；黏土地只有 FloorMaterial=Clay
+-- 地板的材質多半只寫在腳步聲（FootstepMaterial），沒有 MaterialType；黏土地只有 FloorMaterial=Clay。
+-- FIXED_FOOT 只看不能搬的（能撿起的地磚照 TILE_FEE，技能與耗材照舊）：磁磚照磚石地板、水泥照岩石、地毯照布
 local FOOT = { Dirt = "Dirt", Grass = "Grass", Gravel = "Gravel", Sand = "Sand", Metal = "Metal" }
+local FIXED_FOOT = { Ceramic = "Ceramic", Concrete = "Concrete", Carpet = "Fabric" }
 local TOOLS = { wood = { "HAMMER" }, masonry = { "MASONS_TROWEL" }, metal = { "BLOW_TORCH", "WELDING_MASK" }, ground = {},
     electric = { "SCREWDRIVER" }, cloth = {}, log = { "HAMMER" } }
 local MASONRY_TYPES = { Brick = true, Stone = true, Cinderblock = true, Concrete = true, Ceramic = true }
@@ -103,6 +112,8 @@ local ESCRAP = "Base.ElectronicsScrap"
 -- getChanceByDef :3834-3838），所以每種材料給產出它的那個 Material 的技能（例：Electric 電工、Brick 砌磚、
 -- Stone 力量、金屬類焊接，其餘木工；Perks.MAX 原版拆了不給，這裡也不給）。不照 MaterialType：不然木工高的人能用
 -- 「材質是木頭、MaterialType 是金屬」的東西便宜練焊接。同一種材料兩個 Material 的技能不同時不給。
+-- 力量、體能這類被動技能不給（PASSIVE；使用者 2026-12-02 選）：石塊野外免費撿，蓋了拆、拆了蓋就能一直練。
+-- 照基本價收的石塊（FREE）也不給；床單只當布料，不給。
 -- 沒有拆解材質的照工具那套材質；土、碎石、沙地板照原版不給（entity_floor_dirt／gravel／sand 沒有 xpAward）。
 -- 5 點和原版一級木地板一樣（WoodFloorLvl1：1 木板＋1 釘子給 Woodwork 10，
 -- scripts/generated/entities/walls/entity_wood_floorlvl1.txt）。照付的件數算：倍率改了經驗跟著改，沒付材料
@@ -113,6 +124,8 @@ local ESCRAP = "Base.ElectronicsScrap"
 -- 使用者 2026-10-28 選；付 1 件的一定全退，不給）。電器費那幾件拆了不退，不打折。
 local PERK = { wood = "Woodwork", masonry = "Masonry", metal = "MetalWelding", electric = "Electricity", log = "Woodwork" }
 local XP_PER_ITEM = 5
+local PASSIVE = { MAX = true, Strength = true, Fitness = true }
+local FREE = { ["Base.Stone2"] = true, [SHEET] = true }
 
 -- 硬核「需要技能」（沙盒 RequireSkill，使用者 2026-11-01 選兩個開關）：照原版 42.21 同類配方的技能等級
 -- （scripts/generated/entities/walls、stairs；Wooden_Windows 木工 5、Wood_Stairs 木工 6、Metal_Stairs 焊接 5、
@@ -135,10 +148,10 @@ local SKILL_BY_WEIGHT = { 1, 3, 5 }
 Cost.CONCRETE, Cost.TORCH, Cost.RODS = "tag:base:concrete", "Base.BlowTorch", "Base.WeldingRods"
 local CONCRETE, TORCH, RODS = Cost.CONCRETE, Cost.TORCH, Cost.RODS
 local USES = {
-    masonry = { wall = { [CONCRETE] = 2 }, post = { [CONCRETE] = 2 }, windowFrame = { [CONCRETE] = 2 },
+    masonry = { wall = { [CONCRETE] = 2 }, post = { [CONCRETE] = 1 }, windowFrame = { [CONCRETE] = 2 },
         doorFrame = { [CONCRETE] = 2 }, fence = { [CONCRETE] = 1 }, floor = { [CONCRETE] = 1 } },
-    metal = { -- 牆＝MetalWallFrame（噴槍 1、焊條 2）＋MetalWallLvl1（噴槍 4、焊條 4）
-        wall = { [TORCH] = 5, [RODS] = 6 }, post = { [TORCH] = 5, [RODS] = 6 }, windowFrame = { [TORCH] = 5, [RODS] = 2 },
+    metal = { -- 牆＝MetalWallFrame（噴槍 1、焊條 2）＋MetalWallLvl1（噴槍 4、焊條 4）；柱子照柵欄
+        wall = { [TORCH] = 5, [RODS] = 6 }, post = { [TORCH] = 2, [RODS] = 2 }, windowFrame = { [TORCH] = 5, [RODS] = 2 },
         doorFrame = { [TORCH] = 4, [RODS] = 4 }, door = { [TORCH] = 4, [RODS] = 4 }, fence = { [TORCH] = 2, [RODS] = 2 },
         floor = { [TORCH] = 1, [RODS] = 1 }, stairs = { [TORCH] = 4, [RODS] = 4 } },
 }
@@ -154,7 +167,8 @@ local USES = {
 -- 鏟子照標籤 base:diggrave（ItemTag.java:108 DIG_GRAVE：原版只有 Shovel、Shovel2、SpadeForged、SpadeWood、EntrenchingTool
 --   帶；base:digplow 另含園藝叉、鋤頭、抹刀、十字鎬，只給種植物用）。水井、水泵都是本工具拆除（builder）。
 -- 水面（kind water，使用者 2026-11-13 選 cost=shovel）：只要鏟子，不收料、不給經驗、不要技能，倍率不影響；填平也只要鏟子、不退料。
--- 草與野花（Rules.isGrass）：草屑 3、不要工具、不給經驗。原版「移除草」一格給 2–3 個（ISRemoveGrass.lua:52 ZombRand(2,4)），
+-- 草與野花（Rules.isGrass）、牆上的藤蔓（掛牆物帶 canBeRemoved，只有 f_wallvines）：草屑 3、不要工具、不給經驗。原版「移除草」
+--   一格給 2–3 個（ISRemoveGrass.lua:52 ZombRand(2,4)）；移除牆藤不給東西（ISRemoveBush.lua:126-140），比照草。
 --   本工具拆除退 1..3；倍率低於 1 也照 1 收（floor）
 local WELL_PRICE = { items = { ["Base.Stone2"] = 40, ["Base.FlatStone"] = 8, ["Base.Rope"] = 1, ["Base.Bucket"] = 1 },
     tools = { "DIG_GRAVE", TOOLS.masonry[1] }, perk = PERK.masonry, level = 4, uses = { [CONCRETE] = 4 },
@@ -186,11 +200,13 @@ local PLANT_PRICE = {
 }
 -- 粗圓木柵欄（crafted_04_114、_117、_118；issue #7）：屬性寫木頭＋螺絲（Material=Wood、Material2=Screws），照拆解價會收
 --   木板、螺絲。照原版同款 LogFence（entities/fences_low/entity_logfence.txt：圓木 2＋綁料 2、BuildWallNoTool、沒有
---   SkillRequired）收圓木 2；綁料同圓木牆（LOG）不收。不要工具、不要技能，經驗照本工具拆除的規則給木工
+--   SkillRequired）收圓木 2；綁料同圓木牆（LOG）不收。同一套的轉角柱 crafted_04_119 照原版 LogFence 的柱子收圓木 1
+--   （entity_logfence.txt:30；使用者 2026-12-02 選柱子價時一起改）。不要工具、不要技能，經驗照本工具拆除的規則給木工
 -- 金屬框的窗（fixtures_windows_metal_*，分類是窗的；issue #7）：屬性只寫 MaterialType=Glass，照木窗會收木板、釘子。原版
 --   沒有配方：玻璃板 4（同木窗）＋鐵條 2、工具、技能、硬核耗材照金屬柵欄（METAL.fence）
 local LOG_FENCE = { crafted_04_114 = true, crafted_04_117 = true, crafted_04_118 = true }
 local LOG_FENCE_PRICE = { items = { ["Base.Log"] = 2 }, tools = {}, perk = PERK.log }
+local LOG_POST_PRICE = { items = { ["Base.Log"] = 1 }, tools = {}, perk = PERK.log }
 local METAL_WINDOW_PRICE = { items = { ["Base.GlassPanel"] = 4, ["Base.MetalBar"] = 2 }, tools = TOOLS.metal,
     perk = PERK.metal, level = SKILL.metal.fence, uses = USES.metal.fence }
 local scrapInto -- 定義在下面（拆解價）
@@ -200,19 +216,24 @@ local function fixedPrice(kind, spr)
     if kind == "dig" then return DIG_PRICE end
     local name = spr:getName()
     if LOG_FENCE[name] then return LOG_FENCE_PRICE end
+    if name == "crafted_04_119" then return LOG_POST_PRICE end
     if kind == "window" and name and name:sub(1, 23) == "fixtures_windows_metal_" then return METAL_WINDOW_PRICE end
     local p = spr:getProperties()
-    if MinidoracatBuilder.Rules.isGrass(kind, p) then return GRASS_PRICE end
+    if MinidoracatBuilder.Rules.isGrass(kind, p) or (kind == "wallObject" and p:has(IsoFlagType.canBeRemoved)) then
+        return GRASS_PRICE
+    end
     if kind == "plant" and not scrapInto(kind, p, {}, {}) then
         return PLANT_PRICE[p:get("MoveType") == "Vegitation" and "rooted" or "pot"][weightTier(p)]
     end
     return nil
 end
--- 石牆（MaterialType=Stone）在「原版材料」打開時照原版 StoneWall 收石磚，不收紅磚
-local STONE = { wall = { ["Base.StoneBlock"] = 6 }, post = { ["Base.StoneBlock"] = 6 },
-    windowFrame = { ["Base.StoneBlock"] = 5 }, doorFrame = { ["Base.StoneBlock"] = 4 } }
+-- 石頭（MaterialType=Stone；使用者 2026-12-02 選，兩種模式都收）：石牆照原版 StoneWall 收石磚，不收紅磚；石雕、石座與岩石地板
+-- 收石塊 4（ROCK），不能搬的水泥地板也是。柱子照磚石柱（MASONRY.post）
+local ROCK = { ["Base.Stone2"] = 4 }
+local STONE = { wall = { ["Base.StoneBlock"] = 6 }, windowFrame = { ["Base.StoneBlock"] = 5 },
+    doorFrame = { ["Base.StoneBlock"] = 4 }, solid = ROCK, floor = ROCK }
 -- 玻璃（MaterialType=Glass，原版沒有配方）：只換木價裡沒有玻璃的種類。窗（Wooden_Windows）本來就收玻璃板 4，所以玻璃的窗、
--- 牆型窗照木窗框＋木窗；柱子照舊（商場玻璃柱 location_shop_mall_01_27）。as＝工具、技能、耗材照哪一族：
+-- 牆型窗照木窗框＋木窗；柱子照木柱（商場玻璃柱 location_shop_mall_01_27）。as＝工具、技能、耗材照哪一族：
 --   roof／floor：玻璃屋頂（透光）與它的平面片，木屋頂把木板換成玻璃板，釘子、鐵鎚照舊；屋簷照屋簷價換
 --   fence：商場玻璃欄杆，玻璃板 1＋鐵條 1，照金屬欄杆
 --   wall：店面、手扶梯的玻璃牆，原版金屬牆框 MetalWallFrame（鐵條 3、噴槍 1、焊條 2，walls/entity_metal_wallframe.txt）
@@ -308,7 +329,8 @@ local function family(kind, spr)
     if not mt then mt = p:get("MaterialType") end
     if not mt and INHERIT[kind] then mt = MinidoracatBuilder.Sets.wallMaterial(name) end
     if not mt and kind == "floor" then
-        mt = p:get("FloorMaterial") == "Clay" and "Clay" or FOOT[p:get("FootstepMaterial") or ""]
+        local foot = p:get("FootstepMaterial") or ""
+        mt = p:get("FloorMaterial") == "Clay" and "Clay" or FOOT[foot] or not p:has("IsMoveAble") and FIXED_FOOT[foot] or nil
     end
     if not mt then return "wood", nil, false end
     if mt == "Glass" and GLASS[kind] then return GLASS[kind].as, mt, false end
@@ -323,6 +345,8 @@ end
 local function basePrice(kind, p, fam, mt)
     if kind == "light" then return LIGHT_BASE, "electric" end
     if kind == "curtain" then return p:get("CurtainSound") == "Long" and LONG_CURTAIN or CURTAIN, "cloth" end
+    local wide = kind == "furniture" or kind == "container"
+    if mt == "Fabric" and not wide and (kind == "floor" or not WOOD[kind]) then return RUG, "cloth" end
     local glass = mt == "Glass" and GLASS[kind]
     if glass then return kind == "roof" and p:has(IsoFlagType.isEave) and GLASS_EAVE or glass.items, fam end
     local base
@@ -331,19 +355,26 @@ local function basePrice(kind, p, fam, mt)
     elseif fam == "metal" then
         base = METAL[kind]
     elseif fam == "masonry" then
-        base = (mt == "Stone" and recipeOn() and STONE[kind]) or MASONRY[kind]
+        base = (mt == "Stone" and STONE[kind]) or (mt == "Concrete" and kind == "floor" and ROCK) or MASONRY[kind]
     elseif fam == "log" then
         base = LOG[kind]
     end
     if base then return base, fam end
-    if kind == "furniture" or kind == "container" then return BY_WEIGHT[weightTier(p)], "wood" end
+    local mat = p:get("Material")
+    if p:get("MoveType") == "FloorRug" and (mat == nil or mat == "Fabric") then return RUG, "cloth" end -- 家具或地面覆蓋
+    if wide then
+        local tier = weightTier(p)
+        if mat == "Fabric" then return CLOTH[tier], tier == 3 and "wood" or "cloth" end
+        return BY_WEIGHT[tier], "wood"
+    end
     if kind == "roof" and p:has(IsoFlagType.isEave) then return EAVE, "wood" end
     return WOOD[kind] or SMALL, "wood"
 end
 
--- 硬核「需要技能」：回 技能 ID, 等級；不要求的種類回 nil。照基本價那一族（拆解價的也照它）；主材料定的（family 的
--- byMain：金屬、磚石做的）照主材料，不因為那一族沒有這種類的基本價改回木頭。那一族也沒有這種類的等級、又不照重量算的
--- （金屬的窗、磚造的門）照基本價那一族（木頭）同類的等級，不變成不要求；收的料照舊。牆型窗取窗框、窗兩者較高
+-- 硬核「需要技能」：回 技能 ID, 等級；不要求的種類回 nil。照基本價那一族（拆解價的也照它；布料照拆解價收的照木頭，
+-- 收的是拆解產出不是床單）；主材料定的（family 的 byMain：金屬、磚石做的）照主材料，不因為那一族沒有這種類的基本價改回木頭。
+-- 那一族也沒有這種類的等級、又不照重量算的（金屬的窗、磚造的門）照基本價那一族（木頭）同類的等級，不變成不要求；
+-- 收的料照舊。牆型窗取窗框、窗兩者較高
 function Cost.skillOf(kind, spr)
     local fx = fixedPrice(kind, spr)
     if fx and fx.rooted then
@@ -355,6 +386,10 @@ function Cost.skillOf(kind, spr)
     local p = spr:getProperties()
     local fam0, mt, byMain = family(kind, spr)
     local _, fam = basePrice(kind, p, fam0, mt)
+    if fam == "cloth" then
+        if kind == "curtain" or not scrapInto(kind, p, {}, {}) then return nil end
+        fam = "wood"
+    end
     if byMain and (SKILL[fam0][kind] or WEIGHED[kind]) then fam = fam0 end
     local lv = SKILL[fam] and SKILL[fam][kind]
     if lv and kind == "window" and MinidoracatBuilder.Rules.framedWindow(spr:getType()) then
@@ -387,7 +422,7 @@ function scrapInto(kind, p, out, perkOf, ...)
             if i == 1 then first = def end
             -- Perk 的 toString 是技能 ID（PerkFactory.java:320-322；原版 ISPerkLog.lua:14 同寫法）
             local pid = def.perk and tostring(def.perk) or false
-            if pid == "MAX" then pid = false end
+            if PASSIVE[pid] then pid = false end
             if pid == "Electricity" then elec = true end
             local base = def.baseChance or 0
             local list = def.returnItemsStatic
@@ -428,6 +463,35 @@ end
 -- 雙開門壞一片整側兩片一起壞，destroyDoubleDoor :3010-3030）。乘完倍率後每片至少收這麼多（倍率低於 1 也是），打壞拿到的不比付的多
 local DOOR_DROPS = { ["Base.Hinge"] = 2, ["Base.Doorknob"] = 1 }
 local DOOR_DROPS_BARE = { ["Base.Hinge"] = 2, ["Base.Doorknob"] = 1, [PLANK] = 2 }
+-- 拆解價只收到五金的（使用者 2026-12-02 選）：拆解產出只有門把、鉸鏈、螺絲時另收主料，記在 fee（拆了不退，經驗照件數給），
+-- 拆掉拿回的照舊是拆解產出。門（車庫門照舊）：玻璃門（任一 Material 是 Glass、MaterialType 是 Glass 開頭、滑動玻璃門）
+-- 玻璃板 4，其他照木門木板 4＋釘子 4，雙開門每片半扇；家具、容器照搬運重量（BY_WEIGHT）；能爬的鐵梯（ladderN／W／E／S）
+-- 鐵條 2。沒有電料的發光招牌（帶 lightR、拆解沒有電工）另收電線 1＋電子零件 1，給電工
+local HARDWARE = { ["Base.Doorknob"] = true, ["Base.Hinge"] = true, ["Base.Screws"] = true }
+local GLASS_DOOR, WOOD_DOOR = { [GLASS_PANEL] = 4 }, { [PLANK] = 4, [NAILS] = 4 }
+local HALF_DOOR = { [GLASS_DOOR] = { [GLASS_PANEL] = 2 }, [WOOD_DOOR] = { [PLANK] = 2, [NAILS] = 2 } }
+local LADDER, SIGN = { ["Base.MetalBar"] = 2 }, { [ESCRAP] = 1, ["Base.ElectricWire"] = 1 }
+local function glassDoor(p)
+    if (p:get("MaterialType") or ""):sub(1, 5) == "Glass" or p:get("DoorSound") == "SlidingGlassDoor" then return true end
+    return p:get("Material") == "Glass" or p:get("Material2") == "Glass" or p:get("Material3") == "Glass"
+end
+local function topUp(kind, p, items, elec)
+    if kind == "light" then
+        if not elec and p:has("lightR") then return SIGN, "Electricity" end
+        return nil
+    end
+    for ft in pairs(items) do
+        if not HARDWARE[ft] then return nil end
+    end
+    if kind == "door" then
+        if p:has("GarageDoor") then return nil end
+        local t = glassDoor(p) and GLASS_DOOR or WOOD_DOOR
+        return p:has("DoubleDoor") and HALF_DOOR[t] or t, PERK.wood
+    end
+    if kind == "furniture" or kind == "container" then return BY_WEIGHT[weightTier(p)], PERK.wood end
+    if p:has("ladderN") or p:has("ladderW") or p:has("ladderE") or p:has("ladderS") then return LADDER, PERK.metal end
+    return nil
+end
 
 -- 一格的成本。multiplier＝沙盒 CostMultiplier（0＝免材料，工具照樣要）。數量、耗材次數都無條件進位。
 function Cost.of(kind, spr, multiplier)
@@ -485,6 +549,7 @@ function Cost.of(kind, spr, multiplier)
         -- 倍率低於 1 時拆掉拿到的會比付的多，所以這類最低照拆解上限收。
         if m < 1 then m = 1 end
         toolSet = scrapTools(first)
+        extra, extraPerk = topUp(kind, p, items, elec)
     else
         local base
         base, fam = basePrice(kind, p, fam, mt)
@@ -501,7 +566,7 @@ function Cost.of(kind, spr, multiplier)
         if framed then
             for ft, n in pairs((basePrice("windowFrame", p, fam, mt))) do items[ft] = (items[ft] or 0) + n end
         end
-        for ft in pairs(items) do perkOf[ft] = PERK[fam] or false end
+        for ft in pairs(items) do perkOf[ft] = not FREE[ft] and PERK[fam] or false end
         if kind == "light" and not p:has("IsMoveAble") and STREET_LIGHT[(spr:getName() or ""):match("^(.*)_%d+$") or ""] then
             items[PIPE] = 2
             perkOf[PIPE] = false
@@ -534,7 +599,7 @@ function Cost.of(kind, spr, multiplier)
         local f = (out[ESCRAP] or 0) - math.ceil((items[ESCRAP] - 1) * m - 1e-9)
         if f > 0 then fee[ESCRAP] = f end
     end
-    for ft, n in pairs(extra or EMPTY) do -- 地磚的材質料：照原本的倍率
+    for ft, n in pairs(extra or EMPTY) do -- 地磚的材質料、補的主料（topUp）：照原本的倍率、拆了不退
         local v = math.ceil(n * (multiplier or 1) - 1e-9)
         if v > 0 then
             out[ft] = (out[ft] or 0) + v

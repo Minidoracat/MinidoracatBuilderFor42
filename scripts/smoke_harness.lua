@@ -1289,7 +1289,8 @@ c = cost("furniture", { keys = scrapKeys })
 check(c.items["Base.Plank"] == 1 and c.items["Base.ElectronicsScrap"] == 2 and c.items["Base.ElectricWire"] == 1,
     "可拆、Small：減半、至少 1、1.5 照原版只算 1；電器費照收")
 c = cost("furniture", { keys = { Material = "Fabric" } })
-check(c.items["Base.Plank"] == 2 and c.items["Base.Nails"] == 2, "拆解材質沒有產出：照種類基本價（沒寫重量當 5 公斤：2＋2）")
+check(c.items["Base.Sheet"] == 2 and c.items["Base.Plank"] == nil and #c.tools == 0,
+    "拆解材質沒有產出：照種類基本價（布家具照重量收床單，沒寫重量當 5 公斤：床單 2、不要工具）")
 c = cost("wall", { flags = { "WallN" } }, 0.3)
 check(c.items["Base.Plank"] == 2 and c.items["Base.Nails"] == 2, "倍率 0.3：無條件進位（1.2→2、1.8→2）")
 c = cost("wall", { flags = { "WallN" } }, 0)
@@ -8864,9 +8865,10 @@ print("情境三十五：硬核（需要技能、原版材料）、同一套的�
         and Sets.wallMaterial("hc_plain_01_3") == nil, "同一套的牆的材質：左半套磚、右半套金屬，牆沒有材質的回 nil")
     local post, door, mpost, ppost = Cost.of("post", bPost, 1), Cost.of("doorFrame", bDoor, 1), Cost.of("post", mPost, 1),
         Cost.of("post", pPost, 1)
-    check(post.items["Base.ClayBrick"] == 4 and post.items["Base.Plank"] == nil and post.tools[1] == "MASONS_TROWEL"
-        and door.items["Base.ClayBrick"] == 4 and mpost.items["Base.MetalBar"] == 3 and ppost.items["Base.Plank"] == 4,
-        "沒有材質的柱子、門框照同一套的牆收（磚、金屬，兩種模式都照）；牆也沒有材質的照木頭")
+    check(post.items["Base.ClayBrick"] == 2 and post.items["Base.Plank"] == nil and post.tools[1] == "MASONS_TROWEL"
+        and door.items["Base.ClayBrick"] == 4 and mpost.items["Base.MetalBar"] == 2 and mpost.items["Base.SmallSheetMetal"] == nil
+        and ppost.items["Base.Plank"] == 1 and ppost.items["Base.Nails"] == 1,
+        "沒有材質的柱子、門框照同一套的牆認材質（磚、金屬，兩種模式都照）；柱子照同材質柵欄（紅磚 2、鐵條 2），木柱照原版木板 1＋釘子 1")
 
     local function sk(kind, spr) local p, l = Cost.skillOf(kind, spr) return tostring(p) .. tostring(l) end
     check(sk("wall", pW) == "Woodwork2" and sk("post", bPost) == "Masonry2" and sk("doorFrame", bDoor) == "Masonry2"
@@ -8881,8 +8883,8 @@ print("情境三十五：硬核（需要技能、原版材料）、同一套的�
     local stone, brick, metal = Cost.of("wall", stoneN, 1), Cost.of("wall", bN, 1), Cost.of("wall", mW, 1)
     local half, free, wood = Cost.of("wall", mW, 0.5), Cost.of("wall", mW, 0), Cost.of("wall", pW, 1)
     check(stone.items["Base.StoneBlock"] == 6 and stone.items["Base.ClayBrick"] == nil and stone.uses[CONCRETE] == 2
-        and brick.items["Base.ClayBrick"] == 4 and brick.uses[CONCRETE] == 2 and Cost.of("post", bPost, 1).uses[CONCRETE] == 2,
-        "原版材料：石牆收石磚 6、磚牆收紅磚 4，都另收黏土漿或混凝土 2 次；繼承成磚的柱子也收")
+        and brick.items["Base.ClayBrick"] == 4 and brick.uses[CONCRETE] == 2 and Cost.of("post", bPost, 1).uses[CONCRETE] == 1,
+        "原版材料：石牆收石磚 6、磚牆收紅磚 4，都另收黏土漿或混凝土 2 次；繼承成磚的柱子照柵欄收 1 次")
     check(metal.uses[TORCH] == 5 and metal.uses[RODS] == 6 and half.uses[TORCH] == 3 and half.uses[RODS] == 3
         and next(free.uses) == nil and next(wood.uses) == nil,
         "金屬牆噴槍 5 次、焊條 6 次，照倍率無條件進位（0.5 → 3、3），倍率 0 不收；木牆沒有耗材")
@@ -8895,8 +8897,8 @@ print("情境三十五：硬核（需要技能、原版材料）、同一套的�
     check(sum.uses[TORCH] == 5 and sum.uses[CONCRETE] == 2, "Cost.sum 加總耗材")
     sb.RecipeMaterials = nil
     local stoneOff = Cost.of("wall", stoneN, 1)
-    check(stoneOff.items["Base.ClayBrick"] == 4 and stoneOff.items["Base.StoneBlock"] == nil and next(stoneOff.uses) == nil,
-        "原版材料關著：石牆照舊收紅磚、沒有耗材")
+    check(stoneOff.items["Base.StoneBlock"] == 6 and stoneOff.items["Base.ClayBrick"] == nil and next(stoneOff.uses) == nil,
+        "原版材料關著：石牆也收石磚 6（使用者 2026-12-02 選兩種模式都收）、沒有耗材")
 
     -- 耗材：照標籤或型別數次數，背包先、地上後；plan 與摘要判斷相同；用掉照 buildUtil.useDrainable
     local realUse = buildUtil.useDrainable
@@ -9650,7 +9652,7 @@ print("情境三十八之二：2026-11-21 回饋：全高窗放進同形狀的�
     IsoWindow = realWindow
     check(made and bq.objects[1] == o1 and bq.objects[2] == o2 and bq.objects[3] == made and bq.objects[4] == o3,
         "蓋全高窗：插在同形狀的牆飾後面")
-    check(B.Entry.digest():sub(1, 4) == "r32:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
+    check(B.Entry.digest():sub(1, 4) == "r33:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
 
     -- 預覽提醒 RAMP_EXIT：坡道頂的出口那條邊（這一層與上一層）要放會擋路的牆、門、窗框、柵欄時提醒；門框、柱子不擋路不提醒
     local function top(dir, id)
@@ -9992,7 +9994,7 @@ print("情境四十一：2026-11-07 Workshop 回饋：五個 tileset 的價錢�
     check(only(c("light", "lighting_outdoor_01_24", MOVE).items, { [ES] = 1, [EW] = 1, [BULB] = 1 }),
         "能搬的燈照舊（燈泡 1，路燈 tileset 的也不收鐵管）")
 
-    -- 商場：玻璃欄杆、磚、門框改對；柱 _27 照牆價不動
+    -- 商場：玻璃欄杆、磚、門框改對；柱 _27 照木柱
     world({ spr("location_shop_mall_01_18", { flags = { "WallWTrans" }, keys = { WallWTrans = "", MaterialType = "Metal_Light" } }),
         spr("location_shop_mall_01_0", { flags = { "WallW" }, keys = { WallW = "", MaterialType = "Cinderblock" } }) })
     local rail = c("fence", "location_shop_mall_01_58", {})
@@ -10006,8 +10008,8 @@ print("情境四十一：2026-11-07 Workshop 回饋：五個 tileset 的價錢�
     local frame = c("doorFrame", "location_shop_mall_01_16", { keys = { DoorWallW = "" } })
     check(only(frame.items, { ["Base.ClayBrick"] = 4 }) and tools(frame) == "MASONS_TROWEL",
         "商場白牆門框 16：不再照同一套繼承算到鐵柵牆 18 的金屬，照牆 0–2 的煤渣磚收紅磚 4")
-    check(only(c("post", "location_shop_mall_01_27", { keys = { MaterialType = "Glass" } }).items, { [PLANK] = 4, [NAILS] = 6 }),
-        "商場玻璃柱 _27：照牆價不動（木板 4＋釘子 6）")
+    check(only(c("post", "location_shop_mall_01_27", { keys = { MaterialType = "Glass" } }).items, { [PLANK] = 1, [NAILS] = 1 }),
+        "商場玻璃柱 _27：照木柱（木板 1＋釘子 1）")
 
     -- 店面玻璃牆（原版寫 MaterialType=Glass）：金屬牆框＋玻璃板 4；硬核耗材照牆框
     local GW = { flags = { "WallW" }, keys = { WallW = "", MaterialType = "Glass" } }
@@ -10026,13 +10028,13 @@ print("情境四十一：2026-11-07 Workshop 回饋：五個 tileset 的價錢�
         and only(c("wall", "walls_logs_73", WALLW).items, { ["Base.Log"] = 4 }), "圓木山牆 16–33、56–73：圓木 4、鐵鎚、不要技能")
     check(only(c("wall", "walls_logs_74", WALLW).items, { [PLANK] = 4, [NAILS] = 6 }), "名單外的照舊")
 
-    -- 鐵欄杆：鐵條 2、噴槍＋面罩、焊接 3；柱 _39 照牆價不動；拆除工具跟著換（和蓋的時候一樣）
+    -- 鐵欄杆：鐵條 2、噴槍＋面罩、焊接 3；柱 _39 照木柱；拆除工具跟著換（和蓋的時候一樣）
     local iron = c("fence", "fixtures_railings_01_16", {})
     check(only(iron.items, { [BAR] = 2 }) and tools(iron) == "BLOW_TORCH+WELDING_MASK"
         and skill("fence", "fixtures_railings_01_38", {}) == "MetalWelding3", "全金屬欄杆：鐵條 2、噴槍＋面罩、焊接 3")
-    check(only(c("post", "fixtures_railings_01_39", {}).items, { [PLANK] = 4, [NAILS] = 6 })
+    check(only(c("post", "fixtures_railings_01_39", {}).items, { [PLANK] = 1, [NAILS] = 1 })
         and only(c("fence", "fixtures_railings_01_18", {}).items, { [PLANK] = 2, [NAILS] = 2 }),
-        "欄杆柱 _39 照牆價不動；名單外的木欄杆照舊")
+        "欄杆柱 _39 照木柱；名單外的木欄杆照舊")
     local ironObj = { getSprite = function() return spr("fixtures_railings_01_16", {}) end }
     check(table.concat(Dismantle.tools("fence", { remove = { ironObj } }), "+") == "BLOW_TORCH+WELDING_MASK",
         "拆除工具和蓋的時候一樣：已經蓋好的鐵欄杆拆除也要噴槍＋面罩")
@@ -10110,6 +10112,121 @@ print("情境四十一：2026-11-07 Workshop 回饋：五個 tileset 的價錢�
     check(unbuild(C0) == "dismantled" and here.dropped[BULB] == nil and here.dropped[EW] == 1,
         "0.5.0 以前蓋的燈（帳本沒有燈泡）：燈泡還在也不退")
     instanceof = realInst
+end)()
+
+print("情境四十一之二：2026-12-02 材料檢視 B 類（使用者作答）：石塊不給經驗、柱子照柵欄、布料與牆藤、石頭與磁磚地板、只收到五金的補主料")
+;(function()
+    local PLANK, NAILS, SHEET, STONE2 = "Base.Plank", "Base.Nails", "Base.Sheet", "Base.Stone2"
+    local PANEL, BAR, ES, EW = "Base.GlassPanel", "Base.MetalBar", "Base.ElectronicsScrap", "Base.ElectricWire"
+    local KNOB, HINGE, SCREWS = "Base.Doorknob", "Base.Hinge", "Base.Screws"
+    local function spr(name, o) return sprite(name, 4200, o) end
+    local function c(kind, name, o, mult) return Cost.of(kind, spr(name, o), mult) end
+    local function only(items, want)
+        for ft, n in pairs(items) do if want[ft] ~= n then return false end end
+        for ft, n in pairs(want) do if items[ft] ~= n then return false end end
+        return true
+    end
+    local function tools(cost) return table.concat(cost.tools, "+") end
+    local function skill(kind, name, o) local p, lv = Cost.skillOf(kind, spr(name, o)) return tostring(p) .. tostring(lv) end
+    local lv0 = { getPerkLevel = function() return 0 end, isMovablesCheat = function() return false end }
+    scrapDefs.BStone = { perk = perkObj("Strength"), baseChance = 30, returnItems = { { returnItem = STONE2, maxAmount = 4 } } }
+    scrapDefs.BBrick = { perk = perkObj("Masonry"), returnItems = { { returnItem = "Base.ClayBrick", maxAmount = 2 } } }
+    scrapDefs.BDoor = { perk = perkObj("Woodwork"), baseChance = 10,
+        returnItemsStatic = { { returnItem = KNOB, maxAmount = 1 }, { returnItem = HINGE, maxAmount = 2 } } }
+    scrapDefs.BSteel = { perk = perkObj("Woodwork"), tools = { "Base.Screwdriver" }, returnItems = { { returnItem = SCREWS, maxAmount = 2 } } }
+    scrapDefs.BMetal = { perk = perkObj("MetalWelding"), tools = { "Base.BlowTorch" },
+        returnItems = { { returnItem = "Base.ScrapMetal", maxAmount = 1 } } }
+
+    -- B1：石塊不給經驗（原版拆解給力量的、照基本價收的）；拆出磚的照舊給石工
+    local tomb = c("furniture", "b_tomb_01_0", { keys = { Material = "BStone", IsMoveAble = "" } })
+    local brick = c("furniture", "b_tomb_01_1", { keys = { Material = "BBrick", IsMoveAble = "" } })
+    local statue = c("solid", "b_statue_01_0", { keys = { MaterialType = "Stone" } })
+    check(only(tomb.items, { [STONE2] = 4 }) and tomb.perkOf[STONE2] == false and next(Cost.xp({ tomb }, lv0)) == nil
+        and (Cost.xp({ brick }, lv0).Masonry or 0) > 0,
+        "B1：拆出石塊的（原版給力量）不給經驗；拆出磚的照舊給石工")
+    check(only(statue.items, { [STONE2] = 4 }) and tools(statue) == "MASONS_TROWEL" and next(Cost.xp({ statue }, lv0)) == nil
+        and skill("solid", "b_statue_01_0", { keys = { MaterialType = "Stone" } }) == "Masonry3",
+        "B4：石雕收石塊 4、抹刀、不給經驗；技能照舊（照重量石工）")
+
+    -- B2：圓木柵欄的轉角柱照原版 LogFence 收圓木 1
+    local logPost = c("post", "crafted_04_119", { keys = { Material = "Wood", Material2 = "Screws" } })
+    check(only(logPost.items, { ["Base.Log"] = 1 }) and tools(logPost) == ""
+        and Cost.skillOf("post", spr("crafted_04_119", { keys = { Material = "Wood" } })) == nil,
+        "B2：圓木轉角柱 crafted_04_119 收圓木 1、不用工具、不要技能")
+
+    -- B3：地毯（家具或地面覆蓋）、不能搬的地毯地板、布幕收床單；布家具照重量；牆藤收草屑；帳篷牆、垃圾堆、能撿起的地磚不動
+    local RUG = { keys = { MoveType = "FloorRug", IsMoveAble = "", PickUpWeight = "40" } }
+    local rug, rugF = c("furniture", "b_rug_01_0", RUG),
+        c("furniture", "b_rug_01_1", { keys = { MoveType = "FloorRug", IsMoveAble = "", Material = "Fabric" } })
+    local rugO = c("floorOverlay", "b_rug_01_2", { keys = { MoveType = "FloorRug", IsMoveAble = "" } })
+    local trash = c("furniture", "b_trash_01_0", { keys = { MoveType = "FloorRug", IsMoveAble = "", Material = "PlasticBag" } })
+    local carpet = c("floor", "b_carpet_01_0", { flags = { "solidfloor" }, keys = { FootstepMaterial = "Carpet" } })
+    local drape = c("wallOverlay", "b_drape_01_0", { keys = { MaterialType = "Fabric" } })
+    local tent = c("wall", "b_tent_01_0", { flags = { "WallW" }, keys = { WallW = "", MaterialType = "Fabric" } })
+    check(only(rug.items, { [SHEET] = 1 }) and tools(rug) == "" and next(Cost.xp({ rug }, lv0)) == nil
+        and skill("furniture", "b_rug_01_0", RUG) == "nilnil" and only(rugF.items, { [SHEET] = 1 })
+        and only(rugO.items, { [SHEET] = 1 }) and only(carpet.items, { [SHEET] = 1 }) and tools(carpet) == ""
+        and only(drape.items, { [SHEET] = 1 }),
+        "B3：地毯（不分重量、家具或地面覆蓋）、不能搬的地毯地板、布幕收床單 1，不要工具、不給經驗、不要技能")
+    check(only(trash.items, { [PLANK] = 2, [NAILS] = 2 }) and only(tent.items, { [PLANK] = 4, [NAILS] = 6 }),
+        "反面：垃圾堆（FloorRug、材質塑膠袋）照家具價；帳篷牆（MaterialType=Fabric 的牆）照木牆")
+    local function fab(w) return { keys = { Material = "Fabric", IsMoveAble = "", PickUpWeight = w } } end
+    local f1, f2, f3 = c("furniture", "b_sofa_01_0", fab("15")), c("furniture", "b_sofa_01_1", fab("40")),
+        c("furniture", "b_sofa_01_2", fab("100"))
+    check(only(f1.items, { [SHEET] = 1 }) and only(f2.items, { [SHEET] = 2 }) and tools(f2) == ""
+        and only(f3.items, { [PLANK] = 2, [NAILS] = 2, [SHEET] = 2 }) and tools(f3) == "HAMMER"
+        and f3.perkOf[SHEET] == false and f3.perkOf[PLANK] == "Woodwork" and skill("furniture", "b_sofa_01_2", fab("100")) == "Woodwork5"
+        and skill("furniture", "b_sofa_01_1", fab("40")) == "nilnil",
+        "B3：布家具照重量：床單 1、床單 2、更重的木板 2＋釘子 2＋床單 2（鐵鎚、木工 5，床單不給經驗）")
+    local HAMMOCK = { keys = { Material = "Fabric", Material2 = "Wood", IsMoveAble = "", PickUpWeight = "15" } }
+    check(skill("furniture", "b_hammock_01_0", HAMMOCK) == "Woodwork1" and c("furniture", "b_hammock_01_0", HAMMOCK).items[SHEET] == nil,
+        "反面：布家具另有拆解產出時照拆解價、技能照木頭（不因布料變成不要求）")
+    local VINE = { flags = { "canBeRemoved", "WallOverlay" } }
+    local vine = c("wallObject", "f_wallvines_1_0", VINE)
+    check(only(vine.items, { ["Base.GrassTuft"] = 3 }) and tools(vine) == ""
+        and only(c("wallObject", "f_wallvines_1_0", VINE, 0.5).items, { ["Base.GrassTuft"] = 3 })
+        and only(c("wallObject", "b_dirt_01_0", { flags = { "WallOverlay" } }).items, { [PLANK] = 1, [NAILS] = 1 }),
+        "B3：牆藤（掛牆物帶 canBeRemoved）收草屑 3、不要工具，倍率 0.5 也照 3；其他掛牆物照舊")
+
+    -- B4：岩石地、不能搬的水泥地收石塊 4，不能搬的磁磚地黏土瓦 4＋抹刀；能撿起的磁磚地照舊
+    local rockF = c("floor", "b_rock_01_0", { flags = { "solidfloor" }, keys = { MaterialType = "Stone" } })
+    local conc = c("floor", "b_conc_01_0", { flags = { "solidfloor" }, keys = { FootstepMaterial = "Concrete" } })
+    local cer = c("floor", "b_cer_01_0", { flags = { "solidfloor" }, keys = { FootstepMaterial = "Ceramic" } })
+    local MOVE_CER = { flags = { "solidfloor" }, keys = { FootstepMaterial = "Ceramic", IsMoveAble = "", MoveType = "FloorTile" } }
+    check(only(rockF.items, { [STONE2] = 4 }) and only(conc.items, { [STONE2] = 4 }) and tools(conc) == "MASONS_TROWEL"
+        and next(Cost.xp({ conc }, lv0)) == nil and only(cer.items, { ["Base.ClayTile"] = 4 }) and tools(cer) == "MASONS_TROWEL",
+        "B4：岩石地板、不能搬的水泥地收石塊 4（不給經驗）；不能搬的磁磚地黏土瓦 4＋抹刀")
+    check(only(c("floor", "b_cer_01_1", MOVE_CER).items, { [PLANK] = 2, [NAILS] = 2 }) and skill("floor", "b_cer_01_1", MOVE_CER) == "Woodwork1",
+        "反面：能撿起的磁磚地（沒寫 Material）照舊：木底板＋木板釘子、木工 1")
+
+    -- B5：拆解只拆出門把、鉸鏈、螺絲的補主料，記在拆了不退（fee），經驗照件數給
+    local function door(keys) keys.Material = "BDoor" return c("door", "b_door_01_0", { flags = { "doorW" }, keys = keys }) end
+    local gd, wd = door({ Material2 = "Glass" }), door({})
+    local slide, double, garage = door({ DoorSound = "SlidingGlassDoor" }), door({ DoubleDoor = "1" }), door({ GarageDoor = "1" })
+    check(only(gd.items, { [KNOB] = 1, [HINGE] = 2, [PANEL] = 4 }) and only(gd.fee, { [PANEL] = 4 })
+        and only(wd.items, { [KNOB] = 1, [HINGE] = 2, [PLANK] = 4, [NAILS] = 4 }) and only(wd.fee, { [PLANK] = 4, [NAILS] = 4 })
+        and slide.items[PANEL] == 4 and double.items[PLANK] == 2 and double.items[NAILS] == 2 and garage.items[PLANK] == nil,
+        "B5：只拆出五金的門：玻璃門（Material2=Glass、滑動玻璃門）另收玻璃板 4，其他木板 4＋釘子 4，雙開門每片半扇，車庫門照舊")
+    local wdXp = Cost.xp({ wd }, lv0).Woodwork or 0
+    check(wd.perkOf[PLANK] == "Woodwork" and wdXp >= 40
+        and only(c("door", "b_door_01_0", { flags = { "doorW" }, keys = { Material = "BDoor", Material2 = "Glass" } }, 0.5).fee, { [PANEL] = 2 })
+        and c("door", "b_door_01_0", { flags = { "doorW" }, keys = { Material = "BDoor" } }, 0).items[PLANK] == nil,
+        "B5：補的主料經驗照件數給（" .. tostring(wdXp) .. "），照倍率乘（0.5 → 玻璃板 2，倍率 0 不收）")
+    local lad = c("attached", "b_ladder_01_0", { keys = { Material = "BSteel", MaterialType = "Metal", ladderW = "" } })
+    local shelf = c("furniture", "b_shelf_01_0", { keys = { Material = "BSteel", IsMoveAble = "", PickUpWeight = "40" } })
+    local mixed = c("furniture", "b_shelf_01_1", { keys = { Material = "Wood", Material2 = "BSteel", IsMoveAble = "" } })
+    check(only(lad.items, { [SCREWS] = 2, [BAR] = 2 }) and only(lad.fee, { [BAR] = 2 }) and tools(lad) == "SCREWDRIVER"
+        and lad.perkOf[BAR] == "MetalWelding" and only(shelf.items, { [SCREWS] = 2, [PLANK] = 2, [NAILS] = 2 })
+        and only(shelf.fee, { [PLANK] = 2, [NAILS] = 2 }) and next(mixed.fee) == nil,
+        "B5：鐵梯另收鐵條 2；只拆出螺絲的家具照重量補木板釘子；拆得出木板的不補")
+    local LIT = { lightR = "200", lightG = "200", lightB = "150" }
+    local function lamp(mat) local k = { Material = mat } for a, b in pairs(LIT) do k[a] = b end return k end
+    local sign = c("light", "b_sign_01_0", { type = T.lightswitch, keys = lamp("BMetal") })
+    local elec = c("light", "b_sign_01_1", { type = T.lightswitch, keys = lamp("Electric") })
+    check(sign.items[ES] == 1 and sign.items[EW] == 1 and only(sign.fee, { [ES] = 1, [EW] = 1 })
+        and sign.perkOf[EW] == "Electricity" and elec.fee[EW] == nil,
+        "B5：沒有電料的發光招牌另收電線 1＋電子零件 1（拆了不退、給電工）；拆得出電料的不另收")
+    scrapDefs.BStone, scrapDefs.BBrick, scrapDefs.BDoor, scrapDefs.BSteel, scrapDefs.BMetal = nil, nil, nil, nil, nil
 end)()
 
 print("情境三十九：地下室 MOD（Basement Building）外邊土牆：可蓋實牆、開口／框／同圖被擋、蓋好拆土牆；沒裝或出錯照舊 BLOCKED")
@@ -40191,15 +40308,12 @@ print("情境（1202 材料檢視）：礦脈巨石不列、天然地面整袋�
         and only(mfHard.uses, { [Cost.TORCH] = 1, [Cost.RODS] = 1 }) and Cost.skillOf("floor", spr("nat_01_0", metal)) == nil,
         "金屬格柵地板：小金屬片 1、噴槍＋面罩、硬核噴槍 1＋焊條 1、拆了照退、不要求技能")
 
-    -- 反面：其他腳步聲照木地板；MaterialType 優先於腳步聲；能撿起的地磚照 TILE_FEE
-    local others = true
-    for _, fm in ipairs({ "Ceramic", "Concrete", "Carpet", "Wood" }) do
-        others = others and only(fl({ keys = { FootstepMaterial = fm } }).items, { ["Base.Plank"] = 1, ["Base.Nails"] = 1 })
-    end
+    -- 反面：木頭腳步聲照木地板（磁磚、水泥、地毯 2026-12-02 改，見情境四十一之二）；MaterialType 優先於腳步聲；能撿起的地磚照 TILE_FEE
+    local others = only(fl({ keys = { FootstepMaterial = "Wood" } }).items, { ["Base.Plank"] = 1, ["Base.Nails"] = 1 })
     local tile = fl({ keys = { FootstepMaterial = "Grass", IsMoveAble = "", MoveType = "FloorTile" } })
     check(others and only(fl({ keys = { MaterialType = "Brick", FootstepMaterial = "Grass" } }).items, { ["Base.ClayTile"] = 4 })
         and tile.items["Base.Dirtbag"] == nil and tile.items["Base.Plank"] == 2 and tile.fee["Base.Plank"] == 1,
-        "反面：磁磚、水泥、地毯、木頭腳步聲照木地板；寫了 MaterialType 的照它；能撿起的地磚不改收袋子")
+        "反面：木頭腳步聲照木地板；寫了 MaterialType 的照它；能撿起的地磚不改收袋子")
 
     -- 硬核技能照主材料：原版拆解定義給焊接的（Plumbing）、主材料是金屬的蓋過 MaterialType；磚石家具照石工
     scrapDefs.Plumbing = { perk = perkObj("MetalWelding"), tools = { "Base.BlowTorch" },
