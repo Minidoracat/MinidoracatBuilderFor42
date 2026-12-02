@@ -342,7 +342,8 @@ local function basePrice(kind, p, fam, mt)
 end
 
 -- 硬核「需要技能」：回 技能 ID, 等級；不要求的種類回 nil。照基本價那一族（拆解價的也照它）；主材料定的（family 的
--- byMain：金屬、磚石做的）照主材料，不因為那一族沒有這種類的基本價改回木頭。牆型窗取窗框、窗兩者較高
+-- byMain：金屬、磚石做的）照主材料，不因為那一族沒有這種類的基本價改回木頭。那一族也沒有這種類的等級、又不照重量算的
+-- （金屬的窗、磚造的門）照實際收的料那一族，不變成不要求。牆型窗取窗框、窗兩者較高
 function Cost.skillOf(kind, spr)
     local fx = fixedPrice(kind, spr)
     if fx and fx.rooted then
@@ -354,7 +355,7 @@ function Cost.skillOf(kind, spr)
     local p = spr:getProperties()
     local fam0, mt, byMain = family(kind, spr)
     local _, fam = basePrice(kind, p, fam0, mt)
-    if byMain then fam = fam0 end
+    if byMain and (SKILL[fam0][kind] or WEIGHED[kind]) then fam = fam0 end
     local lv = SKILL[fam] and SKILL[fam][kind]
     if lv and kind == "window" and MinidoracatBuilder.Rules.framedWindow(spr:getType()) then
         lv = math.max(lv, SKILL[fam].windowFrame or 0)

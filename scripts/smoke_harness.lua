@@ -15696,7 +15696,7 @@ print("情境四十五：水井與手壓水泵、植物（使用者 2026-11-13 �
         "硬核技能：種在地上的照圖塊 PickUpLevel 要耕作（原版放下的檢查），沒寫或 0 不要求；盆栽不要求")
     local wd = Cost.of("plant", woody)
     local wsp, wsl = Cost.skillOf("plant", woody)
-    check(show(wd.items) == "Base.Plank=2" and wd.scrap and table.concat(wd.tools, ",") ~= "DIG_PLOW"
+    check(show(wd.items) == "Base.Plank=2" and wd.scrap and table.concat(wd.tools, ",") == "HAMMER"
         and show(MinidoracatBuilder.Policy.floorOf("plant", { woody })) == "Base.Plank=2" and wsp == "Woodwork" and wsl == 5
         and plantCost(cloth) == "Base.GrassTuft=3|DIG_PLOW",
         "原版拆解有產出的植物照拆解價（付枝葉、拆出木板的換料不成立）、技能照重量；拆解沒產出的材質（布）照植物價")
@@ -17825,8 +17825,8 @@ print("情境五十一之二：挖地下室的項目與成本（Rules、Entry、
     -- 其他種類照舊蓋東西的動作；建造作弊沒帶鏟子 shovel 是 nil、不丟錯
     local keepHelper, keepPending = BuildingHelper, B.Client.pending
     BuildingHelper = { getShovelAnim = function(it) return "Dig(" .. (it and it.ft or "none") .. ")" end }
-    local function act(kind, p)
-        B.Client.pending = kind and { n = 4242, kind = kind, player = p } or nil
+    local function act(kind, p, spr)
+        B.Client.pending = kind and { n = 4242, kind = kind, player = p, entry = spr and { spr = spr } } or nil
         local log = {}
         local a = setmetatable({ character = p, n = 4242, i = 1 }, { __index = MinidoracatBuilderPlaceAction })
         function a:setOverrideHandModels(r, l) log[#log + 1] = "hand:" .. (r and r.ft or "nil") .. "," .. tostring(l) end
@@ -17838,14 +17838,22 @@ print("情境五十一之二：挖地下室的項目與成本（Rules、Entry、
     local holder = player({ id = 7 })
     holder.inv:add(item("Base.Hammer", { HAMMER = true }))
     holder.inv:add(shovel(false))
+    holder.inv:add(item("Base.HandShovel", { DIG_PLOW = true }))
     local u6dig, u6floor, u6server = act("dig", holder), act("floor", holder), act(nil, holder)
     local u6cheat = act("dig", player({ id = 7, cheat = true }))
+    -- 植物（issue #16）：種在地上的（收 DIG_PLOW）拿挖土工具鏟土，盆栽照一般建造
+    local u6root = act("plant", holder, sprite("u6_plant_01_0", 4591, { flags = { "vegitation" },
+        keys = { IsMoveAble = "", Bush = "", MoveType = "Vegitation", PickUpWeight = "20" } }))
+    local u6pot = act("plant", holder, sprite("vegetation_indoor_01_9", 4592, { keys = { IsMoveAble = "", PickUpWeight = "10" } }))
     BuildingHelper, B.Client.pending = keepHelper, keepPending
     check(u6dig == "hand:Base.Shovel,nil anim:Dig(Base.Shovel) sound:Shoveling"
         and u6floor == "anim:Build sound:Hammering" and u6server == "anim:Build sound:Hammering"
-        and u6cheat == "hand:nil,nil anim:Dig(none) sound:Shoveling",
+        and u6cheat == "hand:nil,nil anim:Dig(none) sound:Shoveling"
+        and u6root == "hand:Base.HandShovel,nil anim:Dig(Base.HandShovel) sound:Shoveling"
+        and u6pot == "anim:Build sound:Hammering",
         "U6 PlaceAction:start：挖掘先設手上鏟子再設鏟土動作、聲音 Shoveling；不是挖掘照舊 Build／Hammering；"
-        .. "作弊沒鏟子徒手挖不丟錯（" .. u6dig .. " / " .. u6floor .. " / " .. u6server .. " / " .. u6cheat .. "）")
+        .. "作弊沒鏟子徒手挖不丟錯；種在地上的植物拿挖土工具鏟土、盆栽照一般建造（" .. u6dig .. " / " .. u6floor .. " / "
+        .. u6server .. " / " .. u6cheat .. " / " .. u6root .. " / " .. u6pot .. "）")
 
     sb.KindDig, sb.CostMultiplier, sb.RecipeMaterials, sb.RequireSkill = keep[1], keep[2], keep[3], keep[4]
     sendItemStats, ISBuildMenu = keepSend, keepMenu
@@ -38811,7 +38819,7 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
     check(Policy.floorOf("furniture", { tb })["Base.Plank"] == 2, "下限：拆解產出（倍率 0 也照收）木板 2")
     check(bad("pf_table_01_0|Base.Plank:1") == "FLOOR" and bad("pf_table_01_0|Base.Nails:3") == "FLOOR"
         and bad("pf_table_01_0|Base.Plank:2+Base.Nails:1") == "OK" and bad("pw_wall_01_0|Base.Nails:1") == "OK",
-        "覆寫低於拆掉拿得回的（少寫或沒寫木板）：FLOOR 整筆不生效；沒有拆解產出的牆不設下限")
+        "覆寫低於拆掉拿得回的（少寫或沒寫木板）：FLOOR；沒有拆解產出的牆不設下限")
     local realFloor = Policy.floorOf
     Policy.floorOf = function() return {} end
     check(bad("pf_table_01_0|Base.Plank:1") == "OK", "反面：拿掉下限，同一筆就收（上一則抓得到）")
@@ -38821,6 +38829,15 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
         and badList[2].why == "LEVEL", "整份：壞的兩筆略過、記下原因；同一張圖寫兩次後面的贏")
     check(select(1, Policy.parse("nope_99_0|admin; pw_wall_01_0|admin ;pw_wall_01_0|open;pw_wall_01_0|Woodwork:99;")) == map,
         "同一份字串：回快取的同一張表，不重算")
+    -- 現行設定只有材料壞了的筆（更新後下限變高、物品沒載入）：材料不生效、照自動價，給誰與技能照舊（1202 審查：整筆
+    -- 略過會把只給管理員、關掉的放寬成所有人能蓋）；管理頁照舊整筆列成壞筆
+    local liveRaw = "pf_table_01_0|admin|Woodwork:4|Base.Plank:1;pw_wall_01_0|off|Base.Nope:1;"
+    local lm = Policy.parse(liveRaw)
+    local cm, cb = Policy.check(liveRaw)
+    check(lm.pf_table_01_0 and lm.pf_table_01_0.who == "admin" and lm.pf_table_01_0.level == 4 and lm.pf_table_01_0.items == nil
+        and lm.pw_wall_01_0 and lm.pw_wall_01_0.who == "off" and lm.pw_wall_01_0.items == nil
+        and next(cm) == nil and #cb == 2 and cb[1].why == "FLOOR" and cb[2].why == "ITEM",
+        "現行設定：材料低於下限、物品不存在的筆只丟材料，給誰（admin／off）與技能照舊；管理頁照舊整筆列成壞筆")
     local raw = "pw_wall_01_0|Woodwork:6|Base.Plank:3+Base.Nails:2;pc_chair_01_1|admin;pf_table_01_0|off|Base.Plank:2;"
     local enc = Policy.encode((Policy.parse(raw)))
     local back = Policy.parse(enc)
@@ -38838,6 +38855,8 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
     check(tier("pw_wall_01_0") == "open" and tier("po_wall_01_0") == "admin", "單張寫了給誰照單張（open 蓋過種類）；別張照種類")
     set({ Items = "pw_wall_01_0|admin" })
     check(tier("pw_wall_01_0") == "admin" and tier("po_wall_01_0") == "open", "單張 admin")
+    set({ Items = "pw_wall_01_0|admin|Base.Nope:1" })
+    check(tier("pw_wall_01_0") == "admin", "單張 admin 的材料壞了：照舊只給管理員，不放寬成所有人")
     set({ AdminSources = " Foo ;UMCTP" })
     check(tier("pm_floor_01_0") == "admin" and tier("pw_wall_01_0") == "open", "只給管理員的來源（MOD ID）：那個 MOD 的圖 admin")
     set({ AdminTilesets = "pw_wall_01" })
@@ -40188,6 +40207,9 @@ print("情境（1202 材料檢視）：礦脈巨石不列、天然地面整袋�
         and skill("furniture", "mm_01_6", { keys = { MaterialType = "Stone" } }):sub(1, 8) == "Woodwork"
         and skill("furniture", "mm_01_7", { keys = { Material = "Mechanical", MaterialType = "Metal" } }) == "MetalWelding3",
         "反面：電器照木工；只有 MaterialType=Stone、照木頭基本價收的照木工；MaterialType 是金屬的照舊焊接 3")
+    check(skill("window", "mm_01_8", { keys = { Material = "MetalPlates" } }) == "Woodwork5"
+        and skill("door", "mm_01_9", { flags = { "doorW" }, keys = { Material = "Brick" } }) == "Woodwork3",
+        "主材料那一族沒有這種類的等級（金屬的窗、磚造的門）：照實際收的木頭要木工 5、3，不是不要求（1202 審查）")
     scrapDefs.Plumbing = nil
 end)()
 

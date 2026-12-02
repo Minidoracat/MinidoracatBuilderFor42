@@ -1041,7 +1041,7 @@
   "IGUI_MBLD_Admin_ItemRemoveMat": "Bu malzemeyi çıkar",
   "IGUI_MBLD_Admin_ItemPickMat": "Eşya listesinden seç",
   "IGUI_MBLD_Admin_ItemAutoCost": "Otomatik fiyat: %1",
-  "IGUI_MBLD_Admin_ItemFloor": "En az: %1 (sökünce geri gelen)",
+  "IGUI_MBLD_Admin_ItemFloor": "En az: %1 (malzeme maliyeti çarpanı 0 olsa da istenen)",
   "IGUI_MBLD_Admin_ItemMatNote": "Miktarlar ayrıca maliyet çarpanıyla çarpılır. Aletler ve sarf malzemeleri otomatik kalır. Malzeme yazılmazsa otomatik fiyat kullanılır.",
   "IGUI_MBLD_Admin_ItemOk": "Değişikliklerine eklendi. Sunucuya göndermek için Uygula'ya bas.",
   "IGUI_MBLD_Admin_ItemNothing": "Hiçbir şey ayarlanmadı, bu kayıt kaldırılacak.",
@@ -1053,7 +1053,7 @@
   "IGUI_MBLD_Admin_ItemWhy_TOO_MANY": "En fazla 6 malzeme.",
   "IGUI_MBLD_Admin_ItemWhy_ITEM": "Böyle bir eşya yok: %1. Base.Plank gibi tam kimliği yaz.",
   "IGUI_MBLD_Admin_ItemWhy_COUNT": "%1 miktarı 1 ile 100 arasında olmalı.",
-  "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1 en az sökünce geri gelen kadar olmalı.",
+  "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1, malzeme maliyeti çarpanı 0 olsa da istenenden az olamaz.",
   "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 iki kez yazılmış.",
   "IGUI_MBLD_Wire_AutoFull": "Bu odadaki devre dolu (en fazla %1 lamba), bu yüzden bu düğme ona eklenmedi. Sonra konan lambaları elle bağla (düğmeye sağ tıkla, Kablolama...)."
 }

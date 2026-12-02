@@ -1041,7 +1041,7 @@
   "IGUI_MBLD_Admin_ItemRemoveMat": "Retirer ce matériau",
   "IGUI_MBLD_Admin_ItemPickMat": "Choisir dans la liste des objets",
   "IGUI_MBLD_Admin_ItemAutoCost": "Prix automatique : %1",
-  "IGUI_MBLD_Admin_ItemFloor": "Au moins : %1 (ce que rend le démontage)",
+  "IGUI_MBLD_Admin_ItemFloor": "Au moins : %1 (facturé même avec le multiplicateur du coût en matériaux à 0)",
   "IGUI_MBLD_Admin_ItemMatNote": "Les quantités sont multipliées par le multiplicateur de coût. Outils et consommables restent automatiques. Sans matériaux, le prix automatique s'applique.",
   "IGUI_MBLD_Admin_ItemOk": "Ajouté à vos modifications. Appuyez sur Appliquer pour les envoyer au serveur.",
   "IGUI_MBLD_Admin_ItemNothing": "Rien n'est réglé : cette entrée sera supprimée.",
@@ -1053,7 +1053,7 @@
   "IGUI_MBLD_Admin_ItemWhy_TOO_MANY": "6 matériaux au maximum.",
   "IGUI_MBLD_Admin_ItemWhy_ITEM": "Objet inconnu : %1. Écrivez l'ID complet, par exemple Base.Plank.",
   "IGUI_MBLD_Admin_ItemWhy_COUNT": "La quantité de %1 doit être de 1 à 100.",
-  "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1 doit valoir au moins ce que rend le démontage.",
+  "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1 ne peut pas être inférieur à ce qui est facturé même avec le multiplicateur du coût en matériaux à 0.",
   "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 apparaît deux fois.",
   "IGUI_MBLD_Wire_AutoFull": "Le circuit de cette pièce est plein (%1 lampes max.), cet interrupteur n'y a donc pas été ajouté. Câblez à la main les lampes posées plus tard (clic droit sur un interrupteur, Câblage...)."
 }

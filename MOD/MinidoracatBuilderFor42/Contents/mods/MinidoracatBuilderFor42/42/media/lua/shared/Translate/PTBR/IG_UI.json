@@ -1041,7 +1041,7 @@
   "IGUI_MBLD_Admin_ItemRemoveMat": "Tirar este material",
   "IGUI_MBLD_Admin_ItemPickMat": "Escolher da lista de itens",
   "IGUI_MBLD_Admin_ItemAutoCost": "Preço automático: %1",
-  "IGUI_MBLD_Admin_ItemFloor": "No mínimo: %1 (o que desmontar devolve)",
+  "IGUI_MBLD_Admin_ItemFloor": "No mínimo: %1 (cobrado mesmo com o multiplicador de custo de materiais em 0)",
   "IGUI_MBLD_Admin_ItemMatNote": "As quantidades ainda são multiplicadas pelo multiplicador de custo. Ferramentas e consumíveis continuam automáticos. Sem materiais, vale o preço automático.",
   "IGUI_MBLD_Admin_ItemOk": "Adicionado às suas mudanças. Aperte Aplicar para enviar ao servidor.",
   "IGUI_MBLD_Admin_ItemNothing": "Nada configurado, então esta entrada será removida.",
@@ -1053,7 +1053,7 @@
   "IGUI_MBLD_Admin_ItemWhy_TOO_MANY": "No máximo 6 materiais.",
   "IGUI_MBLD_Admin_ItemWhy_ITEM": "Item inexistente: %1. Escreva o ID completo, como Base.Plank.",
   "IGUI_MBLD_Admin_ItemWhy_COUNT": "A quantidade de %1 deve ser de 1 a 100.",
-  "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1 deve ser pelo menos o que desmontar devolve.",
+  "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1 não pode ser menos do que é cobrado mesmo com o multiplicador de custo de materiais em 0.",
   "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 aparece duas vezes.",
   "IGUI_MBLD_Wire_AutoFull": "O circuito deste cômodo está cheio (até %1 luzes), então este interruptor não foi adicionado a ele. Conecte à mão as luzes colocadas depois (botão direito num interruptor, Fiação...)."
 }

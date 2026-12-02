@@ -70,8 +70,8 @@ end
 -- 驗一筆（Policy.read 的結果）。合法回 true，並在 rec 填上 kind、cells（目錄那一張的格數）、floor（下限）；
 -- 不合法回 false, 原因碼, 細節：NAME 圖名不存在、不是能蓋的種類或不是自己一個項目（多格的其他格、樓梯／整組門／坡道的
 -- 其他片：覆寫照放的那張與請求的那張查，寫在這些片上不會生效）、WHO、PERK 不是有效技能、LEVEL 不在 0–10、
--- TOO_MANY 材料超過 6 種、ITEM 物品不存在（細節＝fullType）、COUNT 數量不在 1–100、FLOOR 低於拆掉拿得回的
--- （細節＝fullType：要寫、而且至少 Policy.floorOf 那麼多）
+-- TOO_MANY 材料超過 6 種、ITEM 物品不存在（細節＝fullType）、COUNT 數量不在 1–100、FLOOR 低於倍率 0 也照收的
+-- （細節＝fullType：要寫、而且至少 Policy.floorOf 那麼多）。後四種是材料壞了：現行設定只丟材料（build 的 live）
 function Policy.validate(rec)
     local spr = rec.name ~= Entry.DIG_FILL and Entry.sprite(rec.name)
     local kind = spr and Entry.standalone(spr, rec.name)
@@ -109,8 +109,13 @@ function Policy.floorOf(kind, sprites)
     return Cost.sum(Cost.forCells(kind, sprites, 0)).items
 end
 
--- 整份字串 → map＝{ [圖名]＝rec }（只收合法的）, bad＝{ { part, why, detail }… }（給管理頁標出來）。log＝壞筆、重複各記一行
-local function build(raw, log)
+-- Policy.validate 驗材料那一段回的原因碼
+local ITEMS_WHY = { TOO_MANY = true, ITEM = true, COUNT = true, FLOOR = true }
+
+-- 整份字串 → map＝{ [圖名]＝rec }（只收合法的）, bad＝{ { part, why, detail }… }（給管理頁標出來）。
+-- live＝現行設定（Policy.parse）：壞筆、重複各記一行；只有材料壞了的筆（別的 MOD 沒載入、更新後下限變高）材料不生效、
+-- 照自動價收，給誰與技能照舊：整筆略過會把只給管理員、關掉的放寬成所有人能蓋。管理頁（Policy.check）照舊整筆列進 bad
+local function build(raw, live)
     local map, bad = {}, {}
     for part in (raw or ""):gmatch("[^;]+") do
         part = trim(part)
@@ -118,12 +123,18 @@ local function build(raw, log)
             local rec, why = Policy.read(part)
             local ok, detail
             if rec then ok, why, detail = Policy.validate(rec) end
+            if live and not ok and ITEMS_WHY[why] then
+                print(LOG .. "'" .. part .. "': materials ignored (" .. why .. (detail and (" " .. tostring(detail)) or "")
+                    .. "), automatic price")
+                rec.items = nil
+                ok = Policy.validate(rec)
+            end
             if ok then
-                if log and map[rec.name] then print(LOG .. "duplicate " .. rec.name .. ", the later one wins") end
+                if live and map[rec.name] then print(LOG .. "duplicate " .. rec.name .. ", the later one wins") end
                 map[rec.name] = rec
             else
                 bad[#bad + 1] = { part = part, why = why, detail = detail }
-                if log then
+                if live then
                     print(LOG .. "skipped '" .. part .. "' (" .. tostring(why) .. (detail and (" " .. tostring(detail)) or "") .. ")")
                 end
             end

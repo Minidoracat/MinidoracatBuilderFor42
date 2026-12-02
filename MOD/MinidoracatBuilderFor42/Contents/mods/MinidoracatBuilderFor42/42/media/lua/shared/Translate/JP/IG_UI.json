@@ -1041,7 +1041,7 @@
   "IGUI_MBLD_Admin_ItemRemoveMat": "この素材を外す",
   "IGUI_MBLD_Admin_ItemPickMat": "アイテム一覧から選ぶ",
   "IGUI_MBLD_Admin_ItemAutoCost": "自動の価格：%1",
-  "IGUI_MBLD_Admin_ItemFloor": "最低：%1（解体で戻る分）",
+  "IGUI_MBLD_Admin_ItemFloor": "最低：%1（材料コスト倍率が 0 でもかかる分）",
   "IGUI_MBLD_Admin_ItemMatNote": "数量はさらにコスト倍率がかかります。道具と消耗品は自動のままです。素材を書かなければ自動の価格になります。",
   "IGUI_MBLD_Admin_ItemOk": "変更に追加しました。「適用」を押すとサーバーに送ります。",
   "IGUI_MBLD_Admin_ItemNothing": "何も設定されていないので、この項目は削除されます。",
@@ -1053,7 +1053,7 @@
   "IGUI_MBLD_Admin_ItemWhy_TOO_MANY": "素材は最大 6 種類です。",
   "IGUI_MBLD_Admin_ItemWhy_ITEM": "アイテムがありません：%1。Base.Plank のように完全な ID を書いてください。",
   "IGUI_MBLD_Admin_ItemWhy_COUNT": "%1 の数量は 1 から 100 です。",
-  "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1 は解体で戻る分以上にしてください。",
+  "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1 は材料コスト倍率が 0 でもかかる分より少なくできません。",
   "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 が 2 回あります。",
   "IGUI_MBLD_Wire_AutoFull": "この部屋の回路は満杯です（照明は最大 %1）。このスイッチは回路に加えていません。後で置いた照明は手動で配線してください（スイッチを右クリック、「配線...」）。"
 }

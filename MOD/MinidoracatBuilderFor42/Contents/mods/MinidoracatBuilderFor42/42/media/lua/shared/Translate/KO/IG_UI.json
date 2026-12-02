@@ -1041,7 +1041,7 @@
   "IGUI_MBLD_Admin_ItemRemoveMat": "이 재료 빼기",
   "IGUI_MBLD_Admin_ItemPickMat": "아이템 목록에서 고르기",
   "IGUI_MBLD_Admin_ItemAutoCost": "자동 가격: %1",
-  "IGUI_MBLD_Admin_ItemFloor": "최소: %1(해체하면 돌려받는 양)",
+  "IGUI_MBLD_Admin_ItemFloor": "최소: %1(재료 비용 배율이 0이어도 드는 양)",
   "IGUI_MBLD_Admin_ItemMatNote": "수량에는 비용 배율이 다시 곱해집니다. 도구와 소모품은 자동 그대로입니다. 재료를 적지 않으면 자동 가격을 씁니다.",
   "IGUI_MBLD_Admin_ItemOk": "변경 사항에 넣었습니다. 적용을 누르면 서버로 보냅니다.",
   "IGUI_MBLD_Admin_ItemNothing": "설정한 것이 없어서 이 항목은 지워집니다.",
@@ -1053,7 +1053,7 @@
   "IGUI_MBLD_Admin_ItemWhy_TOO_MANY": "재료는 최대 6종입니다.",
   "IGUI_MBLD_Admin_ItemWhy_ITEM": "없는 아이템: %1. Base.Plank처럼 전체 ID를 적으세요.",
   "IGUI_MBLD_Admin_ItemWhy_COUNT": "%1 수량은 1~100이어야 합니다.",
-  "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1은(는) 해체하면 돌려받는 양 이상이어야 합니다.",
+  "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1은(는) 재료 비용 배율이 0이어도 드는 양보다 적을 수 없습니다.",
   "IGUI_MBLD_Admin_ItemWhy_DUP": "%1이(가) 두 번 있습니다.",
   "IGUI_MBLD_Wire_AutoFull": "이 방의 회로가 가득 찼습니다(조명 최대 %1개). 이 스위치는 회로에 추가하지 않았습니다. 나중에 놓는 조명은 직접 배선하세요(스위치 우클릭, '배선...')."
 }

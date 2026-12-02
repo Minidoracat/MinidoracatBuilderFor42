@@ -1041,7 +1041,7 @@
   "IGUI_MBLD_Admin_ItemRemoveMat": "拿掉這種材料",
   "IGUI_MBLD_Admin_ItemPickMat": "從物品清單挑選",
   "IGUI_MBLD_Admin_ItemAutoCost": "自動算的價：%1",
-  "IGUI_MBLD_Admin_ItemFloor": "至少要：%1（拆掉拿得回的）",
+  "IGUI_MBLD_Admin_ItemFloor": "至少要：%1（材料倍率 0 也照收的）",
   "IGUI_MBLD_Admin_ItemMatNote": "數量會再乘上成本倍率；工具與耗材照自動算；沒列材料就照自動算。",
   "IGUI_MBLD_Admin_ItemOk": "已放進改動，按「套用」送到伺服器。",
   "IGUI_MBLD_Admin_ItemNothing": "什麼都沒設定，這一筆會拿掉。",
@@ -1053,7 +1053,7 @@
   "IGUI_MBLD_Admin_ItemWhy_TOO_MANY": "材料最多 6 種。",
   "IGUI_MBLD_Admin_ItemWhy_ITEM": "沒有這個物品：%1。請寫完整 ID，例如 Base.Plank。",
   "IGUI_MBLD_Admin_ItemWhy_COUNT": "%1 的數量要在 1 到 100。",
-  "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1 至少要和拆掉拿得回的一樣多。",
+  "IGUI_MBLD_Admin_ItemWhy_FLOOR": "%1 不能少於材料倍率 0 也照收的量。",
   "IGUI_MBLD_Admin_ItemWhy_DUP": "%1 列了兩次。",
   "IGUI_MBLD_Wire_AutoFull": "房間裡的線路燈已經滿了（最多 %1 盞），這個開關沒有併進去。之後放的燈要右鍵開關選「接線...」手動接。"
 }
