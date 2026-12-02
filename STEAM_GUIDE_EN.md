@@ -277,15 +277,11 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Only one batch[/b]: it's forgotten once all of it is taken down, and pressing again says "Nothing you just built to take down." It's also forgotten when you restart the game; build recipes and building from a blueprint don't count.
 [*] [b]While planning[/b]: Ctrl+Z undoes the last planning step and never takes down anything real.
 [/list]
-=== 🧰 Rules for each kind: walls, floors and fences
-[h3]Walls, floors and fences[/h3]
+=== 🧰 Rules for each kind: walls, posts and fences
+[h3]Walls, posts and fences[/h3]
 [list]
 [*] [b]Zombies can break them[/b]: walls, posts and window frames have 450 durability, fences 300. Server owners can turn on Zombies can't break builds in the sandbox.
 [*] [b]Stair openings[/b]: walls, fences, door frames and fence gates can't block the way onto or off stairs.
-[*] [b]Ground floors[/b]: dismantling one turns the square back into dirt.
-[*] [b]Floors one level up[/b]: while placing a floor, PgUp/PgDn switches between one level up and this level; it starts on this level.
-[*] [b]What holds up a floor one level up[/b]: a wall right below it, or a floor beside it on the same level; when dragging a row, each tile holds up the next. Not allowed right above stairs. In basements it works as in vanilla and needs a floor beside it.
-[*] [b]Floors with someone on them[/b]: an upper-level floor, or a ground-floor floor over a basement (plus the tile east or south of it), can't be replaced while a person, zombie or animal stands on it: the tile turns red. A floor over a basement can't be dismantled then either. The tile would be briefly floorless, and they'd fall and get hurt. On your own tile it still works, even when dragging: you step aside first; with no free tile around, that tile is skipped and uses no materials. With build cheat you don't step aside, so move off yourself. Other ground floors and floors inside a basement aren't affected.
 [*] [b]Walls from the second floor up[/b]: a floor underneath is enough; without one, a wall can still go up when the square right below has a wall on the same edge (stacked on the wall below), or when the squares on both sides of that edge have roof pieces on the same level (gable walls, for example). Otherwise it still needs a floor first.
 [*] [b]Walls one level up[/b]: walls, fences, posts, door frames, window frames, doors and windows can also switch between one level up and this level with PgUp/PgDn; they start on this level. You can build second-floor walls while standing downstairs: your character walks to that edge on the level below. What holds them up: walls follow the line above; fences, posts, door frames and window frames need a floor on this square or on the square across that edge; whether a door or window needs a frame is unchanged (see the door and window entries below). Walls from building recipes work as in vanilla and can't change level.
 [*] [b]Posts[/b]: the Post kind on the Walls tab has corner posts from wall corners, fence posts, and the corner posts wall recipes use. After you wall off a rectangle, the south-east corner (the one lowest on screen) shows a gap between the two walls: put a post from the same set on the square just outside that corner. Select the wall and press Set to find it; the tool doesn't add it for you.
@@ -296,18 +292,9 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]How they alternate[/b]: dragging a row, going around a rectangle and placing a single square all go by position, so a square always gets the same tile, whichever of the two you pick.
 [*] [b]Other fences[/b]: chain-link fences and tile-pack fences still use the tile you picked.
 [*] [b]Mall shutters[/b]: on the Walls tab, and what you build is a regular wall. As in vanilla, a window on the same square can't be opened, closed or climbed through with the interact key.
-[*] [b]Floors from build recipes[/b]: floors and floor overlays used by build recipes from vanilla or other mods (Neat Building, for example) can be built too. They are built as tiles by this mod's rules, with no separate recipe item.
-[*] [b]Floor overlays[/b]: road markings, curbs, cracks, grime and other pictures on the ground are hung on that square's floor, the same way the map does it. The square needs a floor, and the same overlay can't go on the same floor twice (the map's own count too).
-[*] [b]Replacing or dismantling a floor, digging the ground or fire[/b]: overlays on it go with it, without refund. Rugs, ground clutter and rocks are still separate things.
-[*] [b]Half-tile (triangle) floors[/b]: triangle sidewalk tiles and other floors drawn on half a square count as floor overlays. Like the map's own, they sit on that square's floor and the other half shows the floor below, so the square needs a floor first.
-[*] [b]Half tiles with a black half[/b]: half tiles built before replaced the whole floor, leaving the other half black; lay a full floor on that square first, then place the half tile again. Half tiles built before can still be removed with Build Anything > Dismantle, refunding the floor materials you paid.
 [*] [b]Wall overlays[/b]: baseboards, grime, graffiti and other pictures that go on a wall stick to the wall (or window, or garage door) on that side of the square, the same way the map does it; with no wall there they are placed on their own. Signs and pictures you can pick up are still normal objects.
 [*] [b]When the wall is dismantled or destroyed[/b]: wall overlays on it go with it, without refund. Replacing the wall in place with Build Anything puts them on the new piece (tall wooden fences and other pieces with a wall edge hold them too); if the new piece can't hold them, such as a low fence, their materials are refunded in full. Vanilla Clean Graffiti and Clean Blood also wash them off, without refund.
 [*] [b]Wall overlays placed on their own before[/b]: ones built with 0.8.0 or earlier move onto the wall when their area loads, if that side has a wall, and dismantling them with Build Anything still refunds what you paid; ones without a wall stay as they are. If you build a wall on that side later, the overlay moves onto it the next time the area loads.
-[*] [b]Tile-pack rugs[/b]: some tile packs (UMCTP and Constown, for example) also mark their rugs as floors. These rugs are laid on top of the floor as in vanilla and don't replace it.
-[*] [b]Where those rugs are listed[/b]: movable ones under Furniture, the others under Floor overlay.
-[*] [b]Swapping the floor under them[/b]: those rugs stay.
-[*] [b]Rugs built as floors in 0.5.0 or earlier[/b]: dismantle them like floors, with Build Anything > Dismantle.
 [*] [b]Other recipe pieces[/b]: walls, fences and anything else with its own functions are the items marked Recipe, built with the vanilla recipe; see Build recipes.
 [/list]
 [h3]With Basement Building[/h3]
@@ -316,6 +303,26 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Solid walls only[/b]: following that mod's rules, no windows, doors, fences, door frames, window frames, or walls with the same tile as the dirt wall.
 [*] [b]Building and dismantling[/b]: the dirt wall on that edge is replaced when the wall is built, and comes back by itself when the wall is dismantled.
 [*] [b]Its wooden and log walls can be swapped directly[/b]: the walls it places around a basement can be replaced by building another wall over them; the old wall gives no materials back. Replacing only one side of a corner wall leaves a single wall of the same style and tier on the other side.
+[/list]
+=== 🧰 Rules for each kind: floors and floor overlays
+[h3]Floors[/h3]
+[list]
+[*] [b]Ground floors[/b]: dismantling one turns the square back into dirt.
+[*] [b]Floors one level up[/b]: while placing a floor, PgUp/PgDn switches between one level up and this level; it starts on this level.
+[*] [b]What holds up a floor one level up[/b]: a wall right below it, or a floor beside it on the same level; when dragging a row, each tile holds up the next. Not allowed right above stairs. In basements it works as in vanilla and needs a floor beside it.
+[*] [b]Floors with someone on them[/b]: an upper-level floor, or a ground-floor floor over a basement (plus the tile east or south of it), can't be replaced while a person, zombie or animal stands on it: the tile turns red. A floor over a basement can't be dismantled then either. The tile would be briefly floorless, and they'd fall and get hurt. On your own tile it still works, even when dragging: you step aside first; with no free tile around, that tile is skipped and uses no materials. With build cheat you don't step aside, so move off yourself. Other ground floors and floors inside a basement aren't affected.
+[*] [b]Floors from build recipes[/b]: floors and floor overlays used by build recipes from vanilla or other mods (Neat Building, for example) can be built too. They are built as tiles by this mod's rules, with no separate recipe item.
+[*] [b]Tile-pack rugs[/b]: some tile packs (UMCTP and Constown, for example) also mark their rugs as floors. These rugs are laid on top of the floor as in vanilla and don't replace it.
+[*] [b]Where those rugs are listed[/b]: movable ones under Furniture, the others under Floor overlay.
+[*] [b]Swapping the floor under them[/b]: those rugs stay.
+[*] [b]Rugs built as floors in 0.5.0 or earlier[/b]: dismantle them like floors, with Build Anything > Dismantle.
+[/list]
+[h3]Floor overlays[/h3]
+[list]
+[*] [b]Floor overlays[/b]: road markings, curbs, cracks, grime and other pictures on the ground are hung on that square's floor, the same way the map does it. The square needs a floor, and the same overlay can't go on the same floor twice (the map's own count too).
+[*] [b]Replacing or dismantling a floor, digging the ground or fire[/b]: overlays on it go with it, without refund. Rugs, ground clutter and rocks are still separate things.
+[*] [b]Half-tile (triangle) floors[/b]: triangle sidewalk tiles and other floors drawn on half a square count as floor overlays. Like the map's own, they sit on that square's floor and the other half shows the floor below, so the square needs a floor first.
+[*] [b]Half tiles with a black half[/b]: half tiles built before replaced the whole floor, leaving the other half black; lay a full floor on that square first, then place the half tile again. Half tiles built before can still be removed with Build Anything > Dismantle, refunding the floor materials you paid.
 [/list]
 === 🧰 Rules for each kind: doors, windows and curtains
 [h3]Doors and windows[/h3]
@@ -397,6 +404,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Roof pieces that let rain in[/b]: eaves and many roof pieces never kept rain out, and the details point them out.
 [*] [b]Roofs fading out[/b]: OPTIONS > MODS > Build Anything has three roof options that keep roofs on your level and above you from fading; see Other ways to open the window.
 [/list]
+=== 🧰 Does this count as indoors?
 [h3]Does this count as indoors? and Fill Ceiling[/h3]
 [list]
 [*] [b]How to check[/b]: right-click the floor inside a room and choose Build Anything > Does this count as indoors?.
@@ -439,7 +447,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Something on a dirt wall[/b]: you can't dig through a dirt wall with a picture, switch, wall decoration or paint on it; take it down or remove it first.
 [*] [b]The dug-out dirt[/b]: doesn't turn into items.
 [*] [b]Digging into someone else's area[/b]: digging a tile removes the dirt walls between it and the dug tiles next to it, so you also need permission to dismantle on those tiles.
-[*] [b]Floors right above a basement[/b]: can't be replaced or dismantled while a person, zombie or animal stands on them; see "Floors with someone on them" under Walls, floors and fences.
+[*] [b]Floors right above a basement[/b]: can't be replaced or dismantled while a person, zombie or animal stands on them; see "Floors with someone on them" under Floors and floor overlays.
 [/list]
 [h3]Materials and tools[/h3]
 [list]
