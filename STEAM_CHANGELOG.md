@@ -1,17 +1,69 @@
-[h1]Minidoracat Build Anything for B42 42.22.2-1.7.1[/h1]
-[i]2026-12-01[/i]
+[h1]Minidoracat Build Anything for B42 42.22.2-1.8.0[/h1]
+[i]2026-12-02[/i]
 
 [b]English summary[/b]
 [list]
-[*] Fixed: you can now build walls, fences, door and window frames, and posts on the sides of stairs. Edges you climb through (each step's front and back, the bottom entrance, the top exit) stay blocked.
-[*] Fixed: dirt walls beside basement entrance stairs and Basement Building basement stairs can now be swapped for real walls; the side behind the top step still cannot.
-[*] Server and players must update together (placement rule version 30).
+[*] "Does this count as indoors?" now lists each gap that keeps an area from being enclosed and marks those edges on the ground. The server works the gaps out, so update the server too.
+[*] Many tiles now cost more fitting materials: plants take twigs and branches, dirt and sand floors take a full bag, rugs and cloth take sheets, stone things take stone, and posts cost like a matching fence.
+[*] Ore veins, boulders that drop ore and the TableSaw mod's table saw are no longer in the catalog. Build the table saw the way the TableSaw mod does.
+[*] Fixed: the Roof Helper panel can be closed and dragged again, and turning off an unwired wall switch no longer leaves desk lamps in the same room lit.
+[*] The details panel now says its experience number is before XP Boost; a skill with no XP Boost gets a quarter of it.
+[/list]
+
+[h3]✨ 新增[/h3]
+[list]
+[*] [b]「這裡算室內嗎？」沒圍起來時，列出缺口並在地上標出來[/b]（#13）：每段缺口寫出位置和怎麼補：缺牆、門開著、關著也不算牆的門、柱子讓同一格的牆不算、只有柱子的圖塊、通到隔壁另一區。地上用紅色和橘色的牆影標出那幾條邊，可以關掉；補好後按「重新檢查」
+[list]
+[*] 缺口由伺服器算，單機也一樣；房間要在點的那一格 20 格內，開口超過 8 格或附近沒有圍牆時寫找不到
+[*] 牆有蓋、遊戲卻還沒算進去的邊，會請遊戲重算，稍後自動再查
+[*] 伺服器還沒更新到這一版時，面板寫伺服器沒有回應
+[/list]
+[/list]
+
+[h3]🔄 變更[/h3]
+[list]
+[*] [b]能搬的觀賞植物不再收木板和釘子[/b]：盆栽、樹籬、花圃改收原版移除植物會拿到的東西，照搬運重量：輕的 3 草屑、中的 1 樹枝＋1 嫩枝、重的 2 樹枝＋2 嫩枝；盆栽超過 2 公斤另收 1 泥土袋
+[list]
+[*] 種在地上的（樹籬、花圃、樹叢）要帶挖土工具（鏟子、小鏟、園藝鋤、十字鎬這類），蓋的時候是挖土的動作；盆栽不用工具
+[*] 蓋植物不再給木工經驗
+[*] 硬核「需要原版技能等級」：種在地上的改看耕作，照原版搬它要的等級；盆栽不要求
+[*] 圖塊有拆解材質、原版拆得出東西的植物（少數圖塊包）照舊照拆解產出收
+[/list]
+[*] [b]礦脈和能敲出礦石的巨石不再列在目錄[/b]：蓋出來會被原版當成礦來採。更新前蓋的不能再用自由建造拆，不退材料
+[*] [b]TableSaw 的台鋸不再列在目錄[/b]：那個 MOD 照圖塊給台鋸功能，原本要圓鋸片、馬達、金屬板等一整套材料和焊接 5 才做得出來，自由建造之前只收木板和釘子。台鋸請照 TableSaw 的方式做；更新前蓋的不能再用自由建造拆，不退材料
+[*] [b]硬核選項改看主材料[/b]：拆解時主要拆出金屬、磚、石的東西（馬桶、洗手台、浴缸、淋浴間、部分冰箱、金屬櫃、石雕、部分金屬門與鐵絲網），「需要原版技能等級」改看金工或石工；收的材料不變
+[list]
+[*] 「照原版配方的材料」：本來就收耗材的種類（門、柵欄、牆這類）跟著改收那一族的耗材，金屬的收噴槍燃料和焊條；家具、容器、實心物件不會因此多收耗材
+[*] 電器照舊算家具，照重量看木工
+[/list]
+[*] [b]金屬格柵地板改照金屬地板收[/b]：1 小金屬片，要瓦斯噴槍＋焊接面罩，不要求技能
+[list]
+[*] 更新前蓋的拆除也要瓦斯噴槍＋焊接面罩，退的照當時付的
+[/list]
+[*] [b]柱子改照同材質的柵欄收[/b]：木柱照原版收 1 木板＋1 釘子，磚石柱 2 磚塊，金屬柱 2 鐵棒；「照原版配方的材料」磚石柱 1 次、金屬柱噴槍 2＋焊條 2。欄杆柱、商場玻璃柱也照木柱；圓木柵欄的轉角柱收 1 原木。「需要技能」的等級都不變
+[*] [b]布料改收床單[/b]：地毯、不能搬的地毯地板、布幕與簾頭收 1 床單；原版拆不出東西的布家具照重量收 1～2 床單，重的收 2 木板＋2 釘子＋2 床單。只收床單的不用工具，這些床單不給經驗；能撿起的地毯地磚、垃圾堆和帳篷牆照舊
+[*] [b]牆藤改收 3 草屑[/b]：不用工具，材料倍率調到 1 以下也照 3 個收
+[*] [b]石頭做的改收石頭[/b]：石牆不管「照原版配方的材料」開不開都收石磚（牆 6、窗框 5、門框 4）；石雕、石座、岩石地板與不能搬的水泥地板收 4 石塊；不能搬的磁磚地板收 4 黏土瓦。都要石工抹刀
+[list]
+[*] 拆除工具跟著改：不能搬的磁磚、水泥地板拆除也要石工抹刀（以前是鎚子），更新前蓋的也一樣；不能搬的地毯地板與牆藤拆除不用工具
+[/list]
+[*] [b]石塊不再給力量經驗[/b]：原版拆解時給力量、體能這類被動技能的材料，蓋的時候不給經驗
+[*] [b]只拆得出門把、鉸鏈、螺絲的東西另收主料[/b]：玻璃門 4 玻璃板、其他門 4 木板＋4 釘子（雙開門每片減半）、鐵梯 2 鐵棒、只拆得出螺絲的家具照重量收木板和釘子、拆不出電料的發光招牌 1 電子零件＋1 電線。補的這份拆了不退，照材料倍率收，給經驗
+[*] 上面這幾項更新前蓋的，拆掉照當時付的退
+[*] [b]建造視窗詳情的經驗寫明是經驗加成前的點數[/b]：實得的還要乘職業、特質的經驗加成，沒有經驗加成的技能只拿四分之一（例如寫木工 +40，實得 +10）
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]樓梯旁邊蓋不了牆[/b]（從第一版就有）：現在樓梯那幾格的側邊可以蓋牆、柵欄、門框、窗框，樓梯格上也能立柱子；會擋住上下樓的那幾條邊（每一階的前後、樓梯口、樓上出口）照舊不能蓋
+[*] [b]土、草、碎石、沙地板一直收木板和釘子[/b]（從第一版就有，說明寫的是收袋子）：現在收一整袋泥土、碎石或沙，黏土地板收一袋袋裝黏土；不用工具、不給經驗
 [list]
-[*] 地下室入口樓梯旁，和 Basement Building 地下室樓梯那一列的外圍土牆，現在也能換成實牆；樓梯最上面一階背後那一面照舊換不掉
+[*] 拆掉不退袋子，材料倍率調到 1 以下也照收 1 袋
+[*] 更新前蓋的拆掉照當時付的退；直接換成別款地板時游標可能說缺料，先拆再蓋，或身上帶著那些料（照當時付的抵，不會多扣）
 [/list]
+[*] [b]「逐項」設定的材料寫了沒載入的物品、或少於最低量時，那一筆的「誰能蓋」與技能也一起失效[/b]（1.7.0 起）：例如設成只給管理員，結果變成所有人都能蓋。現在只有那一筆的材料不生效、照自動價收，誰能蓋與技能照舊；管理頁照樣標出要改
+[*] [b]屋頂助手面板關不掉、拖不動[/b]：右上角的關閉鈕和標題列被面板內容蓋住了；現在可以按關閉、拖著標題列移動（#15）
+[*] [b]關掉牆上開關後，同一間的檯燈還亮著，要再切一次檯燈才熄[/b]：發生在沒接線的牆上開關，房間是自己蓋的房子或傳送 MOD 的避難所。現在切牆上開關不會改到同一間各自開關的燈；接了線的開關照舊只切線路上的燈（#12）
+[*] [b]裝了 ShowRoof 這類 MOD 時，屋頂頁籤沒有原版的斜屋頂，屋頂助手也認不出[/b]：那些 MOD 拿掉了原版 15 組斜屋頂的屋頂屬性。屋頂頁籤現在寫出原因，並建議改開本 MOD 的選項「不拿建造工具也顯示同層屋頂」（#14）
+[*] [b]「回填整座地下室」遇到缺了一階的樓梯會卡住[/b]：同一區還有別座完整的樓梯時，可能一開始就說會切斷、整座不能開始。現在缺階的樓梯照一整組，排在要經過它的格子後面填
+[*] [b]藍圖的材料頁有時把釘子和耗材算多[/b]：同時要整盒釘子和散釘時，同一盒算了兩次；同一種東西又當材料又當耗材時（例如噴槍），被當材料拿走的那幾件的用量也算進耗材，頁面寫備齊、照圖蓋卻缺料。現在不會重複算；同時要整盒和散釘時照「整盒先拿」估，寧可多報缺釘，不會報備齊卻缺料
 [/list]
