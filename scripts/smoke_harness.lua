@@ -11374,6 +11374,29 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                 "issue #12：沒接線的牆上開關（原版切）開、關都不帶動同房的檯燈，燈照原狀並重設燈源；沒切成不動不送（"
                     .. tostring(stuck) .. tostring(s1) .. tostring(l1) .. tostring(s2) .. tostring(l2) .. lit2 .. sync2
                     .. L.synced .. "）")
+            -- 多人伺服器：開關、燈的同步封包不保序（燈的先到、開關的後到時客戶端那盞燈又被改掉），還原後隔 1 秒照伺服器當下的
+            -- 狀態再同步一次燈；不到 1 秒不送，送完拿掉 tick
+            setMode(true, false, p12)
+            S.can = true
+            B.toggleComplete = function(a)
+                if a.object.can then a.object:switchLight(not a.object.on) end
+                return true
+            end
+            local nTick, t0, syncBefore = #handlers.OnTick, nowMs, L.synced
+            flip()
+            local syncNow, hooked = L.synced, #handlers.OnTick == nTick + 1
+            local h = handlers.OnTick[#handlers.OnTick]
+            nowMs = t0 + 999
+            if hooked then h() end
+            local syncEarly = L.synced
+            nowMs = t0 + 1000
+            if hooked then h() end
+            B.toggleComplete = origT
+            setMode(false, false, p12)
+            check(hooked and syncNow == syncBefore + 1 and syncEarly == syncNow and L.synced == syncNow + 1 and not L.on
+                and #handlers.OnTick == nTick,
+                "issue #12 多人伺服器：還原的燈隔 1 秒照伺服器狀態再同步一次（不到 1 秒不送），送完拿掉 tick（"
+                    .. tostring(hooked) .. " " .. syncBefore .. "/" .. syncNow .. "/" .. syncEarly .. "/" .. L.synced .. "）")
         end
 
         -- 單機與客戶端：讀進格子時登記的開關（關的 O 先、開的 S 後），登錄好的同一個呼叫內（Basement.apply → onApplied）
@@ -35478,6 +35501,8 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
         cell = getCell,
         step = clockStep,
         pr = print,
+        gp = getPlayer,
+        door = IsoDoor,
     }
 
     local function simWorld()
@@ -35680,7 +35705,39 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
         and #rechecked == 1 and rechecked[1][1] == 220 and rechecked[1][2] == 223 and rechecked[1][3] == 0,
         "Gaps.answer：7 種類別完整辨識、未載入計 far=1、類別 6 才排 Place.recheck 且 fix=1")
 
-    -- wide 時那一帶有沒算過的 chunk 帶 cold（自己不推格子，喚醒交給 Server.gaps）；全有資料時不帶
+    -- 原版雙開門打開時第 2、3 片搬到斜對角（IsoDoor.java:139-148）：門洞中間的邊找得到搬走的那片就是「門開著」（類 2）；
+    -- 片號不對、關著、單開門都不算
+    IsoDoor = { getDoubleDoorIndex = function(o) return o.double or -1 end }
+    local function ddoor(north, open, j)
+        local d = mkDoor(north, open)
+        d.double = j
+        return d
+    end
+    local function ddAt(x, y, d)
+        local s = mkSq(x, y, 0, { floor = {} })
+        if d then s.objects[#s.objects + 1] = d end
+        return s
+    end
+    ddAt(300, 300); ddAt(299, 301, ddoor(true, true, 2)) -- 北向第 2 片
+    ddAt(310, 300); ddAt(311, 301, ddoor(true, true, 3)) -- 北向第 3 片
+    ddAt(320, 300); ddAt(321, 301, ddoor(false, true, 2)) -- 西向第 2 片
+    ddAt(330, 300); ddAt(331, 299, ddoor(false, true, 3)) -- 西向第 3 片
+    ddAt(340, 300); ddAt(339, 301, ddoor(true, true, 3)) -- 片號對不上（第 3 片不會在這格）
+    ddAt(350, 300); ddAt(349, 301, ddoor(true, false, 2)) -- 關著
+    ddAt(360, 300); ddAt(359, 301, ddoor(true, true, -1)) -- 單開門
+    local dc = getCell()
+    local dk = {
+        Gaps.kindOf(dc, 300, 300, 0, 1, false), Gaps.kindOf(dc, 310, 300, 0, 1, false),
+        Gaps.kindOf(dc, 320, 300, 0, 2, false), Gaps.kindOf(dc, 330, 300, 0, 2, false),
+        Gaps.kindOf(dc, 340, 300, 0, 1, false), Gaps.kindOf(dc, 350, 300, 0, 1, false),
+        Gaps.kindOf(dc, 360, 300, 0, 1, false),
+    }
+    IsoDoor = keep.door
+    check(dk[1] == 2 and dk[2] == 2 and dk[3] == 2 and dk[4] == 2 and dk[5] == 1 and dk[6] == 1 and dk[7] == 1,
+        "Gaps.kindOf：雙開門打開後搬到斜對角的第 2、3 片（北、西向）算門開著；片號不對、關著、單開門照缺牆（"
+        .. table.concat({ dk[1], dk[2], dk[3], dk[4], dk[5], dk[6], dk[7] }, ",") .. "）")
+
+    -- wide 時那一帶有已載入、沒算過的 chunk 帶 cold＝那個 chunk 裡有地板的一格（自己不推，喚醒交給 Server.gaps）；全有資料時不帶
     for gx = 250, 270 do for gy = 250, 270 do flagMap[gx .. "," .. gy .. ",0"] = 16 end end
     mkSq(256, 256, 0, { floor = {} })
     chunkReady = {}
@@ -35688,8 +35745,9 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
     local ansCold = Gaps.answer(11, 260, 260, 0)
     chunkReady = true
     local ansWide = Gaps.answer(12, 260, 260, 0)
-    check(ansCold.v == "wide" and ansCold.cold == true and #pokes == 0 and ansWide.v == "wide" and ansWide.cold == nil,
-        "Gaps.answer：wide 時那一帶有沒算過的 chunk 帶 cold、不自己推格子；全部已有資料時不帶")
+    check(ansCold.v == "wide" and ansCold.cold ~= nil and ansCold.cold:getFloor() ~= nil and #pokes == 0
+        and ansWide.v == "wide" and ansWide.cold == nil,
+        "Gaps.answer：wide 時那一帶有沒算過的 chunk 帶 cold（有地板的一格）、不自己推格子；全部已有資料時不帶")
 
     -- 耗時 >= 50 ms 印 GAPS slow log
     print = function(s) logs[#logs + 1] = tostring(s) end
@@ -35744,15 +35802,17 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
     local gEdge = sendGaps(pEdge, { n = 2, x = 262, y = 262, z = 0 })
     check(gEdge ~= nil, "Server.gaps：距離剛好 40 格放行")
 
-    -- 限速 2000 ms 與時鐘回撥
-    local gRate1 = sendGaps(plain, { n = 3, x = 222, y = 222, z = 0 }) -- 仍在 2000 ms 內
-    nowMs = nowMs + Gaps.MS
+    -- 伺服器限速 SRV_MS（比客戶端的 MS 短，客戶端照自己時鐘排的下一次不會撞進限速內）與時鐘回撥
+    local gRate1 = sendGaps(plain, { n = 3, x = 222, y = 222, z = 0 }) -- 仍在限速內
+    nowMs = nowMs + Gaps.SRV_MS - 1
+    local gRateEdge = sendGaps(plain, { n = 31, x = 222, y = 222, z = 0 })
+    nowMs = nowMs + 1
     local gRate2 = sendGaps(plain, { n = 4, x = 222, y = 222, z = 0 })
     nowMs = nowMs - 50000
     local gBack = sendGaps(plain, { n = 5, x = 222, y = 222, z = 0 })
     nowMs = nowMs + 50000 + Gaps.MS
-    check(gRate1 == nil and gRate2 ~= nil and gBack ~= nil,
-        "Server.gaps：2000 ms 限速內拒絕、過後放行、時鐘往回調不算在限速內")
+    check(Gaps.SRV_MS < Gaps.MS and gRate1 == nil and gRateEdge == nil and gRate2 ~= nil and gBack ~= nil,
+        "Server.gaps：限速比客戶端間隔短、限速內拒絕（差 1 ms 也拒）、到點放行、時鐘往回調不算在限速內")
 
     -- Server.gaps 回覆超過 32 段時帶 more=true
     local pMany = player({ id = 9304, name = "many", x = 500.5, y = 500.5, z = 0 })
@@ -35763,21 +35823,27 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
     check(gMany and gMany.more == true and #gMany.g == Gaps.MAX_SEGS * 5,
         "Server.gaps：超過 32 段截斷並帶 more=true")
 
-    -- 那一帶區域系統還沒算過（cold）：照建造請求的 wake 推錨點一次、回 wait；同一帶不再推，過了 WAKE_MS（3000）照實回 wide
+    -- 那一帶有區域系統還沒算過的 chunk（cold）：推那個 chunk 裡有地板的一格一次、回 wait；同一個 chunk 不再推，過了 WAKE_MS
+    -- （3000）照實回 wide。同一帶另一個 chunk 還沒資料時照樣推它（不是推過那一帶就算有了）
     local pCold = player({ id = 9305, name = "cold", x = 9000.5, y = 9000.5, z = 0 })
     mkSq(9000, 9000, 0, { floor = {} })
     chunkReady, pokes = {}, {}
     local gC1 = sendGaps(pCold, { n = 7, x = 9000, y = 9000, z = 0 })
-    local poked1 = #pokes
+    local poked1 = pokes[1]
     nowMs = nowMs + Gaps.MS
     local gC2 = sendGaps(pCold, { n = 8, x = 9000, y = 9000, z = 0 })
     nowMs = nowMs + Gaps.MS
     local gC3 = sendGaps(pCold, { n = 9, x = 9000, y = 9000, z = 0 })
+    chunkReady = { ["1125,1125"] = true } -- 9000 那個 chunk 有資料了，東邊 9016..9023 那個還沒有
+    mkSq(9020, 9000, 0, { floor = {} })
+    nowMs = nowMs + Gaps.MS
+    local gC4 = sendGaps(pCold, { n = 10, x = 9000, y = 9000, z = 0 })
     chunkReady = true
-    check(gC1 and gC1.v == "wait" and gC1.cold == nil and poked1 == 1 and gC2 and gC2.v == "wait" and #pokes == 1
-        and gC3 and gC3.v == "wide",
-        "Server.gaps：那一帶沒有區域資料時喚醒一次回 wait、不重推，喚醒超過 3 秒後回 wide（" .. tostring(gC1 and gC1.v) .. ","
-        .. tostring(gC2 and gC2.v) .. "," .. tostring(gC3 and gC3.v) .. " pokes=" .. #pokes .. "）")
+    check(gC1 and gC1.v == "wait" and gC1.cold == nil and poked1 and poked1[1] == 9000 and gC2 and gC2.v == "wait"
+        and gC3 and gC3.v == "wide" and gC4 and gC4.v == "wait" and #pokes == 2 and pokes[2][1] == 9020,
+        "Server.gaps：沒有區域資料的 chunk 推一次回 wait、不重推，超過 3 秒回 wide；同一帶另一個沒資料的 chunk 照樣推（"
+        .. tostring(gC1 and gC1.v) .. "," .. tostring(gC2 and gC2.v) .. "," .. tostring(gC3 and gC3.v) .. ","
+        .. tostring(gC4 and gC4.v) .. " pokes=" .. #pokes .. "）")
 
     -- 6. 客戶端面板、回覆檢查、地上標示、重查
     local fakeWins, fakeBtns, drawnGhosts = {}, {}, {}
@@ -35842,6 +35908,7 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
     -- 封閉、地下、地圖房間開窗不送缺口查詢
     local cp = player({ id = 9305, name = "cli", x = 222.5, y = 222.5, z = 0 })
     getSpecificPlayer = function() return cp end
+    getPlayer = function() return cp end
     isClient = function() return false end
     isServer = function() return false end
     Indoor.marks = true
@@ -35877,11 +35944,20 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
     Client.onServerCommand("gaps", { n = sentN + 99, v = "wide" })
     local afterBadN = res0.gap.s
     -- 正確回覆（含 1 類紅與 2 類橘與 fix=1 自動重查）
+    -- 回覆到了原位重建框：不拆 OnTick（在 tick 裡拆掉再掛回，排在後面的回呼會被跳過一次）
+    local realRemove, removedTick = Events.OnTick.Remove, 0
+    Events.OnTick.Remove = function(fn)
+        if fn == Indoor.fnTick then removedTick = removedTick + 1 end
+        return realRemove(fn)
+    end
     Client.onServerCommand("gaps", { n = sentN, v = "gaps", g = { 222, 220, 1, 1, 1, 223, 220, 1, 1, 2 }, c = 30, far = 0, fix = 1 })
+    Events.OnTick.Remove = realRemove
     local doneS, doneV, markCnt, retryDue = res0.gap.s, res0.gap.v, #(Indoor.marking or {}), res0.gap.due
     check(dueS == "due" and dueLine == "note" and sentS == "sent" and #cliCmds == 1 and cliCmds[1].cmd == "gaps"
-        and afterBadN == "sent" and doneS == "done" and doneV == "gaps" and markCnt == 2 and retryDue ~= nil,
-        "客戶端多人：due -> OnTick 送出 -> 丟掉錯 n -> 收正確回覆設 marking 並排自動重查")
+        and afterBadN == "sent" and doneS == "done" and doneV == "gaps" and markCnt == 2 and retryDue ~= nil
+        and removedTick == 0,
+        "客戶端多人：due -> OnTick 送出 -> 丟掉錯 n -> 收正確回覆設 marking 並排自動重查；重建框不拆 OnTick（removed="
+        .. removedTick .. "）")
 
     -- 地上標示顏色（紅 1,0.12,0.12、橘 1,0.8,0.3）與樓層過濾
     drawnGhosts = {}
@@ -35893,7 +35969,14 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
     fire("OnPostRender")
     local gDiffZ = #drawnGhosts
     cp.pos.z = 0
-    check(redOk and gDiffZ == 0, "地上標示：紅(類別1)/橘(類別2) 分色正確且玩家不在該層不畫")
+    local other = player({ id = 9306, name = "split2", x = 222.5, y = 222.5, z = 0 })
+    getPlayer = function() return other end -- 分割畫面另一位玩家的視口
+    drawnGhosts = {}
+    fire("OnPostRender")
+    local gOther = #drawnGhosts
+    getPlayer = function() return cp end
+    check(redOk and gDiffZ == 0 and gOther == 0,
+        "地上標示：紅(類別1)/橘(類別2) 分色正確，玩家不在該層或別人的視口不畫（" .. gOther .. "）")
 
     -- 自動重查最多 2 次，第 3 次不排（前一行 fix=1 已計 tries=1 並排第 1 次）
     nowMs = retryDue + 1
@@ -35931,6 +36014,23 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
         and Indoor.panel == nil and Indoor.marking == nil,
         "客戶端：recheck 保留位置受 2 秒冷卻、5 秒逾時、關面板清空標示並丟掉晚到回覆")
 
+    -- 自動再查沒回應：留著上一次的結果與標示，加一行逾時；不回到「沒有結果」的逾時畫面
+    nowMs = nowMs + 5000
+    Indoor.open(0, openSq)
+    fire("OnTick") -- 送出
+    local lostG = Indoor.panel.res.gap
+    Client.onServerCommand("gaps", { n = lostG.n, v = "gaps", g = { 222, 220, 1, 1, 1 }, c = 30, far = 0, fix = 1 }) -- fix 排自動再查
+    nowMs = (lostG.due or nowMs) + 1
+    fire("OnTick") -- 自動再查送出
+    local lostSent = lostG.s
+    nowMs = nowMs + 5000
+    fire("OnTick") -- 逾時
+    local lostLines = Indoor.lines(Indoor.panel.res)
+    check(lostSent == "sent" and lostG.s == "done" and lostG.lost == true and #(Indoor.marking or {}) == 1
+        and hasLine(lostLines, "IGUI_MBLD_Indoor_Gap_Wall") == "bad" and hasLine(lostLines, "IGUI_MBLD_Indoor_Gap_Timeout") == "bad",
+        "客戶端：自動再查逾時留著上一次的缺口與地上標示，另加逾時那行（" .. tostring(lostSent) .. "," .. tostring(lostG.s) .. "）")
+    Indoor.panel.win:close()
+
     -- 單機模式同步路徑：Client.askGaps 直接呼叫 Server.gaps -> Server.send -> Client.onServerCommand -> Indoor.onGaps
     isClient = function() return false end
     isServer = function() return false end
@@ -35939,8 +36039,16 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
     fire("OnTick")
     local spGap = Indoor.panel and Indoor.panel.res and Indoor.panel.res.gap
     local spOk = spGap ~= nil and spGap.s == "done" and spGap.v == "gaps" and #(Indoor.marking or {}) > 0
-    if Indoor.panel then Indoor.panel.win:close() end
     check(spOk, "客戶端單機：askGaps 同步經 Server.gaps 完成並更新面板與地上標示")
+    -- 重新檢查時原來那格已卸載：不改查腳下，照原座標標「走近再查」
+    local keepSq = squares["222,222,0"]
+    squares["222,222,0"] = nil
+    Indoor.recheck(0)
+    local rcRes = Indoor.panel and Indoor.panel.res
+    squares["222,222,0"] = keepSq
+    check(rcRes and rcRes.x == 222 and rcRes.y == 222 and rcRes.gap and rcRes.gap.s == "far",
+        "客戶端：重新檢查時原格卸載，照原座標顯示走近再查（" .. tostring(rcRes and rcRes.gap and rcRes.gap.s) .. "）")
+    if Indoor.panel then Indoor.panel.win:close() end
 
     -- Indoor.lines 各狀態與多段呈現
     local function linesFor(gapState)
@@ -35950,8 +36058,13 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
         and hasLine(linesFor({ s = "timeout" }), "IGUI_MBLD_Indoor_Gap_Timeout") == "bad"
         and hasLine(linesFor({ s = "done", v = "closed" }), "IGUI_MBLD_Indoor_Gap_Closed") == "ok"
         and hasLine(linesFor({ s = "done", v = "wide" }), "IGUI_MBLD_Indoor_Gap_Wide") == "note"
-        and hasLine(linesFor({ s = "done", v = "wait" }), "IGUI_MBLD_Indoor_Gap_Wait") == "note",
-        "Indoor.lines：far/timeout/closed/wide/wait 各狀態顯示")
+        and hasLine(linesFor({ s = "done", v = "wait", due = 1 }), "IGUI_MBLD_Indoor_Gap_Wait") == "note"
+        and hasLine(linesFor({ s = "done", v = "wait" }), "IGUI_MBLD_Indoor_Gap_WaitEnd") == "note",
+        "Indoor.lines：far/timeout/closed/wide/wait（排了再查／用完了）各狀態顯示")
+    -- 伺服器說圍好了：不再寫「沒圍起來」那行
+    local lClosed = linesFor({ s = "done", v = "closed" })
+    check(hasLine(lClosed, "IGUI_MBLD_Indoor_Open") == nil and hasLine(linesFor({ s = "far" }), "IGUI_MBLD_Indoor_Open") == "bad",
+        "Indoor.lines：伺服器回 closed 時不寫「沒圍起來」，其他狀態照寫")
     local lGaps = linesFor({ s = "done", v = "gaps", c = 25, more = true, far = 2, segs = {
         { x = 10, y = 20, side = 1, len = 2, kind = 1 },
         { x = 11, y = 20, side = 2, len = 1, kind = 2 },
@@ -35961,17 +36074,34 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
         { x = 15, y = 20, side = 1, len = 1, kind = 6 },
         { x = 16, y = 20, side = 1, len = 1, kind = 7 },
     } })
-    check(hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_Sum") == "bad"
+    check(hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_Sum") == nil
         and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_Wall") == "bad"
         and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_DoorOpen") == "bad"
         and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_DoorBare") == "bad"
         and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_PostWall") == "bad"
         and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_Post") == "bad"
-        and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_Stale") == "note"
+        and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_StaleEnd") == "note"
         and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_Inner") == "note"
         and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_More") == "note"
         and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_Far") == "note",
-        "Indoor.lines：gaps 總結、7 種類別、more 與 far")
+        "Indoor.lines：7 種類別、more 與 far；截斷時不寫總數，沒排再查時類 6 寫「自動再查用完」")
+    -- 總數只算 1–5 類；只有 6、7 類時不寫總數
+    local realText = getText
+    getText = function(k, ...) return table.concat({ k, ... }, "|") end
+    local lSum = linesFor({ s = "done", v = "gaps", c = 25, due = 1, segs = {
+        { x = 10, y = 20, side = 1, len = 2, kind = 1 },
+        { x = 11, y = 20, side = 2, len = 1, kind = 2 },
+        { x = 15, y = 20, side = 1, len = 3, kind = 6 },
+        { x = 16, y = 20, side = 1, len = 4, kind = 7 },
+    } })
+    local lOnly67 = linesFor({ s = "done", v = "gaps", c = 25, due = 1, segs = {
+        { x = 15, y = 20, side = 1, len = 3, kind = 6 },
+        { x = 16, y = 20, side = 1, len = 4, kind = 7 },
+    } })
+    getText = realText
+    check(hasLine(lSum, "IGUI_MBLD_Indoor_Gap_Sum|3|25") == "bad" and hasLine(lSum, "IGUI_MBLD_Indoor_Gap_Stale|3") == "note"
+        and hasLine(lOnly67, "IGUI_MBLD_Indoor_Gap_Sum") == nil,
+        "Indoor.lines：總數只算 1–5 類（2+1=3），只有 6、7 類時不寫總數；排了再查時類 6 照寫「稍後自動再查」")
 
     -- 還原全部環境
     for _, k in ipairs(made) do squares[k] = nil end
@@ -35984,6 +36114,7 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
     B.Place.flagsOf = keep.flagsOf
     instanceof = keep.inst
     getSpecificPlayer = keep.sp
+    getPlayer = keep.gp
     isClient, isServer, sendClientCommand = keep.ic, keep.is, keep.send
     B.Window = keep.win
     UIFont, ISPanel, getTextManager = keep.uifont, keep.ispanel, keep.tm
@@ -37511,6 +37642,27 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     getSpecificPlayer, getNumActivePlayers, sb.WhoCanFill, sb.WhereCanBuild = keep[19], keep[20], keep[21], keep[22]
     C.pending = pend0
     undo()
+end)()
+
+-- ===== 屋頂頁籤 ShowRoof 提示（issue #14）：原版斜屋頂被拿掉屋頂屬性 =====
+;(function()
+    print("屋頂頁籤 ShowRoof 提示：代表圖還沒載入不記住；BlockRain 是旗標要用 IsoFlagType 查")
+    local B = MinidoracatBuilder
+    require "MinidoracatBuilder/Roof"
+    local Roof, Entry = B.Roof, B.Entry
+    local realSprite = Entry.sprite
+    Entry.sprite = function() return nil end
+    local early = Roof.vanillaStripped()
+    -- 被拿掉的樣子：留著 BlockRain 旗標、沒有 RoofGroup 字串屬性（ShowRoof 的 tiledef）
+    Entry.sprite = function(name)
+        if name == "roofs_01_0" then return sprite(name, 1, { flags = { "BlockRain" } }) end
+        return nil
+    end
+    local late = Roof.vanillaStripped()
+    Entry.sprite = realSprite
+    check(early == false and late == true,
+        "Roof.vanillaStripped：代表圖沒載入回 false 且不記住；有 BlockRain 旗標、沒有 RoofGroup 回 true（"
+        .. tostring(early) .. "," .. tostring(late) .. "）")
 end)()
 
 -- ===== 不拿建造工具也顯示同層屋頂（RoofShow 的 ShowRoofsAlways） =====
@@ -39111,6 +39263,7 @@ end)()
         ["Place.lua:flush"] = "推區域位元、補門的耐久", ["Place.lua:recheck"] = "比對區域位元",
         ["Place.lua:fixTick"] = "空圖門換原版門（OnTickEvenPaused，暫停時沒有載入）",
         ["Basement.lua:calmTick"] = "多人回填延後窗口到了登錄地下室房間（同 registerSoon 走 registerNear）",
+        ["Circuits.lua:flushResync"] = "只在伺服器補送燈的同步（不讀 sprite、不動格子）",
     }
     local bad, seenH = {}, 0
     local win = package.config:sub(1, 1) == "\\"

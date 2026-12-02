@@ -1,12 +1,15 @@
 -- 室內缺口查詢（issue #13）：只看區域牆位元的「牆端延伸」法，找出圍合缺口並分類；伺服器與單機共用。
 require "MinidoracatBuilder/Place"
+require "MinidoracatBuilder/Dismantle"
 
 MinidoracatBuilder = MinidoracatBuilder or {}
 local B = MinidoracatBuilder
 local Gaps = B.Gaps or {}
 B.Gaps = Gaps
 
-Gaps.R, Gaps.MAX_W, Gaps.REACH, Gaps.MS, Gaps.MAX_SEGS = 20, 8, 40, 2000, 32
+-- MS＝客戶端兩次查詢的間隔；SRV_MS＝伺服器限速，比 MS 短，客戶端照自己的時鐘算好的下一次不會剛好撞在限速內被丟掉
+-- （同 Admin LEDGER_GAP_MS 3000／Server LEDGERS_MS 1000）
+Gaps.R, Gaps.MAX_W, Gaps.REACH, Gaps.MS, Gaps.SRV_MS, Gaps.MAX_SEGS = 20, 8, 40, 2000, 1000, 32
 
 local LOG = "[MinidoracatBuilderFor42] "
 local DX = { [0] = 0, -1, 0, 1 } -- 0 北 1 西 2 南 3 東
@@ -244,8 +247,22 @@ local function doorOn(sq, side)
     return nil
 end
 
--- 讀取世界物件分類缺口：6 有牆但引擎沒記；2 門開著；3 門關著也不算牆；4 柱子讓同格西牆不算；5 只有柱子類圖塊；
--- 7 通到隔壁另一區；1 其餘或格子沒載入。回 kind, unloaded
+-- 原版雙開門打開時，第 2、3 片從門洞搬到斜對角那一格（IsoDoor.java:139-148,2711-2716），門洞中間兩條邊上找不到門：
+-- 照 Dismantle.DOUBLE_POS 推「關著時在這條邊上」的那一片開著時在哪一格，那裡有同方向、開著、照片號對得上的門就是它
+local function movedDoor(cell, x, y, z, side)
+    local north = side == 1
+    local P = B.Dismantle.DOUBLE_POS[north]
+    local shut, open = P[false], P[true]
+    for j = 2, 3 do
+        local sq = cell:getGridSquare(x - shut[1][j] + open[1][j], y - shut[2][j] + open[2][j], z)
+        local o = sq and doorOn(sq, side)
+        if o and o:IsOpen() and IsoDoor.getDoubleDoorIndex(o) == j then return o end
+    end
+    return nil
+end
+
+-- 讀取世界物件分類缺口：6 有牆但引擎沒記；2 門開著（雙開門搬走的片也算）；3 門關著也不算牆；4 柱子讓同格西牆不算；
+-- 5 只有柱子類圖塊；7 通到隔壁另一區；1 其餘或格子沒載入。回 kind, unloaded
 function Gaps.kindOf(cell, x, y, z, side, inner)
     local sq = cell and cell:getGridSquare(x, y, z)
     if sq == nil then return 1, true end
@@ -254,6 +271,7 @@ function Gaps.kindOf(cell, x, y, z, side, inner)
     if door ~= nil then
         return door:IsOpen() and 2 or 3, false
     end
+    if movedDoor(cell, x, y, z, side) then return 2, false end
     if sq:has(IsoFlagType.WallSE) then
         if side == 2 and sq:getWall(false) ~= nil then return 4, false end
         return 5, false
@@ -262,17 +280,24 @@ function Gaps.kindOf(cell, x, y, z, side, inner)
     return 1, false
 end
 
--- 20 格內有引擎還沒算過的 chunk（getDataChunk 回 nil，同 Place.recheck）：走不出結論是因為沒資料，由 Server.gaps 喚醒那一帶
-local function cold(x, y)
+-- 20 格內有已載入、引擎還沒算過的 chunk（getDataChunk 回 nil，同 Place.recheck）：走不出結論是因為沒資料。回那個 chunk 裡
+-- 一格有地板的格子，由 Server.gaps 推它喚醒（squareChanged 只收旗標不是 0 的格，IsoRegions.java:309-317；沒發現過的 chunk
+-- 會連周圍 7×7 一起讀，IsoRegionWorker.java:380-395）；都沒有（沒載入、沒地板）回 nil
+local function cold(cell, x, y)
     for cy = math.floor(math.max(0, y - Gaps.R) / 8), math.floor((y + Gaps.R) / 8) do
         for cx = math.floor(math.max(0, x - Gaps.R) / 8), math.floor((x + Gaps.R) / 8) do
-            if IsoRegions.getDataChunk(cx, cy) == nil then return true end
+            if IsoRegions.getDataChunk(cx, cy) == nil then
+                for i = 0, 63 do
+                    local sq = cell:getGridSquare(cx * 8 + i % 8, cy * 8 + math.floor(i / 8), 0)
+                    if sq and sq:getFloor() then return sq end
+                end
+            end
         end
     end
-    return false
+    return nil
 end
 
--- 伺服器計算並組好回傳表（wide 時帶 cold＝那一帶還沒有區域資料，Server.gaps 喚醒後改回 wait）
+-- 伺服器計算並組好回傳表（wide 時帶 cold＝要推的格子，Server.gaps 推過後拿掉、改回 wait）
 function Gaps.answer(n, x, y, z)
     local t0 = getTimestampMs()
     local function finish(res)
@@ -296,7 +321,7 @@ function Gaps.answer(n, x, y, z)
         return finish({ n = n, v = "closed", c = found.cells })
     end
     if found.v == "wide" then
-        return finish({ n = n, v = "wide", cold = cold(x, y) or nil })
+        return finish({ n = n, v = "wide", cold = cold(getCell(), x, y) })
     end
     local cell = getCell()
     local edges, kinds, far, fix = found.edges, {}, 0, 0

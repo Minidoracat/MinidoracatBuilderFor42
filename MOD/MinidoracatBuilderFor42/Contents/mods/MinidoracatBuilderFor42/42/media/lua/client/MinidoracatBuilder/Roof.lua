@@ -265,13 +265,15 @@ end
 
 -- 原版斜屋頂被別的 MOD 拿掉屋頂屬性了嗎（issue #14）。ShowRoof 用完整 tiledef 同名蓋掉原版 15 組（IsoSpriteManager.java:84-96
 -- 整張換掉），留著 BlockRain、拿掉 RoofGroup 與 WestRoof*：Rules.kindOf 認不出屋頂、整組不列，Roof.family 也認不出。
--- 只看一張代表圖的這兩個屬性（不看型別：RoofShow 會暫換型別）；tiledef 開局後不變，查一次記住
+-- 只看一張代表圖的這兩個屬性（不看型別：RoofShow 會暫換型別）；BlockRain 是旗標、要用 IsoFlagType 查（PropertyContainer.java:
+-- 106-113,187-190，字串查的是值表，永遠沒有）。tiledef 開局後不變，查到代表圖才記住
 local stripped
 function Roof.vanillaStripped()
     if stripped == nil then
         local spr = Entry.sprite("roofs_01_0")
-        local p = spr and spr:getProperties()
-        stripped = p ~= nil and p:has("BlockRain") and not p:has("RoofGroup")
+        if not spr then return false end
+        local p = spr:getProperties()
+        stripped = p ~= nil and p:has(IsoFlagType.BlockRain) and not p:has("RoofGroup")
     end
     return stripped
 end

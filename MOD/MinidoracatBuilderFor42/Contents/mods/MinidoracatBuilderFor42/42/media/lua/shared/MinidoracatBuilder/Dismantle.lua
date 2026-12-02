@@ -255,11 +255,12 @@ local function rampParts(obj, remove)
     return unloaded and "NOT_LOADED" or nil, partial, rampDecks(x, y, z, set)
 end
 
--- 雙開門第 1–4 片離第 1 片的格數 { x 偏移, y 偏移 }，[北向][開著]（IsoDoor.java:141-148，引擎是 private，照抄）
+-- 雙開門第 1–4 片離第 1 片的格數 { x 偏移, y 偏移 }，[北向][開著]（IsoDoor.java:141-148，引擎是 private，照抄；Gaps 也用）
 local DOUBLE_POS = {
     [true] = { [false] = { { 0, 1, 2, 3 }, { 0, 0, 0, 0 } }, [true] = { { 0, 0, 3, 3 }, { 0, 1, 1, 0 } } },
     [false] = { [false] = { { 0, 0, 0, 0 }, { 0, -1, -2, -3 } }, [true] = { { 0, 1, 1, 0 }, { 0, 0, -3, -3 } } },
 }
+Dismantle.DOUBLE_POS = DOUBLE_POS
 
 -- 整組門收到的片（buildUtil.getGarageDoorObjects／getDoubleDoorObjects）不是完整一組時回拒絕碼，完整回 nil。
 -- 引擎找相鄰片時那一格沒載入就回 null（IsoDoor.java:2814-2816,3076-3078,3117-3119），收到的只是載入中的那幾片：

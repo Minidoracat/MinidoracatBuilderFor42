@@ -423,8 +423,27 @@ local function affected(sq, out, seen, scanned)
     return regionObjects(sq, rid, out, seen)
 end
 
--- 照 saved 還原 list（變了的才改，燈另外 switchLight 重設燈源），燈再照伺服器的狀態同步一次（MP 客戶端；封包照順序到，
--- 排在開關的同步後面）
+-- 開關、燈的同步各是一個 SyncIsoObject 封包（RELIABLE 不保序，PacketTypes.java:507）：燈的先到、開關的後到時，MP 客戶端照開關
+-- 再改一次那盞燈的 activated（只改欄位、光源不動，IsoLightSwitch.java:518-524,662-669；右鍵選單與燈罩疊圖跟著錯，下一次按照
+-- 伺服器算）。隔 RESYNC_MS 照伺服器當下的狀態再同步一次，讓客戶端最後對齊；只在多人伺服器排。排的時間都一樣，先排先到期
+local RESYNC_MS = 1000
+local resync, resyncHead, resyncHooked = {}, 1, false
+local function flushResync()
+    local t = getTimestampMs()
+    while resyncHead <= #resync do
+        local e = resync[resyncHead]
+        if t < e.at and e.at - t <= RESYNC_MS then break end -- 時鐘往回調不等
+        resyncHead = resyncHead + 1
+        local o = e.o
+        if o:getObjectIndex() ~= -1 then o:syncIsoObject(false, o:isActivated() and 1 or 0, nil, nil) end
+    end
+    if resyncHead > #resync then
+        resync, resyncHead, resyncHooked = {}, 1, false
+        Events.OnTick.Remove(flushResync) -- 回呼拿掉自己時引擎會退一格，不會跳過下一個（Event.java:59-62）
+    end
+end
+
+-- 照 saved 還原 list（變了的才改，燈另外 switchLight 重設燈源），燈再照伺服器的狀態同步一次，多人伺服器隔 RESYNC_MS 再一次
 local function restore(list, saved)
     for i, o in ipairs(list) do
         local was = saved[i]
@@ -432,7 +451,16 @@ local function restore(list, saved)
             o:setActivated(was)
             if lit(o) then o:switchLight(was) end
         end
-        if lit(o) then o:syncIsoObject(false, was and 1 or 0, nil, nil) end
+        if lit(o) then
+            o:syncIsoObject(false, was and 1 or 0, nil, nil)
+            if isServer() then
+                resync[#resync + 1] = { o = o, at = getTimestampMs() + RESYNC_MS }
+                if not resyncHooked then
+                    resyncHooked = true
+                    Events.OnTick.Add(flushResync)
+                end
+            end
+        end
     end
 end
 
@@ -445,8 +473,8 @@ end
 -- 631-632），開關 switchLight 時把它們的 activated 全改成開關的狀態（IsoLightSwitch.java:518-524）。單機的世界只有一份，
 -- MP 的客戶端收到開關同步時也會這樣改，伺服器那份不變（builder-circuits-1029b）。所以（只在 cascades 的區域）：
 --   先記下同一個區域裡不在名單上的物件（沿區域走，不受 RANGE、ROOM_MAX 限制），切完後狀態變了的照記下的還原（單機），
---   燈再照伺服器狀態同步一次（MP 客戶端，封包照順序到）。別條線路的開關在 MP 客戶端上會被蓋掉、沒辦法用封包還原
---   （開關的同步又會再改整間房），伺服器的狀態是對的，下一次按照伺服器算。
+--   燈再照伺服器狀態同步一次（MP 客戶端；封包不保序，restore 隔一下再補一次）。別條線路的開關在 MP 客戶端上會被蓋掉、
+--   沒辦法用封包還原（開關的同步又會再改整間房），伺服器的狀態是對的，下一次按照伺服器算。
 -- 地下室的牆上開關切完後，那一間的房間燈 L 記成 v（Basement.setLit，開關那格記進帳本）；寫在最後：switchLight 丟錯時
 -- L 不前進，下次按是同方向重試
 local function apply(list, v)

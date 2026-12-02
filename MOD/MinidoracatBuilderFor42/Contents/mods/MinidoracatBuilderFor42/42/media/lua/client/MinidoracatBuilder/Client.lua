@@ -1177,10 +1177,7 @@ end
 Events.OnGameStart.Add(function() Client.rescue() end)
 Events.OnCreatePlayer.Add(function(_, p) Client.rescue(p) end)
 
--- accepted：{ n }；refused：{ n, i（0＝請求本身被拒）, code, x, y, z, need = { fullType = 數量 }, tools = { ItemTag 欄位名 } }；
--- placed：{ n, i, replaced（原地替換了舊的那件時 true）, partial（挖地下室有一步沒做完時 true）, dug（挖掘：這次真的新挖的
--- 地下一層格子 { x1, y1, x2, y2, ... }，收回剛挖的照它填；Queue.onResult 照 Client.dugTiles 驗）}
--- 目前這筆請求被拒時清掉後面的動作：MP 的 Reject 已清過（再清無害），單機的 complete() 回傳值沒人看，要在這裡清。
+-- 室內缺口查詢（Indoor）：多人送伺服器，單機直接呼叫 Server.gaps（回覆同樣經 Server.send 回到 onServerCommand）
 function Client.askGaps(player, n, x, y, z)
     local args = { n = n, x = x, y = y, z = z }
     if isClient() then
@@ -1190,6 +1187,10 @@ function Client.askGaps(player, n, x, y, z)
     end
 end
 
+-- accepted：{ n }；refused：{ n, i（0＝請求本身被拒）, code, x, y, z, need = { fullType = 數量 }, tools = { ItemTag 欄位名 } }；
+-- placed：{ n, i, replaced（原地替換了舊的那件時 true）, partial（挖地下室有一步沒做完時 true）, dug（挖掘：這次真的新挖的
+-- 地下一層格子 { x1, y1, x2, y2, ... }，收回剛挖的照它填；Queue.onResult 照 Client.dugTiles 驗）}
+-- 目前這筆請求被拒時清掉後面的動作：MP 的 Reject 已清過（再清無害），單機的 complete() 回傳值沒人看，要在這裡清。
 function Client.onServerCommand(cmd, args)
     if UNBUILD[cmd] then return onUnbuild(cmd, args) end
     if cmd == "ledgers" then -- 管理面板的伺服器紀錄（Server.ledgers）

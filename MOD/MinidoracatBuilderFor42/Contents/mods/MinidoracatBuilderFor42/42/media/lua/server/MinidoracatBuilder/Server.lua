@@ -32,7 +32,7 @@ local WAKE_SPAN = 24                  -- 喚醒一次涵蓋周圍 7×7 chunk，�
 local OVERLAP = { overlap = true }    -- 疊放的請求交給 Check.item 的 opts（只讀；沒有 preview，照伺服器的路走）
 -- Kahlua 沒有弱表：表裡的 player 物件靠新請求取代，過期的在下一次有人送請求時清掉（sweep）。
 Server.intents = {}
-local rate, woken, quietUntil, ledgerUntil, basementUntil, gapsUntil = {}, {}, {}, {}, {}, {}
+local rate, woken, quietUntil, ledgerUntil, basementUntil, gapsUntil, gapWoken = {}, {}, {}, {}, {}, {}, {}
 
 local function now() return getTimestampMs() end
 local function keyOf(player)
@@ -96,6 +96,12 @@ local function int(v, lo, hi)
     return nil
 end
 
+-- 推一格給區域系統重算（previousFlags 清成 0，旗標不是 0 的格才收，IsoRegions.java:309-317）。wake 與 gaps 共用
+local function poke(sq)
+    IsoRegions.setPreviousFlags(nil)
+    IsoRegions.squareChanged(sq)
+end
+
 -- 區域系統第一次看到一個 chunk 時會讀周圍 7×7 chunk 的快照，同一批晚到的牆會漏存（pitfalls「伺服器端蓋自建建築，
 -- 要先讓區域系統發現那一帶」）。收到請求就對錨點那一帶有地板的一格重推一次，回那一帶的喚醒時間；沒推成（格子沒載入、
 -- 沒地板）不記，下次再試。ponytail：表每 24×24 格一筆、不清；只記伺服器已載入的格子（一般玩家另受 Check.inReach 限在
@@ -106,8 +112,7 @@ local function wake(x, y)
     if t then return t end
     local sq = getCell():getGridSquare(x, y, 0)
     if not (sq and sq:getFloor()) then return 0 end
-    IsoRegions.setPreviousFlags(nil)
-    IsoRegions.squareChanged(sq)
+    poke(sq)
     t = now()
     woken[k] = t
     return t
@@ -896,17 +901,27 @@ function Server.gaps(player, args)
     if math.abs(x - px) > Gaps.REACH or math.abs(y - py) > Gaps.REACH then return end
     local k, t = keyOf(player), now()
     local u = gapsUntil[k]
-    if u and t < u and t >= u - Gaps.MS then return end -- 時鐘往回調不算在限速內
-    gapsUntil[k] = t + Gaps.MS
+    if u and t < u and t >= u - Gaps.SRV_MS then return end -- 時鐘往回調不算在限速內
+    gapsUntil[k] = t + Gaps.SRV_MS
     local ok, res = pcall(Gaps.answer, n, x, y, z)
     if not ok then
         print(LOG .. "gaps answer failed: " .. tostring(res))
         return
     end
-    if res.cold then -- 那一帶區域系統還沒算過：照建造請求喚醒（wake），剛喚醒的回 wait，客戶端稍後自動再查；過了 WAKE_MS 照實回 wide
+    -- 那一帶有區域系統還沒算過的 chunk（cold＝裡面一格有地板的格）：那個 chunk 第一次遇到就推它，WAKE_MS 內回 wait，客戶端稍後
+    -- 自動再查；推過還是沒資料就照實回 wide。照真的缺資料的 chunk 記，不用 wake 的 24×24 快取（那一帶別的格推過不代表這個
+    -- chunk 有了）。ponytail：表每個 chunk 一筆、不清，量跟著玩家查過的範圍走
+    if res.cold then
+        local sq = res.cold
         res.cold = nil
-        local w = wake(x, y)
-        if w > 0 and t - w < WAKE_MS then res.v = "wait" end
+        local ck = math.floor(sq:getX() / 8) .. "," .. math.floor(sq:getY() / 8)
+        local w = gapWoken[ck]
+        if not w then
+            poke(sq)
+            w = t
+            gapWoken[ck] = w
+        end
+        if t >= w and t - w < WAKE_MS then res.v = "wait" end
     end
     Server.send(player, "gaps", res)
 end

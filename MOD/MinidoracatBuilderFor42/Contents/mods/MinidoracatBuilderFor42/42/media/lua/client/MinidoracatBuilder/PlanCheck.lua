@@ -836,13 +836,14 @@ function PlanCheck.materials(player)
     out.cheat = S.cheat
     local NAILS, NAILS_BOX = "Base.Nails", "Base.NailsBox"
     local haveBox
-    -- 同時要整盒與散釘時：照 Materials.short 的扣盒順序先從摘要扣掉整盒，避免同一盒算進散釘又算進整盒
+    -- 同時要整盒與散釘時：照 Materials.short 的扣盒順序先從摘要扣掉整盒，避免同一盒算進散釘又算進整盒。整張藍圖當一筆付，
+    -- 整盒先拿身上的、地上的盒不拆：照圖蓋逐片扣料、散釘那片先蓋時，實際可能比這裡算的夠（保守估，只多報不少報）
     if all.items[NAILS_BOX] and all.items[NAILS] then
         haveBox = S.items[NAILS_BOX]
         Materials.take(S, { items = { [NAILS_BOX] = all.items[NAILS_BOX] } })
     end
     -- 現有＝這些需求用得上的件數：耐久全滿的先給嚴格需求，一般需求吃剩下的（磨損的只算到一般需求那麼多）。
-    -- 這樣「現有 ≥ 需求」正好是蓋得起，和伺服器挑料（Materials.plan 每片照自己的 strict）一致；顯示仍一種一列
+    -- 這樣「現有 ≥ 需求」就蓋得起（釘子見上，保守），和伺服器挑料（Materials.plan 每片照自己的 strict）一致；顯示仍一種一列
     for ft, n in pairs(all.items) do
         out.need[ft] = n
         local have

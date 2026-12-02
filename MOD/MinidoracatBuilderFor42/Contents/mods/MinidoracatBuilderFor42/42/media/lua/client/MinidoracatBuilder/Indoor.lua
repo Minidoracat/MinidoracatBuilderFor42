@@ -1,6 +1,6 @@
--- 室內檢查（定稿 1.3 甲-1、甲-2）：右鍵「這裡算室內嗎？」查點到那一格所在的區域一次（不常駐、不掛事件、不加伺服器指令：
--- 探針 P7 多人兩端的區域數字一致），框裡逐行寫結果；「補封頂」把缺的格子排成封頂（Entry.SEAL，看不見的地板）整批加進
--- 藍圖（PlanMode.addMany，復原一次整個收回），照圖蓋才付料，材料、走位、權限全走既有的放置流程。
+-- 室內檢查（定稿 1.3 甲-1、甲-2）：右鍵「這裡算室內嗎？」查點到那一格所在的區域一次（不常駐：探針 P7 多人兩端的區域數字
+-- 一致），框裡逐行寫結果；沒圍起來時另向伺服器查缺口（Gaps、Client.askGaps；只在框開著時掛 OnTick 等回覆、OnPostRender 畫
+-- 地上標示）。「補封頂」把缺的格子排成封頂（Entry.SEAL，看不見的地板）整批加進
 -- 算不算室內讀引擎的實際值（isInARoom／isOutside），不照蓋了幾成自己推。探針 P7c（乾淨地、5×5 封閉區）：單機與多人客戶端
 -- 蓋到 13 片引擎就替整區建房間（連沒蓋的格都 isInARoom＝true、isOutside＝false；WorldRegionToMetaGrid 的
 -- getRoofedPercentage≥0.5），旁邊有地圖房子的房間定義時不建（P7b）；多人伺服器從不建，只有 25 片全蓋靠區域的 isPlayerRoom
@@ -218,7 +218,11 @@ function Indoor.lines(res)
         end
         return out
     end
-    add(res.enclosed and "ok" or "bad", res.enclosed and "IGUI_MBLD_Indoor_Closed" or "IGUI_MBLD_Indoor_Open")
+    -- 伺服器照區域牆位元算出已經圍好（這邊的區域還沒更新）：不寫「沒圍起來」，只留下面伺服器那行
+    local gapClosed = res.gap and res.gap.v == "closed" and res.gap.s == "done"
+    if not gapClosed then
+        add(res.enclosed and "ok" or "bad", res.enclosed and "IGUI_MBLD_Indoor_Closed" or "IGUI_MBLD_Indoor_Open")
+    end
     if res.gap then
         local g = res.gap
         if g.s == "due" or g.s == "sent" then
@@ -233,7 +237,7 @@ function Indoor.lines(res)
             elseif g.v == "wide" then
                 add("note", "IGUI_MBLD_Indoor_Gap_Wide")
             elseif g.v == "wait" then
-                add("note", "IGUI_MBLD_Indoor_Gap_Wait")
+                add("note", g.due and "IGUI_MBLD_Indoor_Gap_Wait" or "IGUI_MBLD_Indoor_Gap_WaitEnd")
             elseif g.v == "gaps" then
                 local byKind, counts, total = {}, {}, 0
                 for _, seg in ipairs(g.segs or {}) do
@@ -245,9 +249,12 @@ function Indoor.lines(res)
                     local list = byKind[kd]
                     list[#list + 1] = seg
                     counts[kd] = counts[kd] + seg.len
-                    total = total + seg.len
+                    if kd <= 5 then total = total + seg.len end
                 end
-                add("bad", "IGUI_MBLD_Indoor_Gap_Sum", tostring(total), tostring(g.c or 0))
+                -- 總數只算補了就圍得起來的 1–5 類（6 類已在重算、7 類是通到隔壁）；截斷時數字不完整，不寫
+                if total > 0 and not g.more then
+                    add("bad", "IGUI_MBLD_Indoor_Gap_Sum", tostring(total), tostring(g.c or 0))
+                end
                 local sideN = getText("IGUI_MBLD_Indoor_Side_N")
                 local sideW = getText("IGUI_MBLD_Indoor_Side_W")
                 for kd = 1, 7 do
@@ -267,12 +274,16 @@ function Indoor.lines(res)
                             end
                         end
                         local coords = table.concat(parts, "  ") .. (#list > Indoor.SHOW and " ..." or "")
-                        add(GAP_TONE[kd], GAP_KEY[kd], tostring(counts[kd]), coords)
+                        local key = GAP_KEY[kd]
+                        if kd == 6 and not g.due then key = "IGUI_MBLD_Indoor_Gap_StaleEnd" end -- 自動再查用完了
+                        add(GAP_TONE[kd], key, tostring(counts[kd]), coords)
                     end
                 end
                 if g.more then add("note", "IGUI_MBLD_Indoor_Gap_More", tostring(Gaps.MAX_SEGS)) end
                 if (g.far or 0) > 0 then add("note", "IGUI_MBLD_Indoor_Gap_Far", tostring(g.far)) end
             end
+            -- 自動再查沒回應：上面留上一次的結果與標示
+            if g.lost then add("bad", "IGUI_MBLD_Indoor_Gap_Timeout") end
         end
     end
     local left = res.size and res.size - res.roof or 0
@@ -431,14 +442,15 @@ local function loadGhosts()
     return ghostSprites
 end
 
--- 地上標示（只在面板開著時掛 OnPostRender；玩家站在那一層才畫；不配置表）
+-- 地上標示（只在面板開著時掛 OnPostRender；玩家站在那一層才畫；不配置表）。分割畫面每個視口各觸發一次、觸發前引擎把
+-- 目前玩家換成那個視口的（IngameState.java:1197-1200,1292-1293）：只畫在開面板那位的視口
 function Indoor.renderMarks()
     local segs = Indoor.marking
     local p = Indoor.panel
     if not (segs and p and p.res) then return end
     local player = getSpecificPlayer(p.playerNum or 0)
     local z = p.res.z
-    if not player or math.floor(player:getZ()) ~= z then return end
+    if not player or getPlayer() ~= player or math.floor(player:getZ()) ~= z then return end
     local sprites = loadGhosts()
     if not sprites then return end
     for i = 1, #segs do
@@ -551,7 +563,7 @@ function Panel.new(UI, playerNum, res, lines, old)
             syncMarks()
             if Indoor.panel == self and self.win then
                 local pos = { x = self.win:getX(), y = self.win:getY() }
-                Indoor.show(playerNum, res, pos)
+                Indoor.show(playerNum, res, pos, nil)
             end
         end)
     end
@@ -634,12 +646,17 @@ local function nextDue(now)
     return now
 end
 
+-- 非同步結果到了（或走太遠、逾時）：原位重建框，不搶到最上層
+local function refresh(p)
+    if p.win then Indoor.show(p.playerNum, p.res, { x = p.win:getX(), y = p.win:getY() }, true) end
+end
+
 local function sendGap(p, g, now)
     local player = getSpecificPlayer(p.playerNum or 0)
     if not inReach(player, p.res) then
         g.s, g.due, g.sentAt = "far", nil, nil
         syncMarks()
-        if p.win then Indoor.show(p.playerNum, p.res, { x = p.win:getX(), y = p.win:getY() }) end
+        refresh(p)
         return
     end
     gapSeq = gapSeq % 2000000000 + 1
@@ -664,9 +681,14 @@ function Indoor.tick()
         local at = g.sentAt or now
         if now < at then g.sentAt = now; return end
         if now - at >= GAP_WAIT_MS then
-            g.s, g.sentAt = "timeout", nil
+            g.sentAt = nil
+            if g.v then -- 自動再查沒回應：留著上一次的結果與標示，加一行逾時
+                g.s, g.lost = "done", true
+            else
+                g.s = "timeout"
+            end
             syncMarks()
-            if p.win then Indoor.show(p.playerNum, p.res, { x = p.win:getX(), y = p.win:getY() }) end
+            refresh(p)
         end
     elseif g.s == "done" and g.due then
         if now >= g.due or g.due - now > 60000 then
@@ -707,12 +729,13 @@ function Indoor.onGaps(args)
     g.fix = tonumber(args.fix) or 0
     g.sentAt = nil
     g.due = nil
+    g.lost = nil
     if (v == "wait" or g.fix > 0) and (g.tries or 0) < GAP_MAX_TRIES then
         g.tries = (g.tries or 0) + 1
         g.due = getTimestampMs() + GAP_RETRY_MS
     end
     syncMarks()
-    if p.win then Indoor.show(p.playerNum, p.res, { x = p.win:getX(), y = p.win:getY() }) end
+    refresh(p)
 end
 
 local function toastLines(player, res, lines)
@@ -722,25 +745,32 @@ local function toastLines(player, res, lines)
     return false
 end
 
-function Indoor.show(playerNum, res, old)
+-- quiet＝非同步結果原位重建（不 bringToTop）。換新框時不拆事件：OnTick 回呼裡拆掉再掛回，回呼被接到清單尾端，
+-- 排在後面的那一個會被跳過一次（Event.java:52-64）
+function Indoor.show(playerNum, res, old, quiet)
     local player = getSpecificPlayer(playerNum)
     if not player then return false end
     local lines = Indoor.lines(res)
     local W = B.Window
     local UI = W and W.ui({ "window", "controls", "textWrap", "scrollPanel" })
     if UI == nil then return toastLines(player, res, lines) end
-    if Indoor.panel then Indoor.panel.win:close() end
+    local prev = Indoor.panel
+    if prev then
+        Indoor.panel = nil -- discard 只收掉舊框，不拆事件
+        prev.win:close()
+    end
     local ok, p = pcall(Panel.new, UI, playerNum, res, lines, old)
     if not ok then
         print(LOG .. "indoor panel build failed: " .. tostring(p))
-        discard(Indoor.panel)
+        Indoor.marking = nil
+        hook(false)
         return toastLines(player, res, lines)
     end
     Indoor.panel = p
     syncMarks()
     hook(true)
     p.win:setVisible(true) -- 框架 Window：Focus.onFocus＋takeJoypad（鍵盤 Tab、手把十字鍵選按鈕）
-    p.win:bringToTop()
+    if not quiet then p.win:bringToTop() end
     return true
 end
 
@@ -757,7 +787,7 @@ local function openAt(playerNum, sq, old)
             res.gap = { s = "far", tries = 0 }
         end
     end
-    return Indoor.show(playerNum, res, old)
+    return Indoor.show(playerNum, res, old, nil)
 end
 
 -- 右鍵「這裡算室內嗎？」：查一次、開結果框（同時只開一個，新的取代舊的）。框架缺或建不起來時把結果寫成通知
@@ -765,7 +795,7 @@ function Indoor.open(playerNum, sq)
     return openAt(playerNum, sq, nil)
 end
 
--- 「重新檢查」：原位重查（受 2 秒冷卻）
+-- 「重新檢查」：原位重查（受 2 秒冷卻）。原來那格已卸載時不改查腳下（結果會換成別的地方），照舊結果標「走近再查」
 function Indoor.recheck(playerNum)
     local p = Indoor.panel
     local player = getSpecificPlayer(playerNum)
@@ -774,6 +804,10 @@ function Indoor.recheck(playerNum)
     if p and p.res then
         sq = getCell():getGridSquare(p.res.x, p.res.y, p.res.z)
         if p.win then old = { x = p.win:getX(), y = p.win:getY() } end
+        if sq == nil then
+            if p.res.gap then p.res.gap = { s = "far", tries = 0 } end
+            return Indoor.show(playerNum, p.res, old, nil)
+        end
     end
     if sq == nil then sq = player:getCurrentSquare() end
     return openAt(playerNum, sq, old)
