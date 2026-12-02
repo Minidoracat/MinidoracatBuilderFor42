@@ -110,14 +110,14 @@ local ESCRAP = "Base.ElectronicsScrap"
 -- 經驗（使用者 2026-10-27 決定：不要求技能，照材質給；技能選 B）：每付一件材料 5 點，給「拆掉時決定這件退不退」的
 -- 技能。有拆解材質的，原版每個 Material 照自己拆解定義的技能擲退料機率（ISMoveableSpriteProps.lua:3318-3324、
 -- getChanceByDef :3834-3838），所以每種材料給產出它的那個 Material 的技能（例：Electric 電工、Brick 砌磚、
--- 金屬類焊接，其餘木工）。不照 MaterialType：不然木工高的人能用
--- 「材質是木頭、MaterialType 是金屬」的東西便宜練焊接。同一種材料兩個 Material 的技能不同時不給。
+-- 金屬類焊接，其餘木工）。不照 MaterialType：退料機率看的是產出它的 Material 的技能。
+-- 同一種材料兩個 Material 的技能不同時不給。
 -- 原版拆解給被動技能的（PASSIVE：力量、體能、Perks.MAX）不給，照基本價收的石塊、床單（FREE）也不給（使用者 2026-12-02 選）。
 -- 沒有拆解材質的照工具那套材質；土、碎石、沙地板照原版不給（entity_floor_dirt／gravel／sand 沒有 xpAward）。
 -- 5 點和原版一級木地板一樣（WoodFloorLvl1：1 木板＋1 釘子給 Woodwork 10，
 -- scripts/generated/entities/walls/entity_wood_floorlvl1.txt）。照付的件數算：倍率改了經驗跟著改，沒付材料
--- （建造作弊；倍率 0 時不照拆解價收的）就沒有。拆掉可能把付的料全拿回的不給（back），不然蓋了拆、拆了蓋，
--- 不花料就能一直練。照機率退料的再乘上「拆掉時這件退不回來的機率」（使用者 2026-10-27 選）：原版退料率＝10＋技能等級×10
+-- （建造作弊；倍率 0 時不照拆解價收的）就沒有。拆掉可能把付的料全拿回的不給（back）。
+-- 照機率退料的再乘上「拆掉時這件退不回來的機率」（使用者 2026-10-27 選）：原版退料率＝10＋技能等級×10
 -- ＋baseChance（getChanceByDef，ISMoveableSpriteProps.lua:3834-3849）。等級看蓋的人蓋的當下（Cost.xp 的 player）。
 -- 本工具拆除的（Cost.refund 的 "builder"）每項退 1..v 件、不看技能，經驗照平均拿不回的 (v − 1) / 2 件給（uniform，
 -- 使用者 2026-10-28 選；付 1 件的一定全退，不給）。電器費那幾件拆了不退，不打折。
@@ -554,7 +554,7 @@ function Cost.of(kind, spr, multiplier)
     else
         local base
         base, fam = basePrice(kind, p, fam, mt)
-        -- 窗簾、天然地面倍率低於 1 也照 1 收：黏土地鏟一次就是一滿袋（ISShovelGround.lua:104-110），收不到一袋就能刷
+        -- 窗簾、天然地面倍率低於 1 也照 1 收：黏土地鏟一次就是一滿袋（ISShovelGround.lua:104-110），收的不少於拿得回的
         if (kind == "curtain" or fam == "ground") and m < 1 then m = 1 end
         copyInto(base, items)
         -- 雙開門一組四片＝兩扇門（原版 entity_wood_doubledoor.txt：木板 8、釘子 8、鉸鏈 4、門把 2）：每片收半扇、進位
@@ -652,9 +652,9 @@ end
 -- （ISMoveableSpriteProps.lua:3481-3495），各片材質不一定相同（原版有 4 組，例：病床椅），所以多格的每一格都收
 -- 各格的最大值，拆哪一片都不會比付的多。拆了不退的（fee）：每片都是本工具拆除的（uniform）照各片最大值——本工具拆一組時
 -- 每片照自己的退料表退（Server.dismantle；雙開門、車庫門整組記一筆帳本），電器費、補的主料都擋得住；其他照被點那片的
--- 材質退，fee＝最大值減掉各片最多能退的（只影響經驗），一片補的主料不會吃掉另一片能退的份。
+-- 材質退，fee＝最大值減掉各片最多能退的（影響經驗與被打壞時掉的量），一片補的主料不會吃掉另一片能退的份。
 -- 同理，有一片是 back，點那片拆就整組都可能全拿回，整組不給經驗；
--- 同一種材料在各片的技能不同時，退料機率看點的那片，拿自己高的技能拆就能便宜練另一個，這種材料也不給。
+-- 同一種材料在各片的技能不同時，退料機率看點的那片，這種材料也不給。
 -- 每片都是本工具拆除的（uniform）才照 1..v 給。
 -- 樓梯例外：整組照配方收一次，放在第一格（頂片）；其他格（中片、底片、平台）不收，三片的 buildMaterials 都寫整組
 -- （Place.build），拆哪一片都照那片的 buildMaterials 退一次、整組移除。能蓋的樓梯三片都不能搬、沒有 CanScrap
