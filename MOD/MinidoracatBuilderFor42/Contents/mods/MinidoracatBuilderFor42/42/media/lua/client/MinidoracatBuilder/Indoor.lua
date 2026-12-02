@@ -1,6 +1,7 @@
--- 室內檢查（定稿 1.3 甲-1、甲-2）：右鍵「這裡算室內嗎？」查點到那一格所在的區域一次（不常駐：探針 P7 多人兩端的區域數字
--- 一致），框裡逐行寫結果；沒圍起來時另向伺服器查缺口（Gaps、Client.askGaps；只在框開著時掛 OnTick 等回覆、OnPostRender 畫
--- 地上標示）。「補封頂」把缺的格子排成封頂（Entry.SEAL，看不見的地板）整批加進
+-- 室內檢查（定稿 1.3 甲-1、甲-2）：右鍵「這裡算室內嗎？」查點到那一格所在的區域一次（不常駐；室內判定讀本機就夠：探針 P7
+-- 多人兩端的區域數字一致），框裡逐行寫結果；沒圍起來時另向伺服器查缺口（Gaps、Client.askGaps；只在框開著時掛 OnTick 等回覆、
+-- OnPostRender 畫地上標示）。「補封頂」把缺的格子排成封頂（Entry.SEAL，看不見的地板）整批加進藍圖（PlanMode.addMany，
+-- 復原一次整個收回），照圖蓋才付料，材料、走位、權限全走既有的放置流程。
 -- 算不算室內讀引擎的實際值（isInARoom／isOutside），不照蓋了幾成自己推。探針 P7c（乾淨地、5×5 封閉區）：單機與多人客戶端
 -- 蓋到 13 片引擎就替整區建房間（連沒蓋的格都 isInARoom＝true、isOutside＝false；WorldRegionToMetaGrid 的
 -- getRoofedPercentage≥0.5），旁邊有地圖房子的房間定義時不建（P7b）；多人伺服器從不建，只有 25 片全蓋靠區域的 isPlayerRoom
@@ -26,6 +27,8 @@ Indoor.SHOW = 6 -- 缺的格子列出幾個座標
 if Indoor.marks == nil then Indoor.marks = true end -- 地上標示開關（預設開）
 local MAX_Z = 31
 local GAP_WAIT_MS, GAP_RETRY_MS, GAP_MAX_TRIES = 5000, 2500, 2
+-- 客戶端少 2 格：兩端各用自己那端的玩家座標，邊界上差一兩格時伺服器安靜丟，面板會等到逾時
+local REACH = Gaps.REACH - 2
 local GHOST_TEX = { "media/textures/MinidoracatBuilder/WallGhostN2x.png", "media/textures/MinidoracatBuilder/WallGhostW2x.png" }
 local RED_KIND = { [1] = true, [4] = true, [5] = true }
 local GAP_KEY = {
@@ -197,6 +200,7 @@ function Indoor.lines(res)
     local function add(tone, key, ...)
         out[#out + 1] = { s = getText(key, ...), tone = tone }
     end
+    if res.gone then add("note", "IGUI_MBLD_Indoor_Gone") end -- 重新檢查時原格已卸載：下面是上一次的結果
     if res.under then
         local u = res.under
         if u == "ours" or u == "room" then
@@ -228,7 +232,7 @@ function Indoor.lines(res)
         if g.s == "due" or g.s == "sent" then
             add("note", "IGUI_MBLD_Indoor_Gap_Ask")
         elseif g.s == "far" then
-            add("note", "IGUI_MBLD_Indoor_Gap_TooFar", tostring(Gaps.REACH))
+            add("note", "IGUI_MBLD_Indoor_Gap_TooFar", tostring(REACH))
         elseif g.s == "timeout" then
             add("bad", "IGUI_MBLD_Indoor_Gap_Timeout")
         elseif g.s == "done" then
@@ -251,8 +255,9 @@ function Indoor.lines(res)
                     counts[kd] = counts[kd] + seg.len
                     if kd <= 5 then total = total + seg.len end
                 end
-                -- 總數只算補了就圍得起來的 1–5 類（6 類已在重算、7 類是通到隔壁）；截斷時數字不完整，不寫
-                if total > 0 and not g.more then
+                -- 總數只算補了就圍得起來的 1–5 類（6 類已在重算）；截斷時數字不完整，有 7 類（通到隔壁）時隔壁那區不一定圍好，
+                -- 補完也不保證，都不寫
+                if total > 0 and not g.more and not byKind[7] then
                     add("bad", "IGUI_MBLD_Indoor_Gap_Sum", tostring(total), tostring(g.c or 0))
                 end
                 local sideN = getText("IGUI_MBLD_Indoor_Side_N")
@@ -275,7 +280,7 @@ function Indoor.lines(res)
                         end
                         local coords = table.concat(parts, "  ") .. (#list > Indoor.SHOW and " ..." or "")
                         local key = GAP_KEY[kd]
-                        if kd == 6 and not g.due then key = "IGUI_MBLD_Indoor_Gap_StaleEnd" end -- 自動再查用完了
+                        if kd == 6 and not g.due then key = "IGUI_MBLD_Indoor_Gap_StaleEnd" end -- 自動再查用完了或沒回應
                         add(GAP_TONE[kd], key, tostring(counts[kd]), coords)
                     end
                 end
@@ -511,16 +516,37 @@ end
 
 function Panel.new(UI, playerNum, res, lines, old)
     local theme = UI.Theme.create({ variant = "dark" })
+    local s = getTextManager():getFontHeight(UIFont.Small) / 16 -- 字級比例（同 Window.lua 的 W.create）
+    local w = math.min(getPlayerScreenWidth(playerNum) - 40, math.floor(400 * s))
+    local self = setmetatable({ UI = UI, playerNum = playerNum, res = res, theme = theme }, Panel)
+    local win = UI.Window.new({ x = 0, y = 0, width = w, height = 100, title = title(res.z), theme = theme, opaque = true,
+        onClose = function() discard(self) end })
+    win.onEscape = function()
+        win:close()
+        return true
+    end
+    self.win = win
+    Indoor.panel = self -- 建到一半出錯時 Indoor.show 收得到
+    self:fill(res, lines, old)
+    win:addToUIManager()
+    return self
+end
+
+-- 放結果與按鈕。非同步結果到了時對同一個 Window 再放一次（Indoor.show 的 inPlace）：先拿掉上一次放的，不重新加進
+-- UIManager（AddUI 接在清單尾端、一律畫在最上層，UIManager.java:112-116,499-503；框架 onShown 會接走鍵盤與手把焦點）
+function Panel:fill(res, lines, old)
+    local UI, win, playerNum, theme = self.UI, self.win, self.playerNum, self.theme
+    for _, el in ipairs(self.kids or {}) do win:removeChild(el) end
+    local kids = {}
+    self.kids, self.res = kids, res
     local c = theme.colors
     local tone = { ok = c.text, bad = c.warning, note = c.textMuted }
     local font = UIFont.Small
     local tm = getTextManager()
     local fh = tm:getFontHeight(font)
-    local s = fh / 16 -- 字級比例（同 Window.lua 的 W.create）
-    local self = setmetatable({ UI = UI, playerNum = playerNum, res = res }, Panel)
     local sx, sy = getPlayerScreenLeft(playerNum), getPlayerScreenTop(playerNum)
     local sw, sh = getPlayerScreenWidth(playerNum), getPlayerScreenHeight(playerNum)
-    local w = math.min(sw - 40, math.floor(400 * s))
+    local w = win.width
     -- 結果放捲動區（右邊留捲軸槽，同 Capture 的摘要區）：小解析度、大字放不下時捲動，按鈕一直在視窗裡（de1 960×540 實機溢出）
     local box = UI.ScrollPanel.new({ x = 0, y = 0, width = w, height = fh, theme = theme })
     local innerW = box:contentWidth() - PAD
@@ -533,14 +559,6 @@ function Panel.new(UI, playerNum, res, lines, old)
         y = y + 2
     end
     local btnH = fh + 10
-    local win = UI.Window.new({ x = 0, y = 0, width = w, height = 100, title = title(res.z), theme = theme, opaque = true,
-        onClose = function() discard(self) end })
-    win.onEscape = function()
-        win:close()
-        return true
-    end
-    self.win = win
-    Indoor.panel = self -- 建到一半出錯時 Indoor.open 收得到
     local top = win:contentTop() + GAP
 
     -- 準備按鈕並計算可能折行的高度
@@ -562,8 +580,7 @@ function Panel.new(UI, playerNum, res, lines, old)
             Indoor.marks = not Indoor.marks
             syncMarks()
             if Indoor.panel == self and self.win then
-                local pos = { x = self.win:getX(), y = self.win:getY() }
-                Indoor.show(playerNum, res, pos, nil)
+                Indoor.show(playerNum, res, { x = win:getX(), y = win:getY() }, true)
             end
         end)
     end
@@ -601,6 +618,7 @@ function Panel.new(UI, playerNum, res, lines, old)
     box:setY(top)
     box:setHeight(view)
     win:addChild(box)
+    kids[#kids + 1] = box
     self.box = box
     box.onFocusKey = function(_, key) return boxKey(self, key) end
     local body = ISPanel:new(0, 0, box:contentWidth(), y)
@@ -625,18 +643,18 @@ function Panel.new(UI, playerNum, res, lines, old)
             b:setY(by)
             rx = rx - GAP
         end
-        for _, b in ipairs(rlist) do win:addChild(b) end
+        for _, b in ipairs(rlist) do
+            win:addChild(b)
+            kids[#kids + 1] = b
+        end
         by = by + btnH + GAP
     end
-
-    win:addToUIManager()
-    return self
 end
 
 local function inReach(player, res)
     if not (player and res) then return false end
     local px, py = math.floor(player:getX()), math.floor(player:getY())
-    return math.abs(res.x - px) <= Gaps.REACH and math.abs(res.y - py) <= Gaps.REACH
+    return math.abs(res.x - px) <= REACH and math.abs(res.y - py) <= REACH
 end
 
 local function nextDue(now)
@@ -646,7 +664,7 @@ local function nextDue(now)
     return now
 end
 
--- 非同步結果到了（或走太遠、逾時）：原位重建框，不搶到最上層
+-- 非同步結果到了（或走太遠、逾時）：同一個框原位換內容，不搶前景與焦點
 local function refresh(p)
     if p.win then Indoor.show(p.playerNum, p.res, { x = p.win:getX(), y = p.win:getY() }, true) end
 end
@@ -745,9 +763,9 @@ local function toastLines(player, res, lines)
     return false
 end
 
--- quiet＝非同步結果原位重建（不 bringToTop）。換新框時不拆事件：OnTick 回呼裡拆掉再掛回，回呼被接到清單尾端，
+-- inPlace＝框已開著時原位換內容（Panel:fill），換不了才重建。換新框時不拆事件：OnTick 回呼裡拆掉再掛回，回呼被接到清單尾端，
 -- 排在後面的那一個會被跳過一次（Event.java:52-64）
-function Indoor.show(playerNum, res, old, quiet)
+function Indoor.show(playerNum, res, old, inPlace)
     local player = getSpecificPlayer(playerNum)
     if not player then return false end
     local lines = Indoor.lines(res)
@@ -755,6 +773,14 @@ function Indoor.show(playerNum, res, old, quiet)
     local UI = W and W.ui({ "window", "controls", "textWrap", "scrollPanel" })
     if UI == nil then return toastLines(player, res, lines) end
     local prev = Indoor.panel
+    if inPlace and prev and prev.win then
+        local ok, err = pcall(prev.fill, prev, res, lines, old)
+        if ok then
+            syncMarks()
+            return true
+        end
+        print(LOG .. "indoor panel refill failed: " .. tostring(err))
+    end
     if prev then
         Indoor.panel = nil -- discard 只收掉舊框，不拆事件
         prev.win:close()
@@ -762,15 +788,14 @@ function Indoor.show(playerNum, res, old, quiet)
     local ok, p = pcall(Panel.new, UI, playerNum, res, lines, old)
     if not ok then
         print(LOG .. "indoor panel build failed: " .. tostring(p))
-        Indoor.marking = nil
-        hook(false)
+        discard(Indoor.panel) -- Panel.new 建到一半已設 Indoor.panel：連框一起收；nil 時只清標示、拆事件
         return toastLines(player, res, lines)
     end
     Indoor.panel = p
     syncMarks()
     hook(true)
     p.win:setVisible(true) -- 框架 Window：Focus.onFocus＋takeJoypad（鍵盤 Tab、手把十字鍵選按鈕）
-    if not quiet then p.win:bringToTop() end
+    p.win:bringToTop()
     return true
 end
 
@@ -805,8 +830,8 @@ function Indoor.recheck(playerNum)
         sq = getCell():getGridSquare(p.res.x, p.res.y, p.res.z)
         if p.win then old = { x = p.win:getX(), y = p.win:getY() } end
         if sq == nil then
-            if p.res.gap then p.res.gap = { s = "far", tries = 0 } end
-            return Indoor.show(playerNum, p.res, old, nil)
+            if p.res.gap then p.res.gap = { s = "far", tries = 0 } else p.res.gone = true end
+            return Indoor.show(playerNum, p.res, old, true)
         end
     end
     if sq == nil then sq = player:getCurrentSquare() end

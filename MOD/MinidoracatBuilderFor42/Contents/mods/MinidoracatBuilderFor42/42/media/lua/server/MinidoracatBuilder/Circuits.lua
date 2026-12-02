@@ -425,20 +425,26 @@ end
 
 -- 開關、燈的同步各是一個 SyncIsoObject 封包（RELIABLE 不保序，PacketTypes.java:507）：燈的先到、開關的後到時，MP 客戶端照開關
 -- 再改一次那盞燈的 activated（只改欄位、光源不動，IsoLightSwitch.java:518-524,662-669；右鍵選單與燈罩疊圖跟著錯，下一次按照
--- 伺服器算）。隔 RESYNC_MS 照伺服器當下的狀態再同步一次，讓客戶端最後對齊；只在多人伺服器排。排的時間都一樣，先排先到期
+-- 伺服器算）。隔 RESYNC_MS 照伺服器當下的狀態再同步一次，讓客戶端最後對齊；只在多人伺服器排。排的時間都一樣，先排先到期。
+-- 不保序是原版每兩個同物件封包都有的：補送後幾毫秒內又有人切同一盞燈時，兩個封包也可能對調，下一次切燈照伺服器算
 local RESYNC_MS = 1000
-local resync, resyncHead, resyncHooked = {}, 1, false
+local resync, resyncHead, resyncTail, resyncHooked = {}, 1, 0, false
 local function flushResync()
     local t = getTimestampMs()
-    while resyncHead <= #resync do
+    while resyncHead <= resyncTail do
         local e = resync[resyncHead]
-        if t < e.at and e.at - t <= RESYNC_MS then break end -- 時鐘往回調不等
+        if t < e.at then
+            if e.at - t > RESYNC_MS then e.at = t + RESYNC_MS end -- 時鐘往回調：照現在重排，不提早送
+            break
+        end
+        resync[resyncHead] = nil -- 送過的不留著（佇列一直有新的時也不會越積越多）
         resyncHead = resyncHead + 1
         local o = e.o
-        if o:getObjectIndex() ~= -1 then o:syncIsoObject(false, o:isActivated() and 1 or 0, nil, nil) end
+        -- 已拆（-1）或所在 chunk 已卸載（格子還沒回收前索引仍有效，IsoChunk.java:3247-3260）都不送
+        if o:getObjectIndex() ~= -1 and o:getChunk() ~= nil then o:syncIsoObject(false, o:isActivated() and 1 or 0, nil, nil) end
     end
-    if resyncHead > #resync then
-        resync, resyncHead, resyncHooked = {}, 1, false
+    if resyncHead > resyncTail then
+        resyncHead, resyncTail, resyncHooked = 1, 0, false
         Events.OnTick.Remove(flushResync) -- 回呼拿掉自己時引擎會退一格，不會跳過下一個（Event.java:59-62）
     end
 end
@@ -454,7 +460,8 @@ local function restore(list, saved)
         if lit(o) then
             o:syncIsoObject(false, was and 1 or 0, nil, nil)
             if isServer() then
-                resync[#resync + 1] = { o = o, at = getTimestampMs() + RESYNC_MS }
+                resyncTail = resyncTail + 1
+                resync[resyncTail] = { o = o, at = getTimestampMs() + RESYNC_MS }
                 if not resyncHooked then
                     resyncHooked = true
                     Events.OnTick.Add(flushResync)

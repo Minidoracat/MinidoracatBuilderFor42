@@ -4363,6 +4363,7 @@ local function circuitScenario()
         function o:getSprite() return spr end
         function o:getSquare() return sq end
         function o:getObjectIndex() return self.gone and -1 or 0 end
+        function o:getChunk() if self.gone then return nil end return self end
         function o:hasModData() return true end
         function o:getModData() return self.md end
         function o:getName() return self.oname end
@@ -11079,6 +11080,7 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
             function o:setActivated(v) self.on = v end
             function o:syncIsoObject() self.synced = (self.synced or 0) + 1 end
             function o:getObjectIndex() return self.gone and -1 or 0 end
+            function o:getChunk() if self.gone or self.unloaded then return nil end return self end
             function o:hasLightBulb() return true end
             function o:getName() return self.oname end
             function o:setName(v) self.oname = v end
@@ -11391,12 +11393,38 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
             local syncEarly = L.synced
             nowMs = t0 + 1000
             if hooked then h() end
+            local syncAt = L.synced
+            -- 時鐘往回調：照現在重排、不提早送；所在 chunk 已卸載的燈到期不送
+            local t1 = nowMs
+            flip()
+            local h2, base2 = handlers.OnTick[#handlers.OnTick], L.synced
+            nowMs = t1 - 5000
+            h2()
+            local back0 = L.synced
+            nowMs = t1 - 5000 + 999
+            h2()
+            local back1 = L.synced
+            nowMs = t1 - 5000 + 1000
+            h2()
+            local back2 = L.synced
+            local t2 = nowMs
+            flip()
+            local h3, base3 = handlers.OnTick[#handlers.OnTick], L.synced
+            L.unloaded = true
+            nowMs = t2 + 1000
+            h3()
+            L.unloaded = nil
+            local unSent = L.synced
+            check(syncAt > 0 and back0 == base2 and back1 == base2 and back2 == base2 + 1 and unSent == base3
+                and #handlers.OnTick == nTick,
+                "issue #12 多人伺服器：時鐘往回調照現在重排、不提早送；燈所在 chunk 卸載了到期不送（" .. base2 .. "/" .. back0
+                    .. "/" .. back1 .. "/" .. back2 .. " " .. base3 .. "/" .. unSent .. "）")
             B.toggleComplete = origT
             setMode(false, false, p12)
-            check(hooked and syncNow == syncBefore + 1 and syncEarly == syncNow and L.synced == syncNow + 1 and not L.on
+            check(hooked and syncNow == syncBefore + 1 and syncEarly == syncNow and syncAt == syncNow + 1 and not L.on
                 and #handlers.OnTick == nTick,
                 "issue #12 多人伺服器：還原的燈隔 1 秒照伺服器狀態再同步一次（不到 1 秒不送），送完拿掉 tick（"
-                    .. tostring(hooked) .. " " .. syncBefore .. "/" .. syncNow .. "/" .. syncEarly .. "/" .. L.synced .. "）")
+                    .. tostring(hooked) .. " " .. syncBefore .. "/" .. syncNow .. "/" .. syncEarly .. "/" .. syncAt .. "）")
         end
 
         -- 單機與客戶端：讀進格子時登記的開關（關的 O 先、開的 S 後），登錄好的同一個呼叫內（Basement.apply → onApplied）
@@ -35861,11 +35889,12 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
         function el:getScrollHeight() return 0 end
         function el:contentTop() return 24 end
         function el:contentWidth() return self.width or 380 end
-        function el:addChild(c) end
+        function el:addChild(c) self.kidsN = (self.kidsN or 0) + 1 end
+        function el:removeChild(c) self.kidsN = (self.kidsN or 0) - 1 end
         function el:initialise() end
-        function el:addToUIManager() end
-        function el:removeFromUIManager() end
-        function el:bringToTop() end
+        function el:addToUIManager() self.adds = (self.adds or 0) + 1 end
+        function el:removeFromUIManager() self.removed = true end
+        function el:bringToTop() self.tops = (self.tops or 0) + 1 end
         function el:close() if self.onClose then self.onClose() end end
         return el
     end
@@ -35944,7 +35973,10 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
     Client.onServerCommand("gaps", { n = sentN + 99, v = "wide" })
     local afterBadN = res0.gap.s
     -- 正確回覆（含 1 類紅與 2 類橘與 fix=1 自動重查）
-    -- 回覆到了原位重建框：不拆 OnTick（在 tick 裡拆掉再掛回，排在後面的回呼會被跳過一次）
+    -- 回覆到了原位換內容：同一個框、不重新加進 UIManager、不置頂（新框一律畫在最上層並接走焦點），也不拆 OnTick
+    -- （在 tick 裡拆掉再掛回，排在後面的回呼會被跳過一次）
+    local win0 = Indoor.panel.win
+    local kids0, adds0, tops0 = win0.kidsN, win0.adds, win0.tops
     local realRemove, removedTick = Events.OnTick.Remove, 0
     Events.OnTick.Remove = function(fn)
         if fn == Indoor.fnTick then removedTick = removedTick + 1 end
@@ -35953,11 +35985,12 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
     Client.onServerCommand("gaps", { n = sentN, v = "gaps", g = { 222, 220, 1, 1, 1, 223, 220, 1, 1, 2 }, c = 30, far = 0, fix = 1 })
     Events.OnTick.Remove = realRemove
     local doneS, doneV, markCnt, retryDue = res0.gap.s, res0.gap.v, #(Indoor.marking or {}), res0.gap.due
+    local sameWin = Indoor.panel.win == win0 and win0.kidsN == kids0 and win0.adds == adds0 and win0.tops == tops0
     check(dueS == "due" and dueLine == "note" and sentS == "sent" and #cliCmds == 1 and cliCmds[1].cmd == "gaps"
         and afterBadN == "sent" and doneS == "done" and doneV == "gaps" and markCnt == 2 and retryDue ~= nil
-        and removedTick == 0,
-        "客戶端多人：due -> OnTick 送出 -> 丟掉錯 n -> 收正確回覆設 marking 並排自動重查；重建框不拆 OnTick（removed="
-        .. removedTick .. "）")
+        and removedTick == 0 and sameWin,
+        "客戶端多人：due -> OnTick 送出 -> 丟掉錯 n -> 收正確回覆設 marking 並排自動重查；原位換內容（同一框、不置頂、"
+        .. "子元件數不變 " .. tostring(win0.kidsN) .. "/" .. tostring(kids0) .. "）、不拆 OnTick（removed=" .. removedTick .. "）")
 
     -- 地上標示顏色（紅 1,0.12,0.12、橘 1,0.8,0.3）與樓層過濾
     drawnGhosts = {}
@@ -36031,6 +36064,16 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
         "客戶端：自動再查逾時留著上一次的缺口與地上標示，另加逾時那行（" .. tostring(lostSent) .. "," .. tostring(lostG.s) .. "）")
     Indoor.panel.win:close()
 
+    -- 建框到一半出錯（Panel.new 已設 Indoor.panel）：連那個框一起收掉、拆事件，改跳通知
+    local realBtn = fakeUI.Button.new
+    fakeUI.Button.new = function() error("boom") end
+    local winsB = #fakeWins
+    local okHalf = Indoor.open(0, openSq)
+    fakeUI.Button.new = realBtn
+    local half = fakeWins[#fakeWins]
+    check(okHalf == false and #fakeWins == winsB + 1 and half.removed == true and Indoor.panel == nil and Indoor.marking == nil,
+        "客戶端：建框到一半出錯時收掉那個框與標示，不留看似開著的面板（" .. tostring(okHalf) .. "," .. tostring(half.removed) .. "）")
+
     -- 單機模式同步路徑：Client.askGaps 直接呼叫 Server.gaps -> Server.send -> Client.onServerCommand -> Indoor.onGaps
     isClient = function() return false end
     isServer = function() return false end
@@ -36048,6 +36091,17 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
     squares["222,222,0"] = keepSq
     check(rcRes and rcRes.x == 222 and rcRes.y == 222 and rcRes.gap and rcRes.gap.s == "far",
         "客戶端：重新檢查時原格卸載，照原座標顯示走近再查（" .. tostring(rcRes and rcRes.gap and rcRes.gap.s) .. "）")
+    if Indoor.panel then Indoor.panel.win:close() end
+    -- 已圍起來（沒有缺口資料）的結果：原格卸載時照舊結果加一行「走近再按重新檢查」，不換成別處
+    Indoor.open(0, closedSq)
+    local keepC = squares["200,200,0"]
+    squares["200,200,0"] = nil
+    Indoor.recheck(0)
+    local goneRes = Indoor.panel and Indoor.panel.res
+    squares["200,200,0"] = keepC
+    check(goneRes and goneRes.x == 200 and goneRes.y == 200 and goneRes.gap == nil and goneRes.gone == true
+        and hasLine(Indoor.lines(goneRes), "IGUI_MBLD_Indoor_Gone") == "note",
+        "客戶端：沒有缺口資料的結果，重新檢查時原格卸載加一行走近再查（" .. tostring(goneRes and goneRes.gone) .. "）")
     if Indoor.panel then Indoor.panel.win:close() end
 
     -- Indoor.lines 各狀態與多段呈現
@@ -36085,13 +36139,16 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
         and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_More") == "note"
         and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_Far") == "note",
         "Indoor.lines：7 種類別、more 與 far；截斷時不寫總數，沒排再查時類 6 寫「自動再查用完」")
-    -- 總數只算 1–5 類；只有 6、7 類時不寫總數
+    -- 總數只算 1–5 類；只有 6、7 類，或有 7 類（通到隔壁，隔壁不一定圍好）時不寫總數
     local realText = getText
     getText = function(k, ...) return table.concat({ k, ... }, "|") end
     local lSum = linesFor({ s = "done", v = "gaps", c = 25, due = 1, segs = {
         { x = 10, y = 20, side = 1, len = 2, kind = 1 },
         { x = 11, y = 20, side = 2, len = 1, kind = 2 },
         { x = 15, y = 20, side = 1, len = 3, kind = 6 },
+    } })
+    local lWith7 = linesFor({ s = "done", v = "gaps", c = 25, due = 1, segs = {
+        { x = 10, y = 20, side = 1, len = 2, kind = 1 },
         { x = 16, y = 20, side = 1, len = 4, kind = 7 },
     } })
     local lOnly67 = linesFor({ s = "done", v = "gaps", c = 25, due = 1, segs = {
@@ -36100,8 +36157,9 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
     } })
     getText = realText
     check(hasLine(lSum, "IGUI_MBLD_Indoor_Gap_Sum|3|25") == "bad" and hasLine(lSum, "IGUI_MBLD_Indoor_Gap_Stale|3") == "note"
+        and hasLine(lWith7, "IGUI_MBLD_Indoor_Gap_Sum") == nil and hasLine(lWith7, "IGUI_MBLD_Indoor_Gap_Wall") == "bad"
         and hasLine(lOnly67, "IGUI_MBLD_Indoor_Gap_Sum") == nil,
-        "Indoor.lines：總數只算 1–5 類（2+1=3），只有 6、7 類時不寫總數；排了再查時類 6 照寫「稍後自動再查」")
+        "Indoor.lines：總數只算 1–5 類（2+1=3），有 7 類或只有 6、7 類時不寫總數；排了再查時類 6 照寫「稍後自動再查」")
 
     -- 還原全部環境
     for _, k in ipairs(made) do squares[k] = nil end
@@ -36161,6 +36219,7 @@ print("房間燈 L 進地下室帳本（N4＋#7＋#10）：帳本值、記憶體
         function o:setActivated(v) self.on = v end
         function o:syncIsoObject() self.synced = (self.synced or 0) + 1 end
         function o:getObjectIndex() return self.gone and -1 or 0 end
+        function o:getChunk() if self.gone then return nil end return self end
         function o:hasLightBulb() return true end
         function o:getKeyId() return self.keyId or -1 end
         function o:setKeyId(v) self.keyId = v end
