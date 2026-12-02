@@ -4980,7 +4980,7 @@ local function circuitScenario()
     nowMs = nowMs + 600
     check(act(PA, O.SA) == true and O.LA.synced == 1 and O.LB14.synced == 1, "相鄰兩間：兩間沒接的燈都照伺服器狀態再同步")
     -- 開關那格在地圖房屋裡：照原版整間連動，不還原；屋頂不到一半的區域：客戶端不建房間，不走
-    at(101, 105).room = {}
+    at(101, 105).room = { getLightSwitches = function() return javaList({}) end } -- 地圖房屋的清單沒有燈（IsoLightSwitch.java:91-97）
     roofLow[14] = true
     nowMs = nowMs + 600
     check(act(PA, O.SA) == true and O.LA.synced == 1 and O.LB14.synced == 1, "地圖房屋裡的開關、屋頂不到一半的區域：不補同步")
@@ -11314,6 +11314,46 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
             and not def16.lightsActive,
             "單機：按本工具的招牌（原版切）連動關掉的牆上開關照新狀態記，重新讀進仍關、招牌不記（" .. tostring(rT) .. " "
                 .. tostring(m16) .. tostring(mN16) .. tostring(A16.on) .. "）")
+
+        -- issue #12：本工具沒接線的牆上開關交回原版切，原版 switchLight 把同房清單裡每個物件的 activated 一起改、不重設燈源
+        -- （傳送 MOD 的避難所這種 editor 房，清單裡有檯燈）。包裝層切前記下燈、切完還原並重設燈源；沒切成（沒電）不動也不送
+        do
+            local p12 = player({ id = 2399, x = 6950.5, y = 6950.5, z = Z })
+            setMode(false, false, p12)
+            local sqS = cell(6950, 6950)
+            local S = extend(eng.switch(sqS))
+            local L = lamp(cell(6951, 6950), false, "t_desklamp12", MOVABLE)
+            keep(S, L)
+            B.Ledger.put(S, {})
+            local def12 = eng.newDef("msr12")
+            def12.switches = { S, L }
+            sqS.roomID, sqS.room = def12.id, def12:getIsoRoom()
+            S.on = false
+            local origT = B.toggleComplete
+            B.toggleComplete = function(a) -- 原版 setActive：切得動（有電）才 switchLight（IsoLightSwitch.java:501-504）
+                if a.object.can then a.object:switchLight(not a.object.on) end
+                return true
+            end
+            local function flip() return ISToggleLightAction.complete({ character = p12, object = S }) end
+            local snapF = Circuits.snapshot -- 舊版（不記不還原）：替身重現得出 bug
+            Circuits.snapshot = function() return nil end
+            flip()
+            local stuck = L.on
+            Circuits.snapshot = snapF
+            S.on, L.on, L.lit, L.synced = false, false, 0, 0
+            local r1 = flip()
+            local s1, l1 = S.on, L.on
+            local r2 = flip()
+            local s2, l2, lit2, sync2 = S.on, L.on, L.lit, L.synced
+            S.can = false
+            flip()
+            B.toggleComplete = origT
+            check(stuck == true and r1 == true and s1 == true and l1 == false and r2 == true and s2 == false and l2 == false
+                and lit2 == 1 and sync2 == 2 and L.synced == 2 and not L.on,
+                "issue #12：沒接線的牆上開關（原版切）開、關都不帶動同房的檯燈，燈照原狀並重設燈源；沒切成不動不送（"
+                    .. tostring(stuck) .. tostring(s1) .. tostring(l1) .. tostring(s2) .. tostring(l2) .. lit2 .. sync2
+                    .. L.synced .. "）")
+        end
 
         -- 單機與客戶端：讀進格子時登記的開關（關的 O 先、開的 S 後），登錄好的同一個呼叫內（Basement.apply → onApplied）
         -- 照開著的開關把房間燈切開；關著的開關與燈照原值；只有檯燈的那間（另一塊）不切

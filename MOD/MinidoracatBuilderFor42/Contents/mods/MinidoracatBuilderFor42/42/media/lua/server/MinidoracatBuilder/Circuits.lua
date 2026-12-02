@@ -401,6 +401,41 @@ local function cascades(sq, rid, r)
     return n > 0 and r:getRoofCnt() / n >= 0.5
 end
 
+-- 牆上開關（沒有 lightR＝lightRoom）切時，switchLight 把那格房間清單裡每個物件的 activated 改成開關的狀態，只改欄位、
+-- 不重設燈源（IsoLightSwitch.java:518-524）：清單裡有燈的話，燈的光一直亮著，要手動切一次燈才熄（issue #12）。地圖房屋的
+-- 清單只有牆上開關（建構子只收 lightRoom，:85-97）；自建房（WorldRegionToMetaGrid.java:631-632）與 editor 房（傳送 MOD 的
+-- 避難所、本 MOD 的地下室，BuildingRoomsEditor.java:397-401）連燈也收；MP 客戶端收到開關的同步也照自己的房間改（:662-669）。
+-- 收進 out：這台機器上那格房間清單裡的燈，加上客戶端會替它建房間的區域裡每個 IsoLightSwitch（cascades）。scanned 每個
+-- 區域只走一次。回 true＝區域走不完（SYNC_MAX）
+local function affected(sq, out, seen, scanned)
+    local room = sq:getRoom()
+    local list = room and room:getLightSwitches()
+    for i = 0, (list and list:size() or 0) - 1 do
+        local o = list:get(i)
+        if not seen[o] and lit(o) then
+            seen[o] = true
+            out[#out + 1] = o
+        end
+    end
+    local rid, r = roomOf(sq:getX(), sq:getY(), sq:getZ(), false)
+    if not rid or scanned[rid] or not cascades(sq, rid, r) then return false end
+    scanned[rid] = true
+    return regionObjects(sq, rid, out, seen)
+end
+
+-- 照 saved 還原 list（變了的才改，燈另外 switchLight 重設燈源），燈再照伺服器的狀態同步一次（MP 客戶端；封包照順序到，
+-- 排在開關的同步後面）
+local function restore(list, saved)
+    for i, o in ipairs(list) do
+        local was = saved[i]
+        if o:isActivated() ~= was then
+            o:setActivated(was)
+            if lit(o) then o:switchLight(was) end
+        end
+        if lit(o) then o:syncIsoObject(false, was and 1 or 0, nil, nil) end
+    end
+end
+
 -- ---------------------------------------------------------------- 按
 
 -- 把 list 切成 v。開關不用燈泡（沒燈泡也照樣切，不然拿掉燈泡的開關只開不關）；燈沒燈泡的照原版當成關
@@ -434,19 +469,16 @@ local function apply(list, v)
     for o in pairs(done) do seen[o] = true end
     for _, o in ipairs(switches) do
         local sq = o:getSquare()
-        local rid, r
-        if sq then rid, r = roomOf(sq:getX(), sq:getY(), sq:getZ(), false) end
+        local rid
+        if sq then rid = roomOf(sq:getX(), sq:getY(), sq:getZ(), false) end
         -- 伺服器上這格還掛著房間（剛登錄過）就先摘掉：掛著房間時 switchLight 改整間的 lightsActive、連動房間裡每個
         -- 開關與燈並送 MetaGrid（IsoLightSwitch.java:518-535）
         if type(rid) == "string" and sq:getRoom() ~= nil and underSwitch(o) and B.Basement.setSwitchTile then
             B.Basement.setSwitchTile(sq:getX(), sq:getY(), true)
         end
-        if rid and not scanned[rid] and cascades(sq, rid, r) then
-            scanned[rid] = true
-            if regionObjects(sq, rid, others, seen) then
-                print(LOG .. "CIRCUIT sync truncated at=" .. sq:getX() .. "," .. sq:getY() .. "," .. sq:getZ()
-                    .. " max=" .. Circuits.SYNC_MAX)
-            end
+        if sq and affected(sq, others, seen, scanned) then
+            print(LOG .. "CIRCUIT sync truncated at=" .. sq:getX() .. "," .. sq:getY() .. "," .. sq:getZ()
+                .. " max=" .. Circuits.SYNC_MAX)
         end
     end
     local saved = {}
@@ -458,14 +490,7 @@ local function apply(list, v)
             o:syncIsoObject(false, on and 1 or 0, nil, nil)
         end
     end
-    for i, o in ipairs(others) do
-        local was = saved[i]
-        if o:isActivated() ~= was then
-            o:setActivated(was)
-            if lit(o) then o:switchLight(was) end
-        end
-        if lit(o) then o:syncIsoObject(false, was and 1 or 0, nil, nil) end
-    end
+    restore(others, saved)
     local batch = {} -- 同一間只整間寫一次、同一塊只推一次（Basement.setLit 的 batch、flushLit）
     for _, sq in ipairs(under) do B.Basement.setLit(sq:getX(), sq:getY(), v, true, batch) end
     B.Basement.flushLit(batch)
@@ -581,6 +606,26 @@ function Circuits.onToggle(action)
     end
     -- 沒接線、或線路上還沒有燈的開關照原版（在地圖房屋裡切整間房）
     return nil
+end
+
+-- 原版切牆上開關之前：記下會被連帶改到的燈（affected）。燈本身（有 lightR）不連動別人，回 nil
+function Circuits.snapshot(o)
+    local sq = instanceof(o, "IsoLightSwitch") and not lit(o) and o:getSquare()
+    if not sq then return nil end
+    local all, lamps, saved = {}, {}, {}
+    affected(sq, all, { [o] = true }, {})
+    for _, x in ipairs(all) do
+        if lit(x) then
+            lamps[#lamps + 1] = x
+            saved[#lamps] = x:isActivated()
+        end
+    end
+    return #lamps > 0 and { lamps = lamps, saved = saved } or nil
+end
+
+-- 原版切完：開關真的變了（沒電、沒切成就沒有連動）才把記下的燈還原
+function Circuits.restoreLamps(snap, o, was)
+    if was ~= nil and o:isActivated() ~= was then restore(snap.lamps, snap.saved) end
 end
 
 -- 移出世界前（拿起、砸、拆都會觸發；Ledger.lua 同一個事件）
@@ -1093,7 +1138,17 @@ if ISToggleLightAction and not B.toggleComplete then
             print(LOG .. "circuit toggle failed: " .. tostring(r))
             if self.mbldClaimed then return false end
         end
+        -- 交回原版前記下同房會被連帶改到的燈，切完還原（issue #12）
+        local got2, snap = pcall(MinidoracatBuilder.Circuits.snapshot, o)
+        if not got2 then
+            print(LOG .. "lamp snapshot failed: " .. tostring(snap))
+            snap = nil
+        end
         local done = MinidoracatBuilder.toggleComplete(self)
+        if done and snap then
+            local fine, e = pcall(MinidoracatBuilder.Circuits.restoreLamps, snap, o, was)
+            if not fine then print(LOG .. "lamp restore failed: " .. tostring(e)) end
+        end
         if done then
             local fine, e = pcall(MinidoracatBuilder.Circuits.vanillaToggled, o, was)
             if not fine then print(LOG .. "circuit remember failed: " .. tostring(e)) end
