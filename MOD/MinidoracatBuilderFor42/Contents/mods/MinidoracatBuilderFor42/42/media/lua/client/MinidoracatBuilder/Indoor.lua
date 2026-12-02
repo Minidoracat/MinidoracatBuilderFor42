@@ -11,18 +11,35 @@
 require "MinidoracatBuilder/Entry"
 require "MinidoracatBuilder/Messages"
 require "MinidoracatBuilder/Plan"
+require "MinidoracatBuilder/Gaps"
 
 MinidoracatBuilder = MinidoracatBuilder or {}
 local B = MinidoracatBuilder
 local Indoor = B.Indoor or {}
 B.Indoor = Indoor
-local Entry, Messages = B.Entry, B.Messages
+local Entry, Messages, Gaps = B.Entry, B.Messages, B.Gaps
 
 local LOG = "[MinidoracatBuilderFor42] "
 local PAD, GAP = 8, 6
 Indoor.MAX = 1000 -- 同區逐格查最多幾格，超過寫「範圍太大」
 Indoor.SHOW = 6 -- 缺的格子列出幾個座標
+if Indoor.marks == nil then Indoor.marks = true end -- 地上標示開關（預設開）
 local MAX_Z = 31
+local GAP_WAIT_MS, GAP_RETRY_MS, GAP_MAX_TRIES = 5000, 2500, 2
+local GHOST_TEX = { "media/textures/MinidoracatBuilder/WallGhostN2x.png", "media/textures/MinidoracatBuilder/WallGhostW2x.png" }
+local RED_KIND = { [1] = true, [4] = true, [5] = true }
+local GAP_KEY = {
+    [1] = "IGUI_MBLD_Indoor_Gap_Wall",
+    [2] = "IGUI_MBLD_Indoor_Gap_DoorOpen",
+    [3] = "IGUI_MBLD_Indoor_Gap_DoorBare",
+    [4] = "IGUI_MBLD_Indoor_Gap_PostWall",
+    [5] = "IGUI_MBLD_Indoor_Gap_Post",
+    [6] = "IGUI_MBLD_Indoor_Gap_Stale",
+    [7] = "IGUI_MBLD_Indoor_Gap_Inner",
+}
+local GAP_TONE = { [1] = "bad", [2] = "bad", [3] = "bad", [4] = "bad", [5] = "bad", [6] = "note", [7] = "note" }
+local VALID_V = { gaps = true, closed = true, wide = true, wait = true }
+local gapSeq, lastAskAt, hooked, ghostSprites = 0, nil, false, nil
 local DX, DY = { 1, -1, 0, 0 }, { 0, 0, 1, -1 }
 -- PlanMode.addMany 的失敗碼 → 句子（藍圖上限三句和規劃模式畫的時候同一句）
 local ADD_WHY = { FULL = "IGUI_MBLD_PlanFull", TOO_WIDE = "IGUI_MBLD_PlanTooWide", TOO_HIGH = "IGUI_MBLD_PlanTooHigh",
@@ -103,18 +120,19 @@ function Indoor.check(sq)
         end
         return res
     end
+    res.map = mapRoom(sq)
     local r = IsoRegions.getIsoWorldRegion(x, y, z)
     res.enclosed = r ~= nil and r:isEnclosed()
     res.inroom, res.outside = sq:isInARoom(), sq:isOutside()
     local srvFull = res.enclosed and r:getRoofCnt() == r:getSquareSize()
     if isClient() then
         res.mp = true
-        res.srvIn = srvFull or mapRoom(sq)
-        res.srvOutside = not mapRoom(sq) and not haveRoof(getCell(), x, y, z)
+        res.srvIn = srvFull or res.map
+        res.srvOutside = not res.map and not haveRoof(getCell(), x, y, z)
     end
     local opt = getSandboxOptions():getOptionByName("KillInsideCrops")
     res.kill = opt ~= nil and opt:getValue() == true
-    res.greenhouse = (not res.mp or mapRoom(sq)) and greenhouse(sq)
+    res.greenhouse = (not res.mp or res.map) and greenhouse(sq)
     -- 沒圍起來的區域漏到外面（探針 P7 缺一片牆時 5,178 格），格數沒有意義，不逐格查
     if not res.enclosed then return res end
     res.size, res.roof = r:getSquareSize(), r:getRoofCnt()
@@ -201,6 +219,62 @@ function Indoor.lines(res)
         return out
     end
     add(res.enclosed and "ok" or "bad", res.enclosed and "IGUI_MBLD_Indoor_Closed" or "IGUI_MBLD_Indoor_Open")
+    if res.gap then
+        local g = res.gap
+        if g.s == "due" or g.s == "sent" then
+            add("note", "IGUI_MBLD_Indoor_Gap_Ask")
+        elseif g.s == "far" then
+            add("note", "IGUI_MBLD_Indoor_Gap_TooFar", tostring(Gaps.REACH))
+        elseif g.s == "timeout" then
+            add("bad", "IGUI_MBLD_Indoor_Gap_Timeout")
+        elseif g.s == "done" then
+            if g.v == "closed" then
+                add("ok", "IGUI_MBLD_Indoor_Gap_Closed")
+            elseif g.v == "wide" then
+                add("note", "IGUI_MBLD_Indoor_Gap_Wide")
+            elseif g.v == "wait" then
+                add("note", "IGUI_MBLD_Indoor_Gap_Wait")
+            elseif g.v == "gaps" then
+                local byKind, counts, total = {}, {}, 0
+                for _, seg in ipairs(g.segs or {}) do
+                    local kd = seg.kind
+                    if not byKind[kd] then
+                        byKind[kd] = {}
+                        counts[kd] = 0
+                    end
+                    local list = byKind[kd]
+                    list[#list + 1] = seg
+                    counts[kd] = counts[kd] + seg.len
+                    total = total + seg.len
+                end
+                add("bad", "IGUI_MBLD_Indoor_Gap_Sum", tostring(total), tostring(g.c or 0))
+                local sideN = getText("IGUI_MBLD_Indoor_Side_N")
+                local sideW = getText("IGUI_MBLD_Indoor_Side_W")
+                for kd = 1, 7 do
+                    local list = byKind[kd]
+                    if list and #list > 0 then
+                        local parts = {}
+                        local shown = math.min(#list, Indoor.SHOW)
+                        for i = 1, shown do
+                            local seg = list[i]
+                            if seg.len > 1 then
+                                local ex, ey = seg.x, seg.y
+                                if seg.side == 1 then ex = seg.x + seg.len - 1 else ey = seg.y + seg.len - 1 end
+                                parts[i] = seg.x .. "," .. seg.y .. "-" .. ex .. "," .. ey .. " "
+                                    .. (seg.side == 1 and sideN or sideW)
+                            else
+                                parts[i] = seg.x .. "," .. seg.y .. " " .. (seg.side == 1 and sideN or sideW)
+                            end
+                        end
+                        local coords = table.concat(parts, "  ") .. (#list > Indoor.SHOW and " ..." or "")
+                        add(GAP_TONE[kd], GAP_KEY[kd], tostring(counts[kd]), coords)
+                    end
+                end
+                if g.more then add("note", "IGUI_MBLD_Indoor_Gap_More", tostring(Gaps.MAX_SEGS)) end
+                if (g.far or 0) > 0 then add("note", "IGUI_MBLD_Indoor_Gap_Far", tostring(g.far)) end
+            end
+        end
+    end
     local left = res.size and res.size - res.roof or 0
     if res.size then add(left == 0 and "ok" or "bad", "IGUI_MBLD_Indoor_Roof", tostring(res.roof), tostring(res.size)) end
     if res.big then add("bad", "IGUI_MBLD_Indoor_Big", tostring(Indoor.MAX)) end
@@ -320,8 +394,74 @@ end
 local Panel = {}
 Panel.__index = Panel
 
+Indoor.fnTick = Indoor.fnTick or function() MinidoracatBuilder.Indoor.tick() end
+Indoor.fnRender = Indoor.fnRender or function() MinidoracatBuilder.Indoor.renderMarks() end
+
+local function hook(on)
+    if hooked == on then return end
+    hooked = on
+    if on then
+        Events.OnTick.Add(Indoor.fnTick)
+        Events.OnPostRender.Add(Indoor.fnRender)
+    else
+        Events.OnTick.Remove(Indoor.fnTick)
+        Events.OnPostRender.Remove(Indoor.fnRender)
+    end
+end
+
+local function syncMarks()
+    local p = Indoor.panel
+    local g = p and p.res and p.res.gap
+    if p and Indoor.marks and g and g.s == "done" and g.v == "gaps" and g.segs and #g.segs > 0 then
+        Indoor.marking = g.segs
+    else
+        Indoor.marking = nil
+    end
+end
+
+local function loadGhosts()
+    if ghostSprites ~= nil then return ghostSprites end
+    if not (IsoSprite and IsoSprite.new) then return nil end
+    ghostSprites = {}
+    for i, tex in ipairs(GHOST_TEX) do
+        local s = IsoSprite.new()
+        s:LoadSingleTexture(tex)
+        ghostSprites[i] = s
+    end
+    return ghostSprites
+end
+
+-- 地上標示（只在面板開著時掛 OnPostRender；玩家站在那一層才畫；不配置表）
+function Indoor.renderMarks()
+    local segs = Indoor.marking
+    local p = Indoor.panel
+    if not (segs and p and p.res) then return end
+    local player = getSpecificPlayer(p.playerNum or 0)
+    local z = p.res.z
+    if not player or math.floor(player:getZ()) ~= z then return end
+    local sprites = loadGhosts()
+    if not sprites then return end
+    for i = 1, #segs do
+        local seg = segs[i]
+        local spr = sprites[seg.side]
+        if spr then
+            local r, g, b = 1, 0.8, 0.3
+            if RED_KIND[seg.kind] then r, g, b = 1, 0.12, 0.12 end
+            local dx, dy = 1, 0
+            if seg.side == 2 then dx, dy = 0, 1 end
+            for k = 0, seg.len - 1 do
+                spr:RenderGhostTileColor(seg.x + dx * k, seg.y + dy * k, z, r, g, b, 0.85)
+            end
+        end
+    end
+end
+
 local function discard(p)
-    if Indoor.panel == p then Indoor.panel = nil end
+    if Indoor.panel == p then
+        Indoor.panel = nil
+        Indoor.marking = nil
+        hook(false)
+    end
     if p and p.win then
         pcall(function()
             p.win:setVisible(false)
@@ -357,7 +497,7 @@ local function boxKey(p, key)
     return false
 end
 
-function Panel.new(UI, playerNum, res, lines)
+function Panel.new(UI, playerNum, res, lines, old)
     local theme = UI.Theme.create({ variant = "dark" })
     local c = theme.colors
     local tone = { ok = c.text, bad = c.warning, note = c.textMuted }
@@ -390,12 +530,62 @@ function Panel.new(UI, playerNum, res, lines)
     self.win = win
     Indoor.panel = self -- 建到一半出錯時 Indoor.open 收得到
     local top = win:contentTop() + GAP
-    local below = GAP + btnH + PAD
+
+    -- 準備按鈕並計算可能折行的高度
+    local btns = {}
+    local function makeBtn(label, style, onClick)
+        local bw = math.min(tm:MeasureStringX(font, label) + 20, w - PAD * 2)
+        local b = UI.Button.new({ x = 0, y = 0, width = bw, height = btnH, title = label,
+            style = style, theme = theme, font = font, onClick = onClick })
+        btns[#btns + 1] = b
+    end
+    if #res.fix > 0 and not res.big then
+        makeBtn(getText("IGUI_MBLD_Indoor_Fix", tostring(#res.fix)), "primary", function()
+            if Indoor.fix(playerNum, res) then win:close() end
+        end)
+    end
+    if res.gap ~= nil then
+        local markLabel = getText(Indoor.marks and "IGUI_MBLD_Indoor_Marks_On" or "IGUI_MBLD_Indoor_Marks_Off")
+        makeBtn(markLabel, nil, function()
+            Indoor.marks = not Indoor.marks
+            syncMarks()
+            if Indoor.panel == self and self.win then
+                local pos = { x = self.win:getX(), y = self.win:getY() }
+                Indoor.show(playerNum, res, pos)
+            end
+        end)
+    end
+    makeBtn(getText("IGUI_MBLD_Indoor_Recheck"), nil, function()
+        Indoor.recheck(playerNum)
+    end)
+    makeBtn(getText("UI_Close"), nil, function() win:close() end)
+
+    -- 由右往左排，放不下時折成多列（每列各自靠右對齊）
+    local rowLists, curRow, curW = {}, {}, 0
+    for _, b in ipairs(btns) do
+        local need = curW == 0 and b.width or (curW + GAP + b.width)
+        if curW > 0 and need > w - PAD * 2 then
+            rowLists[#rowLists + 1] = curRow
+            curRow, curW = { b }, b.width
+        else
+            curRow[#curRow + 1] = b
+            curW = need
+        end
+    end
+    if #curRow > 0 then rowLists[#rowLists + 1] = curRow end
+    local btnAreaH = #rowLists * btnH + math.max(0, #rowLists - 1) * GAP
+
+    local below = GAP + btnAreaH + PAD
     local view = math.max(fh, math.min(y, sh - 40 - top - below))
     local h = top + view + below
     win:setHeight(h)
-    win:setX(sx + math.floor((sw - w) / 2))
-    win:setY(sy + math.floor((sh - h) / 2))
+    if old then
+        win:setX(math.max(sx, math.min(old.x, sx + sw - w)))
+        win:setY(math.max(sy, math.min(old.y, sy + sh - h)))
+    else
+        win:setX(sx + math.floor((sw - w) / 2))
+        win:setY(sy + math.floor((sh - h) / 2))
+    end
     box:setY(top)
     box:setHeight(view)
     win:addChild(box)
@@ -412,50 +602,181 @@ function Panel.new(UI, playerNum, res, lines)
         end
     end
     box:addChild(body)
-    local by = h - PAD - btnH
-    local close = UI.Button.new({ x = 0, y = by, height = btnH, title = getText("UI_Close"), theme = theme, font = font,
-        onClick = function() win:close() end })
-    close:setX(w - PAD - close.width)
-    if #res.fix > 0 and not res.big then
-        local fixTitle = getText("IGUI_MBLD_Indoor_Fix", tostring(#res.fix))
-        local fixW = math.min(tm:MeasureStringX(font, fixTitle) + 20, close:getX() - GAP - PAD) -- 不超出視窗左邊
-        local fix = UI.Button.new({ x = close:getX() - GAP - fixW, y = by, width = fixW, height = btnH, title = fixTitle,
-            style = "primary", theme = theme, font = font, onClick = function()
-                if Indoor.fix(playerNum, res) then win:close() end
-            end })
-        win:addChild(fix)
+
+    local by = top + view + GAP
+    for _, rlist in ipairs(rowLists) do
+        local rx = w - PAD
+        for i = #rlist, 1, -1 do
+            local b = rlist[i]
+            rx = rx - b.width
+            b:setX(rx)
+            b:setY(by)
+            rx = rx - GAP
+        end
+        for _, b in ipairs(rlist) do win:addChild(b) end
+        by = by + btnH + GAP
     end
-    win:addChild(close)
+
     win:addToUIManager()
     return self
 end
 
--- 右鍵「這裡算室內嗎？」：查一次、開結果框（同時只開一個，新的取代舊的）。框架缺或建不起來時把結果寫成通知
-function Indoor.open(playerNum, sq)
+local function inReach(player, res)
+    if not (player and res) then return false end
+    local px, py = math.floor(player:getX()), math.floor(player:getY())
+    return math.abs(res.x - px) <= Gaps.REACH and math.abs(res.y - py) <= Gaps.REACH
+end
+
+local function nextDue(now)
+    if lastAskAt and now >= lastAskAt and now - lastAskAt < Gaps.MS then
+        return lastAskAt + Gaps.MS
+    end
+    return now
+end
+
+local function sendGap(p, g, now)
+    local player = getSpecificPlayer(p.playerNum or 0)
+    if not inReach(player, p.res) then
+        g.s, g.due, g.sentAt = "far", nil, nil
+        syncMarks()
+        if p.win then Indoor.show(p.playerNum, p.res, { x = p.win:getX(), y = p.win:getY() }) end
+        return
+    end
+    gapSeq = gapSeq % 2000000000 + 1
+    local n = gapSeq
+    g.s, g.n, g.due, g.sentAt = "sent", n, nil, now
+    lastAskAt = now
+    if B.Client and B.Client.askGaps then
+        B.Client.askGaps(player, n, p.res.x, p.res.y, p.res.z)
+    end
+end
+
+function Indoor.tick()
+    local p = Indoor.panel
+    local g = p and p.res and p.res.gap
+    if not g then return end
+    local now = getTimestampMs()
+    if g.s == "due" then
+        if now >= g.due or g.due - now > 60000 then
+            sendGap(p, g, now)
+        end
+    elseif g.s == "sent" then
+        local at = g.sentAt or now
+        if now < at then g.sentAt = now; return end
+        if now - at >= GAP_WAIT_MS then
+            g.s, g.sentAt = "timeout", nil
+            syncMarks()
+            if p.win then Indoor.show(p.playerNum, p.res, { x = p.win:getX(), y = p.win:getY() }) end
+        end
+    elseif g.s == "done" and g.due then
+        if now >= g.due or g.due - now > 60000 then
+            sendGap(p, g, now)
+        end
+    end
+end
+
+local function parseSegs(flat)
+    local out = {}
+    if type(flat) ~= "table" then return out end
+    for i = 1, #flat - 4, 5 do
+        local x, y = tonumber(flat[i]), tonumber(flat[i + 1])
+        local side, len, kd = tonumber(flat[i + 2]), tonumber(flat[i + 3]), tonumber(flat[i + 4])
+        if x and y and side and len and kd
+            and x == math.floor(x) and y == math.floor(y)
+            and (side == 1 or side == 2)
+            and len == math.floor(len) and len >= 1 and len <= 64
+            and kd == math.floor(kd) and kd >= 1 and kd <= 7 then
+            out[#out + 1] = { x = x, y = y, side = side, len = len, kind = kd }
+        end
+    end
+    return out
+end
+
+function Indoor.onGaps(args)
+    local p = Indoor.panel
+    local g = p and p.res and p.res.gap
+    if not (p and g and g.s == "sent") then return end
+    if type(args) ~= "table" or args.n ~= g.n or not VALID_V[args.v] then return end
+    local v = args.v
+    g.s = "done"
+    g.v = v
+    g.segs = v == "gaps" and parseSegs(args.g) or {}
+    g.c = tonumber(args.c) or 0
+    g.more = args.more == true
+    g.far = tonumber(args.far) or 0
+    g.fix = tonumber(args.fix) or 0
+    g.sentAt = nil
+    g.due = nil
+    if (v == "wait" or g.fix > 0) and (g.tries or 0) < GAP_MAX_TRIES then
+        g.tries = (g.tries or 0) + 1
+        g.due = getTimestampMs() + GAP_RETRY_MS
+    end
+    syncMarks()
+    if p.win then Indoor.show(p.playerNum, p.res, { x = p.win:getX(), y = p.win:getY() }) end
+end
+
+local function toastLines(player, res, lines)
+    local t = {}
+    for i, l in ipairs(lines) do t[i] = l.s end
+    Messages.toast(player, table.concat(t, "\n"), title(res.z), #t + 4)
+    return false
+end
+
+function Indoor.show(playerNum, res, old)
     local player = getSpecificPlayer(playerNum)
-    if not (player and sq) then return false end
-    local res = Indoor.check(sq)
+    if not player then return false end
     local lines = Indoor.lines(res)
     local W = B.Window
     local UI = W and W.ui({ "window", "controls", "textWrap", "scrollPanel" })
-    local function toast()
-        local t = {}
-        for i, l in ipairs(lines) do t[i] = l.s end
-        Messages.toast(player, table.concat(t, "\n"), title(res.z), #t + 4)
-        return false
-    end
-    if UI == nil then return toast() end
+    if UI == nil then return toastLines(player, res, lines) end
     if Indoor.panel then Indoor.panel.win:close() end
-    local ok, p = pcall(Panel.new, UI, playerNum, res, lines)
+    local ok, p = pcall(Panel.new, UI, playerNum, res, lines, old)
     if not ok then
         print(LOG .. "indoor panel build failed: " .. tostring(p))
         discard(Indoor.panel)
-        return toast()
+        return toastLines(player, res, lines)
     end
     Indoor.panel = p
+    syncMarks()
+    hook(true)
     p.win:setVisible(true) -- 框架 Window：Focus.onFocus＋takeJoypad（鍵盤 Tab、手把十字鍵選按鈕）
     p.win:bringToTop()
     return true
+end
+
+local function openAt(playerNum, sq, old)
+    local player = getSpecificPlayer(playerNum)
+    if not (player and sq) then return false end
+    local res = Indoor.check(sq)
+    local W = B.Window
+    local UI = W and W.ui({ "window", "controls", "textWrap", "scrollPanel" })
+    if UI ~= nil and not res.under and not res.enclosed and not res.map then
+        if inReach(player, res) then
+            res.gap = { s = "due", due = nextDue(getTimestampMs()), tries = 0 }
+        else
+            res.gap = { s = "far", tries = 0 }
+        end
+    end
+    return Indoor.show(playerNum, res, old)
+end
+
+-- 右鍵「這裡算室內嗎？」：查一次、開結果框（同時只開一個，新的取代舊的）。框架缺或建不起來時把結果寫成通知
+function Indoor.open(playerNum, sq)
+    return openAt(playerNum, sq, nil)
+end
+
+-- 「重新檢查」：原位重查（受 2 秒冷卻）
+function Indoor.recheck(playerNum)
+    local p = Indoor.panel
+    local player = getSpecificPlayer(playerNum)
+    if not player then return false end
+    local sq, old = nil, nil
+    if p and p.res then
+        sq = getCell():getGridSquare(p.res.x, p.res.y, p.res.z)
+        if p.win then old = { x = p.win:getX(), y = p.win:getY() } end
+    end
+    if sq == nil then sq = player:getCurrentSquare() end
+    return openAt(playerNum, sq, old)
 end
 
 return Indoor

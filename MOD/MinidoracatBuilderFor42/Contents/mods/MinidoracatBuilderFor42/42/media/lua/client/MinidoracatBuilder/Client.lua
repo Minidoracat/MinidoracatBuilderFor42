@@ -1181,10 +1181,25 @@ Events.OnCreatePlayer.Add(function(_, p) Client.rescue(p) end)
 -- placed：{ n, i, replaced（原地替換了舊的那件時 true）, partial（挖地下室有一步沒做完時 true）, dug（挖掘：這次真的新挖的
 -- 地下一層格子 { x1, y1, x2, y2, ... }，收回剛挖的照它填；Queue.onResult 照 Client.dugTiles 驗）}
 -- 目前這筆請求被拒時清掉後面的動作：MP 的 Reject 已清過（再清無害），單機的 complete() 回傳值沒人看，要在這裡清。
+function Client.askGaps(player, n, x, y, z)
+    local args = { n = n, x = x, y = y, z = z }
+    if isClient() then
+        sendClientCommand(player, MODULE, "gaps", args)
+    elseif MinidoracatBuilder.Server and MinidoracatBuilder.Server.gaps then
+        MinidoracatBuilder.Server.gaps(player, args)
+    end
+end
+
 function Client.onServerCommand(cmd, args)
     if UNBUILD[cmd] then return onUnbuild(cmd, args) end
     if cmd == "ledgers" then -- 管理面板的伺服器紀錄（Server.ledgers）
         if MinidoracatBuilder.Admin then MinidoracatBuilder.Admin.onLedgers(args) end
+        return
+    end
+    if cmd == "gaps" then
+        if MinidoracatBuilder.Indoor and MinidoracatBuilder.Indoor.onGaps then
+            MinidoracatBuilder.Indoor.onGaps(args)
+        end
         return
     end
     if cmd == "orphanFixed" then -- 伺服器換掉了附近的空圖門、窗簾（Place.lua「通知附近玩家」）；n＝幾處

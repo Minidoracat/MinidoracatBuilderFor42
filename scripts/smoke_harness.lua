@@ -35446,6 +35446,557 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     spriteMap, spriteOrder = keepMap, keepOrder
 end)()
 
+print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Server.gaps / 客戶端面板與地上標示")
+;(function()
+    local B = MinidoracatBuilder
+    require "MinidoracatBuilder/Gaps"
+    require "MinidoracatBuilder/Indoor"
+    local Gaps, Indoor, Client, Server = B.Gaps, B.Indoor, B.Client, B.Server
+    local keep = {
+        reg = IsoRegions.getIsoWorldRegion,
+        flags = IsoRegions.getSquareFlags,
+        chunk = IsoRegions.getDataChunk,
+        poke = IsoRegions.squareChanged,
+        prev = IsoRegions.setPreviousFlags,
+        recheck = B.Place.recheck,
+        flagsOf = B.Place.flagsOf,
+        inst = instanceof,
+        sp = getSpecificPlayer,
+        ic = isClient,
+        is = isServer,
+        send = sendClientCommand,
+        win = B.Window,
+        uifont = UIFont,
+        ispanel = ISPanel,
+        tm = getTextManager,
+        sL = getPlayerScreenLeft,
+        sT = getPlayerScreenTop,
+        sW = getPlayerScreenWidth,
+        sH = getPlayerScreenHeight,
+        ispr = IsoSprite,
+        sb = getSandboxOptions,
+        cell = getCell,
+        step = clockStep,
+        pr = print,
+    }
+
+    local function simWorld()
+        local w = { f = {} }
+        function w.key(x, y) return y * 100000 + x end
+        function w.get(x, y) return w.f[w.key(x, y)] or 16 end
+        function w.set(x, y, bit, on)
+            local f = w.get(x, y)
+            local hasb = math.floor(f / bit) % 2 == 1
+            if on and not hasb then f = f + bit elseif not on and hasb then f = f - bit end
+            w.f[w.key(x, y)] = f
+        end
+        function w.rect(x, y, cw, ch)
+            for i = x, x + cw - 1 do w.set(i, y, 1, true); w.set(i, y + ch, 1, true) end
+            for j = y, y + ch - 1 do w.set(x, j, 2, true); w.set(x + cw, j, 2, true) end
+        end
+        function w.cut(x, y, side) w.set(x, y, side, false) end
+        function w.add(x, y, side) w.set(x, y, side, true) end
+        return w
+    end
+    local function showFind(r)
+        local t = {}
+        for i = 1, #(r.edges or {}), 4 do
+            t[#t + 1] = r.edges[i] .. "," .. r.edges[i + 1] .. (r.edges[i + 2] == 1 and "N" or "W")
+                .. (r.edges[i + 3] and "i" or "")
+        end
+        -- 簡單插入排序（不呼叫 table.sort）
+        for i = 2, #t do
+            local cur, j = t[i], i - 1
+            while j >= 1 and cur < t[j] do t[j + 1] = t[j]; j = j - 1 end
+            t[j + 1] = cur
+        end
+        return r.v .. (r.cells and ("#" .. r.cells) or "") .. (r.edges and (" [" .. table.concat(t, " ") .. "]") or "")
+    end
+
+    -- 1. Gaps.find 正面（照 test5.lua）
+    local w
+    w = simWorld(); w.rect(100, 100, 6, 5); w.cut(103, 100, 1)
+    check(showFind(Gaps.find(w.get, 102, 102)) == "gaps#30 [103,100N]", "Gaps.find S1 北牆缺 1")
+    w = simWorld(); w.rect(100, 100, 6, 5); w.cut(100, 102, 2)
+    check(showFind(Gaps.find(w.get, 102, 102)) == "gaps#30 [100,102W]", "Gaps.find S2 西牆缺 1")
+    w = simWorld(); w.rect(100, 100, 6, 5); w.cut(100, 100, 1); w.cut(100, 100, 2)
+    check(showFind(Gaps.find(w.get, 102, 102)) == "gaps#30 [100,100N 100,100W]", "Gaps.find S3 NW 角缺")
+    w = simWorld(); w.rect(100, 100, 6, 5); w.cut(105, 105, 1); w.cut(106, 104, 2)
+    check(showFind(Gaps.find(w.get, 102, 102)) == "gaps#30 [105,105N 106,104W]", "Gaps.find S3b SE 角缺")
+    w = simWorld(); w.rect(100, 100, 6, 5); w.cut(105, 100, 1); w.cut(106, 100, 2)
+    check(showFind(Gaps.find(w.get, 102, 102)) == "gaps#30 [105,100N 106,100W]", "Gaps.find S3c NE 角缺")
+    w = simWorld(); w.rect(100, 100, 6, 5); w.cut(102, 105, 1); w.cut(103, 105, 1); w.cut(104, 105, 1)
+    check(showFind(Gaps.find(w.get, 102, 102)) == "gaps#30 [102,105N 103,105N 104,105N]", "Gaps.find S4 連續 3 片")
+    w = simWorld(); w.rect(100, 100, 6, 5); for j = 100, 104 do w.cut(106, j, 2) end
+    check(showFind(Gaps.find(w.get, 102, 102)) == "gaps#30 [106,100W 106,101W 106,102W 106,103W 106,104W]", "Gaps.find S5 U 形")
+    w = simWorld(); w.rect(100, 100, 6, 5); w.cut(103, 100, 1); w.cut(100, 103, 2)
+    check(showFind(Gaps.find(w.get, 102, 102)) == "gaps#30 [100,103W 103,100N]", "Gaps.find S6 兩個缺口")
+    w = simWorld()
+    for i = 100, 105 do w.add(i, 100, 1) end
+    for j = 100, 102 do w.add(106, j, 2) end
+    for i = 103, 105 do w.add(i, 103, 1) end
+    for j = 103, 105 do w.add(103, j, 2) end
+    for i = 100, 102 do w.add(i, 106, 1) end
+    for j = 100, 105 do w.add(100, j, 2) end
+    local lClosed = showFind(Gaps.find(w.get, 101, 101))
+    w.cut(100, 104, 2)
+    check(lClosed == "closed#27" and showFind(Gaps.find(w.get, 101, 101)) == "gaps#27 [100,104W]",
+        "Gaps.find S11/S11b L 形封閉與西缺 1")
+    w = simWorld(); w.rect(100, 100, 6, 5); for j = 100, 104 do w.add(103, j, 2) end; w.cut(103, 100, 1)
+    check(showFind(Gaps.find(w.get, 104, 102)) == "gaps#15 [103,100N]"
+        and showFind(Gaps.find(w.get, 101, 102)) == "closed#15", "Gaps.find S28/S28b T 接點旁缺片")
+    w = simWorld()
+    for i = 100, 102 do w.add(i, 100, 1) end
+    for i = 103, 105 do w.add(i, 101, 1) end
+    for j = 100, 104 do w.add(100, j, 2) end
+    for j = 101, 104 do w.add(106, j, 2) end
+    for i = 100, 105 do w.add(i, 105, 1) end
+    check(showFind(Gaps.find(w.get, 101, 103)) == "gaps#27 [103,100W]", "Gaps.find S14 錯位一格")
+    w = simWorld(); w.rect(100, 100, 8, 6); for j = 100, 102 do w.add(104, j, 2) end; w.cut(106, 106, 1)
+    check(showFind(Gaps.find(w.get, 101, 101)) == "gaps#48 [106,106N]"
+        and showFind(Gaps.find(w.get, 106, 101)) == "gaps#48 [106,106N]", "Gaps.find S12 內隔牆殘段")
+    w = simWorld(); w.rect(90, 90, 30, 30)
+    for i = 95, 104 do w.cut(i, 90, 1) end
+    w.rect(100, 100, 6, 5); w.cut(103, 100, 1)
+    local s10open = showFind(Gaps.find(w.get, 102, 102))
+    for i = 96, 104 do w.add(i, 90, 1) end
+    local s10small = showFind(Gaps.find(w.get, 102, 102))
+    check(s10open == "gaps#30 [103,100N]" and s10small == "gaps#30 [103,100Ni]",
+        "Gaps.find S10 院內小屋：院子開大口非 inner，院子僅 1 格缺口（算可圍區）為 inner")
+    w = simWorld(); w.rect(100, 100, 6, 5); w.rect(100, 105, 6, 5)
+    w.cut(102, 105, 1); w.cut(103, 105, 1); w.cut(103, 110, 1); w.cut(101, 100, 1)
+    check(showFind(Gaps.find(w.get, 102, 102)) == "gaps#30 [101,100N 102,105Ni 103,105Ni]",
+        "Gaps.find S29 無框內門洞（inner）＋自己缺 1")
+    w = simWorld(); w.rect(100, 100, 6, 5); w.cut(103, 100, 1)
+    local base32 = w.get
+    w.get = function(x, y) if x < 100 or x > 106 or y < 100 or y > 105 then return -1 end return base32(x, y) end
+    check(showFind(Gaps.find(w.get, 102, 102)) == "gaps#30 [103,100N]", "Gaps.find S32 樓上外面沒資料")
+
+    -- 2. Gaps.find 反面
+    w = simWorld(); w.rect(100, 100, 6, 5)
+    check(showFind(Gaps.find(w.get, 102, 102)) == "closed#30", "Gaps.find 反面 S7 封閉")
+    w = simWorld()
+    check(showFind(Gaps.find(w.get, 102, 102)) == "wide", "Gaps.find 反面 S8 空地")
+    w = simWorld(); w.rect(100, 100, 12, 5); for i = 101, 109 do w.cut(i, 100, 1) end
+    check(showFind(Gaps.find(w.get, 102, 102)) == "wide", "Gaps.find 反面 S18 開口 9 格")
+    w = simWorld(); w.rect(100, 100, 6, 5); w.rect(108, 100, 6, 5)
+    check(showFind(Gaps.find(w.get, 107, 102)) == "wide", "Gaps.find 反面 S13 兩棟間巷子")
+    w = simWorld(); w.rect(100, 100, 6, 5)
+    check(showFind(Gaps.find(w.get, 98, 102)) == "wide", "Gaps.find 反面 S21 屋外貼牆")
+    w = simWorld(); w.rect(100, 100, 30, 30); w.cut(100, 115, 2)
+    check(showFind(Gaps.find(w.get, 115, 115)) == "gaps#900 [100,115W]"
+        and showFind(Gaps.find(w.get, 101, 101)) == "wide", "Gaps.find S26 30x30 與 S26b 超出框")
+    check(showFind(Gaps.find(function() return -1 end, 102, 102)) == "wide", "Gaps.find 反面 S15 起點沒資料")
+
+    -- 3. Gaps.segments：同類合併、異類不合併、超過 32 段截斷帶 more
+    local segG, segMore = Gaps.segments({
+        10, 10, 1, false, 11, 10, 1, false, 12, 10, 1, false,
+        15, 10, 2, false, 15, 11, 2, false,
+    }, { 1, 1, 2, 1, 1 })
+    check(not segMore and #segG == 15
+        and segG[1] == 10 and segG[2] == 10 and segG[3] == 1 and segG[4] == 2 and segG[5] == 1
+        and segG[6] == 15 and segG[7] == 10 and segG[8] == 2 and segG[9] == 2 and segG[10] == 1
+        and segG[11] == 12 and segG[12] == 10 and segG[13] == 1 and segG[14] == 1 and segG[15] == 2,
+        "Gaps.segments：同類相連併成一段，異類不合併")
+    local manyE, manyK = {}, {}
+    for k = 1, 35 do
+        manyE[#manyE + 1], manyE[#manyE + 2], manyE[#manyE + 3], manyE[#manyE + 4] = 100 + k * 2, 100, 1, false
+        manyK[k] = 1
+    end
+    local manyG, manyMore = Gaps.segments(manyE, manyK)
+    check(manyMore == true and #manyG == Gaps.MAX_SEGS * 5, "Gaps.segments：超過 32 段截斷並帶 more=true")
+
+    -- 4. Gaps.answer：7 種類別、引擎已封閉、未載入計 far、類別 6 排 Place.recheck、wide 時帶 cold、耗時 log
+    local made, regionMap, flagMap, chunkReady = {}, {}, {}, true
+    local rechecked, pokes, logs = {}, {}, {}
+    local function mkSq(x, y, z, o)
+        o = o or {}
+        local s = square(x, y, z, o)
+        function s:isInARoom() return o.inroom == true end
+        function s:isOutside() return o.outside ~= false end
+        function s:isUserDefinedRoom() return false end
+        made[#made + 1] = x .. "," .. y .. "," .. z
+        return s
+    end
+    local function mkDoor(north, open)
+        return { _isDoor = true, getNorth = function() return north end, IsOpen = function() return open end,
+            isDoor = function() return true end }
+    end
+    instanceof = function(o, cls)
+        if type(o) == "table" and o._isDoor then return cls == "IsoDoor" end
+        return keep.inst(o, cls)
+    end
+    IsoRegions.getIsoWorldRegion = function(x, y, z) return regionMap[x .. "," .. y .. "," .. z] end
+    IsoRegions.getSquareFlags = function(x, y, z) return flagMap[x .. "," .. y .. "," .. z] or 16 end
+    IsoRegions.getDataChunk = function(cx, cy)
+        if type(chunkReady) == "table" then return chunkReady[cx .. "," .. cy] end
+        return chunkReady
+    end
+    IsoRegions.squareChanged = function(sq) pokes[#pokes + 1] = { sq:getX(), sq:getY(), sq:getZ() } end
+    B.Place.recheck = function(x, y, z) rechecked[#rechecked + 1] = { x, y, z } end
+
+    -- 引擎已封閉直接回 closed
+    regionMap["200,200,0"] = { getID = function() return 200 end, isEnclosed = function() return true end,
+        getSquareSize = function() return 25 end, getRoofCnt = function() return 25 end }
+    local ansClosed = Gaps.answer(7, 200, 200, 0)
+    check(ansClosed.v == "closed" and ansClosed.c == 25 and ansClosed.n == 7, "Gaps.answer：引擎已封閉直接回 closed")
+
+    -- 構造一間 (220..225, 220..224) 的房間並配上 7 類缺口各一格：
+    -- 先給整圈牆位元，再在指定邊挖掉牆位元
+    local aw = simWorld(); aw.rect(220, 220, 6, 5)
+    -- 另外在隔壁建一間相連的 (220..225, 225..229)，中間牆開 1 格作類別 7 (inner)
+    aw.rect(220, 225, 6, 5)
+    aw.cut(222, 220, 1) -- 類別 1（缺牆）
+    aw.cut(223, 220, 1) -- 類別 2（門開著）
+    aw.cut(224, 220, 1) -- 類別 3（門關著也不算牆）
+    aw.cut(220, 221, 2) -- 類別 4（柱子＋西牆）
+    aw.cut(220, 222, 2) -- 類別 5（只有柱子）
+    aw.cut(220, 223, 2) -- 類別 6（世界有牆、引擎沒記）
+    aw.cut(222, 225, 1) -- 類別 7（無框內門洞 inner）
+    aw.cut(226, 222, 2) -- 類別 1 但該格未載入（計 far）
+    for gx = 218, 228 do
+        for gy = 218, 231 do
+            flagMap[gx .. "," .. gy .. ",0"] = aw.get(gx, gy)
+        end
+    end
+    -- 世界物件
+    mkSq(222, 220, 0, { floor = {} }) -- 類別 1
+    mkSq(223, 220, 0, { floor = {}, doors = { [GridSquareEdgeFacingDirection.NORTH_SOUTH] = mkDoor(true, true) } })
+    -- 注意：doorOn 讀 getSpecialObjects()
+    local sOpen = squares["223,220,0"]; sOpen.objects[#sOpen.objects + 1] = mkDoor(true, true)
+    local sBare = mkSq(224, 220, 0, { floor = {} }); sBare.objects[#sBare.objects + 1] = mkDoor(true, false)
+    mkSq(220, 221, 0, { floor = {}, flags = { WallSE = true }, wallW = {} }) -- 類別 4
+    mkSq(220, 222, 0, { floor = {}, flags = { WallSE = true } }) -- 類別 5
+    mkSq(220, 223, 0, { floor = {}, flags = { cutW = true } }) -- 類別 6（flagsOf 有西牆位元 2，引擎 flagMap 沒有）
+    mkSq(222, 225, 0, { floor = {} }) -- 類別 7
+    -- (226, 222, 0) 刻意不建格子，測 far == 1
+
+    local ans7 = Gaps.answer(9, 222, 222, 0)
+    local seenKinds = {}
+    for i = 1, #(ans7.g or {}), 5 do seenKinds[ans7.g[i + 4]] = (seenKinds[ans7.g[i + 4]] or 0) + ans7.g[i + 3] end
+    check(ans7.v == "gaps" and ans7.n == 9 and ans7.c == 30 and ans7.far == 1 and ans7.fix == 1
+        and seenKinds[1] == 2 and seenKinds[2] == 1 and seenKinds[3] == 1 and seenKinds[4] == 1
+        and seenKinds[5] == 1 and seenKinds[6] == 1 and seenKinds[7] == 1
+        and #rechecked == 1 and rechecked[1][1] == 220 and rechecked[1][2] == 223 and rechecked[1][3] == 0,
+        "Gaps.answer：7 種類別完整辨識、未載入計 far=1、類別 6 才排 Place.recheck 且 fix=1")
+
+    -- wide 時那一帶有沒算過的 chunk 帶 cold（自己不推格子，喚醒交給 Server.gaps）；全有資料時不帶
+    for gx = 250, 270 do for gy = 250, 270 do flagMap[gx .. "," .. gy .. ",0"] = 16 end end
+    mkSq(256, 256, 0, { floor = {} })
+    chunkReady = {}
+    pokes = {}
+    local ansCold = Gaps.answer(11, 260, 260, 0)
+    chunkReady = true
+    local ansWide = Gaps.answer(12, 260, 260, 0)
+    check(ansCold.v == "wide" and ansCold.cold == true and #pokes == 0 and ansWide.v == "wide" and ansWide.cold == nil,
+        "Gaps.answer：wide 時那一帶有沒算過的 chunk 帶 cold、不自己推格子；全部已有資料時不帶")
+
+    -- 耗時 >= 50 ms 印 GAPS slow log
+    print = function(s) logs[#logs + 1] = tostring(s) end
+    clockStep = 55
+    Gaps.answer(13, 260, 260, 0)
+    clockStep = 0
+    print = keep.pr
+    local hasSlow = false
+    for _, s in ipairs(logs) do if s:find("GAPS slow ms=", 1, true) then hasSlow = true end end
+    check(hasSlow, "Gaps.answer：耗時 >= 50 ms 印出 GAPS slow log")
+
+    -- 5. Server.gaps 驗證與限速
+    nowMs = nowMs + 60000
+    local function sendGaps(p, args)
+        local n0 = #sent
+        fire("OnClientCommand", "MinidoracatBuilder", "gaps", p, args)
+        local got = nil
+        for i = n0 + 1, #sent do
+            if sent[i].player == p and sent[i].cmd == "gaps" then got = sent[i].args end
+        end
+        return got, #sent - n0
+    end
+    local plain = player({ id = 9301, name = "plain", x = 222.5, y = 222.5, z = 0 })
+    local gOk, cOk = sendGaps(plain, { n = 1, x = 222, y = 222, z = 0 })
+    check(gOk ~= nil and cOk == 1 and gOk.v == "gaps", "Server.gaps：一般玩家不查權限可直接查缺口")
+
+    logs = {}
+    print = function(s) logs[#logs + 1] = tostring(s) end
+    local pBad = player({ id = 9302, name = "bad", x = 222.5, y = 222.5, z = 0 })
+    local badInputs = {
+        "str", {}, { x = 222, y = 222, z = 0 }, { n = 0, x = 222, y = 222, z = 0 }, { n = 1.5, x = 222, y = 222, z = 0 },
+        { n = 2147483648, x = 222, y = 222, z = 0 }, { n = 1, x = -1, y = 222, z = 0 }, { n = 1, x = 1000001, y = 222, z = 0 },
+        { n = 1, x = 222.5, y = 222, z = 0 }, { n = 1, x = 222, y = -1, z = 0 }, { n = 1, x = 222, y = 222, z = -1 },
+        { n = 1, x = 222, y = 222, z = 32 }, { n = 1, x = 222, y = 222, z = 0.5 },
+    }
+    local badPass, badIdx = true, nil
+    for idx, a in ipairs(badInputs) do
+        local r, cnt = sendGaps(pBad, a)
+        if r ~= nil or cnt ~= 0 then badPass, badIdx = false, idx end
+    end
+    local rFar1, cntFar1 = sendGaps(pBad, { n = 1, x = 222 + 41, y = 222, z = 0 })
+    local rFar2, cntFar2 = sendGaps(pBad, { n = 1, x = 222, y = 222 - 41, z = 0 })
+    print = keep.pr
+    check(badPass and #logs == 0,
+        "Server.gaps 反面：非整數、缺 n、超範圍與 z 越界一律靜默忽略、不印 log（bad=" .. tostring(badIdx)
+        .. " logs=" .. #logs .. " " .. tostring(logs[1]) .. "）")
+    check(rFar1 == nil and cntFar1 == 0 and rFar2 == nil and cntFar2 == 0,
+        "Server.gaps 反面：距離玩家 x 或 y 超過 40 格靜默拒絕、不回封包")
+
+    -- 距離邊界 40 通過
+    local pEdge = player({ id = 9303, name = "edge", x = 222.5, y = 222.5, z = 0 })
+    local gEdge = sendGaps(pEdge, { n = 2, x = 262, y = 262, z = 0 })
+    check(gEdge ~= nil, "Server.gaps：距離剛好 40 格放行")
+
+    -- 限速 2000 ms 與時鐘回撥
+    local gRate1 = sendGaps(plain, { n = 3, x = 222, y = 222, z = 0 }) -- 仍在 2000 ms 內
+    nowMs = nowMs + Gaps.MS
+    local gRate2 = sendGaps(plain, { n = 4, x = 222, y = 222, z = 0 })
+    nowMs = nowMs - 50000
+    local gBack = sendGaps(plain, { n = 5, x = 222, y = 222, z = 0 })
+    nowMs = nowMs + 50000 + Gaps.MS
+    check(gRate1 == nil and gRate2 ~= nil and gBack ~= nil,
+        "Server.gaps：2000 ms 限速內拒絕、過後放行、時鐘往回調不算在限速內")
+
+    -- Server.gaps 回覆超過 32 段時帶 more=true
+    local pMany = player({ id = 9304, name = "many", x = 500.5, y = 500.5, z = 0 })
+    local realFind = Gaps.find
+    Gaps.find = function() return { v = "gaps", cells = 100, edges = manyE } end
+    local gMany = sendGaps(pMany, { n = 6, x = 500, y = 500, z = 0 })
+    Gaps.find = realFind
+    check(gMany and gMany.more == true and #gMany.g == Gaps.MAX_SEGS * 5,
+        "Server.gaps：超過 32 段截斷並帶 more=true")
+
+    -- 那一帶區域系統還沒算過（cold）：照建造請求的 wake 推錨點一次、回 wait；同一帶不再推，過了 WAKE_MS（3000）照實回 wide
+    local pCold = player({ id = 9305, name = "cold", x = 9000.5, y = 9000.5, z = 0 })
+    mkSq(9000, 9000, 0, { floor = {} })
+    chunkReady, pokes = {}, {}
+    local gC1 = sendGaps(pCold, { n = 7, x = 9000, y = 9000, z = 0 })
+    local poked1 = #pokes
+    nowMs = nowMs + Gaps.MS
+    local gC2 = sendGaps(pCold, { n = 8, x = 9000, y = 9000, z = 0 })
+    nowMs = nowMs + Gaps.MS
+    local gC3 = sendGaps(pCold, { n = 9, x = 9000, y = 9000, z = 0 })
+    chunkReady = true
+    check(gC1 and gC1.v == "wait" and gC1.cold == nil and poked1 == 1 and gC2 and gC2.v == "wait" and #pokes == 1
+        and gC3 and gC3.v == "wide",
+        "Server.gaps：那一帶沒有區域資料時喚醒一次回 wait、不重推，喚醒超過 3 秒後回 wide（" .. tostring(gC1 and gC1.v) .. ","
+        .. tostring(gC2 and gC2.v) .. "," .. tostring(gC3 and gC3.v) .. " pokes=" .. #pokes .. "）")
+
+    -- 6. 客戶端面板、回覆檢查、地上標示、重查
+    local fakeWins, fakeBtns, drawnGhosts = {}, {}, {}
+    local function fakeEl(init)
+        local el = init or {}
+        function el:setX(v) self.x = v end
+        function el:setY(v) self.y = v end
+        function el:getX() return self.x or 0 end
+        function el:getY() return self.y or 0 end
+        function el:setHeight(v) self.height = v end
+        function el:getHeight() return self.height or 0 end
+        function el:setVisible(v) self.visible = v end
+        function el:setYScroll(v) self.ys = v end
+        function el:getYScroll() return self.ys or 0 end
+        function el:getScrollHeight() return 0 end
+        function el:contentTop() return 24 end
+        function el:contentWidth() return self.width or 380 end
+        function el:addChild(c) end
+        function el:initialise() end
+        function el:addToUIManager() end
+        function el:removeFromUIManager() end
+        function el:bringToTop() end
+        function el:close() if self.onClose then self.onClose() end end
+        return el
+    end
+    local fakeUI = {
+        Theme = { create = function()
+            return { colors = { text = { r = 1, g = 1, b = 1 }, warning = { r = 1, g = 0.3, b = 0.3 },
+                textMuted = { r = 0.7, g = 0.7, b = 0.7 } } }
+        end },
+        Window = { new = function(o) local w = fakeEl(o); fakeWins[#fakeWins + 1] = w; return w end },
+        ScrollPanel = { new = function(o) return fakeEl(o) end },
+        Button = { new = function(o) local b = fakeEl(o); fakeBtns[#fakeBtns + 1] = b; return b end },
+        Text = { wrap = function(s) return { s } end },
+    }
+    B.Window = { ui = function() return fakeUI end }
+    UIFont = { Small = 0 }
+    ISPanel = { new = function(_, x, y, w, h) return fakeEl({ x = x, y = y, width = w, height = h }) end }
+    getTextManager = function() return { getFontHeight = function() return 16 end, MeasureStringX = function(_, _, s) return #s * 7 end } end
+    getPlayerScreenLeft, getPlayerScreenTop = function() return 0 end, function() return 0 end
+    getPlayerScreenWidth, getPlayerScreenHeight = function() return 1920 end, function() return 1080 end
+    getSandboxOptions = function() return { getOptionByName = function() return nil end } end
+    getCell = function()
+        local c = keep.cell()
+        c.getDrag = function() return nil end
+        return c
+    end
+    IsoSprite = { new = function()
+        local sp = { tex = nil }
+        function sp:LoadSingleTexture(tex) self.tex = tex end
+        function sp:RenderGhostTileColor(x, y, z, r, g, b, a)
+            drawnGhosts[#drawnGhosts + 1] = { tex = self.tex, x = x, y = y, z = z, r = r, g = g, b = b, a = a }
+        end
+        return sp
+    end }
+
+    local function hasLine(lines, prefix)
+        for _, l in ipairs(lines) do if l.s == prefix or l.s:find(prefix, 1, true) then return l.tone end end
+        return nil
+    end
+
+    -- 封閉、地下、地圖房間開窗不送缺口查詢
+    local cp = player({ id = 9305, name = "cli", x = 222.5, y = 222.5, z = 0 })
+    getSpecificPlayer = function() return cp end
+    isClient = function() return false end
+    isServer = function() return false end
+    Indoor.marks = true
+    local closedSq = mkSq(200, 200, 0, { floor = {} })
+    Indoor.open(0, closedSq)
+    local closedGap = Indoor.panel and Indoor.panel.res.gap
+    local underSq = mkSq(200, 200, -1, { floor = {} })
+    Indoor.open(0, underSq)
+    local underGap = Indoor.panel and Indoor.panel.res.gap
+    local mapSq = mkSq(229, 229, 0, { floor = {} })
+    function mapSq:getRoom() return { getRoomDef = function() return { getName = function() return "hall" end } end } end
+    function mapSq:isUserDefinedRoom() return false end
+    Indoor.open(0, mapSq)
+    local mapGap = Indoor.panel and Indoor.panel.res.gap
+    Indoor.panel.win:close()
+    check(closedGap == nil and underGap == nil and mapGap == nil and Indoor.marking == nil,
+        "客戶端：封閉、地下與地圖房間不送缺口查詢")
+
+    -- 多人模式：開窗先顯示 due，OnTick 送出後為 sent，n 不符與非 sent 回覆丟掉，正確 n 才進 done 並設 marking
+    local cliCmds = {}
+    isClient = function() return true end
+    sendClientCommand = function(p, mod, cmd, args) cliCmds[#cliCmds + 1] = { p = p, mod = mod, cmd = cmd, args = args } end
+    local openSq = mkSq(222, 222, 0, { floor = {} }) -- 222,222,0 是沒圍起來的（regionMap nil）
+    nowMs = nowMs + 5000
+    Indoor.open(0, openSq)
+    local res0 = Indoor.panel.res
+    local dueS = res0.gap and res0.gap.s
+    local dueLine = hasLine(Indoor.lines(res0), "IGUI_MBLD_Indoor_Gap_Ask")
+    fire("OnTick")
+    local sentS = res0.gap and res0.gap.s
+    local sentN = res0.gap and res0.gap.n
+    -- n 不符丟掉
+    Client.onServerCommand("gaps", { n = sentN + 99, v = "wide" })
+    local afterBadN = res0.gap.s
+    -- 正確回覆（含 1 類紅與 2 類橘與 fix=1 自動重查）
+    Client.onServerCommand("gaps", { n = sentN, v = "gaps", g = { 222, 220, 1, 1, 1, 223, 220, 1, 1, 2 }, c = 30, far = 0, fix = 1 })
+    local doneS, doneV, markCnt, retryDue = res0.gap.s, res0.gap.v, #(Indoor.marking or {}), res0.gap.due
+    check(dueS == "due" and dueLine == "note" and sentS == "sent" and #cliCmds == 1 and cliCmds[1].cmd == "gaps"
+        and afterBadN == "sent" and doneS == "done" and doneV == "gaps" and markCnt == 2 and retryDue ~= nil,
+        "客戶端多人：due -> OnTick 送出 -> 丟掉錯 n -> 收正確回覆設 marking 並排自動重查")
+
+    -- 地上標示顏色（紅 1,0.12,0.12、橘 1,0.8,0.3）與樓層過濾
+    drawnGhosts = {}
+    fire("OnPostRender")
+    local gSameZ = #drawnGhosts
+    local redOk = gSameZ == 2 and drawnGhosts[1].r == 1 and drawnGhosts[1].g == 0.12 and drawnGhosts[2].g == 0.8
+    cp.pos.z = 1
+    drawnGhosts = {}
+    fire("OnPostRender")
+    local gDiffZ = #drawnGhosts
+    cp.pos.z = 0
+    check(redOk and gDiffZ == 0, "地上標示：紅(類別1)/橘(類別2) 分色正確且玩家不在該層不畫")
+
+    -- 自動重查最多 2 次，第 3 次不排（前一行 fix=1 已計 tries=1 並排第 1 次）
+    nowMs = retryDue + 1
+    fire("OnTick") -- 第 1 次重查送出
+    Client.onServerCommand("gaps", { n = res0.gap.n, v = "wait" })
+    local try1, due1 = res0.gap.tries, res0.gap.due
+    nowMs = due1 + 1
+    fire("OnTick") -- 第 2 次重查送出
+    Client.onServerCommand("gaps", { n = res0.gap.n, v = "wait" })
+    local try2, due2 = res0.gap.tries, res0.gap.due
+    check(try1 == 2 and due1 ~= nil and try2 == 2 and due2 == nil,
+        "客戶端：wait/fix>0 自動重查最多 2 次，第 2 次後不再排")
+
+    -- Indoor.recheck 保留視窗位置、受 2 秒冷卻；逾時 5 秒；關面板丟掉回覆並摘 marking
+    Indoor.panel.win:setX(321); Indoor.panel.win:setY(123)
+    Indoor.recheck(0)
+    local keptX, keptY = Indoor.panel.win:getX(), Indoor.panel.win:getY()
+    local coolDue = Indoor.panel.res.gap.due
+    fire("OnTick") -- 冷卻還沒到，不送
+    local stillDue = Indoor.panel.res.gap.s
+    nowMs = coolDue + 1
+    fire("OnTick") -- 送出
+    local sentAt2 = Indoor.panel.res.gap.s
+    nowMs = nowMs + 5000
+    fire("OnTick") -- 5 秒逾時
+    local toS = Indoor.panel.res.gap.s
+    -- 重新送一筆並在關窗後回覆：面板關了回覆丟掉且 marking 為 nil
+    nowMs = nowMs + 2500
+    Indoor.recheck(0)
+    fire("OnTick")
+    local nBeforeClose = Indoor.panel.res.gap.n
+    Indoor.panel.win:close()
+    Client.onServerCommand("gaps", { n = nBeforeClose, v = "gaps", g = { 222, 220, 1, 1, 1 }, c = 30 })
+    check(keptX == 321 and keptY == 123 and stillDue == "due" and sentAt2 == "sent" and toS == "timeout"
+        and Indoor.panel == nil and Indoor.marking == nil,
+        "客戶端：recheck 保留位置受 2 秒冷卻、5 秒逾時、關面板清空標示並丟掉晚到回覆")
+
+    -- 單機模式同步路徑：Client.askGaps 直接呼叫 Server.gaps -> Server.send -> Client.onServerCommand -> Indoor.onGaps
+    isClient = function() return false end
+    isServer = function() return false end
+    nowMs = nowMs + 5000
+    Indoor.open(0, openSq)
+    fire("OnTick")
+    local spGap = Indoor.panel and Indoor.panel.res and Indoor.panel.res.gap
+    local spOk = spGap ~= nil and spGap.s == "done" and spGap.v == "gaps" and #(Indoor.marking or {}) > 0
+    if Indoor.panel then Indoor.panel.win:close() end
+    check(spOk, "客戶端單機：askGaps 同步經 Server.gaps 完成並更新面板與地上標示")
+
+    -- Indoor.lines 各狀態與多段呈現
+    local function linesFor(gapState)
+        return Indoor.lines({ x = 10, y = 20, z = 0, enclosed = false, missing = {}, fix = {}, gap = gapState })
+    end
+    check(hasLine(linesFor({ s = "far" }), "IGUI_MBLD_Indoor_Gap_TooFar") == "note"
+        and hasLine(linesFor({ s = "timeout" }), "IGUI_MBLD_Indoor_Gap_Timeout") == "bad"
+        and hasLine(linesFor({ s = "done", v = "closed" }), "IGUI_MBLD_Indoor_Gap_Closed") == "ok"
+        and hasLine(linesFor({ s = "done", v = "wide" }), "IGUI_MBLD_Indoor_Gap_Wide") == "note"
+        and hasLine(linesFor({ s = "done", v = "wait" }), "IGUI_MBLD_Indoor_Gap_Wait") == "note",
+        "Indoor.lines：far/timeout/closed/wide/wait 各狀態顯示")
+    local lGaps = linesFor({ s = "done", v = "gaps", c = 25, more = true, far = 2, segs = {
+        { x = 10, y = 20, side = 1, len = 2, kind = 1 },
+        { x = 11, y = 20, side = 2, len = 1, kind = 2 },
+        { x = 12, y = 20, side = 1, len = 1, kind = 3 },
+        { x = 13, y = 20, side = 2, len = 1, kind = 4 },
+        { x = 14, y = 20, side = 2, len = 1, kind = 5 },
+        { x = 15, y = 20, side = 1, len = 1, kind = 6 },
+        { x = 16, y = 20, side = 1, len = 1, kind = 7 },
+    } })
+    check(hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_Sum") == "bad"
+        and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_Wall") == "bad"
+        and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_DoorOpen") == "bad"
+        and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_DoorBare") == "bad"
+        and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_PostWall") == "bad"
+        and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_Post") == "bad"
+        and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_Stale") == "note"
+        and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_Inner") == "note"
+        and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_More") == "note"
+        and hasLine(lGaps, "IGUI_MBLD_Indoor_Gap_Far") == "note",
+        "Indoor.lines：gaps 總結、7 種類別、more 與 far")
+
+    -- 還原全部環境
+    for _, k in ipairs(made) do squares[k] = nil end
+    IsoRegions.getIsoWorldRegion = keep.reg
+    IsoRegions.getSquareFlags = keep.flags
+    IsoRegions.getDataChunk = keep.chunk
+    IsoRegions.squareChanged = keep.poke
+    IsoRegions.setPreviousFlags = keep.prev
+    B.Place.recheck = keep.recheck
+    B.Place.flagsOf = keep.flagsOf
+    instanceof = keep.inst
+    getSpecificPlayer = keep.sp
+    isClient, isServer, sendClientCommand = keep.ic, keep.is, keep.send
+    B.Window = keep.win
+    UIFont, ISPanel, getTextManager = keep.uifont, keep.ispanel, keep.tm
+    getPlayerScreenLeft, getPlayerScreenTop = keep.sL, keep.sT
+    getPlayerScreenWidth, getPlayerScreenHeight = keep.sW, keep.sH
+    IsoSprite = keep.ispr
+    getSandboxOptions = keep.sb
+    getCell = keep.cell
+    clockStep = keep.step
+    print = keep.pr
+    Indoor.panel, Indoor.marking, Indoor.marks = nil, nil, true
+end)()
+
 print("房間燈 L 進地下室帳本（N4＋#7＋#10）：帳本值、記憶體、伺服器與單機的開關、多人客戶端")
 ;(function()
     local B = MinidoracatBuilder

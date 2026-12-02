@@ -14,11 +14,12 @@ require "MinidoracatBuilder/Floors"
 require "MinidoracatBuilder/Overlays"
 require "MinidoracatBuilder/Circuits"
 require "MinidoracatBuilder/BasementLedger"
+require "MinidoracatBuilder/Gaps"
 
 local Sources, Entry, Cost = MinidoracatBuilder.Sources, MinidoracatBuilder.Entry, MinidoracatBuilder.Cost
 local Place, Materials, Check = MinidoracatBuilder.Place, MinidoracatBuilder.Materials, MinidoracatBuilder.Check
 local Dismantle, Ledger, Rules = MinidoracatBuilder.Dismantle, MinidoracatBuilder.Ledger, MinidoracatBuilder.Rules
-local Overlays = MinidoracatBuilder.Overlays
+local Overlays, Gaps = MinidoracatBuilder.Overlays, MinidoracatBuilder.Gaps
 local Server = MinidoracatBuilder.Server or {}
 MinidoracatBuilder.Server = Server
 
@@ -31,7 +32,7 @@ local WAKE_SPAN = 24                  -- 喚醒一次涵蓋周圍 7×7 chunk，�
 local OVERLAP = { overlap = true }    -- 疊放的請求交給 Check.item 的 opts（只讀；沒有 preview，照伺服器的路走）
 -- Kahlua 沒有弱表：表裡的 player 物件靠新請求取代，過期的在下一次有人送請求時清掉（sweep）。
 Server.intents = {}
-local rate, woken, quietUntil, ledgerUntil, basementUntil = {}, {}, {}, {}, {}
+local rate, woken, quietUntil, ledgerUntil, basementUntil, gapsUntil = {}, {}, {}, {}, {}, {}
 
 local function now() return getTimestampMs() end
 local function keyOf(player)
@@ -883,6 +884,33 @@ function Server.basements(player)
     if not ok then print(LOG .. "basements send failed: " .. tostring(err)) end
 end
 
+-- 室內缺口查詢（issue #13）：只限速、不查建造權限；驗證失敗、太遠、限速內一律安靜忽略
+function Server.gaps(player, args)
+    if type(args) ~= "table" then return end
+    local n = int(args.n, 1, 2147483647)
+    local x = int(args.x, 0, 1000000)
+    local y = int(args.y, 0, 1000000)
+    local z = int(args.z, 0, 31)
+    if not (n and x and y and z) then return end
+    local px, py = math.floor(player:getX()), math.floor(player:getY())
+    if math.abs(x - px) > Gaps.REACH or math.abs(y - py) > Gaps.REACH then return end
+    local k, t = keyOf(player), now()
+    local u = gapsUntil[k]
+    if u and t < u and t >= u - Gaps.MS then return end -- 時鐘往回調不算在限速內
+    gapsUntil[k] = t + Gaps.MS
+    local ok, res = pcall(Gaps.answer, n, x, y, z)
+    if not ok then
+        print(LOG .. "gaps answer failed: " .. tostring(res))
+        return
+    end
+    if res.cold then -- 那一帶區域系統還沒算過：照建造請求喚醒（wake），剛喚醒的回 wait，客戶端稍後自動再查；過了 WAKE_MS 照實回 wide
+        res.cold = nil
+        local w = wake(x, y)
+        if w > 0 and t - w < WAKE_MS then res.v = "wait" end
+    end
+    Server.send(player, "gaps", res)
+end
+
 Events.OnClientCommand.Add(function(module, command, player, args)
     if module ~= MODULE or not player then return end
     -- 讀檔換掉空圖門時沒人在附近的，走近後送指令補一則通知。另一個限速桶（不吃各指令自己的額度）：洗包時不每包掃清單
@@ -900,6 +928,8 @@ Events.OnClientCommand.Add(function(module, command, player, args)
         Server.ledgers(player)
     elseif command == "basements" then
         Server.basements(player)
+    elseif command == "gaps" then
+        Server.gaps(player, args)
     end
 end)
 
