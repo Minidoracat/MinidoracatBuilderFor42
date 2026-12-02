@@ -650,10 +650,12 @@ end
 
 -- 一個項目各格的成本（sprites＝各格 sprite，依 Entry.cells 的順序）。原版拆多格物件時每一片都照被點的那片材質給
 -- （ISMoveableSpriteProps.lua:3481-3495），各片材質不一定相同（原版有 4 組，例：病床椅），所以多格的每一格都收
--- 各格的最大值，拆哪一片都不會比付的多。拆了不退的（fee）＝最大值減掉各片最多能退的，一片補的主料不會吃掉
--- 另一片能退的份。同理，有一片是 back，點那片拆就整組都可能全拿回，整組不給經驗；
+-- 各格的最大值，拆哪一片都不會比付的多。拆了不退的（fee）：每片都是本工具拆除的（uniform）照各片最大值——本工具拆一組時
+-- 每片照自己的退料表退（Server.dismantle；雙開門、車庫門整組記一筆帳本），電器費、補的主料都擋得住；其他照被點那片的
+-- 材質退，fee＝最大值減掉各片最多能退的（只影響經驗），一片補的主料不會吃掉另一片能退的份。
+-- 同理，有一片是 back，點那片拆就整組都可能全拿回，整組不給經驗；
 -- 同一種材料在各片的技能不同時，退料機率看點的那片，拿自己高的技能拆就能便宜練另一個，這種材料也不給。
--- 每片都是本工具拆除的（uniform）才照 1..v 給：本工具拆一組時每片照自己的退料表退（Server.dismantle）。
+-- 每片都是本工具拆除的（uniform）才照 1..v 給。
 -- 樓梯例外：整組照配方收一次，放在第一格（頂片）；其他格（中片、底片、平台）不收，三片的 buildMaterials 都寫整組
 -- （Place.build），拆哪一片都照那片的 buildMaterials 退一次、整組移除。能蓋的樓梯三片都不能搬、沒有 CanScrap
 -- （Rules.classify、Rules.stairsSet），所以三片的拆除方式都和頂片一樣。
@@ -690,14 +692,15 @@ function Cost.forCells(kind, sprites, multiplier)
     end
     for i, spr in ipairs(sprites) do each[i] = Cost.of(kind, spr, multiplier) end
     if #each < 2 then return each end
-    local top, keep, perkOf, chanceOf, back, uniform = {}, {}, {}, {}, false, true
+    local top, keep, most, perkOf, chanceOf, back, uniform = {}, {}, {}, {}, {}, false, true
     for _, c in ipairs(each) do
         back = back or c.back
         uniform = uniform and c.uniform
         for ft, n in pairs(c.items) do
             if n > (top[ft] or 0) then top[ft] = n end
-            local k = n - (c.fee[ft] or 0)
-            if k > (keep[ft] or 0) then keep[ft] = k end
+            local f = c.fee[ft] or 0
+            if f > (most[ft] or 0) then most[ft] = f end
+            if n - f > (keep[ft] or 0) then keep[ft] = n - f end
             mark(perkOf, ft, c.perkOf[ft] or false)
         end
         for ft, b in pairs(c.chanceOf) do
@@ -706,7 +709,8 @@ function Cost.forCells(kind, sprites, multiplier)
     end
     local fee = {}
     for ft, n in pairs(top) do
-        if n > (keep[ft] or 0) then fee[ft] = n - (keep[ft] or 0) end
+        local f = uniform and (most[ft] or 0) or n - (keep[ft] or 0)
+        if f > 0 then fee[ft] = f end
     end
     if back then perkOf = {} end
     local tools = Cost.sum(each).tools

@@ -38,7 +38,7 @@ option MinidoracatBuilder.CostMultiplier
 option MinidoracatBuilder.RequireSkill
 {type = boolean, default = false, page = MinidoracatBuilder, translation = MinidoracatBuilder_RequireSkill,}
 
-/* 硬核：照原版配方的材料：磚石另收黏土漿或混凝土、金屬另收噴槍燃料與焊條（照次數，不退、不給經驗），石牆改收石磚。鍵名上線後不能改 */
+/* 硬核：照原版配方的材料：磚石另收黏土漿或混凝土、金屬另收噴槍燃料與焊條（照次數，不退、不給經驗）。鍵名上線後不能改 */
 option MinidoracatBuilder.RecipeMaterials
 {type = boolean, default = false, page = MinidoracatBuilder, translation = MinidoracatBuilder_RecipeMaterials,}
 

@@ -10231,8 +10231,13 @@ print("情境四十一之二：2026-12-02 材料檢視 B 類（使用者作答�
         "B5：鐵梯另收鐵條 2；只拆出螺絲的家具照重量補木板釘子；拆得出木板的不補")
     local SHELF = function(mat) return { keys = { Material = mat, IsMoveAble = "", PickUpWeight = "40" } } end
     local mix = Cost.forCells("furniture", { spr("b_shelf_01_2", SHELF("BSteel")), spr("b_shelf_01_3", SHELF("BPlank")) })
-    check(only(mix[1].items, { [SCREWS] = 2, [PLANK] = 2, [NAILS] = 2 }) and only(mix[2].fee, { [PLANK] = 1, [NAILS] = 2 }),
-        "B5：多格一片補主料、另一片拆得出木板 1：整組收木板 2，拆了不退的只算多出的 1 片（不吃掉能退的那片）")
+    check(only(mix[1].items, { [SCREWS] = 2, [PLANK] = 2, [NAILS] = 2 }) and only(mix[2].fee, { [PLANK] = 1, [NAILS] = 2 })
+        and Cost.sum(mix).items[PLANK] == 4,
+        "B5：能搬的多格一片補主料、另一片拆得出木板 1：每格收木板 2（整組 4），每格不退的只算多出的 1（不吃掉能退的那片）")
+    local DD = function(mat) return { flags = { "doorW" }, keys = { Material = mat, DoubleDoor = "1" } } end
+    local dd = Cost.forCells("door", { spr("b_door_01_4", DD("BDoor")), spr("b_door_01_5", DD("BPlank")) })
+    check(dd[2].uniform and only(dd[2].fee, { [PLANK] = 2, [NAILS] = 2 }) and dd[2].items[PLANK] == 2,
+        "反面：本工具整組拆的（雙開門）各片 fee 取最大值：一片補木板 2、一片拆得出木板 1，每片照舊不退 2")
     local LIT = { lightR = "200", lightG = "200", lightB = "150" }
     local function lamp(mat) local k = { Material = mat } for a, b in pairs(LIT) do k[a] = b end return k end
     local sign = c("light", "b_sign_01_0", { type = T.lightswitch, keys = lamp("BMetal") })
