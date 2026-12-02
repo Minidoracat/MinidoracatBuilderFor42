@@ -437,8 +437,10 @@ function Panel.new(UI, pn)
         return true
     end
     self.win = win
-    -- 底層畫字（標籤、樓層、說明），先加：畫在控制項底下
+    -- 底層畫字（標籤、樓層、說明），先加：畫在控制項底下。長到整窗高、蓋住標題列，不收滑鼠：
+    -- 收了會吃掉關閉鈕與拖標題列（issue #15；子元件吃掉後視窗只收 onMouseDownOutside，UIElement.java:1069-1132）
     local body = ISPanel:new(0, 0, w, 100)
+    body.wantMouseEvents = false
     body:initialise()
     body.background = false
     body.render = function() self:draw() end
