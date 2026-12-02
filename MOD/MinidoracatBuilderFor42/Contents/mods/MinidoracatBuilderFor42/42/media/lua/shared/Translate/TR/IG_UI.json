@@ -466,7 +466,7 @@
   "IGUI_MBLD_Detail_NoMaterials": "Malzeme gerekmez",
   "IGUI_MBLD_Detail_Tools": "Aletler (üzerinde taşı)",
   "IGUI_MBLD_Detail_ToolWear": "Kürek kazdıkça aşınır",
-  "IGUI_MBLD_Detail_Xp": "Tecrübe Puanı: %1",
+  "IGUI_MBLD_Detail_Xp": "Tecrübe Puanı (TP Desteği öncesi): %1",
   "IGUI_MBLD_XpItem": "%1 +%2",
   "IGUI_MBLD_Detail_NoXp": "Tecrübe Puanı: yok",
   "IGUI_MBLD_Detail_Gone": "Artık burada inşa edilemez. Yönetici türünü veya kaynağını kapatmış olabilir. Başka bir öğe seç.",

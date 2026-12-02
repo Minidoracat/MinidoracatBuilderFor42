@@ -466,7 +466,7 @@
   "IGUI_MBLD_Detail_NoMaterials": "No materials needed",
   "IGUI_MBLD_Detail_Tools": "Tools (carry them)",
   "IGUI_MBLD_Detail_ToolWear": "The shovel wears down as you dig",
-  "IGUI_MBLD_Detail_Xp": "Experience: %1",
+  "IGUI_MBLD_Detail_Xp": "Experience (before XP Boost): %1",
   "IGUI_MBLD_XpItem": "%1 +%2",
   "IGUI_MBLD_Detail_NoXp": "Experience: none",
   "IGUI_MBLD_Detail_Gone": "Can no longer be built here. The admin may have turned off its kind or source. Pick another item.",

@@ -466,7 +466,7 @@
   "IGUI_MBLD_Detail_NoMaterials": "材料は不要",
   "IGUI_MBLD_Detail_Tools": "道具（所持が必要）",
   "IGUI_MBLD_Detail_ToolWear": "シャベルは掘るたびに消耗します",
-  "IGUI_MBLD_Detail_Xp": "経験値：%1",
+  "IGUI_MBLD_Detail_Xp": "経験値（XP ブースト前）：%1",
   "IGUI_MBLD_XpItem": "%1 +%2",
   "IGUI_MBLD_Detail_NoXp": "経験値：なし",
   "IGUI_MBLD_Detail_Gone": "ここではもう建築できません。管理者が種類か提供元を無効にした可能性があります。別の項目を選んでください。",

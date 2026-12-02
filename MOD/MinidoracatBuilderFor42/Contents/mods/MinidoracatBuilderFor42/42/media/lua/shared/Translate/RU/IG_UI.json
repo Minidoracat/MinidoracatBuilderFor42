@@ -466,7 +466,7 @@
   "IGUI_MBLD_Detail_NoMaterials": "Материалы не нужны",
   "IGUI_MBLD_Detail_Tools": "Инструменты (иметь при себе)",
   "IGUI_MBLD_Detail_ToolWear": "Лопата изнашивается при копании",
-  "IGUI_MBLD_Detail_Xp": "Опыт: %1",
+  "IGUI_MBLD_Detail_Xp": "Опыт (без учёта доп. опыта): %1",
   "IGUI_MBLD_XpItem": "%1 +%2",
   "IGUI_MBLD_Detail_NoXp": "Опыт: нет",
   "IGUI_MBLD_Detail_Gone": "Здесь это больше не построить. Возможно, администратор отключил его тип или источник. Выберите другой объект.",

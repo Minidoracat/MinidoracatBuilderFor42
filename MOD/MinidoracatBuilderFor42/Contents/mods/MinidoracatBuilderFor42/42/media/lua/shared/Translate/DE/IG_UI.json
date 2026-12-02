@@ -466,7 +466,7 @@
   "IGUI_MBLD_Detail_NoMaterials": "Kein Material nötig",
   "IGUI_MBLD_Detail_Tools": "Werkzeug (bei dir tragen)",
   "IGUI_MBLD_Detail_ToolWear": "Die Schaufel nutzt sich beim Graben ab",
-  "IGUI_MBLD_Detail_Xp": "Erfahrung: %1",
+  "IGUI_MBLD_Detail_Xp": "Erfahrung (vor EP Boost): %1",
   "IGUI_MBLD_XpItem": "%1 +%2",
   "IGUI_MBLD_Detail_NoXp": "Erfahrung: keine",
   "IGUI_MBLD_Detail_Gone": "Hier nicht mehr baubar. Der Admin hat evtl. die Art oder Quelle deaktiviert. Wähle ein anderes Objekt.",

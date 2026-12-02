@@ -466,7 +466,7 @@
   "IGUI_MBLD_Detail_NoMaterials": "不需要材料",
   "IGUI_MBLD_Detail_Tools": "工具（需带在身上）",
   "IGUI_MBLD_Detail_ToolWear": "铲子会随着挖掘磨损",
-  "IGUI_MBLD_Detail_Xp": "经验：%1",
+  "IGUI_MBLD_Detail_Xp": "经验（经验加成前）：%1",
   "IGUI_MBLD_XpItem": "%1 +%2",
   "IGUI_MBLD_Detail_NoXp": "经验：无",
   "IGUI_MBLD_Detail_Gone": "这里已不能建造此项，管理员可能关闭了它的种类或来源。请改选其他项目。",

@@ -466,7 +466,7 @@
   "IGUI_MBLD_Detail_NoMaterials": "No necesita materiales",
   "IGUI_MBLD_Detail_Tools": "Herramientas (llévalas encima)",
   "IGUI_MBLD_Detail_ToolWear": "La pala se desgasta al cavar",
-  "IGUI_MBLD_Detail_Xp": "Experiencia: %1",
+  "IGUI_MBLD_Detail_Xp": "Experiencia (antes del Aumento XP): %1",
   "IGUI_MBLD_XpItem": "%1 +%2",
   "IGUI_MBLD_Detail_NoXp": "Experiencia: ninguna",
   "IGUI_MBLD_Detail_Gone": "Ya no se puede construir aquí. Puede que el admin haya desactivado su tipo u origen. Elige otro objeto.",

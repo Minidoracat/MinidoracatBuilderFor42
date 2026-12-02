@@ -466,7 +466,7 @@
   "IGUI_MBLD_Detail_NoMaterials": "不需要材料",
   "IGUI_MBLD_Detail_Tools": "工具（要帶在身上）",
   "IGUI_MBLD_Detail_ToolWear": "鏟子會隨著挖掘磨損",
-  "IGUI_MBLD_Detail_Xp": "經驗：%1",
+  "IGUI_MBLD_Detail_Xp": "經驗（經驗加成前）：%1",
   "IGUI_MBLD_XpItem": "%1 +%2",
   "IGUI_MBLD_Detail_NoXp": "經驗：無",
   "IGUI_MBLD_Detail_Gone": "這裡已經不能蓋這一項，管理員可能關掉了它的種類或來源。改選其他項目。",

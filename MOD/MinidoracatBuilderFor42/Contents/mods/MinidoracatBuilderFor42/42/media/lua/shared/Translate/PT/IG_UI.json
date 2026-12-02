@@ -466,7 +466,7 @@
   "IGUI_MBLD_Detail_NoMaterials": "Não precisa de materiais",
   "IGUI_MBLD_Detail_Tools": "Ferramentas (leve com você)",
   "IGUI_MBLD_Detail_ToolWear": "A pá desgasta-se à medida que cava",
-  "IGUI_MBLD_Detail_Xp": "Experiência: %1",
+  "IGUI_MBLD_Detail_Xp": "Experiência (antes do Reforço de EXP): %1",
   "IGUI_MBLD_XpItem": "%1 +%2",
   "IGUI_MBLD_Detail_NoXp": "Experiência: nenhuma",
   "IGUI_MBLD_Detail_Gone": "Não pode mais ser construído aqui. A administração pode ter desativado o tipo ou a origem. Escolha outro item.",

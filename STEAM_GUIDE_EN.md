@@ -120,7 +120,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Tools (carry them)[/b]: tools you must carry while building, which don't wear out.
 [*] [b]Skill[/b]: when the server turns on Require vanilla skill levels, an extra line such as Skill: Carpentry 2, with your level and a warning when it's too low.
 [*] [b]Consumables[/b]: when the server turns on Vanilla recipe materials, clay cement, torch fuel and welding rods are shown as have / need uses.
-[*] [b]Experience[/b]: which skill gets how much XP, or Experience: none.
+[*] [b]Experience[/b]: which skill gets how much XP, before XP Boost, or Experience: none.
 [*] [b]Notes[/b]: kinds with extra rules, such as stairs, roofs, lights and curtains, get a note.
 [*] [b]Roofs[/b]: for a sloped roof whose set is recognized, the preview shows that set on a 5×4 sample house; the main button is Roof helper, and Build becomes Build piece by piece for placing one piece at a time. Pick the shape in the Roof Helper panel.
 [*] [b]Scrolling[/b]: when the details are taller than the window, scroll with the mouse wheel or the scroll bar.
@@ -653,7 +653,7 @@ These tiles don't say what they are made of. They used to cost as wood, and now 
 [h3]XP[/h3]
 [list]
 [*] [b]Skill levels[/b]: none needed by default; only when the server turns on Require vanilla skill levels, see Hardcore options.
-[*] [b]5 XP per item[/b]: each material used gives 5 XP, then the vanilla XP multiplier applies.
+[*] [b]5 XP per item[/b]: each material used gives 5 XP; then, as in vanilla, XP Boost from your occupation and traits and the XP multiplier apply, so a skill with no XP Boost gets 1/4. The details show the number before these.
 [*] [b]Things that dismantle into parts[/b]: XP goes to the skill that decides in vanilla whether that material comes back.
 [*] [b]Examples[/b]: Scrap Electronics and Electrical Wire give Electrical, Steel Sheet - Small gives Welding, Brick gives Masonry, Plank and Nails give Carpentry; materials that vanilla dismantling ties to a passive skill such as Strength or Fitness (Stone, for example) give none.
 [*] [b]Everything else goes by material[/b]: wood gives Carpentry, masonry gives Masonry, metal gives Welding.

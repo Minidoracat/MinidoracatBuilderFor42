@@ -466,7 +466,7 @@
   "IGUI_MBLD_Detail_NoMaterials": "Nie wymaga materiałów",
   "IGUI_MBLD_Detail_Tools": "Narzędzia (miej je przy sobie)",
   "IGUI_MBLD_Detail_ToolWear": "Łopata zużywa się podczas kopania",
-  "IGUI_MBLD_Detail_Xp": "Doświadczenie: %1",
+  "IGUI_MBLD_Detail_Xp": "Doświadczenie (przed premią doświadczenia): %1",
   "IGUI_MBLD_XpItem": "%1 +%2",
   "IGUI_MBLD_Detail_NoXp": "Doświadczenie: brak",
   "IGUI_MBLD_Detail_Gone": "Nie da się już tego tu zbudować. Administrator mógł wyłączyć jego rodzaj lub źródło. Wybierz inny element.",

@@ -466,7 +466,7 @@
   "IGUI_MBLD_Detail_NoMaterials": "Aucun matériau requis",
   "IGUI_MBLD_Detail_Tools": "Outils (à porter sur vous)",
   "IGUI_MBLD_Detail_ToolWear": "La pelle s'use à mesure que vous creusez",
-  "IGUI_MBLD_Detail_Xp": "Expérience : %1",
+  "IGUI_MBLD_Detail_Xp": "Expérience (avant Boost d'EXP) : %1",
   "IGUI_MBLD_XpItem": "%1 +%2",
   "IGUI_MBLD_Detail_NoXp": "Expérience : aucune",
   "IGUI_MBLD_Detail_Gone": "Plus constructible ici. L'admin a peut-être désactivé son type ou sa source. Choisissez un autre objet.",
