@@ -816,7 +816,7 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [*] [b]Door and window frames[/b]: take off the door, window or boards first.
 [*] [b]Upper floors[/b]: move what is on them first.
 [*] [b]A floor the stairs lead up to[/b]: dismantle the stairs first.
-[*] [b]Safehouses[/b]: you can't dismantle in someone else's safehouse.
+[*] [b]Safehouses[/b]: you can't dismantle in someone else's safehouse. If you're a member without build rights, the Dismantle line is greyed out and hovering it says why; if you're not a member, the game doesn't let you interact with things in there, so the right-click menu has no Build Anything entry.
 [/list]
 [h3]Removal line in the details[/h3]
 [table]
