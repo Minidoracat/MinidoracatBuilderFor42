@@ -1186,6 +1186,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3830045886
 [table]
 [tr][th]設施[/th][th]MOD[/th][th]什麼時候排除[/th][/tr]
 [tr][td]太陽能面板與電池組[/td][td]PSR、Immersive Solar Arrays[/td][td]一律[/td][/tr]
+[tr][td]台鋸[/td][td]TableSaw[/td][td]一律[/td][/tr]
 [tr][td]丙烷補充站[/td][td]Arcadia Refillable Propane Tanks[/td][td]有裝這個 MOD 時[/td][/tr]
 [tr][td]ATM[/td][td]Minidoracat Economy[/td][td]有裝這個 MOD 時[/td][/tr]
 [tr][td]電梯[/td][td]Elevators[/td][td]有裝這個 MOD 時[/td][/tr]

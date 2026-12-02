@@ -850,8 +850,10 @@ do -- 主程式區域變數上限 200
         and kind({ flags = { "solidfloor" } }, "invisible_01_0") == "floor" and not Rules.unlistedByName("invisible_01_0"),
         "挖一格借的 invisible_01_1、地底方塊：照名稱當挖地下室的項目，不列清單照舊；invisible_01_0 讓出來當封頂，照 solidfloor 當地板（2026-11-28）")
     check(kind({ keys = { IsMoveAble = "" } }, "solarmod_tileset_01_9") == nil
-        and kind({ keys = { container = "SolarBox" } }, "solarmod_tileset_01_36") == nil,
-        "太陽能 MOD 靠名稱給功能的圖塊（面板、電池組）：不列")
+        and kind({ keys = { container = "SolarBox" } }, "solarmod_tileset_01_36") == nil
+        and kind({ keys = { IsMoveAble = "", container = "tablesaw", PickUpWeight = "200" } }, "TableSaw_0") == nil
+        and kind({ keys = { IsMoveAble = "", container = "tablesaw", PickUpWeight = "200" } }, "TableSaw_3") == nil,
+        "太陽能 MOD、TableSaw 台鋸靠名稱給功能的圖塊（面板、電池組、台鋸）：不列（台鋸 issue #17）")
     local tank = { flags = { "solid" } }
     local before = kind(tank, "location_shop_fossoil_01_80") == "solid" and kind(tank, "location_business_bank_01_64") == "solid"
     modInfos[#modInfos + 1] = { id = "ArcadiaRefillablePropaneTanks_B42", name = "Arcadia" }
@@ -9648,7 +9650,7 @@ print("情境三十八之二：2026-11-21 回饋：全高窗放進同形狀的�
     IsoWindow = realWindow
     check(made and bq.objects[1] == o1 and bq.objects[2] == o2 and bq.objects[3] == made and bq.objects[4] == o3,
         "蓋全高窗：插在同形狀的牆飾後面")
-    check(B.Entry.digest():sub(1, 4) == "r31:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
+    check(B.Entry.digest():sub(1, 4) == "r32:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
 
     -- 預覽提醒 RAMP_EXIT：坡道頂的出口那條邊（這一層與上一層）要放會擋路的牆、門、窗框、柵欄時提醒；門框、柱子不擋路不提醒
     local function top(dir, id)

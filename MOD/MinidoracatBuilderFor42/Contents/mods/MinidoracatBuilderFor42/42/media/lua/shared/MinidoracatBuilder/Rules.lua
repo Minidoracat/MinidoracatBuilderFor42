@@ -65,6 +65,9 @@ addRange("constructedobjects_01", 16, 19)
 -- PSR（正式服有裝）與 Immersive Solar Arrays 共用的太陽能 tileset（兩者都是 40 格）：面板接上電池組就照面板數發電，
 -- 認的只是 sprite 名稱（PSR shared/PSR/WorldUtilities.lua 的 PSRTypes、PowerBankObject_Server.lua 的 checkPanels）
 addRange("solarmod_tileset_01", 0, 39)
+-- TableSaw（Workshop 3540297822）的台鋸：照 sprite 名稱給台鋸功能（TableSaw_Global.lua:14-19 TableSawSpriteList、
+-- TableSawRightClickMenu.lua:38-46），原配方要圓鋸片、馬達、金屬板 8…、焊接 5（同檔 :181-211；issue #17）
+addRange("TableSaw", 0, 3)
 -- 引擎內部：地底方塊（IsoGridSquare.java:4821-4831）、挖一格借的 invisible_01_1、回填借的 invisible_01_2。屋頂修補的隱形地板
 -- invisible_01_0（IsoRoofFixer.java:23,242）照 solidfloor 當地板：它是封頂（Entry.SEAL），目錄另外濾掉
 unlist({ "invisible_01_1", "invisible_01_2", "underground_01_0", "underground_01_1" })
