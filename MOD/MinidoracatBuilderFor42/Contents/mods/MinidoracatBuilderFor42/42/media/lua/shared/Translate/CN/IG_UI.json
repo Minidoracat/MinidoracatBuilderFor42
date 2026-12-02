@@ -1008,6 +1008,7 @@
   "IGUI_MBLD_Why_ADMIN_ONLY": "只有管理员能建造这个项目。请管理员来建造，或换一个其他项目。",
   "IGUI_MBLD_Why_DISABLED_ITEM": "服务器管理员关闭了这个项目。换一个其他项目。",
   "IGUI_MBLD_Detail_ServerSet": "这一项的材料或技能由服务器管理员设置。",
+  "IGUI_MBLD_Detail_ModEstimate": "材料是按图块估算的：各 MOD 自己的配方格式不同，没办法自动读取，所以可能和原 MOD 不同。管理员可以在「管理」面板的「逐项」页修改。",
   "IGUI_MBLD_Admin_CapacityNote": "设成 1 就不接管容量。",
   "IGUI_MBLD_From_Carried": "身上 %1",
   "IGUI_MBLD_From_Ground": "地上 %1",

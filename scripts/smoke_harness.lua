@@ -850,10 +850,11 @@ do -- 主程式區域變數上限 200
         and kind({ flags = { "solidfloor" } }, "invisible_01_0") == "floor" and not Rules.unlistedByName("invisible_01_0"),
         "挖一格借的 invisible_01_1、地底方塊：照名稱當挖地下室的項目，不列清單照舊；invisible_01_0 讓出來當封頂，照 solidfloor 當地板（2026-11-28）")
     check(kind({ keys = { IsMoveAble = "" } }, "solarmod_tileset_01_9") == nil
-        and kind({ keys = { container = "SolarBox" } }, "solarmod_tileset_01_36") == nil
-        and kind({ keys = { IsMoveAble = "", container = "tablesaw", PickUpWeight = "200" } }, "TableSaw_0") == nil
-        and kind({ keys = { IsMoveAble = "", container = "tablesaw", PickUpWeight = "200" } }, "TableSaw_3") == nil,
-        "太陽能 MOD、TableSaw 台鋸靠名稱給功能的圖塊（面板、電池組、台鋸）：不列（台鋸 issue #17）")
+        and kind({ keys = { container = "SolarBox" } }, "solarmod_tileset_01_36") == nil,
+        "太陽能 MOD 靠名稱給功能的圖塊（面板、電池組）：不列")
+    check(kind({ keys = { IsMoveAble = "", container = "tablesaw", PickUpWeight = "200" } }, "TableSaw_0") == "container"
+        and not Rules.unlistedByName("TableSaw_3"),
+        "TableSaw 的台鋸照容器列（新世界靠沙盒 DisabledSources 預設關；issue #17，使用者 2026-12-02 選）")
     local tank = { flags = { "solid" } }
     local before = kind(tank, "location_shop_fossoil_01_80") == "solid" and kind(tank, "location_business_bank_01_64") == "solid"
     modInfos[#modInfos + 1] = { id = "ArcadiaRefillablePropaneTanks_B42", name = "Arcadia" }

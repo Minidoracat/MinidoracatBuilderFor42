@@ -1008,6 +1008,7 @@
   "IGUI_MBLD_Why_ADMIN_ONLY": "Solo los admins pueden construir este elemento. Pide a un admin que lo construya o elige otro elemento.",
   "IGUI_MBLD_Why_DISABLED_ITEM": "El admin del servidor desactivó este elemento. Elige otro elemento.",
   "IGUI_MBLD_Detail_ServerSet": "Los materiales o la habilidad de este elemento los definió el admin del servidor.",
+  "IGUI_MBLD_Detail_ModEstimate": "Los materiales se estiman a partir del tile. Cada mod guarda sus recetas en su propio formato, que no se puede leer automáticamente, así que el costo puede ser distinto al del mod. Un admin puede cambiarlo en el panel \"Administrar\", pestaña \"Por elemento\".",
   "IGUI_MBLD_Admin_CapacityNote": "En 1, este mod no administra la capacidad de los contenedores.",
   "IGUI_MBLD_From_Carried": "En el inventario %1",
   "IGUI_MBLD_From_Ground": "En el suelo %1",

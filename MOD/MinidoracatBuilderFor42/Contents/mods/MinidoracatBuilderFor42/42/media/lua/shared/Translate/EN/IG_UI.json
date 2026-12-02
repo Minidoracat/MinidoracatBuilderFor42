@@ -1008,6 +1008,7 @@
   "IGUI_MBLD_Why_ADMIN_ONLY": "Only admins can build this item. Ask an admin to build it, or pick another item.",
   "IGUI_MBLD_Why_DISABLED_ITEM": "The server admin turned off this item. Pick another item.",
   "IGUI_MBLD_Detail_ServerSet": "The server admin set this item's materials or skill.",
+  "IGUI_MBLD_Detail_ModEstimate": "Materials are estimated from the tile. Each mod keeps its own recipes in its own format, which can't be read automatically, so the cost may differ from that mod's. An admin can change it in the Manage panel, Per item tab.",
   "IGUI_MBLD_Admin_CapacityNote": "At 1, this mod stops managing container capacity.",
   "IGUI_MBLD_From_Carried": "Carried %1",
   "IGUI_MBLD_From_Ground": "Ground %1",

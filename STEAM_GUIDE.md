@@ -120,6 +120,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3830045886
 [*] [b]工具（要帶在身上）[/b]：蓋的時候要帶的工具，不會耗損。
 [*] [b]技能[/b]：服主打開「需要原版技能等級」時多一行，例如「技能：木工 2 級」，不夠時加上你的等級和警告。
 [*] [b]耗材[/b]：服主打開「照原版配方的材料」時，黏土漿、噴槍燃料、焊條寫成「有／要 次」。
+[*] [b]其他 MOD 的圖塊[/b]：多一行說明材料是照圖塊估的。各 MOD 自己選單裡的配方格式不同，沒辦法自動讀取，所以可能和原 MOD 不同；管理員改過這一項時改寫「由伺服器管理員設定」。
 [*] [b]經驗[/b]：蓋好會得到哪個技能多少經驗，寫的是經驗加成前的點數；沒有就寫「經驗：無」。
 [*] [b]種類說明[/b]：樓梯、屋頂、燈、窗簾這類有限制的種類會多一段說明。
 [*] [b]屋頂[/b]：認得出整套的斜屋頂，預覽框畫這一套蓋在 5×4 示範房上的樣子；主要按鈕是「屋頂助手」，原本的「建造」改叫「建造（逐片）」，要一片一片放時按它。形狀在屋頂助手面板裡選。
@@ -1158,7 +1159,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3830045886
 同樣在「Minidoracat 自由建造」頁；也可以在「管理」面板的「來源」「圖塊組」「種類」「逐項」頁改，見「管理面板」。
 [table]
 [tr][th]選項[/th][th]預設[/th][th]範圍[/th][th]作用[/th][/tr]
-[tr][td]關閉的來源（MOD ID）[/td][td]MinidoracatKnoxPassFor42;MinidoracatEconomyFor42;Machinery;Neat_Building;zodi_cisterns;LifestyleHobbies[/td][td]MOD ID，以分號分隔[/td][td]這些 MOD 的圖塊不能蓋。預設關閉 Minidoracat 家族 MOD、圖塊屬於自己建造選單的 MOD，以及照圖塊名稱給嗜好功能的 Lifestyle: Hobbies。預設值只用在新開的世界，已經開的世界照存檔裡的設定[/td][/tr]
+[tr][td]關閉的來源（MOD ID）[/td][td]MinidoracatKnoxPassFor42;MinidoracatEconomyFor42;Machinery;Neat_Building;zodi_cisterns;LifestyleHobbies;TableSaw[/td][td]MOD ID，以分號分隔[/td][td]這些 MOD 的圖塊不能蓋。預設關閉 Minidoracat 家族 MOD、圖塊屬於自己建造選單的 MOD，以及照圖塊名稱給功能的 Lifestyle: Hobbies 與 TableSaw。預設值只用在新開的世界，已經開的世界照存檔裡的設定[/td][/tr]
 [tr][td]關閉的圖塊組[/td][td]空白[/td][td]圖塊組名稱，以分號分隔[/td][td]這些圖塊組的圖塊不能蓋，例如 walls_exterior_house_01[/td][/tr]
 [tr][td]只給管理員的種類／只給管理員的來源（MOD ID）／只給管理員的圖塊組[/td][td]空白[/td][td]種類 ID、MOD ID、圖塊組名稱，以分號分隔[/td][td]只有管理員能蓋這些；玩家在目錄裡看得到，但會加上鎖頭。見「管理面板」[/td][/tr]
 [tr][td]開放的圖塊組[/td][td]空白[/td][td]圖塊組名稱，以分號分隔[/td][td]「其他圖塊組」設成「只有管理員」時，這些圖塊組照樣所有人都能蓋[/td][/tr]
@@ -1202,7 +1203,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3830045886
 [table]
 [tr][th]設施[/th][th]MOD[/th][th]什麼時候排除[/th][/tr]
 [tr][td]太陽能面板與電池組[/td][td]PSR、Immersive Solar Arrays[/td][td]一律[/td][/tr]
-[tr][td]台鋸[/td][td]TableSaw[/td][td]一律[/td][/tr]
+[tr][td]台鋸[/td][td]TableSaw[/td][td]新開的世界預設關掉[/td][/tr]
 [tr][td]丙烷補充站[/td][td]Arcadia Refillable Propane Tanks[/td][td]有裝這個 MOD 時[/td][/tr]
 [tr][td]ATM[/td][td]Minidoracat Economy[/td][td]有裝這個 MOD 時[/td][/tr]
 [tr][td]電梯[/td][td]Elevators[/td][td]有裝這個 MOD 時[/td][/tr]
@@ -1211,6 +1212,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3830045886
 [/table]
 [list]
 [*] [b]Lifestyle: Hobbies[/b]：它照圖塊名稱給嗜好功能，直接蓋出來會跳過嗜好的進度，所以新世界的「關閉的來源（MOD ID）」預設就有 LifestyleHobbies。
+[*] [b]TableSaw[/b]：它照圖塊名稱給台鋸功能，原本的配方要圓鋸片、馬達、金屬板和焊接 5，自由建造照圖塊估只收木板和釘子，所以新世界預設關掉。打開後可以在「逐項」頁改它的材料。
 [*] [b]已經開的世界[/b]：照存檔裡的設定，管理員可以在「管理」面板的「來源」頁打開或關掉。
 [/list]
 另外這些也不在目錄裡：

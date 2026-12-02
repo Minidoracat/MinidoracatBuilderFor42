@@ -62,9 +62,9 @@ option MinidoracatBuilder.AllowAutoBuild
 option MinidoracatBuilder.MaxLightsPerCircuit
 {type = integer, min = 16, max = 64, default = 16, page = MinidoracatBuilder, translation = MinidoracatBuilder_MaxLightsPerCircuit,}
 
-/* 關掉的來源：MOD ID，以分號分隔（不能用逗號：ScriptParser 拿它當欄位分隔）。預設關家族 MOD、entity 來源（設計稿）與照圖塊名稱給嗜好功能的 LifestyleHobbies（使用者 2026-11-07 選） */
+/* 關掉的來源：MOD ID，以分號分隔（不能用逗號：ScriptParser 拿它當欄位分隔）。預設關家族 MOD、entity 來源（設計稿）、照圖塊名稱給嗜好功能的 LifestyleHobbies（使用者 2026-11-07 選）與照圖塊名稱給台鋸功能的 TableSaw（使用者 2026-12-02 選） */
 option MinidoracatBuilder.DisabledSources
-{type = string, default = MinidoracatKnoxPassFor42;MinidoracatEconomyFor42;Machinery;Neat_Building;zodi_cisterns;LifestyleHobbies, page = MinidoracatBuilder, translation = MinidoracatBuilder_DisabledSources,}
+{type = string, default = MinidoracatKnoxPassFor42;MinidoracatEconomyFor42;Machinery;Neat_Building;zodi_cisterns;LifestyleHobbies;TableSaw, page = MinidoracatBuilder, translation = MinidoracatBuilder_DisabledSources,}
 
 /* 關掉的 tileset：名稱以分號分隔 */
 option MinidoracatBuilder.DisabledTilesets

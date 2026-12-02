@@ -1008,6 +1008,7 @@
   "IGUI_MBLD_Why_ADMIN_ONLY": "Bu öğeyi yalnızca adminler inşa edebilir. Bir adminden inşa etmesini iste ya da başka bir öğe seç.",
   "IGUI_MBLD_Why_DISABLED_ITEM": "Sunucu admini bu öğeyi kapattı. Başka bir öğe seç.",
   "IGUI_MBLD_Detail_ServerSet": "Bu öğenin malzemelerini veya becerisini sunucu admini belirledi.",
+  "IGUI_MBLD_Detail_ModEstimate": "Malzemeler tile'a göre tahmin edilir. Her mod tariflerini kendi biçiminde tutar ve bunlar otomatik okunamaz, bu yüzden maliyet o moddakinden farklı olabilir. Bir yönetici bunu \"Yönet\" panelinin \"Tek tek\" sekmesinden değiştirebilir.",
   "IGUI_MBLD_Admin_CapacityNote": "1 olduğunda bu mod konteyner kapasitesini yönetmez.",
   "IGUI_MBLD_From_Carried": "Üzerinde %1",
   "IGUI_MBLD_From_Ground": "Yerde %1",

@@ -1008,6 +1008,7 @@
   "IGUI_MBLD_Why_ADMIN_ONLY": "只有管理員能蓋這個項目。請管理員來蓋，或換一個其他項目。",
   "IGUI_MBLD_Why_DISABLED_ITEM": "伺服器管理員關掉了這個項目。換一個其他項目。",
   "IGUI_MBLD_Detail_ServerSet": "這一項的材料或技能由伺服器管理員設定。",
+  "IGUI_MBLD_Detail_ModEstimate": "材料是照圖塊估的：各 MOD 自己的配方格式不同，沒辦法自動讀取，所以可能和原 MOD 不同。管理員可以在「管理」面板的「逐項」頁改。",
   "IGUI_MBLD_Admin_CapacityNote": "設成 1 就不接管容量。",
   "IGUI_MBLD_From_Carried": "身上 %1",
   "IGUI_MBLD_From_Ground": "地上 %1",

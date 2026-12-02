@@ -1826,9 +1826,14 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
         y = y + 4
         if enough then y = para(v, ops, sk, 0, y, dw, c.textMuted) else y = warnLines(v, ops, sk, y, dw) end
     end
-    -- 管理員改過這一項的材料或技能（Items）：寫出來，玩家才知道為什麼和別台伺服器不一樣
+    -- 管理員改過這一項的材料或技能（Items）：寫出來，玩家才知道為什麼和別台伺服器不一樣。沒改過的其他 MOD 圖塊寫明材料是照圖塊
+    -- 估的：各 MOD 自己選單裡的配方讀不到，價錢會和原 MOD 不同（2026-12-02 Toy 回報台鋸，使用者要求寫清楚）
     local ov = B.Policy.override(e.spr, e.name)
-    if ov and (ov.items or ov.perk) then y = para(v, ops, getText("IGUI_MBLD_Detail_ServerSet"), 0, y, dw, c.textMuted) end
+    if ov and (ov.items or ov.perk) then
+        y = para(v, ops, getText("IGUI_MBLD_Detail_ServerSet"), 0, y, dw, c.textMuted)
+    elseif W.sourceOf(e.tileset) ~= "vanilla" then
+        y = para(v, ops, getText("IGUI_MBLD_Detail_ModEstimate"), 0, y, dw, c.textMuted, math.huge)
+    end
     y = y + 4
     local parts = {}
     for perk, pts in pairs(Cost.xp(costs, getSpecificPlayer(W.playerNum))) do

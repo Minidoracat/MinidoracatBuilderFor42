@@ -5,7 +5,8 @@
 [list]
 [*] "Does this count as indoors?" now lists each gap that keeps an area from being enclosed and marks those edges on the ground. The server works the gaps out, so update the server too.
 [*] Many tiles now cost more fitting materials: plants take twigs and branches, dirt and sand floors take a full bag, rugs and cloth take sheets, stone things take stone, and posts cost like a matching fence.
-[*] Ore veins, boulders that drop ore and the TableSaw mod's table saw are no longer in the catalog. Build the table saw the way the TableSaw mod does.
+[*] Tiles from other mods now say in the details that their materials are estimated from the tile, since each mod's own recipes can't be read automatically.
+[*] Ore veins and boulders that drop ore are no longer in the catalog. The TableSaw mod's table saw is off by default in new worlds; admins can turn it on and set its materials.
 [*] Fixed: the Roof Helper panel can be closed and dragged again, and turning off an unwired wall switch no longer leaves desk lamps in the same room lit.
 [*] The details panel now says its experience number is before XP Boost; a skill with no XP Boost gets a quarter of it.
 [/list]
@@ -18,6 +19,7 @@
 [*] 牆有蓋、遊戲卻還沒算進去的邊，會請遊戲重算，稍後自動再查
 [*] 伺服器還沒更新到這一版時，面板寫伺服器沒有回應
 [/list]
+[*] [b]其他 MOD 的圖塊，詳情寫明材料是估的[/b]：自由建造只讀得到圖塊，各 MOD 自己選單裡的配方格式不同、沒辦法自動讀取，所以材料照圖塊估算，可能和原 MOD 不同；管理員可以在「管理」面板的「逐項」頁改
 [/list]
 
 [h3]🔄 變更[/h3]
@@ -30,7 +32,7 @@
 [*] 圖塊有拆解材質、原版拆得出東西的植物（少數圖塊包）照舊照拆解產出收
 [/list]
 [*] [b]礦脈和能敲出礦石的巨石不再列在目錄[/b]：蓋出來會被原版當成礦來採。更新前蓋的不能再用自由建造拆，不退材料
-[*] [b]TableSaw 的台鋸不再列在目錄[/b]：那個 MOD 照圖塊給台鋸功能，原本要圓鋸片、馬達、金屬板等一整套材料和焊接 5 才做得出來，自由建造之前只收木板和釘子。台鋸請照 TableSaw 的方式做；更新前蓋的不能再用自由建造拆，不退材料
+[*] [b]TableSaw 的台鋸在新開的世界預設關閉[/b]：那個 MOD 照圖塊給台鋸功能，原本要圓鋸片、馬達、金屬板等一整套材料和焊接 5 才做得出來，自由建造照圖塊估只收木板和釘子。新世界的「關閉的來源」預設多了 TableSaw；已經開的世界照存檔裡的設定，管理員可以在「管理」面板的「來源」頁關掉，或在「逐項」頁改台鋸的材料
 [*] [b]硬核選項改看主材料[/b]：拆解時主要拆出金屬、磚、石的東西（馬桶、洗手台、浴缸、淋浴間、部分冰箱、金屬櫃、石雕、部分金屬門與鐵絲網），「需要原版技能等級」改看金工或石工；收的材料不變
 [list]
 [*] 「照原版配方的材料」：本來就收耗材的種類（門、柵欄、牆這類）跟著改收那一族的耗材，金屬的收噴槍燃料和焊條；家具、容器、實心物件不會因此多收耗材

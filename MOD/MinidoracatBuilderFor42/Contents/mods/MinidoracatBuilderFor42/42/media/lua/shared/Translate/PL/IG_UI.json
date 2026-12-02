@@ -1008,6 +1008,7 @@
   "IGUI_MBLD_Why_ADMIN_ONLY": "Tylko admini mogą budować ten element. Poproś admina o zbudowanie go albo wybierz inny element.",
   "IGUI_MBLD_Why_DISABLED_ITEM": "Admin serwera wyłączył ten element. Wybierz inny element.",
   "IGUI_MBLD_Detail_ServerSet": "Materiały lub umiejętność tego elementu ustawił admin serwera.",
+  "IGUI_MBLD_Detail_ModEstimate": "Materiały są szacowane na podstawie kafelka. Każdy mod zapisuje przepisy we własnym formacie, którego nie da się odczytać automatycznie, więc koszt może się różnić od tego w modzie. Administrator może to zmienić w panelu „Zarządzaj”, karta „Pojedynczo”.",
   "IGUI_MBLD_Admin_CapacityNote": "Przy 1 mod nie zarządza pojemnością pojemników.",
   "IGUI_MBLD_From_Carried": "Przy sobie %1",
   "IGUI_MBLD_From_Ground": "Na ziemi %1",

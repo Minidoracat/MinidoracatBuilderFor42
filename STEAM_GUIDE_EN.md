@@ -120,6 +120,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Tools (carry them)[/b]: tools you must carry while building, which don't wear out.
 [*] [b]Skill[/b]: when the server turns on Require vanilla skill levels, an extra line such as Skill: Carpentry 2, with your level and a warning when it's too low.
 [*] [b]Consumables[/b]: when the server turns on Vanilla recipe materials, clay cement, torch fuel and welding rods are shown as have / need uses.
+[*] [b]Tiles from other mods[/b]: an extra line says the materials are estimated from the tile. Each mod keeps its own recipes in its own format, which can't be read automatically, so the cost may differ from that mod's; when an admin has changed the item, it says the server admin set it instead.
 [*] [b]Experience[/b]: which skill gets how much XP, before XP Boost, or Experience: none.
 [*] [b]Notes[/b]: kinds with extra rules, such as stairs, roofs, lights and curtains, get a note.
 [*] [b]Roofs[/b]: for a sloped roof whose set is recognized, the preview shows that set on a 5×4 sample house; the main button is Roof helper, and Build becomes Build piece by piece for placing one piece at a time. Pick the shape in the Roof Helper panel.
@@ -1158,7 +1159,7 @@ On the Minidoracat Build Anything page of the sandbox settings, or in game with 
 Also on the Minidoracat Build Anything page; you can change them on the Sources, Tilesets, Kinds and Per item pages of the Manage panel too, see Admin panel.
 [table]
 [tr][th]Option[/th][th]Default[/th][th]Range[/th][th]What it does[/th][/tr]
-[tr][td]Disabled sources (mod IDs)[/td][td]MinidoracatKnoxPassFor42;MinidoracatEconomyFor42;Machinery;Neat_Building;zodi_cisterns;LifestyleHobbies[/td][td]Mod IDs separated by semicolons[/td][td]Tiles from these mods can't be built. By default the Minidoracat family mods, mods whose tiles belong to their own build menus, and Lifestyle: Hobbies, which gives hobby functions by tile name, are off. The default only applies to new worlds, and existing worlds keep the setting in their save[/td][/tr]
+[tr][td]Disabled sources (mod IDs)[/td][td]MinidoracatKnoxPassFor42;MinidoracatEconomyFor42;Machinery;Neat_Building;zodi_cisterns;LifestyleHobbies;TableSaw[/td][td]Mod IDs separated by semicolons[/td][td]Tiles from these mods can't be built. By default the Minidoracat family mods, mods whose tiles belong to their own build menus, and Lifestyle: Hobbies and TableSaw, which give functions by tile name, are off. The default only applies to new worlds, and existing worlds keep the setting in their save[/td][/tr]
 [tr][td]Disabled tilesets[/td][td]Empty[/td][td]Tileset names separated by semicolons[/td][td]Tiles from these tilesets can't be built, for example walls_exterior_house_01[/td][/tr]
 [tr][td]Admin-only kinds / Admin-only sources (mod IDs) / Admin-only tilesets[/td][td]Empty[/td][td]Kind IDs, mod IDs or tileset names separated by semicolons[/td][td]Only admins can build these; players still see them in the catalog with a lock. See Admin panel[/td][/tr]
 [tr][td]Open tilesets[/td][td]Empty[/td][td]Tileset names separated by semicolons[/td][td]Everyone can build these even when Other tilesets is Admins only[/td][/tr]
@@ -1202,7 +1203,7 @@ Some mods give a tile its function by name (an ATM or a propane refill station, 
 [table]
 [tr][th]Facility[/th][th]Mod[/th][th]When left out[/th][/tr]
 [tr][td]Solar panels and battery banks[/td][td]PSR, Immersive Solar Arrays[/td][td]Always[/td][/tr]
-[tr][td]Table saws[/td][td]TableSaw[/td][td]Always[/td][/tr]
+[tr][td]Table saws[/td][td]TableSaw[/td][td]Off by default in new worlds[/td][/tr]
 [tr][td]Propane refill stations[/td][td]Arcadia Refillable Propane Tanks[/td][td]When that mod is installed[/td][/tr]
 [tr][td]ATMs[/td][td]Minidoracat Economy[/td][td]When that mod is installed[/td][/tr]
 [tr][td]Elevators[/td][td]Elevators[/td][td]When that mod is installed[/td][/tr]
@@ -1211,6 +1212,7 @@ Some mods give a tile its function by name (an ATM or a propane refill station, 
 [/table]
 [list]
 [*] [b]Lifestyle: Hobbies[/b]: it gives hobby functions by tile name, so building those tiles directly would skip hobby progress. That's why Disabled sources (mod IDs) includes LifestyleHobbies by default in new worlds.
+[*] [b]TableSaw[/b]: it gives the table saw its function by tile name. Its own recipe needs a circular saw blade, a motor, metal sheets and Welding 5, while Build Anything estimates planks and nails from the tile, so it's off by default in new worlds. Once it's on, you can set its materials on the Per item page.
 [*] [b]Existing worlds[/b]: keep the setting in their save, and admins can turn it on or off on the Sources page of the Manage panel.
 [/list]
 These are not in the catalog either:

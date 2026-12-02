@@ -1008,6 +1008,7 @@
   "IGUI_MBLD_Why_ADMIN_ONLY": "Seuls les admins peuvent construire cet élément. Demande à un admin de le construire, ou choisis un autre élément.",
   "IGUI_MBLD_Why_DISABLED_ITEM": "L'admin du serveur a désactivé cet élément. Choisis un autre élément.",
   "IGUI_MBLD_Detail_ServerSet": "Les matériaux ou la compétence de cet élément sont définis par l'admin du serveur.",
+  "IGUI_MBLD_Detail_ModEstimate": "Les matériaux sont estimés d'après la tuile. Chaque mod range ses recettes dans son propre format, impossible à lire automatiquement, donc le coût peut différer de celui du mod. Un admin peut le changer dans le panneau \"Gérer\", onglet \"Par élément\".",
   "IGUI_MBLD_Admin_CapacityNote": "À 1, ce mod ne gère pas la capacité des conteneurs.",
   "IGUI_MBLD_From_Carried": "Sur vous %1",
   "IGUI_MBLD_From_Ground": "Au sol %1",
