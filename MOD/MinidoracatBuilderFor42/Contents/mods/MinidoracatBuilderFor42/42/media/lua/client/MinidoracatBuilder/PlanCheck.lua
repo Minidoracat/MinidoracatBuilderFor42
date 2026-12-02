@@ -834,20 +834,42 @@ function PlanCheck.materials(player)
     all = Cost.sum(list)
     local S = Materials.summary(player, true)
     out.cheat = S.cheat
+    local NAILS, NAILS_BOX = "Base.Nails", "Base.NailsBox"
+    local haveBox
+    -- 同時要整盒與散釘時：照 Materials.short 的扣盒順序先從摘要扣掉整盒，避免同一盒算進散釘又算進整盒
+    if all.items[NAILS_BOX] and all.items[NAILS] then
+        haveBox = S.items[NAILS_BOX]
+        Materials.take(S, { items = { [NAILS_BOX] = all.items[NAILS_BOX] } })
+    end
     -- 現有＝這些需求用得上的件數：耐久全滿的先給嚴格需求，一般需求吃剩下的（磨損的只算到一般需求那麼多）。
     -- 這樣「現有 ≥ 需求」正好是蓋得起，和伺服器挑料（Materials.plan 每片照自己的 strict）一致；顯示仍一種一列
     for ft, n in pairs(all.items) do
         out.need[ft] = n
-        local s, have = strictNeed[ft], S.items[ft]
-        if s then
-            local full = S.items[Materials.keyOf(s[2], ft)]
-            have = full + math.min(have - full, n - s[1])
+        local have
+        if ft == NAILS_BOX and haveBox ~= nil then
+            have = haveBox
+        elseif ft == NAILS or ft == NAILS_BOX then
+            have = S.items[ft] -- 釘子與釘子盒沒有耐久，照 Materials.short 不分全新
+        else
+            local s = strictNeed[ft]
+            have = S.items[ft]
+            if s then
+                local full = S.items[Materials.keyOf(s[2], ft)]
+                have = full + math.min(have - full, n - s[1])
+            end
         end
         out.have[ft] = have
     end
+    -- 同一種同時當整件與耗材時，照 Materials.short 的 wholeUses 扣掉被當整件挑走的件數×單件次數
     for key, n in pairs(all.uses or {}) do
         out.need[Materials.USE .. key] = n
-        out.have[Materials.USE .. key] = S.uses[key]
+        local have = S.uses[key]
+        local w = all.items[key]
+        if w then
+            local used = math.min(w, out.have[key] or 0) * S.per[key]
+            have = have > used and have - used or 0
+        end
+        out.have[Materials.USE .. key] = have
     end
     for _, t in ipairs(all.tools) do
         if not toolSeen[t] then

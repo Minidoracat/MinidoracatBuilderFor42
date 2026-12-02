@@ -2332,16 +2332,17 @@ end
 
 -- 回填的順序（游標拖一片、右鍵回填整座、收回剛挖的共用）：離樓梯遠的先填（先填近的會切斷遠的，fillPre 回 FILL_CUT）；同一組樓梯
 -- 只留一個錨點（fillPre 整組一起填），有頂片就留頂片（填入口的站位照頂片旁的平台找，Client 的 fillStand；留中、底片時入口兩旁
--- 貼著別的東西就找不到）。步數照 fillPre 同一套走法（Dismantle.reach，不跨實牆）算，fillPre 的兩組起點各算一份：
+-- 貼著別的東西就找不到）。缺片的殘梯在 fillPre 照同組還留在集合裡的格子整組填，所以這三格也併成同一個單位排。
+-- 步數照 fillPre 同一套走法（Dismantle.reach，不跨實牆）算，fillPre 的兩組起點各算一份：
 -- da 從塊裡走得出去的入口（Dismantle.isEntry）出發，db 從塊裡三片齊全的樓梯（Dismantle.isStair，缺片的殘梯不算）的頂片出發。
 -- reach 的每條邊兩個方向一樣，所以塊會分成互不連通的幾區，每一區只有三種：(1) 連樓梯都走不到（db 沒有）：最先填；(2) 有樓梯、
 -- 沒有走得出去的入口（da 沒有、db 有）：照 db
 -- 由遠到近；(3) 有走得出去的入口：照 da 由遠到近（原本的規則），走得出去的入口樓梯最後。
 -- 每一步都不會切斷（fillPre 帶 whole 時靠這一點略過切斷判斷）：照步數由遠到近填時，剩下的每一格都有一條步數逐格減一、走到起點的
 -- 路，路上只有步數更小、還沒填的格子，所以填掉這格後剩下的格子照樣走得到起點。(3) 區的起點是走得出去的入口，它們也是頂片，所以
--- (a)、(b) 兩組起點都還走得到；(2) 區沒有 (a) 的起點，(b) 照 db 同理；各區互不連通，填一區不影響另一區。樓梯三片是一條死路
--- （頂片、中片只通同一組的片，底片只多通前面那格），沒有別的格子要經過它：走得出去的入口排最後（-1）；走不出去的照它最遠那片在
--- 那一區的步數排（db 下頂片 0、中片 1、底片 2，別的格子至少 3，所以排在那一區最後）。不在集合裡的照原順序放最後（預覽標
+-- (a)、(b) 兩組起點都還走得到；(2) 區沒有 (a) 的起點，(b) 照 db 同理；各區互不連通，填一區不影響另一區。完整樓梯三片是一條死路
+-- （頂片、中片只通同一組的片，底片只多通前面那格），殘梯缺片時中段可能連著更遠的格子；取群組內最小步數（最靠近起點那片）排，
+-- 讓比它遠的格子先填完再整組填掉，走得出去的入口照舊排最後（-1）。不在集合裡的照原順序放最後（預覽標
 -- FILL_NONE）。錨點 { x, y, z, ... } 的 z 是 0（點在洞上）照正下方那格算。回新陣列，錨點本身不複製。照步數分桶排，同一桶照原順序
 -- （不用 table.sort：Kahlua 的是遞迴快排，大陣列會溢位）
 function Basement.fillOrder(list)
@@ -2363,14 +2364,14 @@ function Basement.fillOrder(list)
         stepsA[b], stepsB[b] = da, db
         return da, db
     end
-    -- 鍵 ks 的格子（一組樓梯是三片，取最遠那片）在哪一區、步數：da 有就是 (3) 區，不然 db 有是 (2) 區，都沒有 CUT
+    -- 鍵 ks 的格子（一組樓梯取最靠近起點那片：殘梯缺片時比它遠的側格才能先填）在哪一區、步數：da 有就是 (3) 區，不然 db 有是 (2) 區，都沒有 CUT
     local function place(b, ks)
         local da, db = stepsOf(b)
         for zi, d in ipairs({ [1] = da, [2] = db }) do
             local r
             for _, k in ipairs(ks) do
                 local v = d[k]
-                if v and (not r or v > r) then r = v end
+                if v and (not r or v < r) then r = v end
             end
             if r then return zones[zi == 1 and 3 or 2], r end
         end
@@ -2387,30 +2388,51 @@ function Basement.fillOrder(list)
         list1[#list1 + 1] = a
         return list1
     end
+    -- 第一遍先認出每組樓梯（含缺片位置，照 fillPre 認在集合裡的同組格），第二遍才照輸入順序入桶
+    local owner = {}
+    for _, a in ipairs(list) do
+        local k = key(a[1], a[2])
+        local id = (a[3] == Z or a[3] == 0) and cells[k]
+        if id then
+            local piece = Entry.digStairOn(cell:getGridSquare(a[1], a[2], Z))
+            local s = piece and STEP[piece:getSprite():getType()]
+            if s then
+                local gx, gy = a[1] - s[1] * s[3], a[2] - s[2] * s[3]
+                local g = key(gx, gy)
+                local grp = groups[g]
+                if not grp then
+                    local b, ks = blocks[id], {}
+                    for i = 0, 2 do
+                        local tk = key(gx + s[1] * i, gy + s[2] * i)
+                        if b.tiles[tk] then
+                            ks[#ks + 1] = tk
+                            if not owner[tk] then owner[tk] = g end
+                        end
+                    end
+                    grp = { a = a, top = s[3] == 0, gx = gx, gy = gy, b = b, ks = ks }
+                    groups[g] = grp
+                elseif s[3] == 0 and not grp.top then -- 先遇到中、底片：換成頂片（代表一定是有樓梯片的那格）
+                    grp.a, grp.top = a, true
+                end
+            end
+        end
+    end
     for _, a in ipairs(list) do
         local k = key(a[1], a[2])
         local id = (a[3] == Z or a[3] == 0) and cells[k]
         if not id then
             put(zones[3], -2, a)
         else
-            local piece = Entry.digStairOn(cell:getGridSquare(a[1], a[2], Z))
-            local s = piece and STEP[piece:getSprite():getType()]
-            if s then
-                local gx, gy = a[1] - s[1] * s[3], a[2] - s[2] * s[3]
-                local g = key(gx, gy)
-                local seen = groups[g]
-                if not seen then
+            local g = owner[k]
+            if g then
+                local grp = groups[g]
+                if not grp.done then
+                    grp.done = true
                     local zone, r = zones[3], -1
-                    if not D.isEntry(cell, gx, gy) then
-                        local ks = {}
-                        for i = 0, 2 do ks[#ks + 1] = key(gx + s[1] * i, gy + s[2] * i) end
-                        zone, r = place(blocks[id], ks)
+                    if not D.isEntry(cell, grp.gx, grp.gy) then
+                        zone, r = place(grp.b, grp.ks)
                     end
-                    groups[g] = { a = a, top = s[3] == 0, list = put(zone, r, a) }
-                elseif s[3] == 0 and not seen.top then -- 先遇到中、底片：換成頂片，位置不變
-                    local list1 = seen.list
-                    for i = 1, #list1 do if list1[i] == seen.a then list1[i] = a end end
-                    seen.a, seen.top = a, true
+                    put(zone, r, grp.a)
                 end
             else
                 local zone, r = place(blocks[id], { k })

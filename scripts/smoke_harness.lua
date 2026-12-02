@@ -20837,6 +20837,71 @@ end)()
     local plank = info.total.items["Base.Plank"]
     check(plank and plank > 0 and m.need["Base.Plank"] == 3 * plank and m.have["Base.Plank"] == 0
         and m.tools[1] and m.tools[1].tag == "HAMMER" and m.tools[1].has == false, "PlanCheck.materials：沒蓋好的 3 片牆合計、現有、工具")
+    do
+        -- 藍圖材料頁：同時有整盒與散釘、同一種同時當整件與耗材時，need／have 與 Materials.short 對同一份現有物品一致
+        local realCosts, realPM, realMemo = B.Policy.costs, B.PlanMode, PC.costMemo
+        local Cost, Materials = B.Cost, B.Materials
+        local NAILS, BOX, TORCH = "Base.Nails", "Base.NailsBox", "Base.BlowTorch"
+        local sqN = squares["207,207,0"]
+        local function matAgree(p, c1, c2)
+            B.Policy.costs = function(_, _, _, _, name)
+                return { name == "pcw_01_0" and c1 or c2 }
+            end
+            local pl2 = Plan.new("matmix")
+            Plan.add(pl2, 1, 1, 0, 0, 0, Plan.item(pl2, "pcw_01_0"))
+            Plan.add(pl2, 2, 1, 0, 0, 0, Plan.item(pl2, "pcs_01_0"))
+            B.PlanMode = { plan = function() return pl2 end, origin = function() return 200, 200, 0 end, playerNum = 0 }
+            PC.costMemo = {}
+            PC.reset()
+            local mat = PC.materials(p)
+            local miss = Materials.short(Materials.summary(p, true), Cost.sum({ c1, c2 })) or {}
+            local same = true
+            for k, v in pairs(mat.need) do
+                local gap = math.max(0, v - (mat.have[k] or 0))
+                if gap ~= (miss[k] or 0) then same = false end
+            end
+            for k in pairs(miss) do
+                if mat.need[k] == nil then same = false end
+            end
+            return mat, miss, same
+        end
+        local cBox, cNail = { items = { [BOX] = 1 }, tools = {} }, { items = { [NAILS] = 50 }, tools = {} }
+        local pN = player({ id = 91, x = 207.5, y = 207.5, here = sqN })
+        pN.inv:add(item(BOX))
+        local mN1, _, eqN1 = matAgree(pN, cBox, cNail)
+        pN.inv:add(item(BOX))
+        for _ = 1, 30 do pN.inv:add(item(NAILS)) end
+        local mN2, _, eqN2 = matAgree(pN, cBox, cNail)
+        local pNg = player({ id = 92, x = 207.5, y = 207.5, here = sqN })
+        pNg.inv:add(item(BOX))
+        drop(sqN, BOX, 1)
+        local mNg, _, eqNg = matAgree(pNg, cBox, cNail)
+        sqN.world = {}
+        local cWhole, cUse = { items = { [TORCH] = 1 }, tools = {} }, { items = {}, uses = { [TORCH] = 3 }, tools = {} }
+        local pU = player({ id = 93, x = 207.5, y = 207.5, here = sqN })
+        local tFull = pU.inv:add(item(TORCH)); tFull.uses, tFull.maxUses = 10, 10
+        local mU1, _, eqU1 = matAgree(pU, cWhole, cUse)
+        local tHalf = pU.inv:add(item(TORCH)); tHalf.uses, tHalf.maxUses = 4, 10
+        local mU2, _, eqU2 = matAgree(pU, cWhole, cUse)
+        local pUh = player({ id = 94, x = 207.5, y = 207.5, here = sqN })
+        local tOnly = pUh.inv:add(item(TORCH)); tOnly.uses, tOnly.maxUses = 4, 10
+        local mU3, _, eqU3 = matAgree(pUh, cWhole, cUse)
+        B.Policy.costs, B.PlanMode, PC.costMemo = realCosts, realPM, realMemo
+        PC.reset()
+        PC.tick(K)
+        check(eqN1 and mN1.need[BOX] == 1 and mN1.have[BOX] == 1 and mN1.need[NAILS] == 50 and mN1.have[NAILS] == 0
+            and eqN2 and mN2.have[BOX] == 2 and mN2.have[NAILS] == 130
+            and eqNg and mNg.have[BOX] == 2 and mNg.have[NAILS] == 0,
+            "PlanCheck.materials（同時有釘子盒與散釘）：不重複算整盒，need／have 與 Materials.short 一致（1盒:"
+            .. tostring(mN1.have[BOX]) .. "/" .. tostring(mN1.have[NAILS]) .. " 2盒+30:" .. tostring(mN2.have[BOX]) .. "/"
+            .. tostring(mN2.have[NAILS]) .. " 地1盒:" .. tostring(mNg.have[BOX]) .. "/" .. tostring(mNg.have[NAILS]) .. "）")
+        check(eqU1 and mU1.need[TORCH] == 1 and mU1.have[TORCH] == 1 and mU1.need["use:" .. TORCH] == 3 and mU1.have["use:" .. TORCH] == 0
+            and eqU2 and mU2.have[TORCH] == 1 and mU2.have["use:" .. TORCH] == 4
+            and eqU3 and mU3.have[TORCH] == 0 and mU3.have["use:" .. TORCH] == 4,
+            "PlanCheck.materials（同一種同時當整件與耗材）：耗材扣掉挑走整件的次數，need／have 與 Materials.short 一致（1滿:"
+            .. tostring(mU1.have[TORCH]) .. "/" .. tostring(mU1.have["use:" .. TORCH]) .. " +半:" .. tostring(mU2.have[TORCH]) .. "/"
+            .. tostring(mU2.have["use:" .. TORCH]) .. " 單半:" .. tostring(mU3.have[TORCH]) .. "/" .. tostring(mU3.have["use:" .. TORCH]) .. "）")
+    end
     -- 補齊材料：每秒重拿一次摘要，不同就重查缺料的片
     K.inv:add(item("Base.Hammer", { HAMMER = true }))
     for ft, n in pairs(info.total.items) do for _ = 1, n do K.inv:add(item(ft)) end end
@@ -36674,6 +36739,75 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         local okS = fill(looker(9868, XS - 1, YS + 4), XS, YS + 3)
         check(okS == "OK" and not Basement.has(XS, YS + 3, Z),
             "回填（整區只剩缺片的殘梯、沒人）：普通格照填，不為殘梯回 FILL_CUT（" .. okS .. "）")
+
+        -- 殘梯（缺中片）與完整樓梯同區：fillOrder 把殘梯三格當一個單位排（取最小步數），側格先填、照順序預覽無 FILL_CUT／FILL_NONE、伺服器全過
+        ;(function()
+            local XT, YT = 44900, 44000
+            local platT = entrance(9870, XT, YT)
+            entrance(9872, XT + 7, YT)
+            local midObjs = at(XT + 7, YT + 1).objects
+            for i = #midObjs, 1, -1 do
+                local sp = midObjs[i].getSprite and midObjs[i]:getSprite()
+                if sp and Entry.digStair(sp:getName()) then table.remove(midObjs, i) end
+            end
+            strip(XT + 7, YT + 1)
+            Basement.add({ { XT + 2, YT + 3 }, { XT + 2, YT + 2 }, { XT + 2, YT + 1 }, { XT + 3, YT + 1 }, { XT + 4, YT + 1 },
+                { XT + 5, YT + 1 }, { XT + 6, YT + 1 }, { XT + 8, YT + 1 } })
+            local preCond = B.Dismantle.isEntry(getCell(), XT, YT) and B.Dismantle.isStair(getCell(), XT + 7, YT) == nil
+                and Entry.digStairOn(at(XT + 7, YT + 1)) == nil
+            local tT = Basement.tilesAt(XT, YT + 3, Z)
+            local seenT = { [B.Place.key(XT + 7, YT + 1, Z)] = true, [B.Place.key(XT + 7, YT, Z)] = true,
+                [B.Place.key(XT + 8, YT + 1, Z)] = true }
+            local ordT = { { XT + 7, YT + 1, Z, 0 }, { XT + 7, YT, Z, 0 }, { XT + 8, YT + 1, Z, 0 } }
+            for k, t in pairs(tT or {}) do
+                if not seenT[k] then ordT[#ordT + 1] = { t[1], t[2], Z, 0 } end
+            end
+            local orderedT = Basement.fillOrder(ordT)
+            local lT = looker(9874, XT, YT + 3)
+            local withWT, noWT = Cur.preview(lT, FILL, 0, orderedT, nil, nil, {}), Cur.preview(lT, FILL, 0, orderedT, nil)
+            local diffT, tallyMapT, tallyT = {}, {}, {}
+            local sideIdx, stubIdx = 0, 0
+            for i, a in ipairs(orderedT) do
+                if a[1] == XT + 8 and a[2] == YT + 1 then sideIdx = i end
+                if a[1] == XT + 7 and a[2] == YT then stubIdx = i end
+                local c1, c2 = tostring(withWT[i].code), tostring(noWT[i].code)
+                if c1 ~= c2 then diffT[#diffT + 1] = a[1] .. "," .. a[2] .. ":" .. c1 .. "/" .. c2 end
+                tallyMapT[c2] = (tallyMapT[c2] or 0) + 1
+            end
+            for c, n in pairs(tallyMapT) do tallyT[#tallyT + 1] = c .. "=" .. n end
+            table.sort(tallyT)
+            local fillerT = digger(9876, XT, YT, platT)
+            local workerT = looker(9878, XT + 6, YT + 1)
+            for _, t in pairs(tT or {}) do
+                local sq = at(t[1], t[2])
+                if sq and not sq.AddWorldInventoryItem then function sq:AddWorldInventoryItem() end end
+            end
+            function workerT:getCurrentSquare() return at(math.floor(self.pos.x), math.floor(self.pos.y), Z) end
+            getOnlinePlayers = function() return javaList({}) end
+            local srvOkT, srvFailT = true, {}
+            for _, a in ipairs(orderedT) do
+                local actor = (a[1] == XT and a[2] == YT) and fillerT or workerT
+                if actor == workerT then
+                    local sqA = at(a[1], a[2])
+                    workerT.pos.x, workerT.pos.y = a[1] - 0.5, a[2] + 0.5
+                    for _, d4 in ipairs({ { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }) do
+                        local nx, ny = a[1] + d4[1], a[2] + d4[2]
+                        local nsq = Basement.has(nx, ny, Z) and at(nx, ny)
+                        if nsq and nsq:canReachTo(sqA) then
+                            workerT.pos.x, workerT.pos.y = nx + 0.5, ny + 0.5
+                            break
+                        end
+                    end
+                end
+                local r = fill(actor, a[1], a[2])
+                if r ~= "OK" then srvOkT = false; srvFailT[#srvFailT + 1] = (a[1] - XT) .. "," .. (a[2] - YT) .. "=" .. r end
+            end
+            check(preCond and #orderedT == 22 and stubIdx > 0 and sideIdx > 0 and sideIdx < stubIdx
+                and #diffT == 0 and table.concat(tallyT, ",") == "nil=22" and srvOkT and Basement.tilesAt(XT, YT + 3, Z) == nil,
+                "回填整座（殘梯缺中片與完整樓梯同區）：殘梯當一個單位排序、側格先填、帶與不帶 whole 預覽全過且拒絕碼一致、伺服器逐格全過（"
+                .. table.concat({ #orderedT, sideIdx .. "<" .. stubIdx, table.concat(diffT, " "), table.concat(tallyT, ","),
+                table.concat(srvFailT, " ") }, " | ") .. "）")
+        end)()
     end
 
     -- 拖曳文字：回填照實際填的格數寫，入口樓梯一組（一個錨點）算 3 格（多模型審查第 1 輪 c-ui S2）
