@@ -500,6 +500,7 @@
   "IGUI_MBLD_Tool_WELDING_MASK": "溶接マスク",
   "IGUI_MBLD_Tool_SCREWDRIVER": "スクリュードライバー",
   "IGUI_MBLD_Tool_DIG_GRAVE": "シャベル",
+  "IGUI_MBLD_Tool_DIG_PLOW": "掘る道具（すき、移植ごて、くわ…）",
   "IGUI_MBLD_Name_Composed": "%1 · %2 #%3",
   "IGUI_MBLD_Name_Num": "#%1",
   "IGUI_MBLD_Name_Cells": "%1（%2 タイル）",

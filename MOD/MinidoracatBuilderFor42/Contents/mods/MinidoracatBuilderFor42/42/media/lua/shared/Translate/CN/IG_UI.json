@@ -500,6 +500,7 @@
   "IGUI_MBLD_Tool_WELDING_MASK": "焊工面罩",
   "IGUI_MBLD_Tool_SCREWDRIVER": "螺丝刀",
   "IGUI_MBLD_Tool_DIG_GRAVE": "铲子",
+  "IGUI_MBLD_Tool_DIG_PLOW": "挖土工具（铁铲、园艺铲、锄头等）",
   "IGUI_MBLD_Name_Composed": "%1 · %2 · %3 号",
   "IGUI_MBLD_Name_Num": "%1 号",
   "IGUI_MBLD_Name_Cells": "%1（%2 格）",

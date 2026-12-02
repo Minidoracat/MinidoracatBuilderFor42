@@ -500,6 +500,7 @@
   "IGUI_MBLD_Tool_WELDING_MASK": "Welder Mask",
   "IGUI_MBLD_Tool_SCREWDRIVER": "Screwdriver",
   "IGUI_MBLD_Tool_DIG_GRAVE": "Shovel",
+  "IGUI_MBLD_Tool_DIG_PLOW": "Digging Tool (Spade, Trowel, Hoe…)",
   "IGUI_MBLD_Name_Composed": "%1 · %2 #%3",
   "IGUI_MBLD_Name_Num": "#%1",
   "IGUI_MBLD_Name_Cells": "%1 (%2 tiles)",

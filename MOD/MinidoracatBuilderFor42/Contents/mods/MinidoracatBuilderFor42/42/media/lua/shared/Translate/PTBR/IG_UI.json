@@ -500,6 +500,7 @@
   "IGUI_MBLD_Tool_WELDING_MASK": "Máscara de Solda",
   "IGUI_MBLD_Tool_SCREWDRIVER": "Chave de Fenda",
   "IGUI_MBLD_Tool_DIG_GRAVE": "Pá",
+  "IGUI_MBLD_Tool_DIG_PLOW": "Ferramenta para cavar (pá, pá de jardinagem, enxada…)",
   "IGUI_MBLD_Name_Composed": "%1 · %2 #%3",
   "IGUI_MBLD_Name_Num": "#%1",
   "IGUI_MBLD_Name_Cells": "%1 (%2 quadrados)",

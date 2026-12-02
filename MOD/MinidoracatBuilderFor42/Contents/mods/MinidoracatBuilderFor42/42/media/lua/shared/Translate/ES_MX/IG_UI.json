@@ -500,6 +500,7 @@
   "IGUI_MBLD_Tool_WELDING_MASK": "Máscara de soldador",
   "IGUI_MBLD_Tool_SCREWDRIVER": "Destornillador",
   "IGUI_MBLD_Tool_DIG_GRAVE": "Pala",
+  "IGUI_MBLD_Tool_DIG_PLOW": "Herramienta para excavar (pala, palita de jardinería, azadón…)",
   "IGUI_MBLD_Name_Composed": "%1 · %2 #%3",
   "IGUI_MBLD_Name_Num": "#%1",
   "IGUI_MBLD_Name_Cells": "%1 (%2 casillas)",

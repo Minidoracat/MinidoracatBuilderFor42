@@ -500,6 +500,7 @@
   "IGUI_MBLD_Tool_WELDING_MASK": "Masque de soudage",
   "IGUI_MBLD_Tool_SCREWDRIVER": "Tournevis",
   "IGUI_MBLD_Tool_DIG_GRAVE": "Pelle",
+  "IGUI_MBLD_Tool_DIG_PLOW": "Outil pour creuser (pelle, déplantoir, houe…)",
   "IGUI_MBLD_Name_Composed": "%1 · %2 #%3",
   "IGUI_MBLD_Name_Num": "#%1",
   "IGUI_MBLD_Name_Cells": "%1 (%2 cases)",

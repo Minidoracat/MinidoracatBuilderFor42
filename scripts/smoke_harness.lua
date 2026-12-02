@@ -9648,7 +9648,7 @@ print("情境三十八之二：2026-11-21 回饋：全高窗放進同形狀的�
     IsoWindow = realWindow
     check(made and bq.objects[1] == o1 and bq.objects[2] == o2 and bq.objects[3] == made and bq.objects[4] == o3,
         "蓋全高窗：插在同形狀的牆飾後面")
-    check(B.Entry.digest():sub(1, 4) == "r30:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
+    check(B.Entry.digest():sub(1, 4) == "r31:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
 
     -- 預覽提醒 RAMP_EXIT：坡道頂的出口那條邊（這一層與上一層）要放會擋路的牆、門、窗框、柵欄時提醒；門框、柱子不擋路不提醒
     local function top(dir, id)
@@ -15624,7 +15624,21 @@ print("情境四十五：水井與手壓水泵、植物（使用者 2026-11-13 �
     local wellS, pumpS = sprite("camping_01_16", 4501, WELL), sprite("camping_01_64", 4502, PUMP)
     local grassS, weedS = sprite("e_newgrass_1_8", 4503, GRASS), sprite("d_plants_1_16", 4504, WEED)
     local indoorS, hedgeS = sprite("vegetation_indoor_01_7", 4505, INDOOR), sprite("hedge_t_01_0", 4506, HEDGE)
-    world({ wellS, pumpS, grassS, weedS, indoorS, hedgeS })
+    -- 能搬的植物（issue #16）：種在地上的（MoveType=Vegitation）三級重量、PickUpLevel；盆栽；有拆解產出的（Material=Wood）
+    local function plantS(name, id, keys)
+        local k = { IsMoveAble = "", Bush = "" }
+        for a, b in pairs(keys) do k[a] = b end
+        return sprite(name, id, { flags = { "vegitation" }, keys = k })
+    end
+    local root1 = plantS("rp_root_01_0", 4521, { MoveType = "Vegitation", PickUpWeight = "20", PickUpLevel = "1" })
+    local root2 = plantS("rp_root_01_1", 4522, { MoveType = "Vegitation", PickUpWeight = "50", PickUpLevel = "2" })
+    local root3 = plantS("rp_root_01_2", 4523, { MoveType = "Vegitation", PickUpWeight = "150" })
+    local rootNW = plantS("rp_root_01_3", 4524, { MoveType = "Vegitation", PickUpLevel = "0" })
+    local woody = plantS("rp_root_01_4", 4527, { MoveType = "Vegitation", PickUpWeight = "150", Material = "Wood" })
+    local cloth = plantS("rp_root_01_5", 4528, { MoveType = "Vegitation", PickUpWeight = "20", Material = "Fabric" })
+    local pot1 = sprite("vegetation_indoor_01_1", 4525, { keys = { IsMoveAble = "", PickUpWeight = "10" } })
+    local potNW = sprite("vegetation_indoor_01_2", 4526, { keys = { IsMoveAble = "" } })
+    world({ wellS, pumpS, grassS, weedS, indoorS, hedgeS, root1, root2, root3, rootNW, woody, cloth, pot1, potNW })
     sb.KindWell = nil
     local d0 = Entry.digest()
     local e0, c0 = Entry.resolve("camping_01_16")
@@ -15656,12 +15670,39 @@ print("情境四十五：水井與手壓水泵、植物（使用者 2026-11-13 �
     check(Cost.of("plant", grassS, 0).items["Base.GrassTuft"] == 3 and Cost.of("plant", grassS, 0.5).items["Base.GrassTuft"] == 3
         and Cost.of("plant", grassS, 2).items["Base.GrassTuft"] == 6,
         "草：倍率低於 1 也照 3 收（不然蓋了用原版移除就多拿），倍率 2 照乘")
-    check(show(Cost.of("plant", hedgeS).items) == show(Cost.of("furniture", hedgeS).items)
-        and show(Cost.of("plant", hedgeS).items) == "Base.Nails=4,Base.Plank=4"
-        and select(2, Cost.skillOf("plant", hedgeS)) == select(2, Cost.skillOf("furniture", hedgeS))
-        and Cost.refund("plant", indoorS) == "pickup" and Cost.refund("plant", grassS) == "builder"
+    local function plantCost(s, m)
+        local c = Cost.of("plant", s, m)
+        return show(c.items) .. "|" .. table.concat(c.tools, ",")
+    end
+    check(plantCost(root1) == "Base.GrassTuft=3|DIG_PLOW"
+        and plantCost(root2) == "Base.TreeBranch2=1,Base.Twigs=1|DIG_PLOW"
+        and plantCost(root3) == "Base.TreeBranch2=2,Base.Twigs=2|DIG_PLOW"
+        and plantCost(rootNW) == "Base.TreeBranch2=1,Base.Twigs=1|DIG_PLOW"
+        and plantCost(pot1) == "Base.GrassTuft=3|"
+        and plantCost(potNW) == "Base.Dirtbag=1,Base.TreeBranch2=1,Base.Twigs=1|"
+        and plantCost(indoorS) == "Base.Dirtbag=1,Base.TreeBranch2=2,Base.Twigs=2|"
+        and plantCost(hedgeS) == "Base.Dirtbag=1,Base.TreeBranch2=2,Base.Twigs=2|",
+        "能搬的植物（使用者 2026-12-02 選，issue #16）：照搬運重量收草屑 3／樹枝 1＋嫩枝 1／樹枝 2＋嫩枝 2；"
+        .. "種在地上的（MoveType=Vegitation）要挖土工具，盆栽（含沒寫 MoveType 的）不要工具、第二三級另收泥土袋 1；沒寫重量當 5 公斤")
+    check(plantCost(root3, 0.5) == "Base.TreeBranch2=1,Base.Twigs=1|DIG_PLOW" and plantCost(root3, 0) == "|DIG_PLOW"
+        and plantCost(indoorS, 0.5) == "Base.Dirtbag=1,Base.TreeBranch2=1,Base.Twigs=1|"
+        and next(MinidoracatBuilder.Policy.floorOf("plant", { root3 })) == nil
+        and next(Cost.xp({ Cost.of("plant", root3), Cost.of("plant", indoorS) }, player())) == nil,
+        "植物照倍率乘、進位（0 不收、工具照要），沒有下限；不給經驗")
+    local s1p, s1l = Cost.skillOf("plant", root1)
+    local s2p, s2l = Cost.skillOf("plant", root2)
+    check(s1p == "Farming" and s1l == 1 and s2p == "Farming" and s2l == 2 and Cost.skillOf("plant", root3) == nil
+        and Cost.skillOf("plant", rootNW) == nil and Cost.skillOf("plant", pot1) == nil and Cost.skillOf("plant", indoorS) == nil,
+        "硬核技能：種在地上的照圖塊 PickUpLevel 要耕作（原版放下的檢查），沒寫或 0 不要求；盆栽不要求")
+    local wd = Cost.of("plant", woody)
+    local wsp, wsl = Cost.skillOf("plant", woody)
+    check(show(wd.items) == "Base.Plank=2" and wd.scrap and table.concat(wd.tools, ",") ~= "DIG_PLOW"
+        and show(MinidoracatBuilder.Policy.floorOf("plant", { woody })) == "Base.Plank=2" and wsp == "Woodwork" and wsl == 5
+        and plantCost(cloth) == "Base.GrassTuft=3|DIG_PLOW",
+        "原版拆解有產出的植物照拆解價（付枝葉、拆出木板的換料不成立）、技能照重量；拆解沒產出的材質（布）照植物價")
+    check(Cost.refund("plant", indoorS) == "pickup" and Cost.refund("plant", grassS) == "builder"
         and Cost.refund("well", wellS) == "builder" and Cost.refund("well", pumpS) == "builder",
-        "能搬的植物照家具的價（搬運重量 15 公斤：木板 4 釘子 4）、照原版撿起；草、水井、手壓水泵本工具拆")
+        "能搬的植物照原版撿起；草、水井、手壓水泵本工具拆")
     local wc, pc = Cost.of("well", wellS), Cost.of("well", pumpS)
     local wp, wl = Cost.skillOf("well", wellS)
     local pp, pl = Cost.skillOf("well", pumpS)
@@ -15702,6 +15743,38 @@ print("情境四十五：水井與手壓水泵、植物（使用者 2026-11-13 �
     local okG2 = build(G2, 1, "e_newgrass_1_8", { 482, 480, 0 })
     sb.CostMultiplier = nil
     check(okG2 and g2Sq.objects[1] and G2.inv:count("Base.GrassTuft") == 0, "倍率 0.5 照樣扣 3 個草屑")
+    -- 蓋植物（issue #16）：種在地上的要挖土工具（原版 base:digplow，園藝小鏟也算），只放天然地面；盆栽不要工具
+    local function soil() return { getSprite = function() return { getName = function() return "blends_natural_01_22" end } end } end
+    local function atSoil(x, id, perks)
+        local P = player({ id = id, x = x + 0.5, y = 487.5, here = square(x, 487, 0), perks = perks })
+        return P, square(x, 486, 0, { floor = soil() })
+    end
+    local keepProps = ISMoveableSpriteProps
+    ISMoveableSpriteProps = { new = function() return { canPlaceMoveableInternal = function() return true end } end }
+    local R1, r1Sq = atSoil(490, 4514)
+    give(R1, { ["Base.TreeBranch2"] = 1, ["Base.Twigs"] = 1 })
+    R1.inv:add(hammer)
+    local okR0, _, aR0 = build(R1, 1, "rp_root_01_1", { 490, 486, 0 })
+    R1.inv:add(item("Base.HandShovel", { DIG_PLOW = true }))
+    local okR1 = build(R1, 2, "rp_root_01_1", { 490, 486, 0 })
+    check(not okR0 and aR0.code == "NO_TOOL" and aR0.tools[1] == "DIG_PLOW" and okR1 and r1Sq.objects[1]
+        and R1.inv:count("Base.TreeBranch2") == 0 and R1.inv:count("Base.Twigs") == 0,
+        "蓋種在地上的植物：只帶鐵鎚回 NO_TOOL、缺挖土工具；帶園藝小鏟（base:digplow）就蓋得下，扣樹枝 1、嫩枝 1")
+    local P1, p1Sq = atSoil(492, 4515)
+    give(P1, { ["Base.GrassTuft"] = 3 })
+    check(build(P1, 1, "vegetation_indoor_01_1", { 492, 486, 0 }) and p1Sq.objects[1] and P1.inv:count("Base.GrassTuft") == 0,
+        "蓋盆栽：不要工具，扣草屑 3")
+    sb.RequireSkill = true
+    local F1, f1Sq = atSoil(494, 4516, { ["perk:Farming"] = 1 })
+    F1.inv:add(item("Base.Shovel", { DIG_GRAVE = true, DIG_PLOW = true }))
+    give(F1, { ["Base.TreeBranch2"] = 1, ["Base.Twigs"] = 1, ["Base.GrassTuft"] = 3 })
+    local okF2, _, aF2 = build(F1, 1, "rp_root_01_1", { 494, 486, 0 })
+    local okF1 = build(F1, 2, "rp_root_01_0", { 494, 486, 0 })
+    sb.RequireSkill = nil
+    ISMoveableSpriteProps = keepProps
+    check(not okF2 and aF2.code == "SKILL" and aF2.perk == "Farming" and aF2.level == 2 and aF2.have == 1
+        and okF1 and f1Sq.objects[1] and F1.inv:count("Base.GrassTuft") == 0 and F1.inv:count("Base.TreeBranch2") == 1,
+        "硬核需要技能：耕作 1 種 PickUpLevel 2 的被擋（SKILL 帶耕作、2 級），PickUpLevel 1 的蓋得下")
     local H, hSq = at(484, 4513)
     give(H, { ["Base.Stone2"] = 40, ["Base.FlatStone"] = 8, ["Base.Rope"] = 1, ["Base.Bucket"] = 1 })
     H.inv:add(item("Base.MasonsTrowel", { MASONS_TROWEL = true, DIG_PLOW = true }))

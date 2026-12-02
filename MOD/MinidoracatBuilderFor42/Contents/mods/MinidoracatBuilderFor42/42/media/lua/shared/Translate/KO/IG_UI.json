@@ -500,6 +500,7 @@
   "IGUI_MBLD_Tool_WELDING_MASK": "용접 마스크",
   "IGUI_MBLD_Tool_SCREWDRIVER": "스크류드라이버",
   "IGUI_MBLD_Tool_DIG_GRAVE": "삽",
+  "IGUI_MBLD_Tool_DIG_PLOW": "땅 파는 도구(삽, 모종삽, 괭이…)",
   "IGUI_MBLD_Name_Composed": "%1 · %2 #%3",
   "IGUI_MBLD_Name_Num": "#%1",
   "IGUI_MBLD_Name_Cells": "%1 (%2칸)",

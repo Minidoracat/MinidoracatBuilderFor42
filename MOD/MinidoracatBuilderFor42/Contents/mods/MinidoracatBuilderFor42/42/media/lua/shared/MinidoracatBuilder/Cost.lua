@@ -121,8 +121,9 @@ local SKILL = {
     masonry = { wall = 2, post = 2, windowFrame = 2, doorFrame = 2, fence = 5 },
     metal = { wall = 3, post = 3, windowFrame = 3, doorFrame = 3, door = 3, fence = 3, stairs = 5 },
 }
--- 家具、容器、實心物件、能搬的植物原版沒有對應配方：照搬運重量三級（同 BY_WEIGHT）要 1、3、5 級，金屬的一律焊接 3（原版家具
--- 配方木工 1–7）。其他種類（掛牆物、疊圖、窗簾、燈、地面覆蓋、草）不要求；水井與手壓水泵照 fixedPrice
+-- 家具、容器、實心物件原版沒有對應配方：照搬運重量三級（同 BY_WEIGHT）要 1、3、5 級，金屬的一律焊接 3（原版家具
+-- 配方木工 1–7）；能搬的植物照原版拆解收料的同上。其他種類（掛牆物、疊圖、窗簾、燈、地面覆蓋、草）不要求；
+-- 水井、手壓水泵、其他能搬的植物照 fixedPrice
 local WEIGHED = { furniture = true, container = true, solid = true, plant = true }
 local SKILL_BY_WEIGHT = { 1, 3, 5 }
 -- 硬核「原版材料」（沙盒 RecipeMaterials）：原版配方裡照次數用的耗材，扣次數、不寫進退料表（拆了不退）、不給經驗。
@@ -148,7 +149,7 @@ local USES = {
 --   工具照本工具的金屬類（TOOLS.metal：噴槍＋面罩）；硬核耗材與技能照原版金屬樓梯（噴槍 4 次、焊條 4 次、金工 5，
 --   stairs/entity_welding_stairs.txt:40-48）。
 -- 鏟子照標籤 base:diggrave（ItemTag.java:108 DIG_GRAVE：原版只有 Shovel、Shovel2、SpadeForged、SpadeWood、EntrenchingTool
---   帶；base:digplow 另含園藝叉、鋤頭、抹刀、十字鎬，不用）。水井、水泵都是本工具拆除（builder）。
+--   帶；base:digplow 另含園藝叉、鋤頭、抹刀、十字鎬，只給種植物用）。水井、水泵都是本工具拆除（builder）。
 -- 水面（kind water，使用者 2026-11-13 選 cost=shovel）：只要鏟子，不收料、不給經驗、不要技能，倍率不影響；填平也只要鏟子、不退料。
 -- 草與野花（Rules.isGrass）：草屑 3、不要工具、不給經驗。原版「移除草」一格給 2–3 個（ISRemoveGrass.lua:52 ZombRand(2,4)），
 --   本工具拆除退 1..3；倍率低於 1 也照 1 收（floor）
@@ -161,6 +162,25 @@ local WATER_PRICE = { items = {}, tools = { "DIG_GRAVE" } }
 -- 挖地下室（kind dig，使用者 2026-11-25）：每格只要鏟子、不給經驗、不要技能；入口的木樓梯另照樓梯收（Cost.forCells）
 local DIG_PRICE = { items = {}, tools = { "DIG_GRAVE" } }
 local GRASS_PRICE = { items = { ["Base.GrassTuft"] = 3 }, tools = {}, floor = true }
+-- 能搬的觀賞植物（使用者 2026-12-02 選，issue #16）：照原版移除植物拿到的收枝葉，照搬運重量三級（同 BY_WEIGHT）：
+--   草屑 3（同草）、樹枝 1＋嫩枝 1（原版移除樹叢一叢：嫩枝必給、樹枝一半機率，ISRemoveBush.lua:144-152）、樹枝 2＋嫩枝 2。
+--   種在地上的（MoveType=Vegitation）要挖土工具：原版撿起、放下植物認的鏟子類（ISMoveableDefinitions.lua:9 Shovel＝
+--   base:digplow）；硬核技能照原版放下的檢查（圖塊 PickUpLevel 比工具定義的技能，ISMoveableSpriteProps.lua:485-494；
+--   Shovel 工具定義是 Farming，ISMoveableDefinitions.lua:315），沒寫或 0 不要求。盆栽不要工具、不要技能，
+--   第二、三級另收泥土袋 1（盆裡的土）。都不給經驗。原版拆解有產出的植物照拆解價（不然付枝葉、拆出別的料）
+local TWIG, BRANCH, DIRT = "Base.Twigs", "Base.TreeBranch2", "Base.Dirtbag"
+local PLANT_PRICE = {
+    rooted = {
+        { items = { ["Base.GrassTuft"] = 3 }, tools = { "DIG_PLOW" }, rooted = true },
+        { items = { [BRANCH] = 1, [TWIG] = 1 }, tools = { "DIG_PLOW" }, rooted = true },
+        { items = { [BRANCH] = 2, [TWIG] = 2 }, tools = { "DIG_PLOW" }, rooted = true },
+    },
+    pot = {
+        { items = { ["Base.GrassTuft"] = 3 }, tools = {} },
+        { items = { [BRANCH] = 1, [TWIG] = 1, [DIRT] = 1 }, tools = {} },
+        { items = { [BRANCH] = 2, [TWIG] = 2, [DIRT] = 1 }, tools = {} },
+    },
+}
 -- 粗圓木柵欄（crafted_04_114、_117、_118；issue #7）：屬性寫木頭＋螺絲（Material=Wood、Material2=Screws），照拆解價會收
 --   木板、螺絲。照原版同款 LogFence（entities/fences_low/entity_logfence.txt：圓木 2＋綁料 2、BuildWallNoTool、沒有
 --   SkillRequired）收圓木 2；綁料同圓木牆（LOG）不收。不要工具、不要技能，經驗照本工具拆除的規則給木工
@@ -170,6 +190,7 @@ local LOG_FENCE = { crafted_04_114 = true, crafted_04_117 = true, crafted_04_118
 local LOG_FENCE_PRICE = { items = { ["Base.Log"] = 2 }, tools = {}, perk = PERK.log }
 local METAL_WINDOW_PRICE = { items = { ["Base.GlassPanel"] = 4, ["Base.MetalBar"] = 2 }, tools = TOOLS.metal,
     perk = PERK.metal, level = SKILL.metal.fence, uses = USES.metal.fence }
+local scrapInto -- 定義在下面（拆解價）
 local function fixedPrice(kind, spr)
     if kind == "well" then return spr:getName() == "camping_01_16" and WELL_PRICE or PUMP_PRICE end
     if kind == "water" then return WATER_PRICE end
@@ -177,7 +198,11 @@ local function fixedPrice(kind, spr)
     local name = spr:getName()
     if LOG_FENCE[name] then return LOG_FENCE_PRICE end
     if kind == "window" and name and name:sub(1, 23) == "fixtures_windows_metal_" then return METAL_WINDOW_PRICE end
-    if MinidoracatBuilder.Rules.isGrass(kind, spr:getProperties()) then return GRASS_PRICE end
+    local p = spr:getProperties()
+    if MinidoracatBuilder.Rules.isGrass(kind, p) then return GRASS_PRICE end
+    if kind == "plant" and not scrapInto(kind, p, {}, {}) then
+        return PLANT_PRICE[p:get("MoveType") == "Vegitation" and "rooted" or "pot"][weightTier(p)]
+    end
     return nil
 end
 -- 石牆（MaterialType=Stone）在「原版材料」打開時照原版 StoneWall 收石磚，不收紅磚
@@ -289,7 +314,7 @@ local function basePrice(kind, p, fam, mt)
         base = LOG[kind]
     end
     if base then return base, fam end
-    if kind == "furniture" or kind == "container" or kind == "plant" then return BY_WEIGHT[weightTier(p)], "wood" end
+    if kind == "furniture" or kind == "container" then return BY_WEIGHT[weightTier(p)], "wood" end
     if kind == "roof" and p:has(IsoFlagType.isEave) then return EAVE, "wood" end
     return WOOD[kind] or SMALL, "wood"
 end
@@ -298,6 +323,11 @@ end
 -- 牆型窗取窗框、窗兩者較高
 function Cost.skillOf(kind, spr)
     local fx = fixedPrice(kind, spr)
+    if fx and fx.rooted then
+        local lv = tonumber(spr:getProperties():get("PickUpLevel")) or 0
+        if lv > 0 then return "Farming", lv end
+        return nil
+    end
     if fx then return fx.level and fx.perk, fx.level end
     local p = spr:getProperties()
     local _, fam = basePrice(kind, p, family(kind, spr))
@@ -319,7 +349,7 @@ end
 -- （窗簾）技能夠就每輪都中）, 第一個 Material 的定義, elec（有電工的拆解定義）。
 -- 本工具拆除的種類（不能搬、不照材質拆）照退料表退 1..v 件，不看這裡的 back（Cost.of 的 builder）。
 local NOT_BUILDER = { door = true, window = true, curtain = true }
-local function scrapInto(kind, p, out, perkOf, ...)
+function scrapInto(kind, p, out, perkOf, ...)
     local chanceOf = ...
     local defs = ISMoveableDefinitions and ISMoveableDefinitions:getInstance()
     if not defs then return false, false end

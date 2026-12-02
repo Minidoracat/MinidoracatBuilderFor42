@@ -500,6 +500,7 @@
   "IGUI_MBLD_Tool_WELDING_MASK": "Schweißermaske",
   "IGUI_MBLD_Tool_SCREWDRIVER": "Schraubenzieher",
   "IGUI_MBLD_Tool_DIG_GRAVE": "Schaufel",
+  "IGUI_MBLD_Tool_DIG_PLOW": "Grabwerkzeug (Spaten, Kelle, Hacke …)",
   "IGUI_MBLD_Name_Composed": "%1 · %2 #%3",
   "IGUI_MBLD_Name_Num": "#%1",
   "IGUI_MBLD_Name_Cells": "%1 (%2 Kacheln)",
