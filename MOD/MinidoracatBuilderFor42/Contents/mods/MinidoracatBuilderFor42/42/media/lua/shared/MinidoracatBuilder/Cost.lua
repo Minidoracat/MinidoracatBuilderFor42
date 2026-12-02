@@ -110,10 +110,9 @@ local ESCRAP = "Base.ElectronicsScrap"
 -- 經驗（使用者 2026-10-27 決定：不要求技能，照材質給；技能選 B）：每付一件材料 5 點，給「拆掉時決定這件退不退」的
 -- 技能。有拆解材質的，原版每個 Material 照自己拆解定義的技能擲退料機率（ISMoveableSpriteProps.lua:3318-3324、
 -- getChanceByDef :3834-3838），所以每種材料給產出它的那個 Material 的技能（例：Electric 電工、Brick 砌磚、
--- Stone 力量、金屬類焊接，其餘木工；Perks.MAX 原版拆了不給，這裡也不給）。不照 MaterialType：不然木工高的人能用
+-- 金屬類焊接，其餘木工）。不照 MaterialType：不然木工高的人能用
 -- 「材質是木頭、MaterialType 是金屬」的東西便宜練焊接。同一種材料兩個 Material 的技能不同時不給。
--- 力量、體能這類被動技能不給（PASSIVE；使用者 2026-12-02 選）：石塊野外免費撿，蓋了拆、拆了蓋就能一直練。
--- 照基本價收的石塊（FREE）也不給；床單只當布料，不給。
+-- 原版拆解給被動技能的（PASSIVE：力量、體能、Perks.MAX）不給，照基本價收的石塊、床單（FREE）也不給（使用者 2026-12-02 選）。
 -- 沒有拆解材質的照工具那套材質；土、碎石、沙地板照原版不給（entity_floor_dirt／gravel／sand 沒有 xpAward）。
 -- 5 點和原版一級木地板一樣（WoodFloorLvl1：1 木板＋1 釘子給 Woodwork 10，
 -- scripts/generated/entities/walls/entity_wood_floorlvl1.txt）。照付的件數算：倍率改了經驗跟著改，沒付材料
@@ -167,7 +166,7 @@ local USES = {
 -- 鏟子照標籤 base:diggrave（ItemTag.java:108 DIG_GRAVE：原版只有 Shovel、Shovel2、SpadeForged、SpadeWood、EntrenchingTool
 --   帶；base:digplow 另含園藝叉、鋤頭、抹刀、十字鎬，只給種植物用）。水井、水泵都是本工具拆除（builder）。
 -- 水面（kind water，使用者 2026-11-13 選 cost=shovel）：只要鏟子，不收料、不給經驗、不要技能，倍率不影響；填平也只要鏟子、不退料。
--- 草與野花（Rules.isGrass）、牆上的藤蔓（掛牆物帶 canBeRemoved，只有 f_wallvines）：草屑 3、不要工具、不給經驗。原版「移除草」
+-- 草與野花（Rules.isGrass）、牆上的藤蔓（掛牆物帶 canBeRemoved、拆不出東西，原版只有 f_wallvines）：草屑 3、不要工具、不給經驗。原版「移除草」
 --   一格給 2–3 個（ISRemoveGrass.lua:52 ZombRand(2,4)）；移除牆藤不給東西（ISRemoveBush.lua:126-140），比照草。
 --   本工具拆除退 1..3；倍率低於 1 也照 1 收（floor）
 local WELL_PRICE = { items = { ["Base.Stone2"] = 40, ["Base.FlatStone"] = 8, ["Base.Rope"] = 1, ["Base.Bucket"] = 1 },
@@ -201,12 +200,12 @@ local PLANT_PRICE = {
 -- 粗圓木柵欄（crafted_04_114、_117、_118；issue #7）：屬性寫木頭＋螺絲（Material=Wood、Material2=Screws），照拆解價會收
 --   木板、螺絲。照原版同款 LogFence（entities/fences_low/entity_logfence.txt：圓木 2＋綁料 2、BuildWallNoTool、沒有
 --   SkillRequired）收圓木 2；綁料同圓木牆（LOG）不收。同一套的轉角柱 crafted_04_119 照原版 LogFence 的柱子收圓木 1
---   （entity_logfence.txt:30；使用者 2026-12-02 選柱子價時一起改）。不要工具、不要技能，經驗照本工具拆除的規則給木工
+--   （entity_logfence.txt:30；使用者 2026-12-02 選柱子價時一起改，技能照木柱）。柵欄不要工具、不要技能，經驗照本工具拆除的規則給木工
 -- 金屬框的窗（fixtures_windows_metal_*，分類是窗的；issue #7）：屬性只寫 MaterialType=Glass，照木窗會收木板、釘子。原版
 --   沒有配方：玻璃板 4（同木窗）＋鐵條 2、工具、技能、硬核耗材照金屬柵欄（METAL.fence）
 local LOG_FENCE = { crafted_04_114 = true, crafted_04_117 = true, crafted_04_118 = true }
 local LOG_FENCE_PRICE = { items = { ["Base.Log"] = 2 }, tools = {}, perk = PERK.log }
-local LOG_POST_PRICE = { items = { ["Base.Log"] = 1 }, tools = {}, perk = PERK.log }
+local LOG_POST_PRICE = { items = { ["Base.Log"] = 1 }, tools = {}, perk = PERK.log, level = SKILL.wood.post }
 local METAL_WINDOW_PRICE = { items = { ["Base.GlassPanel"] = 4, ["Base.MetalBar"] = 2 }, tools = TOOLS.metal,
     perk = PERK.metal, level = SKILL.metal.fence, uses = USES.metal.fence }
 local scrapInto -- 定義在下面（拆解價）
@@ -219,7 +218,8 @@ local function fixedPrice(kind, spr)
     if name == "crafted_04_119" then return LOG_POST_PRICE end
     if kind == "window" and name and name:sub(1, 23) == "fixtures_windows_metal_" then return METAL_WINDOW_PRICE end
     local p = spr:getProperties()
-    if MinidoracatBuilder.Rules.isGrass(kind, p) or (kind == "wallObject" and p:has(IsoFlagType.canBeRemoved)) then
+    if MinidoracatBuilder.Rules.isGrass(kind, p)
+        or (kind == "wallObject" and p:has(IsoFlagType.canBeRemoved) and not scrapInto(kind, p, {}, {})) then
         return GRASS_PRICE
     end
     if kind == "plant" and not scrapInto(kind, p, {}, {}) then
@@ -265,7 +265,7 @@ setMaterial("Brick", "location_shop_mall_01", { { 28, 31 }, 56, 57 }) -- 磚花�
 -- 白牆門框：這張表不是一列 8 格的排法，同一套繼承（Sets.wallMaterial）會算到鐵柵牆 18 的 Metal_Light；照同一張表的牆 0–2
 setMaterial("Cinderblock", "location_shop_mall_01", { 16, 17 })
 setMaterial("Log", "walls_logs", { { 16, 33 }, { 56, 73 } }) -- 圓木屋、立木屋的山牆（窗框、門框照拆解價，不動）
-setMaterial("Metal", "fixtures_railings_01", { 16, 17, 19, 20, 22, 23, 38 }) -- 鐵欄杆（39 是柱子，照牆價不動）
+setMaterial("Metal", "fixtures_railings_01", { 16, 17, 19, 20, 22, 23, 38 }) -- 鐵欄杆（39 是柱子，照木柱）
 -- 工地管欄杆（issue #7）：沒有 Material、MaterialType，照金屬柵欄
 setMaterial("Metal", "construction_01", { { 32, 39 }, { 44, 47 } })
 local EMPTY = {}
@@ -386,8 +386,8 @@ function Cost.skillOf(kind, spr)
     local p = spr:getProperties()
     local fam0, mt, byMain = family(kind, spr)
     local _, fam = basePrice(kind, p, fam0, mt)
-    if fam == "cloth" then
-        if kind == "curtain" or not scrapInto(kind, p, {}, {}) then return nil end
+    if fam == "cloth" then -- 能撿起的地磚不照布料收（Cost.of 的 tile），技能照舊看木頭
+        if kind == "curtain" or not (floorTile(kind, p) or scrapInto(kind, p, {}, {})) then return nil end
         fam = "wood"
     end
     if byMain and (SKILL[fam0][kind] or WEIGHED[kind]) then fam = fam0 end
@@ -466,18 +466,19 @@ local DOOR_DROPS_BARE = { ["Base.Hinge"] = 2, ["Base.Doorknob"] = 1, [PLANK] = 2
 -- 拆解價只收到五金的（使用者 2026-12-02 選）：拆解產出只有門把、鉸鏈、螺絲時另收主料，記在 fee（拆了不退，經驗照件數給），
 -- 拆掉拿回的照舊是拆解產出。門（車庫門照舊）：玻璃門（任一 Material 是 Glass、MaterialType 是 Glass 開頭、滑動玻璃門）
 -- 玻璃板 4，其他照木門木板 4＋釘子 4，雙開門每片半扇；家具、容器照搬運重量（BY_WEIGHT）；能爬的鐵梯（ladderN／W／E／S）
--- 鐵條 2。沒有電料的發光招牌（帶 lightR、拆解沒有電工）另收電線 1＋電子零件 1，給電工
+-- 鐵條 2。拆不出電料（電子零件、電線）的發光招牌（帶 lightR）另收電線 1＋電子零件 1，給電工
 local HARDWARE = { ["Base.Doorknob"] = true, ["Base.Hinge"] = true, ["Base.Screws"] = true }
 local GLASS_DOOR, WOOD_DOOR = { [GLASS_PANEL] = 4 }, { [PLANK] = 4, [NAILS] = 4 }
 local HALF_DOOR = { [GLASS_DOOR] = { [GLASS_PANEL] = 2 }, [WOOD_DOOR] = { [PLANK] = 2, [NAILS] = 2 } }
-local LADDER, SIGN = { ["Base.MetalBar"] = 2 }, { [ESCRAP] = 1, ["Base.ElectricWire"] = 1 }
+local WIRE = "Base.ElectricWire"
+local LADDER, SIGN = { ["Base.MetalBar"] = 2 }, { [ESCRAP] = 1, [WIRE] = 1 }
 local function glassDoor(p)
     if (p:get("MaterialType") or ""):sub(1, 5) == "Glass" or p:get("DoorSound") == "SlidingGlassDoor" then return true end
     return p:get("Material") == "Glass" or p:get("Material2") == "Glass" or p:get("Material3") == "Glass"
 end
 local function topUp(kind, p, items, elec)
     if kind == "light" then
-        if not elec and p:has("lightR") then return SIGN, "Electricity" end
+        if not (elec or items[ESCRAP] or items[WIRE]) and p:has("lightR") then return SIGN, "Electricity" end
         return nil
     end
     for ft in pairs(items) do
@@ -649,7 +650,8 @@ end
 
 -- 一個項目各格的成本（sprites＝各格 sprite，依 Entry.cells 的順序）。原版拆多格物件時每一片都照被點的那片材質給
 -- （ISMoveableSpriteProps.lua:3481-3495），各片材質不一定相同（原版有 4 組，例：病床椅），所以多格的每一格都收
--- 各格的最大值，拆哪一片都不會比付的多。同理，有一片是 back，點那片拆就整組都可能全拿回，整組不給經驗；
+-- 各格的最大值，拆哪一片都不會比付的多。拆了不退的（fee）＝最大值減掉各片最多能退的，一片補的主料不會吃掉
+-- 另一片能退的份。同理，有一片是 back，點那片拆就整組都可能全拿回，整組不給經驗；
 -- 同一種材料在各片的技能不同時，退料機率看點的那片，拿自己高的技能拆就能便宜練另一個，這種材料也不給。
 -- 每片都是本工具拆除的（uniform）才照 1..v 給：本工具拆一組時每片照自己的退料表退（Server.dismantle）。
 -- 樓梯例外：整組照配方收一次，放在第一格（頂片）；其他格（中片、底片、平台）不收，三片的 buildMaterials 都寫整組
@@ -688,20 +690,23 @@ function Cost.forCells(kind, sprites, multiplier)
     end
     for i, spr in ipairs(sprites) do each[i] = Cost.of(kind, spr, multiplier) end
     if #each < 2 then return each end
-    local top, perkOf, chanceOf, fee, back, uniform = {}, {}, {}, {}, false, true
+    local top, keep, perkOf, chanceOf, back, uniform = {}, {}, {}, {}, false, true
     for _, c in ipairs(each) do
         back = back or c.back
         uniform = uniform and c.uniform
         for ft, n in pairs(c.items) do
             if n > (top[ft] or 0) then top[ft] = n end
+            local k = n - (c.fee[ft] or 0)
+            if k > (keep[ft] or 0) then keep[ft] = k end
             mark(perkOf, ft, c.perkOf[ft] or false)
         end
         for ft, b in pairs(c.chanceOf) do
             if (chanceOf[ft] or -1000) < b then chanceOf[ft] = b end
         end
-        for ft, n in pairs(c.fee) do
-            if n > (fee[ft] or 0) then fee[ft] = n end
-        end
+    end
+    local fee = {}
+    for ft, n in pairs(top) do
+        if n > (keep[ft] or 0) then fee[ft] = n - (keep[ft] or 0) end
     end
     if back then perkOf = {} end
     local tools = Cost.sum(each).tools
@@ -718,7 +723,7 @@ end
 -- 工具、耗材、拆除方式、退料機率照自動算的（Cost.forCells）。覆寫的數量照倍率乘、進位；每種至少收「倍率 0 也照收」
 -- 的那一份（拆解產出、窗簾、木底板…，Policy.floorOf），拆掉拿得回的不會比付的多。整項總價放第一格、其他格不收
 -- （同樓梯：本工具拆整組照各片退料表加總；原版拆解只退被點那片的退料表、只拆那片，ISMoveableSpriteProps.lua:4320-4341）。
--- 車庫門寬度可變：數量照實際格數 ÷ 目錄格數放大。自動價記成拆了不退的那幾種（電器費、地磚材質料）照舊整筆不退。
+-- 車庫門寬度可變：數量照實際格數 ÷ 目錄格數放大。自動價記成拆了不退的那幾種（電器費、地磚材質料、補的主料）照舊整筆不退。
 -- 經驗：自動價有技能的材料照它，其他照覆寫的技能、再沒有照這一項的技能（Cost.skillOf）；有一片原版拆得全回時照舊不給
 function Cost.forItem(kind, sprites, multiplier, ov)
     local each = Cost.forCells(kind, sprites, multiplier)
