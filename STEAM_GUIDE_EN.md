@@ -595,7 +595,7 @@ These tiles don't say what they are made of. They used to cost as wood, and now 
 [/table]
 [list]
 [*] [b]Unchanged[/b]: log window frames and door frames, wooden and painted railings, and posts such as railing posts and mall glass posts (costed as walls).
-[*] [b]Hardcore follows the main material[/b]: objects that mainly scrap into metal, brick or stone (damaged chain-link fences, metal counters, toilets, sinks, baths, some fridges, stone statues) cost the same, but Require vanilla skill levels asks for Welding or Masonry, even when the tile also lists plastic, glass or concrete. Vanilla recipe materials adds consumables (torch fuel and Welding Rods for metal) only to things with a vanilla recipe, such as walls, fences and doors, not to furniture, containers or solid objects. Tile floors you can pick up need no skill and take 1 use of concrete.
+[*] [b]Hardcore follows the main material[/b]: objects that mainly scrap into metal, brick or stone (damaged chain-link fences, metal counters, toilets, sinks, baths, stone statues) cost the same, but Require vanilla skill levels asks for Welding or Masonry, even when the tile also lists plastic, glass or concrete. With Vanilla recipe materials on, kinds that take consumables (walls, fences, doors) switch to that material's, torch fuel and Welding Rods for metal; furniture, containers and solid objects take none extra. Tile floors you can pick up need no skill and take 1 use of concrete.
 [*] [b]Already built[/b] (metal grate floors too): dismantling them also needs the new tools, a Welding Torch and Welder Mask for metal and a Mason's Trowel for brick; what comes back follows what was paid.
 [/list]
 === 🧰 Materials: where they come from
@@ -1086,7 +1086,7 @@ Players who can change sandbox options can decide in game what every player can 
 [*] [b]Who can build[/b]: No separate setting (follows kind, source and tileset), Everyone, Admins only or Off. A tile set to Off is dimmed with a lock in the players' catalog.
 [*] [b]Skill[/b]: Automatic, or one skill and a level (0–10), required only with Require vanilla skill levels on.
 [*] [b]Materials[/b]: press Change materials, up to 6 kinds at 1–100 each, using Pick from the item list or typing the full item ID (for example Base.Plank). Amounts are multiplied by the material cost multiplier and can't be less than what is charged even at multiplier 0 (mostly what dismantling gives back; the bag for natural ground); tools and consumables stay automatic. If an item isn't loaded or the amount is below that, the materials of that entry are ignored and the automatic price applies; who can build and the skill still apply.
-[*] [b]Mistakes[/b]: shown with the reason as you type; the server skips a bad entry entirely, except that a mistake only in the materials is handled as above.
+[*] [b]Mistakes[/b]: shown with the reason as you type; the server skips a bad entry entirely, except that unloaded items or wrong amounts in the materials (out of range, too many kinds, below the minimum) are handled as above.
 [*] [b]Room left[/b]: the top shows about how many more entries fit. All per-item settings are stored in one sandbox option, up to 32,000 bytes.
 [*] [b]Multi-tile items[/b]: multi-tile furniture, stairs and door sets can only be set on the tile the catalog lists; other facings follow that tile.
 [*] [b]What players see[/b]: the details say "The server admin set this item's materials or skill."
@@ -1147,7 +1147,7 @@ Also on the Minidoracat Build Anything page; you can change them on the Sources,
 [tr][td]Admin-only kinds / Admin-only sources (mod IDs) / Admin-only tilesets[/td][td]Empty[/td][td]Kind IDs, mod IDs or tileset names separated by semicolons[/td][td]Only admins can build these; players still see them in the catalog with a lock. See Admin panel[/td][/tr]
 [tr][td]Open tilesets[/td][td]Empty[/td][td]Tileset names separated by semicolons[/td][td]Everyone can build these even when Other tilesets is Admins only[/td][/tr]
 [tr][td]Other tilesets[/td][td]Everyone[/td][td]Everyone / Admins only[/td][td]Who can build tilesets not listed in the two options above[/td][/tr]
-[tr][td]Per-item settings[/td][td]Empty[/td][td]One entry per tile, separated by semicolons[/td][td]Who can build, skill and materials for single tiles, for example fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2; easiest to edit on the admin panel's Per item page. A bad entry is skipped (only its materials if just those are wrong) and logged in the server's console.txt; up to 32,000 bytes[/td][/tr]
+[tr][td]Per-item settings[/td][td]Empty[/td][td]One entry per tile, separated by semicolons[/td][td]Who can build, skill and materials for single tiles, for example fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2; easiest to edit on the admin panel's Per item page. A bad entry is skipped (only its materials if they just have unloaded items or wrong amounts) and logged in the server's console.txt; up to 32,000 bytes[/td][/tr]
 [/table]
 === ⚙️ Sandbox options: what can be built
 The other page, Minidoracat Build Anything: what can be built, has 26 checkboxes, all on by default except Wells and Hand Pumps, Water and Basements. A kind that is off can't be seen or built by players, and things already built stay and can still be dismantled.

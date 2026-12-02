@@ -103,7 +103,7 @@
     "Sandbox_MinidoracatBuilder_NewTilesets": "その他のタイルセット",
     "Sandbox_MinidoracatBuilder_NewTilesets_tooltip": "「管理者専用のタイルセット」と「開放するタイルセット」に載っていないタイルセットを誰が建築できるか。一部だけプレイヤーに開放するには「管理者のみ」を選び、そのタイルセットを「開放するタイルセット」に書きます。",
     "Sandbox_MinidoracatBuilder_Items": "項目ごとの設定",
-    "Sandbox_MinidoracatBuilder_Items_tooltip": "タイル1枚につき1件、セミコロンで区切ります。各件はタイル名で始め、| の後に項目を順不同で続けます：対象（open＝全員、admin＝管理者のみ、off＝無効）、スキル（スキルID:レベル、0〜10）、資材（モジュール.アイテム:数、複数は + でつなぐ、最大6種類、各1〜100）。例：fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2;\n資材はコスト倍率が掛かり、倍率が 0 でもかかる分より少なくはできません。どこかで無効になっていれば無効です。そうでなければここの対象が優先され、なければ種類・提供元・タイルセットのうち最も厳しいものになります。誤った件は丸ごと無視されます。資材だけ誤っている場合は資材のみ無視して自動の価格になり、いずれも console.txt に記録されます。上限 32,000 文字。",
+    "Sandbox_MinidoracatBuilder_Items_tooltip": "タイル1枚につき1件、セミコロンで区切ります。各件はタイル名で始め、| の後に項目を順不同で続けます：対象（open＝全員、admin＝管理者のみ、off＝無効）、スキル（スキルID:レベル、0〜10）、資材（モジュール.アイテム:数、複数は + でつなぐ、最大6種類、各1〜100）。例：fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2;\n資材はコスト倍率が掛かり、倍率が 0 でもかかる分より少なくはできません。どこかで無効になっていれば無効です。そうでなければここの対象が優先され、なければ種類・提供元・タイルセットのうち最も厳しいものになります。誤った件は丸ごと無視されます。資材に未読み込みのアイテムや不正な数（範囲外、種類が多すぎる、下限未満）があるだけなら資材のみ無視して自動の価格になり、いずれも console.txt に記録されます。上限 32,000 文字。",
     "Sandbox_MinidoracatBuilder_NewTilesets_option1": "全員",
     "Sandbox_MinidoracatBuilder_NewTilesets_option2": "管理者のみ",
     "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit": "1 回路の照明の最大数",

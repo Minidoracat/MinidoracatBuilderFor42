@@ -183,7 +183,7 @@ end
 Admin.partName = partName
 
 -- raw：伺服器現在的 Items；changes[圖名] = 一筆字串（Policy.encode 的寫法，結尾「;」可省）或 ""（拿掉）。
--- 每筆都照伺服器同一套 Policy.read＋validate 驗（伺服器讀時還會再驗，壞的整筆略過）。沒改到的照舊；
+-- 每筆都照伺服器同一套 Policy.read＋validate 驗（伺服器讀時還會再驗，壞的整筆略過、只有材料壞的只丟材料）。沒改到的照舊；
 -- 現在就壞的筆（別的 MOD 沒載入、手改打錯）原樣留著，除非這次改了同一張圖。回字串，或 nil＋BAD_ITEM＋圖名
 function Admin.mergeItems(raw, changes)
     local map, bad = Policy.check(raw)

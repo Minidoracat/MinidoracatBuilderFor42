@@ -103,7 +103,7 @@
     "Sandbox_MinidoracatBuilder_NewTilesets": "其他圖塊組",
     "Sandbox_MinidoracatBuilder_NewTilesets_tooltip": "沒列在「只給管理員的圖塊組」與「開放的圖塊組」裡的圖塊組，誰能蓋。只想開放幾組給玩家：選「只有管理員」，再把那幾組寫進「開放的圖塊組」。",
     "Sandbox_MinidoracatBuilder_Items": "逐項設定",
-    "Sandbox_MinidoracatBuilder_Items_tooltip": "一張圖一筆，以分號分隔。每筆先寫圖名，後面用 | 接欄位，順序不拘：給誰（open 所有人、admin 只有管理員、off 關閉）、技能（技能ID:等級，0-10）、材料（模組.物品:數量，多種用 + 連接，最多 6 種、每種 1-100）。例：fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2;\n材料照成本倍率乘，且不能少於倍率 0 也照收的量。任何一處設成關閉就是關閉；沒有關閉時，這裡寫的給誰優先，否則取種類、來源、圖塊組最嚴的。寫錯的一筆整筆略過，只有材料錯的只略過材料、照自動價收，並記在 console.txt。上限 32,000 字元。",
+    "Sandbox_MinidoracatBuilder_Items_tooltip": "一張圖一筆，以分號分隔。每筆先寫圖名，後面用 | 接欄位，順序不拘：給誰（open 所有人、admin 只有管理員、off 關閉）、技能（技能ID:等級，0-10）、材料（模組.物品:數量，多種用 + 連接，最多 6 種、每種 1-100）。例：fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2;\n材料照成本倍率乘，且不能少於倍率 0 也照收的量。任何一處設成關閉就是關閉；沒有關閉時，這裡寫的給誰優先，否則取種類、來源、圖塊組最嚴的。寫錯的一筆整筆略過；材料只是物品沒載入或數量不對（超出範圍、種類太多、少於下限）時只略過材料、照自動價收，並記在 console.txt。上限 32,000 字元。",
     "Sandbox_MinidoracatBuilder_NewTilesets_option1": "所有人",
     "Sandbox_MinidoracatBuilder_NewTilesets_option2": "只有管理員",
     "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit": "一條線路最多幾盞燈",

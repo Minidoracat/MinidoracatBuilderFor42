@@ -6,7 +6,8 @@
 --   技能：技能ID:等級（例 Woodwork:6，0–10）
 --   材料：物品:數量，多種用「+」連（例 Base.Plank:3+Base.Nails:2，數量 1–100，最多 6 種）
 -- 例：fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2;  只改分級：walls_exterior_house_01_0|admin;
--- 壞的一筆整筆略過、記一行 log，不丟錯；同一張圖寫兩次，後面的贏。
+-- 壞的一筆整筆略過、記一行 log，不丟錯；只有材料壞了（物品沒載入、數量、種類數、下限）的只丟材料、給誰與技能照舊
+-- （build 的 live）。同一張圖寫兩次，後面的贏；但材料壞了救回的那筆不蓋過合法的那筆。
 --
 -- 優先序：任何一層「關」就是關（Entry.resolve 回 DISABLED，管理員也不能蓋）；否則單張寫了給誰照單張；再否則取種類、
 -- 來源、圖塊組三者最嚴的（圖塊組不在 AdminTilesets／OpenTilesets 就照 NewTilesets）。
@@ -114,24 +115,33 @@ local ITEMS_WHY = { TOO_MANY = true, ITEM = true, COUNT = true, FLOOR = true }
 
 -- 整份字串 → map＝{ [圖名]＝rec }（只收合法的）, bad＝{ { part, why, detail }… }（給管理頁標出來）。
 -- live＝現行設定（Policy.parse）：壞筆、重複各記一行；只有材料壞了的筆（別的 MOD 沒載入、更新後下限變高）材料不生效、
--- 照自動價收，給誰與技能照舊：整筆略過會把只給管理員、關掉的放寬成所有人能蓋。管理頁（Policy.check）照舊整筆列進 bad
+-- 照自動價收，給誰與技能照舊：整筆略過會把只給管理員、關掉的放寬成所有人能蓋。救回的筆只剩圖名時不佔位（會遮住請求那張
+-- 的覆寫），也不蓋過同名的合法筆（管理頁存檔把壞筆排到最後，順序會變）。管理頁（Policy.check）照舊整筆列進 bad
 local function build(raw, live)
-    local map, bad = {}, {}
+    local map, bad, salvaged = {}, {}, {}
     for part in (raw or ""):gmatch("[^;]+") do
         part = trim(part)
         if part ~= "" then
             local rec, why = Policy.read(part)
             local ok, detail
             if rec then ok, why, detail = Policy.validate(rec) end
-            if live and not ok and ITEMS_WHY[why] then
+            local fixed = live and not ok and ITEMS_WHY[why] and (rec.who ~= nil or rec.perk ~= nil)
+            if fixed then
                 print(LOG .. "'" .. part .. "': materials ignored (" .. why .. (detail and (" " .. tostring(detail)) or "")
                     .. "), automatic price")
                 rec.items = nil
                 ok = Policy.validate(rec)
             end
             if ok then
-                if live and map[rec.name] then print(LOG .. "duplicate " .. rec.name .. ", the later one wins") end
-                map[rec.name] = rec
+                local prev = map[rec.name]
+                local keepPrev = fixed and prev and not salvaged[prev]
+                if live and prev then
+                    print(LOG .. "duplicate " .. rec.name .. (keepPrev and ", the valid one wins" or ", the later one wins"))
+                end
+                if not keepPrev then
+                    map[rec.name] = rec
+                    if fixed then salvaged[rec] = true end
+                end
             else
                 bad[#bad + 1] = { part = part, why = why, detail = detail }
                 if live then

@@ -38838,6 +38838,13 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
         and lm.pw_wall_01_0 and lm.pw_wall_01_0.who == "off" and lm.pw_wall_01_0.items == nil
         and next(cm) == nil and #cb == 2 and cb[1].why == "FLOOR" and cb[2].why == "ITEM",
         "現行設定：材料低於下限、物品不存在的筆只丟材料，給誰（admin／off）與技能照舊；管理頁照舊整筆列成壞筆")
+    -- 救回的筆不蓋過同名的合法筆（管理頁存檔把壞筆排到最後，順序會變），只剩圖名的不佔位（會遮住請求那張的覆寫；1202 第 2 輪審查）
+    local d1 = Policy.parse("pw_wall_01_0|off;pw_wall_01_0|open|Base.Nope:1;pf_table_01_0|Base.Nope:1;")
+    local d2 = Policy.parse("pw_wall_01_0|open|Base.Nope:1;pw_wall_01_0|off;")
+    local d3 = Policy.parse("pw_wall_01_0|open|Base.Nope:1;pw_wall_01_0|admin|Base.Nope:2;")
+    check(d1.pw_wall_01_0.who == "off" and d2.pw_wall_01_0.who == "off" and d3.pw_wall_01_0.who == "admin"
+        and d1.pf_table_01_0 == nil,
+        "同一張圖材料壞的與合法的各一筆：不論先後都是合法的那筆（off）；兩筆都材料壞照後面的；只有壞材料、沒寫給誰與技能的不佔位")
     local raw = "pw_wall_01_0|Woodwork:6|Base.Plank:3+Base.Nails:2;pc_chair_01_1|admin;pf_table_01_0|off|Base.Plank:2;"
     local enc = Policy.encode((Policy.parse(raw)))
     local back = Policy.parse(enc)
@@ -39121,6 +39128,11 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
         check(m1 == "pc_chair_01_1|off;pw_wall_01_0|admin;bogus_01_0|admin;" and m2 == "pw_wall_01_0|admin;"
             and m3 == "bogus_01_0|admin;" and n4 == nil and e4 == "BAD_ITEM" and k4 == "pw_wall_01_0" and n5 == nil and e5 == "BAD_ITEM",
             "逐項合併：沒改的與壞筆照留、改同名才換、\"\" 拿掉、只寫圖名不佔位；圖名不符或低於下限整筆擋下（" .. tostring(m1) .. "）")
+        -- 只改別張圖：同一張圖材料壞的 open 與合法的 off 存檔後壞筆排到最後，現行設定照舊是 off（1202 第 2 輪審查）
+        local m6 = Admin.mergeItems("pw_wall_01_0|open|Base.Nope:1;pw_wall_01_0|off;", { pc_chair_01_1 = "pc_chair_01_1|admin" })
+        check(m6 == "pc_chair_01_1|admin;pw_wall_01_0|off;pw_wall_01_0|open|Base.Nope:1;"
+            and Policy.parse(m6).pw_wall_01_0.who == "off",
+            "逐項合併只改別張：同名的壞筆排到最後，現行設定照舊照合法的 off（" .. tostring(m6) .. "）")
         -- 關掉編輯器（返回）：拿掉編輯器後不再讀它的等級、加材料鈕（E2E f1130pui-a3：closeItem 後 syncItems 讀 nil 的 cur）
         local vis = { setVisible = function() end }
         local ep = setmetatable({ itemList = vis, itemFilter = vis, edBox = vis, edCtls = {}, panes = { items = { removeChild = function() end } },
@@ -40209,7 +40221,7 @@ print("情境（1202 材料檢視）：礦脈巨石不列、天然地面整袋�
         "反面：電器照木工；只有 MaterialType=Stone、照木頭基本價收的照木工；MaterialType 是金屬的照舊焊接 3")
     check(skill("window", "mm_01_8", { keys = { Material = "MetalPlates" } }) == "Woodwork5"
         and skill("door", "mm_01_9", { flags = { "doorW" }, keys = { Material = "Brick" } }) == "Woodwork3",
-        "主材料那一族沒有這種類的等級（金屬的窗、磚造的門）：照實際收的木頭要木工 5、3，不是不要求（1202 審查）")
+        "主材料那一族沒有這種類的等級（金屬的窗、磚造的門）：照木製同類的等級要木工 5、3，不是不要求（1202 審查）")
     scrapDefs.Plumbing = nil
 end)()
 
