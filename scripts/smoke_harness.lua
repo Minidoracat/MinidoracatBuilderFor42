@@ -41300,6 +41300,324 @@ print("情境（1202 材料檢視）：礦脈巨石不列、天然地面整袋�
     scrapDefs.Plumbing = nil
 end)()
 
+-- ===== 屋簷補藏（EaveHide：被收起的自建房，歸屬範圍外那一圈比玩家高的屋頂片關掉 doRender；issue #20） =====
+;(function()
+    print("屋簷補藏（EaveHide：只補被收起的自建房那一圈、比玩家高、換格當下藏、出屋還原、分割畫面不作用、樓上的屋頂畫虛影不重複）")
+    local B = MinidoracatBuilder
+    require "MinidoracatBuilder/RoofShow"
+    require "MinidoracatBuilder/UpperRoofs"
+    local before = {}
+    for name, list in pairs(handlers) do before[name] = #list end
+    require "MinidoracatBuilder/EaveHide"
+    local RS, UR, E = B.RoofShow, B.UpperRoofs, B.EaveHide
+    local real = { cell = getCell, world = getWorld, spec = getSpecificPlayer, player = getPlayer, clock = getTimestampMs,
+        opts = B.Window and B.Window.options, n = getNumActivePlayers, climate = getClimateManager, fbo = FBORenderChunk }
+    FBORenderChunk = { DIRTY_REDRAW = 7 }
+    local W, ASSOC, dirt, drawn = {}, {}, {}, {}
+    local sets, assocAsk, sqAsk, roomAsk = 0, 0, 0, 0
+    local chunk = { getMaxLevel = function() return 2 end }
+    local function key(x, y, z) return x .. "," .. y .. "," .. z end
+    local function mk(x, y, z, o)
+        o = o or {}
+        local s = { objs = {} }
+        function s:getX() return x end
+        function s:getY() return y end
+        function s:getZ() return z end
+        function s:getBuilding() return o.bld end
+        function s:getRoofHideBuilding() return nil end
+        function s:getPlayerBuiltFloor() return o.floor end
+        function s:HasStairs() return false end
+        function s:getStairPillar() return nil end
+        function s:HasStairsBelow() return false end
+        function s:hasFloorAtTopOfStairs() return false end
+        function s:has() return false end
+        function s:invalidateRenderChunkLevel(f) dirt[#dirt + 1] = f == 7 and key(x, y, z) or "?" end
+        function s:getObjects() return javaList(self.objs) end
+        W[key(x, y, z)] = s
+        return s
+    end
+    local function at(x, y, z) return W[key(x, y, z)] or mk(x, y, z) end
+    local function rp(name, id, t, flags)
+        local s = sprite(name, id, { type = t or T.normal, flags = flags })
+        function s:RenderGhostTileColor(x, y, z) drawn[#drawn + 1] = key(x, y, z) end
+        return s
+    end
+    -- 物件：doRender 照引擎預設 true；getSquare／getObjectIndex 照放的那格（moved／gone 模擬 chunk 卸載後回池）
+    local function put(x, y, z, spr, o)
+        o = o or {}
+        local sq = at(x, y, z)
+        local ob = { on = o.off ~= true, where = key(x, y, z) }
+        function ob:getSprite() return spr end
+        function ob:isFascia() return o.fascia == true end
+        function ob:getFasciaAttachedSquare() return nil end
+        function ob:getDoRender() return self.on end
+        function ob:setDoRender(v) sets = sets + 1 self.on = v end
+        function ob:getSquare() return self.moved or sq end
+        function ob:getObjectIndex() return self.gone and -1 or 0 end
+        sq.objs[#sq.objs + 1] = ob
+        return ob
+    end
+    -- U：自建房，房間 600..607 照 chunk 切成兩個房間、四塊矩形；歸屬範圍 599..608（IsoMetaChunk.java:312-329）
+    local function rect(x, y) return { getX = function() return x end, getY = function() return y end,
+        getX2 = function() return x + 4 end, getY2 = function() return y + 4 end } end
+    local function room(a, b) return { getRects = function() return javaList({ a, b }) end } end
+    -- BuildingDef 外框（樓上的屋頂沒開孤立結構旗標時拿來框範圍，BuildingDef.java:225-279）
+    local function def(user, rooms, x1, y1, x2, y2)
+        return { isUserDefined = function() return user end,
+            getRooms = function() roomAsk = roomAsk + 1 return javaList(rooms) end,
+            getX = function() return x1 end, getY = function() return y1 end,
+            getX2 = function() return x2 end, getY2 = function() return y2 end }
+    end
+    local dU = def(true, { room(rect(600, 600), rect(604, 600)), room(rect(600, 604), rect(604, 604)) }, 600, 600, 608, 608)
+    local dV = def(false, { room(rect(700, 700), rect(700, 700)) }, 700, 700, 704, 704)
+    local dO = def(true, {}, 0, 0, 0, 0)
+    local bU = { getDef = function() return dU end, isEntirelyEmptyOutside = function() return false end }
+    local bV = { getDef = function() return dV end, isEntirelyEmptyOutside = function() return false end }
+    for x = 600, 607 do for y = 600, 607 do mk(x, y, 0, { bld = bU }) end end
+    for x = 599, 608 do for y = 599, 608 do ASSOC[x .. "," .. y] = dU end end
+    -- 南、東邊伸出去的樓上平台（玩家蓋的地板）：樓上的屋頂據此開孤立結構旗標，南、東那一圈也判成孤立結構（去重）
+    for i = 599, 608 do mk(i, 608, 1, { floor = {} }) mk(608, i, 1, { floor = {} }) end
+    mk(603, 603, 1) mk(603, 603, -1) mk(650, 650, 0)
+    -- V：原版房（不是 isUserDefined），旁邊一片不歸屬建築的屋簷
+    for x = 700, 703 do for y = 700, 703 do mk(x, y, 0, { bld = bV }) end end
+    for x = 699, 704 do for y = 699, 704 do ASSOC[x .. "," .. y] = dV end end
+    local vEave = put(698, 701, 1, rp("roofs_ehv_01_0", 43300))
+    -- 外圈再外一格（band）：北、西、西北角、南、東（斜片）、東南角、z2 共 7 片要藏
+    local BAND = {
+        put(604, 598, 1, rp("roofs_eh_01_0", 43301)), put(598, 603, 1, rp("roofs_eh_01_1", 43302, nil, { "solidfloor" })),
+        put(598, 598, 1, rp("roofs_eh_01_2", 43303)), put(604, 609, 1, rp("roofs_eh_01_3", 43304)),
+        put(609, 605, 1, rp("eh_slope_01_0", 43305, T.WestRoofB)), put(609, 609, 1, rp("roofs_eh_01_4", 43306)),
+        put(605, 598, 2, rp("roofs_eh_01_5", 43307)),
+    }
+    -- 不碰：高過 chunk 最高層、同層、外圈（引擎藏）、再外一圈、牆、封板、本來就不畫、歸屬另一棟
+    local KEEP = {
+        put(606, 598, 3, rp("roofs_eh_02_0", 43310)), put(601, 598, 0, rp("roofs_eh_02_1", 43311)),
+        put(604, 599, 1, rp("roofs_eh_02_2", 43312)), put(603, 597, 1, rp("roofs_eh_02_3", 43313)),
+        put(602, 598, 1, rp("walls_eh_02_4", 43314)), put(600, 598, 1, rp("roofs_eh_02_5", 43315), { fascia = true }),
+        put(609, 603, 1, rp("roofs_eh_02_6", 43316)),
+    }
+    local off = put(598, 600, 1, rp("roofs_eh_02_7", 43317), { off = true })
+    ASSOC["609,603"] = dO
+    -- 樓上的屋頂的孤立結構旗標有開的標記：外圈以外、玩家蓋的地板上的一片（只會被判成孤立結構）
+    mk(612, 612, 1, { floor = {} })
+    put(612, 612, 1, rp("roofs_eh_03_0", 43320))
+
+    local px, py, pz, now, nPl, veh = 650, 650, 0, 9000000, 1, nil
+    local p = { getX = function() return px + 0.5 end, getY = function() return py + 0.5 end, getZ = function() return pz end,
+        getVehicle = function() return veh end, isAsleep = function() return false end, getPlayerNum = function() return 0 end }
+    local cellObj = { getGridSquare = function(_, x, y, z)
+        sqAsk = sqAsk + 1
+        return W[key(x, y, z)]
+    end, getChunkMap = function() return nil end, getChunkForGridSquare = function() return chunk end }
+    local mg = { getAssociatedBuildingAt = function(_, x, y)
+        assocAsk = assocAsk + 1
+        return ASSOC[x .. "," .. y]
+    end }
+    local pOn = true
+    getCell = function() return cellObj end
+    getWorld = function() return { getMetaGrid = function() return mg end } end
+    getSpecificPlayer = function(pn) return pn == 0 and pOn and p or nil end
+    getPlayer = function() return p end
+    getTimestampMs = function() return now end
+    getNumActivePlayers = function() return nPl end
+    getClimateManager = function() return { getAmbient = function() return 1 end } end
+    local function box(v) return { v = v, getValue = function(t) return t.v end } end
+    local showRoofs, always, upper = box(false), box(false), box(2)
+    B.Window = B.Window or {}
+    B.Window.options = { getOption = function(_, id)
+        return (id == "ShowRoofs" and showRoofs) or (id == "ShowRoofsAlways" and always) or (id == "UpperRoofs" and upper) or nil
+    end }
+    RS.sync()
+    local function from(name, file)
+        local n, f1 = 0, nil
+        for _, f in ipairs(handlers[name] or {}) do
+            if debug.getinfo(f, "S").source:find(file, 1, true) then n, f1 = n + 1, f1 or f end
+        end
+        return n, f1
+    end
+    local tick = select(2, from("OnTick", "EaveHide"))
+    local function go(x, y, z, dt)
+        px, py, pz = x or px, y or py, z or pz
+        now = now + (dt or 0)
+        tick()
+    end
+    local function allOff(list)
+        for _, o in ipairs(list) do if o.on then return false end end
+        return true
+    end
+    local function allOn(list)
+        for _, o in ipairs(list) do if not o.on then return false end end
+        return true
+    end
+    local function dirtSet()
+        local t = {}
+        for _, k in ipairs(dirt) do t[#t + 1] = k end
+        table.sort(t)
+        return table.concat(t, " ")
+    end
+    local function where(list)
+        local t = {}
+        for _, o in ipairs(list) do t[#t + 1] = o.where end
+        table.sort(t)
+        return table.concat(t, " ")
+    end
+
+    -- 23. 事件：只有 1 個 OnTick
+    local extra, other = 0, 0
+    for name, list in pairs(handlers) do
+        local n = #list - (before[name] or 0)
+        if name == "OnTick" then extra = n else other = other + n end
+    end
+    check(tick ~= nil and extra == 1 and other == 0, "本模組只掛 1 個 OnTick，沒有其他事件（OnTick " .. extra .. "、其他 " .. other .. "）")
+
+    -- 屋外：不碰
+    go()
+    check(sets == 0 and #dirt == 0 and allOn(BAND) and next(E.pieces()) == nil, "屋外：一片都不碰")
+
+    -- 7. 原版房屋內：不藏，不問房間
+    go(701, 701, 0, 600)
+    check(sets == 0 and roomAsk == 0 and vEave.on and next(E.pieces()) == nil,
+        "原版房（不是 isUserDefined）屋內：setDoRender 0 次、getRooms 0 次（" .. sets .. "、" .. roomAsk .. "）")
+
+    -- 1–6、8、9. 進自建房：換格同一次 tick 就藏
+    go(650, 650, 0, 600)
+    sets, dirt, assocAsk = 0, {}, 0
+    go(603, 603, 0)
+    check(allOff(BAND) and sets == #BAND and dirtSet() == where(BAND),
+        "進自建房（換格同一次 tick）：外圈再外一格四邊、四角、斜片、z2 的屋頂片全關、各標髒那格一次（" .. sets .. "、" .. dirtSet() .. "）")
+    check(allOn(KEEP) and not off.on,
+        "不碰：高過 chunk 最高層、同層、外圈（引擎藏）、再外一圈、牆、封板、歸屬另一棟；本來就不畫的照舊不畫、不重設")
+    check(assocAsk == 44, "房間切成四塊：接縫不算外圈，只問外圈再外一格那 44 欄的歸屬（" .. assocAsk .. "）")
+    local nP = 0
+    for _ in pairs(E.pieces()) do nP = nP + 1 end
+    check(nP == #BAND and not E.pieces()[off], "E.pieces 只列這裡關掉的 7 片，不列本來就不畫的（" .. nP .. "）")
+    sqAsk = 0
+    go(nil, nil, nil, 100)
+    check(sqAsk == 0, "同一格不到 500 ms：不重掃（" .. sqAsk .. "）")
+    local late = put(607, 598, 1, rp("roofs_eh_01_6", 43308))
+    BAND[#BAND + 1] = late
+    go(nil, nil, nil, 500)
+    check(sqAsk > 0 and not late.on, "站著不動滿 500 ms：重掃、新放的片也藏（建築成形、附近蓋好沒有事件）")
+
+    -- 10. 上到 z1：z1 的還原、z2 的仍藏
+    sets, dirt = 0, {}
+    go(603, 603, 1)
+    local z1, z2 = {}, {}
+    for _, o in ipairs(BAND) do
+        if o.where:sub(-2) == ",1" then z1[#z1 + 1] = o else z2[#z2 + 1] = o end
+    end
+    check(allOn(z1) and allOff(z2) and dirtSet() == where(z1), "上到 z1（換層當下）：z1 那幾片還原、標髒，z2 的仍藏")
+    go(603, 603, 0)
+    check(allOff(BAND), "回 z0：再藏")
+
+    -- 11. 車上：換格不立刻，滿 500 ms 才掃
+    veh = {}
+    sqAsk = 0
+    go(604, 603, 0, 100)
+    check(sqAsk == 0, "車上換格、不到 500 ms：不掃（" .. sqAsk .. "）")
+    go(605, 603, 0, 500)
+    check(sqAsk > 0, "車上滿 500 ms：掃")
+    veh = nil
+
+    -- 12. 出屋：全部還原、各標髒，再 tick 不再 set
+    sets, dirt = 0, {}
+    go(650, 650, 0)
+    check(allOn(BAND) and sets == #BAND and dirtSet() == where(BAND) and next(E.pieces()) == nil,
+        "出屋：全部還原、各標髒一次（" .. sets .. "）")
+    check(not off.on, "本來就不畫的那片出屋也不重開")
+    sets = 0
+    go(nil, nil, nil, 600)
+    check(sets == 0, "出屋之後再 tick：不再 set（" .. sets .. "）")
+
+    -- 13. 物件換格或已被移除（chunk 卸載後回池）：不還原、不標髒
+    go(603, 603, 0)
+    local moved, gone = BAND[1], BAND[2]
+    moved.moved, gone.gone = at(1, 1, 0), true
+    sets, dirt = 0, {}
+    go(650, 650, 0)
+    check(not moved.on and not gone.on and sets == #BAND - 2 and not dirtSet():find(moved.where, 1, true)
+        and not dirtSet():find(gone.where, 1, true), "還原前物件已不在那格或已移除：不設、不標髒那格（" .. sets .. "）")
+    moved.moved, gone.gone, moved.on, gone.on = nil, nil, true, true
+
+    -- 14、18. 藏著的片被設回 true（回池 reset、外力）：下次重掃再藏
+    go(603, 603, 0)
+    BAND[3].on = true
+    sets = 0
+    go(nil, nil, nil, 600)
+    check(not BAND[3].on and sets == 1, "藏著的片被設回 true：下次重掃再藏（" .. sets .. "）")
+
+    -- 15. 分割畫面：全還原、不掃；回一位重新藏
+    nPl, sqAsk, sets = 2, 0, 0
+    go(nil, nil, nil, 600)
+    check(allOn(BAND) and sqAsk == 0 and sets == #BAND, "兩位本機玩家：全部還原、不掃（" .. sqAsk .. "）")
+    sets = 0
+    go(nil, nil, nil, 600)
+    check(sets == 0, "兩位本機玩家：之後的 tick 不再 set")
+    nPl = 1
+    go()
+    check(allOff(BAND), "回一位：當下重新藏")
+
+    -- 16. 玩家不在：全還原
+    pOn = false
+    go(nil, nil, nil, 600)
+    check(allOn(BAND), "玩家 0 不在：全部還原")
+    pOn = true
+    go()
+
+    -- 17. 地下室（z < 0）：全還原
+    go(603, 603, -1)
+    check(allOn(BAND), "z < 0：全部還原（引擎上面每層都藏）")
+    go(603, 603, 0)
+    check(allOff(BAND), "回 z0：再藏")
+
+    -- 19、20. 樓上的屋頂半透明：補藏的片畫虛影，南、東那一圈也判成孤立結構時同一片只畫一次
+    always.v = true
+    RS.sync()
+    local _, draw = from("OnPostRender", "UpperRoofs")
+    drawn = {}
+    now = now + 600
+    draw()
+    local list, n = UR.list(0)
+    local eave, seen, dup, orph = 0, {}, false, 0
+    for i = 1, n do
+        local e = list[i]
+        local k = e[1]:getName() .. "@" .. key(e[2], e[3], e[4])
+        if seen[k] then dup = true end
+        seen[k] = true
+        if e[6] == "eave" then eave = eave + 1 end
+        if e[6] == "orphan" then orph = orph + 1 end
+    end
+    check(eave == #BAND and not dup, "半透明：清單裡原因 \"eave\" 的片數等於補藏片數、同一片不重複（" .. eave .. "）")
+    local dset = {}
+    for _, k in ipairs(drawn) do dset[k] = true end
+    local ghosted = true
+    for _, o in ipairs(BAND) do if not dset[o.where] then ghosted = false end end
+    check(ghosted, "半透明：補藏的片都畫虛影")
+    check(orph == 1, "夾具：孤立結構旗標開著（南、東那一圈也會被判成孤立結構，去重才有意義）（" .. orph .. "）")
+
+    -- 21. 真的屋頂一直顯示：整片屋頂照畫，外圈那一圈也照畫；只開拿工具時顯示：照藏
+    upper.v = 3
+    RS.sync()
+    go(nil, nil, nil, 600)
+    check(allOn(BAND) and next(E.pieces()) == nil, "真的屋頂、一直顯示：外圈那一圈照畫（不藏）")
+    always.v, showRoofs.v = false, true
+    RS.sync()
+    go(nil, nil, nil, 600)
+    check(allOff(BAND), "真的屋頂、只有拿工具時顯示：不拿工具時照藏")
+
+    -- 22. 兩個屋頂選項都關：照藏，樓上的屋頂零回呼
+    showRoofs.v, upper.v = false, 2
+    RS.sync()
+    go(650, 650, 0, 600)
+    go(603, 603, 0)
+    check(allOff(BAND) and from("OnPostRender", "UpperRoofs") == 0, "兩個屋頂選項都關：照藏、樓上的屋頂沒有回呼")
+
+    go(650, 650, 0)
+    Events.OnTick.Remove(tick)
+    getCell, getWorld, getSpecificPlayer, getPlayer, getTimestampMs = real.cell, real.world, real.spec, real.player, real.clock
+    B.Window.options, getNumActivePlayers, getClimateManager, FBORenderChunk = real.opts, real.n, real.climate, real.fbo
+end)()
+
 print()
 if failures > 0 then
     print(failures .. " 項失敗")

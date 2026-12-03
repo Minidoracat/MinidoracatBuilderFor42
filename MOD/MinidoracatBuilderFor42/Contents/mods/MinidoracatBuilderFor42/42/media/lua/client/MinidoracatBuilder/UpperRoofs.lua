@@ -16,6 +16,7 @@
 -- 漏掉的（引擎有藏、這裡不畫）：玩家以外的關注點（爬窗、看得到的同棟格、瞄準時的游標）、從窗戶探頭的那一棟。
 -- 屋頂片（RS.piece，和同層屋頂同一份判定）：斜屋頂片、原版屋頂圖塊（roofs_）的平屋頂與山牆板等，加上依附在被藏格的屋簷封板
 -- （isFascia＋getFasciaAttachedSquare，引擎藏封板的判定 FBORenderCell.java:4560-4563）。
+-- 另收屋簷補藏（EaveHide）關掉 doRender 的片（自建房歸屬範圍外那一圈，原因 "eave"），只畫虛影、不進「真的屋頂」。
 -- 清單照 RoofShow 的節奏重掃：換層立刻、換格或有 touch 滿 500 ms、拿游標時每 500 ms；每幀只走清單。
 require "MinidoracatBuilder/PlanLibrary"
 MinidoracatBuilder = MinidoracatBuilder or {}
@@ -208,6 +209,23 @@ local function inFront(c, x, y, z, right)
     return found
 end
 
+-- 玩家那格這個關注點的收起名單（c.defs、c.nd）與孤立結構旗標（c.orphan）；玩家站的格子不在（例如正在掉下去）時引擎
+-- 不收起建築（IsoCell.java:3808），回 false。先左濾鏡；一棟都沒碰到才再算右濾鏡（FBORenderCutaways.java:621-626），
+-- 孤立結構旗標兩次的都算
+local function model(c, x, y, z)
+    if not c.cell:getGridSquare(x, y, z) then return false end
+    c.orphan = inFront(c, x, y, z, false)
+    if c.nd == 0 and inFront(c, x, y, z, true) then c.orphan = true end
+    return true
+end
+
+-- 引擎這一幀一定收起的建築（BuildingDef → true；下限，同 hidden）。屋簷補藏（EaveHide）用；z < 0 時回空表（上面每層都藏）
+function UR.collapsed(x, y, z)
+    local c = { cell = getCell(), defs = {}, nd = 0 }
+    if z >= 0 then model(c, x, y, z) end
+    return c.defs
+end
+
 -- 清單一片 = { sprite, x, y, z, 調暗（封板）, 原因（hidden 回的）, 類別（RS.piece 回的，或 "fascia"）,
 -- 「真的屋頂」時引擎照畫（real 格上的片、依附 real 格的封板；掃描結尾 realize 填） }。回這一片，滿了回 nil
 local function add(s, spr, x, y, z, dim, why, kind)
@@ -274,8 +292,9 @@ local function visit(c, s, RS, i, j, zz)
                 if not why then return true end
             end
             if not o:isFascia() then
+                -- 屋簷補藏（EaveHide）藏的片在掃描結尾一起收（原因 "eave"），這裡不重複收（南、東那一圈也可能判成孤立結構）。
                 -- 清單滿了：這格只收到一半，realize 看不到沒收進來的片，整格不收 real
-                if not add(s, spr, i, j, zz, false, why, kind) then c.cut[i .. "," .. j .. "," .. zz] = true end
+                if not c.eh[o] and not add(s, spr, i, j, zz, false, why, kind) then c.cut[i .. "," .. j .. "," .. zz] = true end
                 got = true
             end
         end
@@ -461,13 +480,10 @@ local function scan(s, x, y, z)
     s.list, s.n, s.rn, s.cq, s.stale = {}, 0, 0, {}, nil -- 每次換一份
     local RS = B.RoofShow
     local c = { cell = getCell(), mg = getWorld():getMetaGrid(), x = x, y = y, z = z, all = z < 0, defs = {}, nd = 0,
-        orphan = false, memo = {}, seen = {}, col = {}, att = {}, gp = {}, cut = {}, kind = {} }
+        orphan = false, memo = {}, seen = {}, col = {}, att = {}, gp = {}, cut = {}, kind = {},
+        eh = B.EaveHide and B.EaveHide.pieces() or {} }
     if not c.all then
-        -- 玩家站的格子不在（例如正在掉下去）時引擎不收起建築（IsoCell.java:3808）
-        if not c.cell:getGridSquare(x, y, z) then return end
-        -- 先左濾鏡；一棟都沒碰到才再算右濾鏡（FBORenderCutaways.java:621-626），孤立結構旗標兩次的都算
-        c.orphan = inFront(c, x, y, z, false)
-        if c.nd == 0 and inFront(c, x, y, z, true) then c.orphan = true end
+        if not model(c, x, y, z) then return end
         if c.nd == 0 and not c.orphan then return end -- 引擎沒藏任何一層（站屋外、旁邊沒有孤立結構）
         -- 只收起建築、旁邊沒有孤立結構時，藏起來的格都在那幾棟的關聯範圍裡：getAssociatedBuildingAt 照房間矩形往西、北
         -- 各多 1 格算（IsoMetaChunk.java:312-329），房間與 emptyoutside 的外框是 BuildingDef 的 x..x2、y..y2
@@ -505,6 +521,8 @@ local function scan(s, x, y, z)
         -- 地上這一層附近一格都沒有，再上面也不會有（地下室上面那層可能整片沒有格子，照樣往上看）
         if not any and zz >= 0 then break end
     end
+    -- 屋簷補藏藏起來的片（自建房歸屬範圍外那一圈，引擎照畫、EaveHide 關掉 doRender）也畫虛影；不進 real（realize 只收 "building"）
+    for _, e in pairs(c.eh) do add(s, e[1], e[2], e[3], e[4], false, "eave", e[5]) end
     -- 由下往上、由後往前畫，前面的蓋住後面的（家族規則不用 table.sort：Kahlua 的是遞迴快排）
     B.PlanLibrary.sort(s.list, order)
     if mode == "real" then
