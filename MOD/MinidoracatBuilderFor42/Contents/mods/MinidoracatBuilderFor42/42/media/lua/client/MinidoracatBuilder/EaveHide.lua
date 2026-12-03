@@ -75,7 +75,9 @@ local function roofed(sq, RS)
 end
 
 -- 夾在兩棟中間的欄（歸屬隔壁沒被收起的自建房 b）：同一層接著被收起那棟歸屬範圍邊上的屋頂片、又不接著 b 房間上的屋頂片
--- 才藏。分不出是誰的（兩邊都接著）照畫，不在隔壁照畫的屋頂邊挖洞；欄在 b 的房間裡時最近的那欄就是自己，一定照畫
+-- 才藏。分不出是誰的（兩邊都接著）照畫，不在隔壁照畫的屋頂邊挖洞；欄在 b 的房間裡時最近的那欄就是自己，一定照畫。
+-- 這種欄上的平屋頂片（"flat"）一律照畫（scan）：隔壁房間上是一般樓板時 b 那側認不出，平屋頂多半是隔壁外擴的屋頂邊
+-- shortcut: 隔壁頂是一般樓板、房間外 1 格同層放斜片或飾條時，站被收起那棟裡照樣會藏；有回報再照隔壁房間格有沒有地板分
 local function reaches(cell, RS, own, b, x, y, z)
     local rooms = b:getRooms()
     for i = 0, rooms:size() - 1 do
@@ -149,7 +151,7 @@ local function scan(x, y, z)
                     local o = objs:get(k)
                     local spr = o:getSprite()
                     local kind = spr and RS.piece(spr)
-                    if kind and not o:isFascia() then w[o] = { spr, bx, by, zz, kind, sq } end
+                    if kind and not o:isFascia() and not (b and kind == "flat") then w[o] = { spr, bx, by, zz, kind, sq } end
                 end
             end
         end

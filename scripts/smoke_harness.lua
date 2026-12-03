@@ -3088,13 +3088,13 @@ local function newKinds()
     check(cur("cur_01_6", 54, 55) == "SAFEHOUSE", "面向 N 的窗簾：南邊窗框那格是別人的安全屋，擋下（窗簾那格不是）")
     -- 樓上還沒有格子：面向 W 的看東邊那格的窗框，伺服器補出空格子後可能放行，預覽照舊；面向 E 的看本格，兩邊都擋
     square(53, 57, 1, { flags = { WindowW = true } })
-    local WK = { walk = true }
+    -- 伺服器那次不帶 opts（同 Server.complete）；沒有 preview 時 walk 不看
     local PW = { preview = true, walk = true }
     local wP = Check.item(CP, "cur_01_5", 0, { 52, 57, 1 }, PW)
     local eP = Check.item(CP, "cur_01_4", 0, { 54, 58, 1 }, PW)
     square(52, 57, 1)
     square(54, 58, 1)
-    local wS, eS = Check.item(CP, "cur_01_5", 0, { 52, 57, 1 }, WK), Check.item(CP, "cur_01_4", 0, { 54, 58, 1 }, WK)
+    local wS, eS = Check.item(CP, "cur_01_5", 0, { 52, 57, 1 }), Check.item(CP, "cur_01_4", 0, { 54, 58, 1 })
     squares["52,57,1"], squares["53,57,1"], squares["54,58,1"] = nil, nil, nil
     check(wP == nil and wS == nil and eP == "BLOCKED" and eS == "BLOCKED",
         "窗簾在還沒有格子的那一層：面向 W（東邊那格有窗框）預覽與伺服器都放行；面向 E（看本格）兩邊都 BLOCKED（"
@@ -21117,6 +21117,27 @@ end)()
     square(202, 205, 0)
     square(204, 206, 0)
     square(206, 204, 0)
+    -- 樓上要地板的片（Place.emptyOk）：那一格還沒有格子時是 blocked；同格還有會蓋的地板就 WAIT，地板蓋好後可蓋
+    -- （✗ 預覽放行：照圖蓋送出去，伺服器補出空格子後才回 BLOCKED，那一輪跳過）
+    local fWall, fFloor, fSeat = put("pcw_01_0", 8, 5, 0), put("pcf_01_0", 8, 5, 1), put("pcs_01_0", 8, 5, 1)
+    waitNow()
+    local fBefore = codeOf(fSeat)
+    square(208, 205, 0, { wallN = {} })
+    squares["208,205,0"].objects[1] = obj("pcw_01_0")
+    PC.touch(208, 205, 0)
+    waitNow()
+    local fMid, fMidS = codeOf(fSeat), st(fFloor)
+    local up = obj("pcf_01_0")
+    square(208, 205, 1, { floor = up, flags = { solidfloor = true } })
+    squares["208,205,1"].objects[1] = up
+    PC.touch(208, 205, 1)
+    waitNow()
+    check(fBefore == "WAIT" and fMid == "WAIT" and fMidS ~= "blocked" and st(fFloor) == "done" and st(fSeat) ~= "blocked",
+        "樓上要地板的片：那一格還沒有格子、同格的地板還會蓋就 WAIT；地板蓋好後可蓋（" .. tostring(fBefore) .. "／"
+            .. tostring(fMid) .. "／" .. tostring(fMidS) .. "／" .. tostring(st(fFloor)) .. "／" .. tostring(st(fSeat)) .. "）")
+    Plan.remove(pl, { fWall, fFloor, fSeat })
+    squares["208,205,1"] = nil
+    square(208, 205, 0)
     -- 隔一段時間的重查剛好到期、那一格的物件數也變了：照樣連旁邊的片一起重查
     -- （植入：先看到不到期，到期就只重查自己，旁邊那片要再等一輪 STALE_MS）
     local sDue = put("pcr_01_0", 3, 0, 1)
@@ -41684,18 +41705,44 @@ end)()
         local lone = put(805, 803, 1, eave)   -- U2 那一側同層沒有屋頂片
         local van = put(805, 798, 1, eave)    -- 歸屬原版房
         local inRoom = put(801, 805, 1, flat) -- 在 N3 的房間裡
+        local inRoom2 = put(802, 805, 1, eave) -- 在 N3 的房間裡（不是平屋頂：靠隔壁那側的檢查守）
+        local rev2 = put(804, 800, 1, eave)    -- U2 外圈的非平片；U2 房間上 (803,800) 是屋頂片
         go(650, 650, 0, 600)
         go(801, 801, 0)
         check(allOff(gap), "夾在兩棟中間：歸屬隔壁自建房、同層接著這棟屋頂片的屋簷也藏")
         check(nbr.on, "夾在兩棟中間：同層也接著隔壁房間上的屋頂片（分不出是誰的）照畫")
         check(lone.on, "夾在兩棟中間：這棟那一側同層沒有屋頂片照畫")
         check(van.on, "夾在兩棟中間：歸屬原版房的欄不碰")
-        check(inRoom.on, "外圈再外一格是隔壁自建房的房間：房間上的屋頂片照畫")
+        check(inRoom.on and inRoom2.on, "外圈再外一格是隔壁自建房的房間：房間上的屋頂片（平的、不平的）照畫")
         check(allOn(body), "夾在兩棟中間：被收起這棟自己的屋頂片不碰（引擎管）")
         go(650, 650, 0, 600)
         check(allOn(gap), "夾在兩棟中間：出屋還原")
         go(807, 801, 0)
-        check(allOn(body) and next(E.pieces()) == nil, "站在隔壁那棟裡：這棟邊上照畫的屋頂片不藏（不在隔壁的屋頂邊挖洞）")
+        check(allOn(body) and rev2.on and next(E.pieces()) == nil,
+            "站在隔壁那棟裡：這棟邊上照畫的屋頂片不藏（不在隔壁的屋頂邊挖洞；不是平屋頂的那片靠這棟房間上的屋頂片認出）")
+        -- 同 E2E eave-play-sp：兩棟房間上 z=1 都是一般樓板；U3（900..903）外擴一圈平屋頂在 x=904（自己的歸屬範圍），
+        -- 屋簷在 x=905（歸屬 N4，906..909）。站 U3 裡屋簷藏；站 N4 裡 U3 的平屋頂那條不藏
+        local dU3 = def(true, { room(rect(900, 900), rect(900, 900)) }, 900, 900, 904, 904)
+        local dN4 = def(true, { room(rect(906, 900), rect(906, 900)) }, 906, 900, 910, 904)
+        local bU3 = { getDef = function() return dU3 end, isEntirelyEmptyOutside = function() return false end }
+        local bN4 = { getDef = function() return dN4 end, isEntirelyEmptyOutside = function() return false end }
+        for x = 900, 903 do for y = 900, 903 do mk(x, y, 0, { bld = bU3 }) end end
+        for x = 906, 909 do for y = 900, 903 do mk(x, y, 0, { bld = bN4 }) end end
+        for x = 899, 904 do for y = 899, 904 do ASSOC[x .. "," .. y] = dU3 end end
+        for x = 905, 910 do for y = 899, 904 do ASSOC[x .. "," .. y] = dN4 end end
+        local ring3, eaves3 = {}, {}
+        for y = 899, 904 do
+            ring3[#ring3 + 1] = put(904, y, 1, flat)
+            eaves3[#eaves3 + 1] = put(905, y, 1, eave)
+        end
+        for y = 900, 903 do put(903, y, 1, plank) put(906, y, 1, plank) end
+        go(650, 650, 0, 600)
+        go(901, 901, 0)
+        check(allOff(eaves3) and allOn(ring3), "兩棟房間上都是一般樓板：站這棟裡，夾縫的屋簷藏、自己外擴一圈的平屋頂不碰")
+        go(650, 650, 0, 600)
+        go(907, 901, 0)
+        check(allOn(ring3) and allOn(eaves3) and next(E.pieces()) == nil,
+            "兩棟房間上都是一般樓板：站隔壁那棟裡，這棟外擴一圈的平屋頂照畫（✗ 3ab128e 整條藏掉，E2E adjShedIn 0/9）")
     end
 
     go(650, 650, 0)
