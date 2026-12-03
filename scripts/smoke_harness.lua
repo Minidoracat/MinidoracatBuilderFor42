@@ -3086,6 +3086,19 @@ local function newKinds()
     square(54, 55, 0)
     square(54, 56, 0, { owner = "e2e_other" })
     check(cur("cur_01_6", 54, 55) == "SAFEHOUSE", "面向 N 的窗簾：南邊窗框那格是別人的安全屋，擋下（窗簾那格不是）")
+    -- 樓上還沒有格子：面向 W 的看東邊那格的窗框，伺服器補出空格子後可能放行，預覽照舊；面向 E 的看本格，兩邊都擋
+    square(53, 57, 1, { flags = { WindowW = true } })
+    local WK = { walk = true }
+    local PW = { preview = true, walk = true }
+    local wP = Check.item(CP, "cur_01_5", 0, { 52, 57, 1 }, PW)
+    local eP = Check.item(CP, "cur_01_4", 0, { 54, 58, 1 }, PW)
+    square(52, 57, 1)
+    square(54, 58, 1)
+    local wS, eS = Check.item(CP, "cur_01_5", 0, { 52, 57, 1 }, WK), Check.item(CP, "cur_01_4", 0, { 54, 58, 1 }, WK)
+    squares["52,57,1"], squares["53,57,1"], squares["54,58,1"] = nil, nil, nil
+    check(wP == nil and wS == nil and eP == "BLOCKED" and eS == "BLOCKED",
+        "窗簾在還沒有格子的那一層：面向 W（東邊那格有窗框）預覽與伺服器都放行；面向 E（看本格）兩邊都 BLOCKED（"
+            .. tostring(wP) .. "／" .. tostring(wS) .. "／" .. tostring(eP) .. "／" .. tostring(eS) .. "）")
     IsoCurtain = { new = function(_, sq, name, north)
         local o = { name = name, north = north, md = {} }
         function o:getModData() return self.md end
@@ -5870,6 +5883,14 @@ print("情境二十六：地面覆蓋照地圖掛在地板上（2026-10-31 交�
     check(onP == nil and onS == nil and upP == "BLOCKED" and upS == "BLOCKED",
         "半格地板：已有地板的格子預覽與伺服器都放行；上一層還沒有格子（沒有地板可掛）兩邊都 BLOCKED（✗ 預覽放行、伺服器才擋；"
             .. tostring(onP) .. "／" .. tostring(onS) .. "／" .. tostring(upP) .. "／" .. tostring(upS) .. "）")
+    -- 只帶 attachedFloor 的（建成獨立物件，不掛在地板上）：伺服器補出的空格子沒有地板也放不下，預覽要同一個碼
+    local dbP = Check.item(Pl, "ov_debris_01_0", 0, { 46, 46, 1 }, PV)
+    square(46, 46, 1)
+    local dbS = Check.item(Pl, "ov_debris_01_0", 0, { 46, 46, 1 })
+    squares["46,46,1"] = nil
+    check(dbP == "BLOCKED" and dbS == "BLOCKED",
+        "要地板的獨立物件在還沒有格子的那一層：預覽與伺服器都 BLOCKED（✗ 預覽放行、伺服器才擋；" .. tostring(dbP) .. "／"
+            .. tostring(dbS) .. "）")
     local hPay = Cost.of("floorOverlay", htS, 1).items
     give(Pl, hPay)
     local hOk = build(Pl, 2617, HT, { 46, 45, 0 })
@@ -12833,6 +12854,13 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
             check(one == nil and nPre == 9 and alone == "DIG_ROOM",
                 "P1 挖一格的 pre：外來房間只查一次（getRoomAt 9 次）；Basement.opens 單獨呼叫照查（DIG_ROOM）（" .. tostring(one)
                 .. " " .. nPre .. " " .. tostring(alone) .. "）")
+            local dk = X0 .. "," .. (Y0 + 5) .. "," .. Z
+            local keepSq = squares[dk]
+            squares[dk] = nil
+            local noSq = Check.item(q, CELL, 0, A[1], { preview = true, walk = true })
+            squares[dk] = keepSq
+            check(noSq == nil, "P1 挖一格：那一格還沒有格子時預覽照樣放行（挖的格子本來就沒有格子，不當成要地板）（"
+                .. tostring(noSq) .. "）")
             local size = Basement.sizeAt and Basement.sizeAt(planned, X0, Y0 + 7)
             check(size == 12, "U8 9 格的塊加上這次拖的 3 格：Basement.sizeAt 回 12（" .. tostring(size) .. "）")
             local lvC, exC = Check.item(q, CELL, 0, { X0, Y0 + 5, 0 }, { preview = true, walk = true })
@@ -41389,7 +41417,7 @@ end)()
         put(609, 605, 1, rp("eh_slope_01_0", 43305, T.WestRoofB)), put(609, 609, 1, rp("roofs_eh_01_4", 43306)),
         put(605, 598, 2, rp("roofs_eh_01_5", 43307)),
     }
-    -- 不碰：高過 chunk 最高層、同層、外圈（引擎藏）、再外一圈、牆、封板、本來就不畫、歸屬另一棟
+    -- 不碰：高過 chunk 最高層、同層、外圈（引擎藏）、再外一圈、牆、封板、本來就不畫、歸屬另一棟（被收起這棟那一側同層沒有屋頂片）
     local KEEP = {
         put(606, 598, 3, rp("roofs_eh_02_0", 43310)), put(601, 598, 0, rp("roofs_eh_02_1", 43311)),
         put(604, 599, 1, rp("roofs_eh_02_2", 43312)), put(603, 597, 1, rp("roofs_eh_02_3", 43313)),
@@ -41487,7 +41515,7 @@ end)()
     check(allOff(BAND) and sets == #BAND and dirtSet() == where(BAND),
         "進自建房（換格同一次 tick）：外圈再外一格四邊、四角、斜片、z2 的屋頂片全關、各標髒那格一次（" .. sets .. "、" .. dirtSet() .. "）")
     check(allOn(KEEP) and not off.on,
-        "不碰：高過 chunk 最高層、同層、外圈（引擎藏）、再外一圈、牆、封板、歸屬另一棟；本來就不畫的照舊不畫、不重設")
+        "不碰：高過 chunk 最高層、同層、外圈（引擎藏）、再外一圈、牆、封板、歸屬另一棟（這棟那一側同層沒有屋頂片）；本來就不畫的照舊不畫、不重設")
     check(assocAsk == 44, "房間切成四塊：接縫不算外圈，只問外圈再外一格那 44 欄的歸屬（" .. assocAsk .. "）")
     local nP = 0
     for _ in pairs(E.pieces()) do nP = nP + 1 end
@@ -41629,6 +41657,46 @@ end)()
     go(650, 650, 0, 600)
     go(603, 603, 0)
     check(allOff(BAND) and from("OnPostRender", "UpperRoofs") == 0, "兩個屋頂選項都關：照藏、樓上的屋頂沒有回呼")
+
+    -- 24. 夾在兩棟中間：U2（800..803）東邊隔 2 格是沒被收起的自建房 N2（806..809），x=805 那一欄歸屬 N2；
+    -- 南邊外圈再外一格（y=805）是 N3 的房間。接著 U2、不接著 N2 房間上屋頂片的才藏；站 N2 裡不碰 U2 的屋頂
+    do
+        local dU2 = def(true, { room(rect(800, 800), rect(800, 800)) }, 800, 800, 804, 804)
+        local dN2 = def(true, { room(rect(806, 800), rect(806, 800)) }, 806, 800, 810, 804)
+        local dN3 = def(true, { room(rect(800, 805), rect(800, 805)) }, 800, 805, 804, 809)
+        local bU2 = { getDef = function() return dU2 end, isEntirelyEmptyOutside = function() return false end }
+        local bN2 = { getDef = function() return dN2 end, isEntirelyEmptyOutside = function() return false end }
+        for x = 800, 803 do for y = 800, 803 do mk(x, y, 0, { bld = bU2 }) end end
+        for x = 806, 809 do for y = 800, 803 do mk(x, y, 0, { bld = bN2 }) end end
+        for x = 799, 804 do for y = 799, 804 do ASSOC[x .. "," .. y] = dU2 end end
+        for x = 805, 810 do for y = 799, 804 do ASSOC[x .. "," .. y] = dN2 end end
+        for x = 799, 804 do ASSOC[x .. ",805"] = dN3 end
+        ASSOC["805,798"] = dV
+        local flat = rp("roofs_gap_01_0", 43330, nil, { "solidfloor" })
+        local eave = rp("roofs_gap_01_1", 43331)
+        local plank = rp("floors_gap_01_0", 43332, nil, { "solidfloor" })
+        local body = { put(803, 800, 1, flat), put(803, 801, 1, flat), put(804, 799, 1, flat), put(804, 800, 1, flat),
+            put(804, 801, 1, flat), put(801, 804, 1, flat) }
+        put(806, 800, 1, plank) -- N2 這一段的樓板是一般地板
+        put(806, 802, 1, flat)  -- N2 這一段是屋頂片
+        local gap = { put(805, 800, 1, eave), put(805, 801, 1, eave) }
+        local nbr = put(805, 802, 1, eave)    -- 接著 N2 房間上的屋頂片
+        local lone = put(805, 803, 1, eave)   -- U2 那一側同層沒有屋頂片
+        local van = put(805, 798, 1, eave)    -- 歸屬原版房
+        local inRoom = put(801, 805, 1, flat) -- 在 N3 的房間裡
+        go(650, 650, 0, 600)
+        go(801, 801, 0)
+        check(allOff(gap), "夾在兩棟中間：歸屬隔壁自建房、同層接著這棟屋頂片的屋簷也藏")
+        check(nbr.on, "夾在兩棟中間：同層也接著隔壁房間上的屋頂片（分不出是誰的）照畫")
+        check(lone.on, "夾在兩棟中間：這棟那一側同層沒有屋頂片照畫")
+        check(van.on, "夾在兩棟中間：歸屬原版房的欄不碰")
+        check(inRoom.on, "外圈再外一格是隔壁自建房的房間：房間上的屋頂片照畫")
+        check(allOn(body), "夾在兩棟中間：被收起這棟自己的屋頂片不碰（引擎管）")
+        go(650, 650, 0, 600)
+        check(allOn(gap), "夾在兩棟中間：出屋還原")
+        go(807, 801, 0)
+        check(allOn(body) and next(E.pieces()) == nil, "站在隔壁那棟裡：這棟邊上照畫的屋頂片不藏（不在隔壁的屋頂邊挖洞）")
+    end
 
     go(650, 650, 0)
     Events.OnTick.Remove(tick)

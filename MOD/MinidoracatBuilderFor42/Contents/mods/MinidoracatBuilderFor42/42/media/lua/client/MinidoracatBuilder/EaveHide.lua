@@ -1,7 +1,8 @@
 -- 屋簷補藏（常駐、沒有選項；issue #20）：站在自建房裡時，引擎只藏歸屬被收起建築的格（房間矩形四邊各多 1 格，
 -- FBORenderCutaways.java:801-837、IsoMetaChunk.java:312-329）。地圖房子另有 emptyoutside 房間把範圍推到屋簷外
 -- （IsoMetaGrid.java:2308），自建房（WorldRegionToMetaGrid.java:238,258）沒有，外圈再外一格的屋簷飾件就懸在半空照畫。
--- 這裡替被收起的自建房補上那一圈：比玩家高、不歸屬任何建築的欄上的屋頂片（RS.piece，同樓上的屋頂）setDoRender(false)
+-- 這裡替被收起的自建房補上那一圈：比玩家高、不歸屬任何建築的欄（歸屬隔壁沒被收起的自建房的欄另看 reaches）上的屋頂片
+-- （RS.piece，同樓上的屋頂）setDoRender(false)
 -- 並標髒那格（FBORenderCell.java:1696-1697 不畫 doRender 為 false 的物件；doRender 不存檔，IsoObject.java:2161 reset 設回 true），
 -- 不收起就還原。收起名單用樓上的屋頂的下限模型（UR.collapsed）：引擎因其他關注點收起、這裡沒認出時照畫（等於原版）。
 -- OnTick 在世界更新之後、繪製之前，換格那一幀就藏；檔案載入時註冊，排在 RoofShow 換替身的 frame 前面，讀到的是原型別。
@@ -18,7 +19,8 @@ local EVERY = 500 -- 站著不動、在車上時多久重掃一次（ms）：建
 local want, hid = {}, {}
 local at, lx, ly, lz = 0, nil, nil, nil
 
--- 被收起的自建房，每個房間矩形歸屬範圍外那一圈（含四角）裡不歸屬任何建築的欄，x, y 成對。
+-- 被收起的自建房，每個房間矩形歸屬範圍外那一圈（含四角）裡不歸屬地圖房子的欄：x, y, 歸屬的自建房（沒有是 false）三個一組；
+-- 另回 own（被收起的歸屬範圍）。歸屬自建房的那棟一定沒被收起：被收起的自建房歸屬範圍都在 own
 -- 自建房的房間照 8×8 chunk 切成好幾塊，接縫兩邊互為歸屬範圍：先把每塊的歸屬範圍記進 own，在裡面的不問引擎
 local function ring(defs, mg)
     local q, own, seen, cols = {}, {}, {}, {}
@@ -42,7 +44,8 @@ local function ring(defs, mg)
         local k = x * 100000 + y
         if own[k] or seen[k] then return end
         seen[k] = true
-        if not mg:getAssociatedBuildingAt(x, y) then cols[#cols + 1], cols[#cols + 2] = x, y end
+        local b = mg:getAssociatedBuildingAt(x, y)
+        if not b or b:isUserDefined() then cols[#cols + 1], cols[#cols + 2], cols[#cols + 3] = x, y, b or false end
     end
     -- shortcut: 只補 1 格，外擴 2 格以上的回報出現再定圈數
     for i = 1, #q, 4 do
@@ -56,7 +59,42 @@ local function ring(defs, mg)
             put(x2, y)
         end
     end
-    return cols
+    return cols, own
+end
+
+-- 這格有沒有屋頂片（RS.piece 認得、不是封板）
+local function roofed(sq, RS)
+    if not sq then return false end
+    local objs = sq:getObjects()
+    for k = 0, objs:size() - 1 do
+        local o = objs:get(k)
+        local spr = o:getSprite()
+        if spr and RS.piece(spr) and not o:isFascia() then return true end
+    end
+    return false
+end
+
+-- 夾在兩棟中間的欄（歸屬隔壁沒被收起的自建房 b）：同一層接著被收起那棟歸屬範圍邊上的屋頂片、又不接著 b 房間上的屋頂片
+-- 才藏。分不出是誰的（兩邊都接著）照畫，不在隔壁照畫的屋頂邊挖洞；欄在 b 的房間裡時最近的那欄就是自己，一定照畫
+local function reaches(cell, RS, own, b, x, y, z)
+    local rooms = b:getRooms()
+    for i = 0, rooms:size() - 1 do
+        local rects = rooms:get(i):getRects()
+        for j = 0, rects:size() - 1 do
+            local r = rects:get(j)
+            local x1, y1, x2, y2 = r:getX(), r:getY(), r:getX2() - 1, r:getY2() - 1
+            if x >= x1 - 1 and x <= x2 + 1 and y >= y1 - 1 and y <= y2 + 1 then
+                local cx, cy = math.max(x1, math.min(x, x2)), math.max(y1, math.min(y, y2))
+                if roofed(cell:getGridSquare(cx, cy, z), RS) then return false end
+            end
+        end
+    end
+    for dx = -1, 1 do
+        for dy = -1, 1 do
+            if own[(x + dx) * 100000 + y + dy] and roofed(cell:getGridSquare(x + dx, y + dy, z), RS) then return true end
+        end
+    end
+    return false
 end
 
 -- 照 w（這次該藏的片）藏或還原：以物件現在的 doRender 為準。本來就不畫的不碰、不記；
@@ -98,14 +136,14 @@ local function scan(x, y, z)
         return
     end
     local cell = getCell()
-    local cols = ring(UR.collapsed(x, y, z), getWorld():getMetaGrid())
-    for i = 1, #cols, 2 do
-        local bx, by = cols[i], cols[i + 1]
+    local cols, own = ring(UR.collapsed(x, y, z), getWorld():getMetaGrid())
+    for i = 1, #cols, 3 do
+        local bx, by, b = cols[i], cols[i + 1], cols[i + 2]
         local ch = cell:getChunkForGridSquare(bx, by, 0)
         -- 屋簷可能懸空（下面幾層沒有格子），所以照這欄所在 chunk 的最高層往上找（IsoChunk.java:3109；chunk 沒載入回 nil）
         for zz = z + 1, ch and ch:getMaxLevel() or z do
             local sq = cell:getGridSquare(bx, by, zz)
-            if sq then
+            if sq and (not b or (roofed(sq, RS) and reaches(cell, RS, own, b, bx, by, zz))) then
                 local objs = sq:getObjects()
                 for k = 0, objs:size() - 1 do
                     local o = objs:get(k)
