@@ -14,11 +14,12 @@ require "MinidoracatBuilder/Entry"
 require "MinidoracatBuilder/Check"
 require "MinidoracatBuilder/Cost"
 require "MinidoracatBuilder/Materials"
+require "MinidoracatBuilder/Place"
 
 local B = MinidoracatBuilder
 local PlanCheck = B.PlanCheck or {}
 B.PlanCheck = PlanCheck
-local Entry, Check, Cost, Materials = B.Entry, B.Check, B.Cost, B.Materials
+local Entry, Check, Cost, Materials, Place = B.Entry, B.Check, B.Cost, B.Materials, B.Place
 
 local LOG = "[MinidoracatBuilderFor42] "
 PlanCheck.BUDGET_MS = 2     -- 每幀最多花幾毫秒
@@ -33,7 +34,7 @@ PlanCheck.STALE_MS = 5000
 -- 隔 STALE_MS 重查的細節碼（見檔頭）。缺料、缺工具、技能不夠等材料摘要變了重排；SAME_TILE 這類看同一格的物件數；
 -- INTERNAL（判斷本身出錯）不重查：每次都會再印一行 log
 local STALE = { BLOCKED = true, SAFEHOUSE = true, OUTSIDE_SAFEHOUSE = true, PERM_DENIED = true, NOT_EMPTY = true,
-    NO_UPPER = true }
+    NO_UPPER = true, NO_SURFACE = true }
 local MAX_BUCKET = 255
 local SHORT = { NO_MATERIAL = true, NO_TOOL = true }
 local FAR = { TOO_FAR = true, NOT_LOADED = true }
@@ -49,6 +50,7 @@ PlanCheck.WAIT_MS = 100 -- 「在等旁邊」的名單最多多久重算一次
 --   ver＝片的狀態變過幾次, wait, wVer, wAt＝waiting 的名單與算的時候, rq＝還沒排完的重排請求（見 requeue） }
 local cur
 local canonMemo, itemMemo, cellsMemo, memoDigest = {}, {}, {}, nil
+local supPlan, supRev, supMap = nil, nil, nil
 
 -- 自己能不能蓋只給管理員的（同 Policy.locked）；只有連線的客戶端要問角色，單機一律能
 local function isAdmin() return not isClient() or B.Policy.isAdmin(getSpecificPlayer(0)) end
@@ -58,6 +60,7 @@ local function syncMemo()
     local dg = Entry.digest() .. (isAdmin() and "|admin" or "")
     if dg ~= memoDigest then
         canonMemo, itemMemo, cellsMemo, PlanCheck.costMemo, memoDigest = {}, {}, {}, {}, dg
+        supPlan, supRev, supMap = nil, nil, nil
     end
 end
 
@@ -194,7 +197,7 @@ local function rampBuilt(cell, offs, x, y, z)
 end
 
 -- 這一片蓋好了沒（看世界，不看紀錄）
-local function built(id, x, y, z, d, w, sq)
+local function built(id, x, y, z, d, w, sq, needTop)
     local cell = getCell()
     if isRecipe(id) then
         -- 照這一面第一格有圖的（Recipes.tile，可能不在錨點那格）：換了面的配方片不算蓋好；物件數也看這格（回 dx, dy）。
@@ -242,6 +245,20 @@ local function built(id, x, y, z, d, w, sq)
     if Entry.rampSet(spr) then
         local ok = rampBuilt(cell, offs, x, y, z)
         return ok, 0, 0, ok
+    end
+    if needTop then -- 要墊在檯面上的：同格有同款、而且墊在另一件檯面上才算（落地的同款不算）
+        if not sq then return false end
+        local want = spr:getName()
+        local objects = sq:getObjects()
+        for i = 0, objects:size() - 1 do
+            local o = objects:get(i)
+            if not instanceof(o, "IsoWorldInventoryObject") then
+                local s = o:getSprite()
+                local n = s and s:getName()
+                if n and (n == want or canon(n) == want) and Place.onTable(sq, o) then return true end
+            end
+        end
+        return false
     end
     return hasTile(sq, spr:getName())
 end
@@ -296,6 +313,7 @@ local function waiting()
         end
         return v
     end
+    local deps
     for i = 1, cur.n do
         local p = cur.list[i]
         local r = rec[p]
@@ -308,6 +326,21 @@ local function waiting()
                     todo[n] = p
                     break
                 end
+            end
+        elseif r.s == "blocked" and r.c == "NO_SURFACE" and r.needTop and r.sup then
+            local sr = rec[r.sup]
+            if sr and live(sr) then
+                wait[p] = true
+                n = n + 1
+                todo[n] = p
+            elseif sr then
+                deps = deps or {}
+                local d = deps[r.sup]
+                if not d then
+                    d = {}
+                    deps[r.sup] = d
+                end
+                d[#d + 1] = p
             end
         end
     end
@@ -330,6 +363,17 @@ local function waiting()
                 end
             end
         end
+        local ds = deps and deps[p]
+        if ds then
+            for j = 1, #ds do
+                local q = ds[j]
+                if not wait[q] then
+                    wait[q] = true
+                    n = n + 1
+                    todo[n] = q
+                end
+            end
+        end
         i = i + 1
     end
     cur.wait = wait
@@ -344,7 +388,7 @@ function PlanCheck.state(piece)
     if not (M and M.plan and M.plan() == cur.plan) then return nil end
     local id, x, y, z, d, o, w = PlanCheck.resolve(piece)
     if id ~= r.id or x ~= r.x or y ~= r.y or z ~= r.z or d ~= r.d or o ~= r.o or w ~= r.w then return nil end
-    if r.c == "BLOCKED" and waiting()[piece] then return r.s, "WAIT" end
+    if (r.c == "BLOCKED" or (r.c == "NO_SURFACE" and r.needTop)) and waiting()[piece] then return r.s, "WAIT" end
     return r.s, r.c
 end
 
@@ -417,8 +461,15 @@ end
 
 local function wantSync(r, p)
     local it = cur.plan.items[p.it]
-    return not it or r.id ~= it.id or r.x ~= p.x + cur.ox or r.y ~= p.y + cur.oy or r.z ~= p.z + cur.oz or r.d ~= p.d
-        or r.o ~= p.o or r.w ~= p.w
+    if not it or r.id ~= it.id or r.x ~= p.x + cur.ox or r.y ~= p.y + cur.oy or r.z ~= p.z + cur.oz or r.d ~= p.d
+        or r.o ~= p.o or r.w ~= p.w then
+        return true
+    end
+    if r.o == 2 then
+        local nt, _, sup = PlanCheck.needsTop(cur.plan, p)
+        if (r.needTop == true) ~= (nt == true) or (nt and r.sup ~= sup) then return true end
+    end
+    return false
 end
 
 local function visit(scan, key, want, p)
@@ -493,9 +544,132 @@ local function drain(stop)
     end
 end
 
+-- 這一片（照它的朝向 d）佔地裡哪些格是檯面（IsTable 且數值 Surface > 0）：
+-- 回 { { dx, dy, dz, surf }, ... } 或 nil；第二個回傳＝這片本身適不適用模式 2（不適用時不會等別片，無互等問題）
+local function pieceSurfaces(plan, q)
+    local it = plan.items[q.it]
+    local id = it and it.id
+    if type(id) ~= "string" then return nil, false end
+    local surfs
+    if isRecipe(id) then
+        local R = recipesOf()
+        if R then
+            local parts = R.parts and R.parts(id, q.d)
+            if parts then
+                for i = 1, #parts do
+                    local c = parts[i]
+                    local ps = c[4] and Entry.sprite(c[4])
+                    local props = ps and ps:getProperties()
+                    local surf = props and props:has("IsTable") and tonumber(props:get("Surface"))
+                    if surf and surf > 0 then
+                        surfs = surfs or {}
+                        surfs[#surfs + 1] = { c[1], c[2], c[3] or 0, surf }
+                    end
+                end
+            elseif R.tile then
+                local want, dx, dy = R.tile(id, q.d)
+                local ps = want and Entry.sprite(want)
+                local props = ps and ps:getProperties()
+                local surf = props and props:has("IsTable") and tonumber(props:get("Surface"))
+                if surf and surf > 0 then surfs = { { dx or 0, dy or 0, 0, surf } } end
+            end
+        end
+        return surfs, false
+    end
+    local entry = Entry.resolve(id)
+    local spr = entry and Entry.face(entry, q.d)
+    if not entry then
+        -- 這裡關掉了也照圖認檯面：藍圖指定了支撐片，上面那片照樣帶 needTop（支撐片蓋不了、不是 live，所以不等也不落地）。
+        -- shortcut: 只認單格的圖（照原圖，不管朝向）；關掉的多格桌子的佔地要 Entry.face 重算，它照 resolve 擋關掉的面，
+        -- 有人回報關掉的多格桌子上的片被蓋到地上時再補
+        local s = Entry.sprite(id)
+        local kind = s and not s:getSpriteGrid() and Entry.standalone(s, id)
+        if kind then entry, spr = { name = id, spr = s, kind = kind }, s end
+    end
+    if not spr then return nil, false end
+    local offs = cellsOf(spr)
+    for i = 1, #offs do
+        local c = offs[i]
+        local ps = c[4]
+        local props = ps and ps:getProperties()
+        local surf = props and props:has("IsTable") and tonumber(props:get("Surface"))
+        if surf and surf > 0 then
+            surfs = surfs or {}
+            surfs[#surfs + 1] = { c[1], c[2], c[3] or 0, surf }
+        end
+    end
+    return surfs, Place.topApplies(entry.kind, spr) == true
+end
+
+-- 整張藍圖的檯面覆蓋索引：Place.key(x, y, z) → { nonTop, nonTopP, topSurf, topKey, topP }。
+-- 只有真的遇到 o == 2 的片才建，照 (plan, plan.rev, memoDigest) 快取：同幀多片與跨幀重畫都是 O(1)
+local function supportMap(plan)
+    syncMemo()
+    if supPlan == plan and supRev == plan.rev then return supMap end
+    local map, seen = {}, {}
+    B.Plan.each(plan, function(q)
+        local sk = q.it * 8 + (q.d or 0)
+        local rec = seen[sk]
+        if rec == nil then
+            local surfs, applies = pieceSurfaces(plan, q)
+            rec = surfs and { surfs, applies, plan.items[q.it].id .. "\t" .. (q.d or 0) } or false
+            seen[sk] = rec
+        end
+        if not rec then return end
+        local surfs, applies, key = rec[1], rec[2], rec[3]
+        -- 非 o=2，或本身不適用模式 2（例：多格桌子）的支撐片不會等檯面、不會互等
+        local free = q.o ~= 2 or not applies
+        for i = 1, #surfs do
+            local c = surfs[i]
+            local k = Place.key(q.x + c[1], q.y + c[2], q.z + c[3])
+            local info = map[k]
+            if not info then
+                info = {}
+                map[k] = info
+            end
+            if free then
+                if not info.nonTop then info.nonTop, info.nonTopP = c[4], q end
+            elseif not info.topP or key < info.topKey
+                or (key == info.topKey and (q._i or 0) < (info.topP._i or 0)) then
+                -- 同格幾片都是要墊的檯面：照圖名與朝向挑一片不等（分享碼、存檔往返不變；加入順序 _i 只在同款同向時分先後）
+                info.topSurf, info.topKey, info.topP = c[4], key, q
+            end
+        end
+    end)
+    supPlan, supRev, supMap = plan, plan.rev, map
+    return map
+end
+
+-- 同格有不必等的支撐片就等它；只有要墊的檯面時，除了挑出的那片，其他（含不是檯面的片）都等它
+local function topNeed(info, piece)
+    if not info then return false end
+    if info.nonTop then return true, info.nonTop, info.nonTopP end
+    if info.topP and info.topP ~= piece then return true, info.topSurf, info.topP end
+    return false
+end
+
+-- 這一片是不是一定要墊在檯面上：o == 2、Place.topApplies 成立，而且藍圖有另一片支撐片
+-- （同格或佔地 Entry.cells 蓋到這格；圖有 IsTable 且數值 Surface > 0；不互等）。
+-- 成立回 true, 支撐片 Surface, 支撐片；否則回 false。選用的第三個參數＝PlanCheck.supports(plan) 先取好的索引
+function PlanCheck.needsTop(plan, piece, ...)
+    local map = ...
+    if not (plan and piece and piece.o == 2) then return false end
+    local it = plan.items[piece.it]
+    local id = it and it.id
+    if type(id) ~= "string" or isRecipe(id) then return false end
+    local entry = Entry.resolve(id)
+    local spr = entry and Entry.face(entry, piece.d)
+    if not (spr and Place.topApplies(entry.kind, spr)) then return false end
+    return topNeed((map or supportMap(plan))[Place.key(piece.x, piece.y, piece.z)], piece)
+end
+
+-- 檯面覆蓋索引（PlanGhost 一幀取一次）與「已知這片 o=2、適用模式 2」時只查索引的 needsTop
+function PlanCheck.supports(plan) return supportMap(plan) end
+function PlanCheck.supportAt(map, piece) return topNeed(map[Place.key(piece.x, piece.y, piece.z)], piece) end
+
 -- ===== 算一片 =====
 
-local function judge(player, r, sq)
+local function judge(player, r, sq, needTop)
     local id, x, y, z, d = r.id, r.x, r.y, r.z, r.d
     local ist, icode = PlanCheck.item(id)
     if ist ~= "ok" then return ist, icode end
@@ -522,7 +696,11 @@ local function judge(player, r, sq)
     -- 車庫門比這裡一次能蓋的寬（伺服器 Server.intent 照 max(2, MaxCellsPerDrag) 擋，回 BAD_REQUEST）：說清楚是太寬
     if r.w and r.w > math.max(2, Check.setting("MaxCellsPerDrag", 32)) then return "blocked", "DOOR_WIDE" end
     local a = { x, y, z, d, r.w }
-    local code = Check.item(player, id, d, a, { preview = true, walk = true, summary = cur.S, overlap = r.o == 1 })
+    local code = Check.item(player, id, d, a, {
+        preview = true, walk = true, summary = cur.S,
+        overlap = r.o == 2 and 2 or r.o == 1,
+        needTop = needTop or nil,
+    })
     if code == nil then return "ok", nil end
     if SHORT[code] then return "short", code end
     if FAR[code] then return "far", code end
@@ -544,7 +722,10 @@ local function evaluate(player, p, r)
         return
     end
     local sq = cell:getGridSquare(x, y, z)
-    local ok, done, dx, dy, group = pcall(built, id, x, y, z, d, w, sq)
+    local needTop, _, sup = PlanCheck.needsTop(cur.plan, p)
+    needTop = needTop == true
+    r.needTop, r.sup = needTop, needTop and sup or nil
+    local ok, done, dx, dy, group = pcall(built, id, x, y, z, d, w, sq, needTop)
     -- 物件數看 built 查圖的那一格（配方片第一格有圖的可能不在錨點）：那一件被拆掉時 sweep 才看得出來
     r.wx, r.wy = ok and dx or 0, ok and dy or 0
     r.sig = sigOf((r.wx == 0 and r.wy == 0) and sq or cell:getGridSquare(x + r.wx, y + r.wy, z))
@@ -554,7 +735,7 @@ local function evaluate(player, p, r)
         r.s, r.c = "done", nil
         return
     end
-    local fine, s, c = pcall(judge, player, r, sq)
+    local fine, s, c = pcall(judge, player, r, sq, needTop)
     if not fine then
         print(LOG .. "plan check failed e=" .. tostring(id) .. ": " .. tostring(s))
         s, c = "blocked", "INTERNAL"
@@ -697,6 +878,7 @@ end
 function PlanCheck.reset()
     cur = nil
     memoDigest = nil
+    supPlan, supRev, supMap = nil, nil, nil
 end
 
 -- 還有片在重排或待算。只給 Runner 用：重排中的片 state 照樣回舊狀態（虛影不閃），挑不到片時要分得出是真的沒有、

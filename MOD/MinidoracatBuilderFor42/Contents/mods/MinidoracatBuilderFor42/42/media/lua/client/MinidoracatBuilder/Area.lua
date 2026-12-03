@@ -12,88 +12,170 @@ require "MinidoracatBuilder/Client"
 local B = MinidoracatBuilder
 local Area = B.Area or {}
 B.Area = Area
-local Entry, Dismantle = B.Entry, B.Dismantle
+local Entry, Dismantle, Check = B.Entry, B.Dismantle, B.Check
 local Names, Messages, Client = B.Names, B.Messages, B.Client
 
 local LOG = "[MinidoracatBuilderFor42] "
 local PAD, GAP = 8, 6
 -- 一區拆除的預覽不再照時間過期：同一個範圍、世界戳記（Area.stamp）沒變就回同一份（游標拖曳中停住才問、按住不動每秒問一次）
 
--- 拆的順序（設計稿）：先拆掛在上面的，再拆家具、牆，最後拆屋頂、地板（水面跟地板一起填平）；同一順位由上層往下。
+-- 拆的順序（設計稿）：先拆掛在上面的，再拆家具、窗、牆，最後拆屋頂、地板（水面跟地板一起填平）；同一順位由上層往下。
 -- 二樓地板上有東西時不給拆（FLOOR_IN_USE），照這個順序拆到它時上面已經空了：預覽把同一批排在前面、本工具會拆的那幾件
--- 當作已經拆掉（Area.collect 的 gone），地板記下靠哪幾件（t.needs），那幾件沒勾或沒送就照舊擋（live）。原版拆解（scrap）的
+-- 當作已經拆掉（Area.collect 的 gone），地板記下靠哪幾件（t.needs），那幾件沒勾或沒送就照舊擋（live）。原版拆解（scrap／s）的
 -- 不算：原版把零件掉在那件的格子上（ISMoveableSpriteProps:spawnScrapItems），地板照舊 FLOOR_IN_USE。表外的種類算 2
 local ORDER = {
     floorOverlay = 1, wallOverlay = 1, wallObject = 1, windowObject = 1, attached = 1, overlay = 1,
-    furniture = 2, container = 2, solid = 2, light = 2,
+    furniture = 2, container = 2, solid = 2, light = 2, window = 2, curtain = 2,
     wall = 3, fence = 3, post = 3, doorFrame = 3, windowFrame = 3,
     stairs = 4, ramp = 4, roof = 5, floor = 6, water = 6,
 }
 Area.ORDER = ORDER
 
--- 本 MOD 蓋的這件怎麼拆（照 Cost.refund）：回 route, kind 或 nil（地圖原有的、原版蓋的不碰）。
---   builder＝本工具拆（Dismantle.kindOf）；scrap＝原版拆解；pickup＝能搬，要原版撿起；none＝只能大錘砸；sheet＝原版移除窗簾。
--- 門、窗簾是 IsoDoor／IsoCurtain（Place.build），不是 Dismantle.ours 認的物件，照 builderEntry 記號認：只拿來列在選單與
--- 面板上（說明該用原版哪個動作），不拆，記號被改了也沒關係。memo 見 Dismantle.classOf
+-- 本件怎麼拆：回 route, kind, ours。
+--   第一區（ours = true）：builder＝本工具拆；scrap＝本 MOD 蓋的、走原版拆解；pickup＝能搬（本 MOD 蓋的）。
+--   第二區（ours = false，有傳 player 時才掃）：s＝原版拆解／拆卸；h＝大鎚（含自由建造蓋的單扇門、窗、窗簾）；pickup＝能搬。
+--   不傳 player（Menu.targets、Queue.undoLast）只認本 MOD 蓋的物件，回傳與舊版相同。oursOnly＝true：有 player 也只收第一區
+--   （游標預覽照面板預設不勾第二區、上一層只收屋頂，不必做原版分類）
 function Area.route(obj, ...)
-    local memo = ...
+    local memo, player, cur, oursOnly = ...
     local kind = Dismantle.kindOf(obj, memo)
-    if kind then return "builder", kind end
-    if not (Dismantle.ours(obj) or ((instanceof(obj, "IsoDoor") or instanceof(obj, "IsoCurtain"))
-        and obj:hasModData() and obj:getModData().builderEntry)) then
+    if kind then return "builder", kind, true end
+    local oursMod = Dismantle.ours(obj) or ((instanceof(obj, "IsoDoor") or instanceof(obj, "IsoCurtain"))
+        and obj:hasModData() and obj:getModData().builderEntry)
+    if oursMod then
+        local spr = obj:getSprite()
+        if not spr then return nil end
+        local k, refund = Dismantle.classOf(spr, memo)
+        if not k then return nil end
+        if not player then return refund, k end
+        if refund == "scrap" or refund == "pickup" then return refund, k, true end
+        if oursOnly then return nil end
+    elseif not player or oursOnly then
         return nil
     end
+    local v = Dismantle.vanilla(obj, memo)
+    if not v then return nil end
+    if v == "h" and ISDestroyCursor then
+        local c = cur or setmetatable({ dismantle = false, player = player:getPlayerNum() }, { __index = ISDestroyCursor })
+        if not c:canDestroy(obj) then return nil end
+    end
     local spr = obj:getSprite()
-    if not spr then return nil end
-    local k, refund = Dismantle.classOf(spr, memo)
-    if not k then return nil end
-    return refund, k
+    local k = spr and Dismantle.classOf(spr, memo) or nil
+    return v, k, false
 end
 
--- sq 上本 MOD 蓋的每一件 → out：{ obj 或 overlay, kind, route, name＝sprite 名稱, plan（builder 才有） }。
--- 同一件（多格、樓梯三片）只收一次（seen）。roof＝true：正上方那層，只收本工具拆的屋頂與封頂（Entry.SEAL；z >= 1，
--- 地板分支只查 STAIRS_TOP／FLOOR_IN_USE，不看人）。memo 見 Dismantle.classOf
+local function markGroup(seen, list)
+    for _, p in ipairs(list or {}) do seen[p] = true end
+end
+
+-- sq 上可拆的每一件 → out：{ obj 或 overlay, kind, route, ours, name＝sprite 名稱, plan（builder 才有） }。
+-- 同一件只收一次（seen）：本工具拆的照 plan.remove；其他照原版動作會一起移除的（Dismantle.vanillaGroup：多格整組、
+-- 樓梯三片與頂端平台，大鎚另加雙開門、車庫門、墳墓；原版拆解的雙開門另一對門片照樣列）。大鎚路線的角落牆展開成兩項。
+-- roof＝true：正上方那層，只收本工具拆的屋頂與封頂（Entry.SEAL；z >= 1）。memo 見 Dismantle.classOf；oursOnly 見 Area.route
 function Area.scan(sq, seen, out, roof, ...)
-    local memo = ...
+    local memo, player, cur, oursOnly = ...
     if not sq then return end
     local objects = sq:getObjects()
     for i = 0, objects:size() - 1 do
         local o = objects:get(i)
         if not seen[o] then
-            local route, kind = Area.route(o, memo)
+            local route, kind, ours = Area.route(o, memo, player, cur, oursOnly or roof)
+            if ours == nil then ours = (route == "builder" or route == "scrap") end
             if route and (not roof or (route == "builder"
                 and (kind == "roof" or o:getSprite():getName() == Entry.SEAL))) then
-                local t = { obj = o, kind = kind, route = route, name = o:getSprite():getName() }
+                local spr = o:getSprite()
+                local name = spr:getName()
+                local t = { obj = o, kind = kind, route = route, ours = ours, name = name }
                 if route == "builder" then
                     t.plan = Dismantle.plan(o, kind)
-                    for _, p in ipairs(t.plan.remove) do seen[p] = true end
+                    markGroup(seen, t.plan.remove)
                 else
-                    local grid = o:getSpriteGridObjectsIncludingSelf(ArrayList.new())
-                    for j = 0, grid:size() - 1 do seen[grid:get(j)] = true end
+                    markGroup(seen, Dismantle.vanillaGroup(o, route))
                 end
                 seen[o] = true
                 out[#out + 1] = t
+                if route == "h" then
+                    -- 角落牆展開成北、西兩面兩項；地下室有一面鄰虛空時只砸另一面（Server 選邊），不展開
+                    local props = spr:getProperties()
+                    local west = props and props:has("CornerNorthWall") and props:get("CornerWestWall")
+                    if type(west) == "string" and west ~= "" then
+                        local n, w = Dismantle.cornerSides(o)
+                        if n and w then
+                            out[#out + 1] = { obj = o, kind = kind, route = "h", ours = false, name = west, corner2 = true }
+                        end
+                    end
+                end
             end
         end
     end
     if roof then return end
     for _, ov in ipairs(Dismantle.overlays(sq)) do
-        out[#out + 1] = { overlay = ov, kind = ov.kind, route = "builder", plan = Dismantle.overlayPlan(ov),
-            name = ov.name }
+        out[#out + 1] = { overlay = ov, kind = ov.kind, route = "builder", ours = true,
+            plan = Dismantle.overlayPlan(ov), name = ov.name }
     end
 end
 
--- 原版拆解現在能不能拆（同 ISDisassembleMenu.createMenu／disassemble：多格的要整組在，canScrapObject 照原版工具、
--- 容器、門窗、樓梯頂查）。回 nil 或碼：NOT_EMPTY（容器不空）、NO_TOOL（缺原版拆解的工具）、SCRAP（其他原因）
+-- 原版拆解／拆卸現在能不能拆（多格整組、安全屋 MOVE、canScrapObject、Thumpable 空容器與鋸子螺絲起子）。
+-- 整組查不全（Dismantle.vanillaGroup 的第二個回傳值）回 INTERNAL：伺服器也會拒絕。回 nil 或碼, extra
 local function scrapCode(player, o)
-    local props = ISMoveableSpriteProps.fromObject(o)
+    local props = ISMoveableSpriteProps and ISMoveableSpriteProps.fromObject(o)
     if not props then return "SCRAP" end
     if props.isMultiSprite and not props:getSpriteGridInfo(o:getSquare(), true) then return "SCRAP" end
+    local group, failed = Dismantle.vanillaGroup(o, "s")
+    if failed then return "INTERNAL" end
+    for _, g in ipairs(group) do
+        for _, c in ipairs(Dismantle.edgeSquares(g)) do
+            local sh = Check.safehouse(player, c, true, "dismantle", "MOVE")
+            if sh then return sh, { x = c.x, y = c.y, z = c.z } end
+        end
+    end
     local res = props:canScrapObject(player)
-    if res.canScrap then return nil end
-    if res.containerFull then return "NOT_EMPTY" end
-    if res.haveTool == false or res.haveTool2 == false then return "NO_TOOL" end
-    return "SCRAP"
+    if not res.canScrap then
+        if res.containerFull then return "NOT_EMPTY" end
+        if res.haveTool == false or res.haveTool2 == false then
+            return "NO_TOOL", { tools = Dismantle.missingScrapTools(player, props, res) }
+        end
+        return "SCRAP"
+    end
+    if props.scrapThumpable then
+        if not o:isObjectNoContainerOrEmpty() then return "NOT_EMPTY" end
+        local movCheat = (ISMoveableDefinitions and ISMoveableDefinitions.cheat)
+            or (player.isMovablesCheat and player:isMovablesCheat())
+        if not movCheat then
+            local miss = B.Materials.missingTools(player, { "SAW", "SCREWDRIVER" })
+            if miss then return "NO_TOOL", { tools = miss } end
+        end
+    end
+    return nil
+end
+
+-- 大鎚路線現在能不能砸（AllowDestructionBySledgehammer、SledgehammerOnlyInSafehouse、安全屋 BUILD、主手／背包大鎚）。
+-- 安全屋照原版動作會一起砸掉的每一件查（Dismantle.vanillaGroup，同 Server 的 vanillaOne；查不全回 INTERNAL）。回 nil 或碼, extra
+local function smashCode(player, o)
+    if isClient() and getServerOptions and not getServerOptions():getBoolean("AllowDestructionBySledgehammer") then
+        return "SMASH_OFF"
+    end
+    local group, failed = Dismantle.vanillaGroup(o, "h")
+    if failed then return "INTERNAL" end
+    local isAdmin = B.Policy and B.Policy.isAdmin
+    if isClient() and getServerOptions and getServerOptions():getBoolean("SledgehammerOnlyInSafehouse")
+        and not (isAdmin and isAdmin(player)) then
+        for _, g in ipairs(group) do
+            local safe = SafeHouse.isSafeHouse(g:getSquare(), nil, false)
+            if not (safe and safe:playerAllowed(player)) then return "SMASH_SAFEHOUSE" end
+        end
+    end
+    for _, g in ipairs(group) do
+        for _, c in ipairs(Dismantle.edgeSquares(g)) do
+            local sh = Check.safehouse(player, c, true, "dismantle", "BUILD")
+            if sh then return sh, { x = c.x, y = c.y, z = c.z } end
+        end
+    end
+    -- 作弊照原版 ISDestroyStuffAction:complete 認的 isBuildCheat（單機的 ISBuildMenu.cheat 原版不認）
+    if not player:isBuildCheat() then
+        if not Dismantle.findSledge(player) then return "NO_TOOL", { tools = { "SLEDGEHAMMER" } } end
+    end
+    return nil
 end
 
 -- 種類 → 建造視窗的頁籤（W.TAB_KINDS，不含「全部」）。視窗沒載入（離線測試）時一律「全部」
@@ -107,41 +189,67 @@ local function tabOf(kind)
             for _, k in ipairs(W.TAB_KINDS[W.TABS[i]]) do tabOfKind[k] = W.TABS[i] end
         end
     end
-    return tabOfKind[kind] or "all"
+    return (kind and tabOfKind[kind]) or "all"
 end
 
--- 這件會送出去拆（本工具拆或原版拆解、預覽沒擋）
+-- 這件會送出去拆（本工具拆、第一區原版拆解，或第二區原版拆解／大鎚，預覽沒擋）
 local function sendable(t)
-    return not t.code and (t.route == "builder" or t.route == "scrap")
+    return not t.code and (t.route == "builder" or t.route == "scrap" or t.route == "s" or t.route == "h")
 end
 Area.sendable = sendable
 
--- 範圍內（玩家那一層，含正上方那層的屋頂）本 MOD 蓋的每一件，照 ORDER 與 z 由上往下排（同一順位照掃到的順序；
--- 照順位、層分桶再接起來，不用 table.sort，家族規則）。每件另有 x, y, z（那件所在的格子）、tab、code／extra（預覽就知道
--- 拆不了的：builder 照 Dismantle.check 的 preview，scrap 照原版 canScrapObject）。
+local function isOurs(t)
+    return t.ours ~= false and (t.route == "builder" or t.route == "scrap")
+end
+
+-- 排序順位：窗、門、窗簾排在牆前面（窗牆先砸窗）；表外物件依引擎屬性推斷順位
+local function orderOf(t)
+    local o = t.obj
+    if o and (instanceof(o, "IsoWindow") or instanceof(o, "IsoDoor") or instanceof(o, "IsoCurtain")) then return 2 end
+    if t.kind and ORDER[t.kind] then return ORDER[t.kind] end
+    if o then
+        if o.isStairsObject and o:isStairsObject() then return 4 end
+        local p = o.getProperties and o:getProperties() or nil
+        if p then
+            if p:has(IsoFlagType.solidfloor) then return 6 end
+            if p:has(IsoFlagType.cutN) or p:has(IsoFlagType.cutW) or p:has(IsoFlagType.WallNW)
+                or p:has(IsoFlagType.WallN) or p:has(IsoFlagType.WallW)
+                or p:has("WallN") or p:has("WallW") or p:has("WallNW") then
+                return 3
+            end
+        end
+    end
+    return 2
+end
+
+-- 範圍內（玩家那一層，含正上方那層的屋頂）可拆的每一件，照 ORDER 與 z 由上往下排（同一順位照掃到的順序；
+-- 照順位、層分桶再接起來，不用 table.sort，家族規則）。每件另有 x, y, z（那件所在的格子）、tab、code／extra。
 -- 排在前面、本工具會拆（route builder）的那幾件拆掉的物件記進 gone，後面的 Dismantle.check 不把它們算成二樓地板上的東西
 -- （伺服器照清單順序一件一件重查，前面那件真的拆了，輪到地板時格上就空了；沒拆掉照舊 FLOOR_IN_USE、地板不動）。原版拆解的
 -- 不記：零件會掉在那格上。二樓以上的地板因此才放行的，t.needs＝它靠的那幾件（live 照勾選再判）。
 -- limit：照順序查到這麼多件能送的就停，後面的不查（反正一次只送前 limit 件；游標預覽大範圍不必每件都查）。
+-- oursOnly：只收第一區（Area.route；游標預覽用）。
 -- 一次 collect 內照圖名記住種類與拆除方式、照圖名組合記住缺的工具（Dismantle.classOf、Dismantle.check 的 toolMemo）：
 -- 結果和每件重算一樣，下一次 collect 重新開始（背包、沙盒變了照新的算）
 function Area.collect(x1, y1, x2, y2, z, player, ...)
-    local limit = ...
+    local limit, oursOnly = ...
     if x1 > x2 then x1, x2 = x2, x1 end
     if y1 > y2 then y1, y2 = y2, y1 end
     local cell, seen, found, memo, tools = getCell(), {}, {}, {}, {}
+    local cur = (ISDestroyCursor and player)
+        and setmetatable({ dismantle = false, player = player:getPlayerNum() }, { __index = ISDestroyCursor }) or nil
     for x = x1, x2 do
         for y = y1, y2 do
-            Area.scan(cell:getGridSquare(x, y, z), seen, found, false, memo)
-            Area.scan(cell:getGridSquare(x, y, z + 1), seen, found, true, memo)
+            Area.scan(cell:getGridSquare(x, y, z), seen, found, false, memo, player, cur, oursOnly)
+            Area.scan(cell:getGridSquare(x, y, z + 1), seen, found, true, memo, player, cur)
         end
     end
     local buckets = {} -- [順位 * 2 + (上一層 0／這一層 1)] = 件
     for _, t in ipairs(found) do
         local sq = t.overlay and t.overlay.sq or t.obj:getSquare()
         t.x, t.y, t.z = sq:getX(), sq:getY(), sq:getZ()
-        t.tab = tabOf(t.kind)
-        local b = (ORDER[t.kind] or 2) * 2 + (t.z > z and 0 or 1)
+        t.tab = isOurs(t) and tabOf(t.kind) or t.route
+        local b = orderOf(t) * 2 + (t.z > z and 0 or 1)
         local bucket = buckets[b]
         if not bucket then
             bucket = {}
@@ -155,8 +263,10 @@ function Area.collect(x1, y1, x2, y2, z, player, ...)
             if not limit or ok < limit then
                 if t.route == "builder" then
                     t.code, t.extra = Dismantle.check(player, t.kind, t.plan, true, tools, gone)
-                elseif t.route == "scrap" then
-                    t.code = scrapCode(player, t.obj)
+                elseif t.route == "scrap" or t.route == "s" then
+                    t.code, t.extra = scrapCode(player, t.obj)
+                elseif t.route == "h" then
+                    t.code, t.extra = smashCode(player, t.obj)
                 end
                 if sendable(t) then
                     ok = ok + 1
@@ -189,40 +299,80 @@ function Area.collect(x1, y1, x2, y2, z, player, ...)
     return list
 end
 
--- 照勾選（on）這件會不會送：能送、頁籤勾著、它靠的前面那幾件（t.needs）也會送。memo＝{ [件] = true/false }，
--- 同一份清單照順序問（needs 一定排在前面）
+-- 照勾選（on）這件會不會送：第一區看頁籤與 t.needs；第二區看 on["s"]／on["h"]。memo＝{ [件] = true/false }
 local function live(t, on, memo)
     local v = memo[t]
     if v ~= nil then return v end
-    v = sendable(t) and on[t.tab] == true
-    for _, n in ipairs(v and t.needs or {}) do v = v and live(n, on, memo) end
+    if not sendable(t) then
+        v = false
+    elseif isOurs(t) then
+        v = on[t.tab] == true
+        for _, n in ipairs(v and t.needs or {}) do v = v and live(n, on, memo) end
+    else
+        v = on[t.route] == true
+    end
     memo[t] = v
     return v
 end
 
--- 確認面板的數字。on＝{ [頁籤] = 勾著 }。回 { tabs＝每個頁籤勾了幾件, all＝每個頁籤能拆幾件（不看勾選）,
--- n＝勾了幾件, skip＝{ [碼] = 件數 }（預覽就擋下的；勾著但靠的前面那幾件沒勾的二樓地板算 FLOOR_IN_USE）,
--- scrap＝能拆的件裡幾件照原版拆解, pickup, smash（只能大錘砸、原版移除窗簾） }。退多少要拆了才知道（一樓地板、燈的退料
--- 只在伺服器帳本），面板不估，拆完的通知才寫實際退了什麼
+local function addToolUnique(list, seen, tools)
+    for _, tag in ipairs(tools or {}) do
+        if not seen[tag] then
+            seen[tag] = true
+            list[#list + 1] = tag
+        end
+    end
+end
+
+-- 確認面板的數字。on＝{ [頁籤] = 勾著, s = 勾著原版拆解, h = 勾著大鎚 }。
+-- 回 { tabs, all, n, skip（第一區＋已勾選的第二區跳過碼）, scrap（第一區勾選、會送、走原版拆解的件數，不含第二區）,
+-- pickup, ours（第一區可拆件數）, other = { s = ..., h = ... } }。件數與 scrap 由勾選後的同一份清單算。
 function Area.summary(list, on)
-    local s = { tabs = {}, all = {}, n = 0, skip = {}, scrap = 0, pickup = 0, smash = 0 }
+    local s = {
+        tabs = {}, all = {}, n = 0, skip = {}, scrap = 0, pickup = 0, ours = 0,
+        other = {
+            s = { ok = 0, total = 0, noTool = 0, tools = {}, seenTools = {}, skip = {} },
+            h = { ok = 0, total = 0, noTool = 0, tools = {}, seenTools = {}, off = 0, home = 0, skip = {} },
+        },
+    }
     local memo = {}
     for _, t in ipairs(list) do
-        if t.code then
-            s.skip[t.code] = (s.skip[t.code] or 0) + 1
-        elseif sendable(t) then
-            s.all[t.tab] = (s.all[t.tab] or 0) + 1
-            if t.route == "scrap" then s.scrap = s.scrap + 1 end
-            if live(t, on, memo) then
-                s.tabs[t.tab] = (s.tabs[t.tab] or 0) + 1
-                s.n = s.n + 1
-            elseif on[t.tab] then
-                s.skip.FLOOR_IN_USE = (s.skip.FLOOR_IN_USE or 0) + 1
+        if isOurs(t) then
+            if t.code then
+                s.skip[t.code] = (s.skip[t.code] or 0) + 1
+            elseif sendable(t) then
+                s.all[t.tab] = (s.all[t.tab] or 0) + 1
+                s.ours = s.ours + 1
+                if live(t, on, memo) then
+                    s.tabs[t.tab] = (s.tabs[t.tab] or 0) + 1
+                    s.n = s.n + 1
+                    if t.route == "scrap" then s.scrap = s.scrap + 1 end
+                elseif on[t.tab] then
+                    s.skip.FLOOR_IN_USE = (s.skip.FLOOR_IN_USE or 0) + 1
+                end
+            elseif t.route == "pickup" then
+                s.pickup = s.pickup + 1
+            end
+        elseif t.route == "s" or t.route == "h" then
+            local o = s.other[t.route]
+            o.total = o.total + 1
+            if t.code then
+                o.skip[t.code] = (o.skip[t.code] or 0) + 1
+                if t.code == "NO_TOOL" then
+                    o.noTool = o.noTool + 1
+                    addToolUnique(o.tools, o.seenTools, t.extra and t.extra.tools)
+                elseif t.code == "SMASH_OFF" then
+                    o.off = o.off + 1
+                elseif t.code == "SMASH_SAFEHOUSE" then
+                    o.home = o.home + 1
+                end
+                if on[t.route] then s.skip[t.code] = (s.skip[t.code] or 0) + 1 end
+            else
+                o.ok = o.ok + 1
+                if live(t, on, memo) then s.n = s.n + 1 end
             end
         elseif t.route == "pickup" then
             s.pickup = s.pickup + 1
-        else
-            s.smash = s.smash + 1
         end
     end
     return s
@@ -306,7 +456,7 @@ function Area.preview(player, x1, y1, x2, y2, z)
     local stamp = Area.stamp(math.min(x1, x2), math.min(y1, y2), math.max(x1, x2), math.max(y1, y2), z, player)
     if cache.key == key and cache.stamp == stamp then return cache.out end
     local max = maxItems()
-    local list = Area.collect(x1, y1, x2, y2, z, player, max)
+    local list = Area.collect(x1, y1, x2, y2, z, player, max, true) -- 面板預設不勾第二區：預覽只畫第一區
     local cells, at, go, PlaceKey = {}, {}, 0, B.Place.key
     for _, t in ipairs(list) do
         local send = sendable(t) and go < max
@@ -428,15 +578,95 @@ local function discard(p)
     end
 end
 
+local function addOtherBox(self, ctx, route, key, o)
+    if o.total <= 0 then return end
+    local box = ctx.UI.Checkbox.new({ x = PAD, y = ctx.y, width = ctx.innerW, theme = ctx.theme, font = ctx.font,
+        checked = false, label = getText(key, tostring(o.ok)), target = self,
+        onChange = function(p, checked)
+            p.on[route] = checked == true
+            p:refresh()
+        end })
+    if o.ok == 0 then box:setEnabled(false) end
+    ctx.boxes[#ctx.boxes + 1] = box
+    ctx.y = ctx.y + box.height
+    if route == "s" then self.scrapBox = box else self.smashBox = box end
+    if route == "h" then
+        if o.off > 0 then ctx.para(getText("IGUI_MBLD_Area_SmashOff"), ctx.c.warning) end
+        if o.home > 0 then ctx.para(getText("IGUI_MBLD_Area_SmashHome"), ctx.c.warning) end
+    end
+    if o.noTool > 0 then
+        ctx.para(getText("IGUI_MBLD_Area_NeedTool", Messages.tools(o.tools)), ctx.c.warning)
+    elseif o.ok == 0 and (route == "s" or (o.off == 0 and o.home == 0)) then
+        local n = 0
+        for _, v in pairs(o.skip) do n = n + v end
+        if n > 0 then ctx.para(getText("IGUI_MBLD_Area_Skipped", tostring(n), Messages.skipped(o.skip)), ctx.c.warning) end
+    end
+end
+
+local function buildPanelBody(self, UI, theme, font, tm, fh, innerW, sum, cw, ch, list)
+    local c = theme.colors
+    local rows, boxes = {}, {}
+    local ctx = { UI = UI, theme = theme, font = font, innerW = innerW, c = c, rows = rows, boxes = boxes, y = 0 }
+    function ctx.para(text, color, ...)
+        local flag = ...
+        local lines = UI.Text.wrap(text, innerW, font) -- 框架快取，只讀
+        for i = 1, #lines do
+            rows[#rows + 1] = { s = lines[i], y = ctx.y, c = color, over = flag }
+            ctx.y = ctx.y + fh
+        end
+    end
+    local mine = 0 -- 清單也有原版的東西（第二區）：開頭只寫本 MOD 蓋的件數
+    for _, t in ipairs(list) do
+        if t.ours == true then mine = mine + 1 end
+    end
+    ctx.para(getText("IGUI_MBLD_Area_Intro", tostring(cw), tostring(ch), tostring(mine)), c.textMuted)
+    ctx.y = ctx.y + GAP
+    local W = B.Window
+    local listed, nSkip = 0, 0
+    for _, n in pairs(sum.skip) do nSkip = nSkip + n end
+    if sum.ours > 0 or nSkip > 0 then
+        ctx.para(getText("IGUI_MBLD_Area_OursHead"), c.text)
+        for i = 2, #W.TABS do
+            local tab = W.TABS[i]
+            local n = sum.all[tab]
+            if n then
+                local box = UI.Checkbox.new({ x = PAD, y = ctx.y, width = innerW, theme = theme, font = font, checked = true,
+                    label = getText("IGUI_MBLD_Count", getText("IGUI_MBLD_Tab_" .. tab), tostring(n)), target = self,
+                    onChange = function(p, checked)
+                        p.on[tab] = checked == true
+                        p:refresh()
+                    end })
+                boxes[#boxes + 1] = box
+                ctx.y = ctx.y + box.height
+                listed = listed + n
+            end
+        end
+        if nSkip > 0 then ctx.para(getText("IGUI_MBLD_Area_Skipped", tostring(nSkip), Messages.skipped(sum.skip)), c.warning) end
+        if sum.scrap > 0 then ctx.para(getText("IGUI_MBLD_Area_Scrap", tostring(sum.scrap)), c.textMuted) end
+        if listed > 0 then ctx.para(getText("IGUI_MBLD_Unbuild_RefundTip"), c.textMuted) end
+        ctx.y = ctx.y + GAP
+    end
+    if sum.other.s.total > 0 or sum.other.h.total > 0 then
+        ctx.para(getText("IGUI_MBLD_Area_OtherHead"), c.text)
+        ctx.para(getText("IGUI_MBLD_Area_OtherNote"), c.textMuted)
+        addOtherBox(self, ctx, "s", "IGUI_MBLD_Area_UseScrap", sum.other.s)
+        addOtherBox(self, ctx, "h", "IGUI_MBLD_Area_UseSmash", sum.other.h)
+        ctx.y = ctx.y + GAP
+    end
+    if sum.pickup > 0 then ctx.para(getText("IGUI_MBLD_Area_Pickup", tostring(sum.pickup)), c.textMuted) end
+    local maxSend = listed + sum.other.s.ok + sum.other.h.ok
+    if maxSend > self.max then ctx.para(getText("IGUI_MBLD_Area_Over", tostring(self.max)), c.warning, true) end
+    return rows, boxes, ctx.y, maxSend
+end
+
 function Panel.new(UI, playerNum, list, cw, ch)
     local theme = UI.Theme.create({ variant = "dark" })
-    local c = theme.colors
     local font = UIFont.Small
     local tm = getTextManager()
     local fh = tm:getFontHeight(font)
     local s = fh / 16 -- 字級比例（同 Window.lua 的 W.create）
-    local self = setmetatable({ UI = UI, playerNum = playerNum, list = list, on = {}, max = maxItems(), over = false },
-        Panel)
+    local self = setmetatable({ UI = UI, playerNum = playerNum, list = list, on = { s = false, h = false },
+        max = maxItems(), over = false }, Panel)
     local W = B.Window
     for _, tab in ipairs(W.TABS) do self.on[tab] = true end
     local sum = Area.summary(list, self.on)
@@ -446,46 +676,10 @@ function Panel.new(UI, playerNum, list, cw, ch)
     local sw, sh = getPlayerScreenWidth(playerNum), getPlayerScreenHeight(playerNum)
     local w = math.min(sw - 40, math.floor(380 * s))
     local innerW = w - 2 * PAD
-    -- 內文與勾選框的位置（相對內文面板頂端）；字只在這裡組，render 只畫
-    local rows, boxes, y = {}, {}, 0
-    local function para(text, color, ...)
-        local flag = ...
-        local lines = UI.Text.wrap(text, innerW, font) -- 框架快取，只讀
-        for i = 1, #lines do
-            rows[#rows + 1] = { s = lines[i], y = y, c = color, over = flag }
-            y = y + fh
-        end
-    end
-    para(getText("IGUI_MBLD_Area_Intro", tostring(cw), tostring(ch), tostring(#list)), c.textMuted)
-    y = y + GAP
-    local listed = 0
-    for i = 2, #W.TABS do
-        local tab = W.TABS[i]
-        local n = sum.all[tab]
-        if n then
-            local box = UI.Checkbox.new({ x = PAD, y = y, width = innerW, theme = theme, font = font, checked = true,
-                label = getText("IGUI_MBLD_Count", getText("IGUI_MBLD_Tab_" .. tab), tostring(n)), target = self,
-                onChange = function(p, checked)
-                    p.on[tab] = checked == true
-                    p:refresh()
-                end })
-            boxes[#boxes + 1] = box
-            y = y + box.height
-            listed = listed + n
-        end
-    end
-    y = y + GAP
-    local nSkip = 0
-    for _, n in pairs(sum.skip) do nSkip = nSkip + n end
-    if nSkip > 0 then para(getText("IGUI_MBLD_Area_Skipped", tostring(nSkip), Messages.skipped(sum.skip)), c.warning) end
-    if sum.scrap > 0 then para(getText("IGUI_MBLD_Area_Scrap", tostring(sum.scrap)), c.textMuted) end
-    if sum.pickup > 0 then para(getText("IGUI_MBLD_Area_Pickup", tostring(sum.pickup)), c.textMuted) end
-    if sum.smash > 0 then para(getText("IGUI_MBLD_Area_Smash", tostring(sum.smash)), c.textMuted) end
-    if listed > 0 then para(getText("IGUI_MBLD_Unbuild_RefundTip"), c.textMuted) end
-    if listed > self.max then para(getText("IGUI_MBLD_Area_Over", tostring(self.max)), c.warning, true) end
-    -- 按鈕寬照最長的標題（全勾、取到上限時）定死：setTitle 不重算明示的寬度
+    local rows, boxes, y, maxSend = buildPanelBody(self, UI, theme, font, tm, fh, innerW, sum, cw, ch, list)
+    -- 按鈕寬照最長的標題（全部勾選、取到上限時）定死：setTitle 不重算明示的寬度
     local btnH = fh + 10
-    local goTitle = getText("IGUI_MBLD_Area_Go", tostring(math.min(listed, self.max)))
+    local goTitle = getText("IGUI_MBLD_Area_Go", tostring(math.min(maxSend, self.max)))
     local goW = tm:MeasureStringX(font, goTitle) + 20
     -- 先建視窗才知道標題列高：內文從 contentTop 起，高度建好再設
     local win = UI.Window.new({ x = 0, y = 0, width = w, height = 100, title = getText("IGUI_MBLD_Area_Title"),

@@ -96,6 +96,7 @@ function RS.sync()
     always = opt("ShowRoofsAlways")
     fresh = true
     local U = B.UpperRoofs if U then U.sync() end
+    local RV = B.RoofView if RV and RV.refresh then RV.refresh() end
 end
 
 function RS.touch()
@@ -243,14 +244,40 @@ local function saving()
     block = true
 end
 
+-- 設定 ModOptions 屋頂顯示選項（ShowRoofs／ShowRoofsAlways／UpperRoofs）、存檔並同步；UpperRoofs 收 1..N 整數序號或模式字串
+function RS.set(id, value)
+    local o = B.Window and B.Window.options
+    local t = o and o:getOption(id)
+    if not t then return false end
+    if id == "UpperRoofs" or t.type == "combobox" then
+        if type(value) == "string" then
+            local modes = B.UpperRoofs and B.UpperRoofs.MODES
+            local hit
+            for i, m in ipairs(modes or {}) do
+                if m == value then hit = i break end
+            end
+            value = hit
+        end
+        if type(value) ~= "number" or math.floor(value) ~= value or value < 1 then return false end
+        local limit = type(t.values) == "table" and #t.values or (B.UpperRoofs and B.UpperRoofs.MODES and #B.UpperRoofs.MODES)
+        if limit and limit > 0 and value > limit then return false end
+    elseif id == "ShowRoofs" or id == "ShowRoofsAlways" or t.type == "tickbox" then
+        value = value == true
+    else
+        return false
+    end
+    t:setValue(value)
+    if PZAPI and PZAPI.ModOptions and PZAPI.ModOptions.save then PZAPI.ModOptions:save() end
+    RS.sync()
+    return true
+end
+
 -- 切換鍵：等於在選項頁勾或取消（存檔），下一次 tick() 掛或摘
 function RS.toggle(pn)
     local o = B.Window and B.Window.options
     local t = o and o:getOption("ShowRoofsAlways")
     if not t then return end
-    t:setValue(not t:getValue())
-    PZAPI.ModOptions:save()
-    RS.sync()
+    if not RS.set("ShowRoofsAlways", not t:getValue()) then return end
     B.Messages.toast(getSpecificPlayer(pn), getText(always and "IGUI_MBLD_Roofs_Always" or "IGUI_MBLD_Roofs_Default"),
         getText("IGUI_MBLD_Title"))
 end

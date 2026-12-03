@@ -65,7 +65,7 @@ local function send(s, j)
     local g = j.group
     j.at, j.placed = getTimestampMs(), 0
     sending = j
-    local ok, n, code = pcall(Client.build, s.player, g.name, j.anchors, g.overlap)
+    local ok, n, code = pcall(Client.build, s.player, g.name, j.anchors, g.overlap, g.needTop)
     sending = nil
     if not ok then
         print(LOG .. "build failed e=" .. tostring(g.name) .. ": " .. tostring(n))
@@ -83,7 +83,8 @@ local function send(s, j)
 end
 
 -- 排一筆建造。anchors＝{ { x, y, z, d }, ... }；parts[i]＝第 i 格各片的虛影 { x, y, z, sprite, yoff[, 明暗] }（Queue.drawParts），
--- 省略就不畫排隊虛影；overlap＝疊放（Client.build）。opts.owner＝"drag"（預設）或 "plan"，opts.onDone(sum) 整組結束時叫一次。
+-- 省略就不畫排隊虛影；overlap＝true 同格放置、2 放到檯面上（Client.build）。opts.owner＝"drag"（預設）或 "plan"，
+-- opts.onDone(sum) 整組結束時叫一次；opts.needTop＝照圖蓋的檯面片，一定要墊在檯面上（Client.build 的 needTop）。
 -- 手拖的進來時先取消照圖蓋的（玩家動手＝照圖蓋暫停）。沒有在跑的就立刻送，有就接在後面。
 -- 回 組的 id 與（立刻送出時的）nonce；立刻送卻送不出去回 nil, 原因碼
 function Queue.push(player, name, anchors, ...)
@@ -101,7 +102,7 @@ function Queue.push(player, name, anchors, ...)
     if owner == "drag" then Queue.cancel(player, "plan") end
     lastId = lastId + 1
     local g = { id = lastId, owner = owner, onDone = opts.onDone, name = name, overlap = overlap, count = #anchors,
-        placed = 0, built = {} }
+        placed = 0, built = {}, needTop = opts.needTop == true or nil }
     if #anchors == 0 then -- 沒有格子：排進去就永遠等不到 placed，onDone 不會被叫
         finish(g)
         return g.id

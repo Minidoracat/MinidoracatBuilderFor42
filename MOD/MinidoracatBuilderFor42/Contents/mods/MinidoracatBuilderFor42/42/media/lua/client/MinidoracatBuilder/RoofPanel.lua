@@ -6,6 +6,7 @@
 -- 框架缺或太舊時只跳通知（UI AGENTS 契約 3：不 error）。PlanMode、Window、Index、Names 都晚綁定。
 require "MinidoracatBuilder/Roof"
 require "MinidoracatBuilder/Messages"
+require "MinidoracatBuilder/RoofView"
 
 MinidoracatBuilder = MinidoracatBuilder or {}
 local B = MinidoracatBuilder
@@ -453,6 +454,16 @@ function Panel.new(UI, pn)
     end
     local cx, cw = PAD + labW + GAP, w - 2 * PAD - labW - GAP
     local y = win:contentTop() + GAP
+    local RV = B.RoofView
+    if RV and RV.button then
+        local rv = RV.button(UI, theme, pn, { x = PAD, y = y, font = font })
+        rv:fitWidth()
+        if rv.width > w - 2 * PAD then rv:setWidth(w - 2 * PAD) end
+        rv:setX(w - PAD - rv.width)
+        win:addChild(rv)
+        self.roofViewBtn = rv
+        y = y + rv.height + GAP
+    end
     local function row(key, ctl)
         self.rows[#self.rows + 1] = { s = getText(key), y = y + math.floor((ctl.height - fh) / 2) }
         win:addChild(ctl)
@@ -475,7 +486,7 @@ function Panel.new(UI, pn)
         onChange = function(_, id) RP.st.dir = id; touch() end })
     row("IGUI_MBLD_Roof_Dir", self.dirDD)
     self.gableDD = UI.Dropdown.new({ x = cx, y = y, width = cw, options = gableOptions(), selected = st.gableTs,
-        theme = theme, target = self, onChange = function(t, id)
+        tooltip = getText("IGUI_MBLD_Roof_Gable_Tip"), theme = theme, target = self, onChange = function(t, id)
             t.gableBad = not RP.pickGable(id)
             t.gableTs = RP.st.gableTs
             if t.gableBad then t.gableDD:setSelected("", true) end
@@ -483,6 +494,9 @@ function Panel.new(UI, pn)
     self.gableTs = st.gableTs -- 下拉現在顯示的；和 RP.st.gableTs 不同＝被再認改掉了（Panel:draw）
     self.catState = B.Catalog and B.Catalog.state -- 目錄還在整理時開的：清單不全，整理狀態變了重填（Panel:draw）
     row("IGUI_MBLD_Roof_Gable", self.gableDD)
+    -- 山牆是什麼：下拉下面一句白話，哪些形狀補哪幾面寫在提示（使用者 2026-12-03 計畫頁第 6 點）
+    self.gableHelp, self.gableHelpX, self.gableHelpY = wrap(UI, getText("IGUI_MBLD_Roof_GableHelp"), cw, font), cx, y - GAP
+    y = y - GAP + #self.gableHelp * fh + GAP
 
     -- 樓層：屋頂排在規劃樓層（PlanMode.level），上一層、下一層鈕直接改規劃的樓層
     local function step(n)
@@ -541,7 +555,10 @@ function Panel.new(UI, pn)
     win:setY(top)
     self:syncDirs()
     win:addToUIManager()
-    if top < barB then win:setAlwaysOnTop(true) end -- 要在 addToUIManager 之後才生效（ISUIElement）
+    if top < barB then
+        win.alwaysOnTop = true
+        win:setAlwaysOnTop(true) -- 要在 addToUIManager 之後才生效（ISUIElement）
+    end
     return self
 end
 
@@ -611,6 +628,9 @@ function Panel:draw()
     local mc = c.textMuted
     for i = 1, #self.hint do
         b:drawText(self.hint[i], PAD, self.hintY + (i - 1) * self.fh, mc.r, mc.g, mc.b, 1, font)
+    end
+    for i = 1, #self.gableHelp do
+        b:drawText(self.gableHelp[i], self.gableHelpX, self.gableHelpY + (i - 1) * self.fh, mc.r, mc.g, mc.b, 1, font)
     end
     if RP.st.shape ~= "flat" then
         for i = 1, #self.half do

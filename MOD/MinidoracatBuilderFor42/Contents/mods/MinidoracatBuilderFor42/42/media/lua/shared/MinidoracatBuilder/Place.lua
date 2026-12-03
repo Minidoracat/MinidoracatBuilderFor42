@@ -616,13 +616,15 @@ end
 -- 建造視窗的詳情照它算能疊幾層
 Place.STACK_MAX = 96
 local STACK_MAX = Place.STACK_MAX
+local TOP_MAX = 64 -- 原版桌上物件的檯面高度上限（ISMoveableSpriteProps.lua:1755）
 
--- 疊放模式（使用者 2026-11-12 選 overlap、每格 3 件）：玩家在建造視窗打開「疊放」時，格上已經有實心或擋放置的東西也放。
+-- 同格放置／放到檯面上（使用者 2026-11-12 選 overlap、每格 3 件；2026-12-03 新增放到檯面上）：
+-- 玩家在建造視窗打開「同格放置」或「放到檯面上」時，格上已經有實心或擋放置的東西也放。
 -- 圖塊包有很多預先畫好高度、要和別張疊在同一格的圖（櫃台上的爐面、畫成三層的箱子、架子上的衣服），屬性分不出哪些
 -- 是一組，所以交給玩家決定；只給這三種（其他種類本來就各有同格規則）。兩端共用，伺服器照沙盒重算。
 Place.OVERLAP = { furniture = true, container = true, solid = true }
 
--- 沙盒「同一格最多幾件」（MaxPerSquare）；1＝不能疊放
+-- 沙盒「同一格最多幾件」（MaxPerSquare）；1＝兩種模式都關
 function Place.maxPerSquare()
     return math.max(1, math.floor(tonumber(Entry.settings().MaxPerSquare) or 3))
 end
@@ -642,26 +644,137 @@ function Place.occupants(sq)
     return n
 end
 
--- 疊放模式下，放不下的這一格能不能照疊放放：回 true，或 false 與原因碼（OCCUPIED、SAME_TILE、SQUARE_FULL；沒有碼＝
--- 這一項或這一格不給疊）。不放寬的：格上有人、殭屍或動物，會擋到樓梯（Place.check 只替實心的新物件查這兩項，
+-- 同格放置與放到檯面上共用的格子條件（不放寬的）：有地板、沒有高草與樹、不是樓梯、不是水／污水、不擋樓梯
+local function baseGridOk(sq)
+    return sq:getFloor() ~= nil and not vegetation(sq) and not sq:HasStairs()
+        and not sq:has(F.water) and not sq:has(F.taintedWater)
+        and not buildUtil.stairIsBlockingPlacement(sq, true, nil) -- 第三個參數明寫 nil＝兩個方向都查（Kahlua 少傳不保證 nil）
+end
+
+-- 同格放置與放到檯面上共用的項目條件：種類在 Place.OVERLAP、沙盒上限 > 1、不是桌上物件、不是掛牆／掛窗／地毯／植被
+local function overlapItemOk(kind, spr)
+    local max, p = Place.maxPerSquare(), spr:getProperties()
+    if not Place.OVERLAP[kind] or max <= 1 or p:has("IsTableTop") then return nil end
+    local mt = p:get("MoveType")
+    if mt and mt ~= "Object" then return nil end
+    return max, p
+end
+
+-- 同格放置模式下，放不下的這一格能不能照同格放置放：回 true，或 false 與原因碼（OCCUPIED、SAME_TILE、SQUARE_FULL；
+-- 沒有碼＝這一項或這一格不給放）。不放寬的：格上有人、殭屍或動物，會擋到樓梯（Place.check 只替實心的新物件查這兩項，
 -- 這裡不管新物件實不實心都查）；沒有地板、高草與樹、樓梯、水；桌上物件（IsTableTop）與掛牆、掛窗的（MoveType）
 -- 照原版各自那一支；兩張桌面同格：引擎讀檔時把後一張墊到前一張上面（IsoGridSquare.FixStackableObjects），預先畫好
--- 高度的圖會再高一截，所以照原版疊箱子的規則，不走疊放。同一張圖也不疊（可疊的箱子在 Place.check 開頭不擋同一張，
+-- 高度的圖會再高一截，所以照原版疊箱子的規則，不走同格放置。同一張圖也不疊（可疊的箱子在 Place.check 開頭不擋同一張，
 -- 這裡補上：兩件畫在同一個位置，看起來只有一件）
 local function overlapOk(kind, spr, sq)
-    local max, p = Place.maxPerSquare(), spr:getProperties()
-    if not Place.OVERLAP[kind] or max <= 1 or p:has("IsTableTop") then return false end
-    local mt = p:get("MoveType")
-    if mt and mt ~= "Object" then return false end
+    local max, p = overlapItemOk(kind, spr)
+    if not max then return false end
     if not sq:getMovingObjects():isEmpty() then return false, "OCCUPIED" end
-    if sq:getFloor() == nil or vegetation(sq) or sq:HasStairs() or sq:has(F.water) or sq:has(F.taintedWater)
-        or buildUtil.stairIsBlockingPlacement(sq, true, nil) then -- 第三個參數明寫 nil＝兩個方向都查（Kahlua 少傳不保證 nil）
-        return false
-    end
+    if not baseGridOk(sq) then return false end
     if p:has("IsTable") and sq:has("IsTable") then return false end -- 落回原版疊箱子的原因碼（STACK_FULL、NOT_SURFACE）
     if hasSprite(sq, spr:getName()) then return false, "SAME_TILE" end
     if Place.occupants(sq) >= max then return false, "SQUARE_FULL" end
     return true
+end
+
+-- 支撐面（照原版 ISMoveableSpriteProps:getTopTable，ISMoveableSpriteProps.lua:1536-1553）：
+-- 格上最上面一件帶 IsTable 且有數值 Surface 的物件；櫃台也是，沒有 Surface 的高櫃不算
+local function topTable(sq)
+    if not sq then return nil end
+    local objects = sq:getObjects()
+    for i = objects:size() - 1, 0, -1 do
+        local o = objects:get(i)
+        local s = o:getSprite()
+        local p = s and s:getProperties()
+        local surf = p and p:has("IsTable") and tonumber(p:get("Surface"))
+        if surf and surf > 0 then return o, surf end
+    end
+    return nil
+end
+Place.topTable = topTable
+
+-- 圖本身已經畫高了多少：有 IsSurfaceOffset 的（櫃台上的水槽、爐面）畫在自己的 Surface 高度（原版 ISMoveableSpriteProps.lua:1752-1763）
+local function drawnHeight(p)
+    return p and p:has("IsSurfaceOffset") and (tonumber(p:get("Surface")) or 0) or 0
+end
+
+-- 一個檯面一件：格上已有桌上物件（IsTableTop），或有別件（不含地上物品）連同自己畫高的部分到得了檯面高
+local function surfaceTaken(sq, top, h)
+    if sq:has("IsTableTop") then return true end
+    local objects = sq:getObjects()
+    for i = 0, objects:size() - 1 do
+        local o = objects:get(i)
+        if o ~= top and not instanceof(o, "IsoWorldInventoryObject") then
+            local s = o:getSprite()
+            local op = s and s:getProperties()
+            if (op and op:has("IsTableTop")) or o:getRenderYOffset() + drawnHeight(op) >= h then return true end
+        end
+    end
+    return false
+end
+
+-- 模式 2（放到檯面上）適不適用這一項：屬於 Place.OVERLAP、沙盒上限 > 1、非桌上物件、MoveType 為 Object 或 nil、
+-- 單格（無 SpriteGrid）、不是可疊的桌類（IsStackable＋IsTable＋數值 Surface；那類照原規則疊到 96）。
+-- 成立回 true, max, p；否則回 false
+function Place.topApplies(kind, spr)
+    if not spr then return false end
+    local max, p = overlapItemOk(kind, spr)
+    if not max or spr:getSpriteGrid() then return false end
+    -- 可疊的箱子（原版 ISMoveableSpriteProps.lua:1772）照原規則疊到 96
+    if p:has("IsStackable") and p:has("IsTable") and tonumber(p:get("Surface")) then return false end
+    return true, max, p
+end
+
+-- 放到檯面上（模式 2）：成功回 true, 墊高值；不適用或要落回原規則回 false, 原因碼（nil＝照原規則不改碼；
+-- "NO_SURFACE"＝沒有檯面，先照原規則放地上，原規則也放不下且沒有別的碼時才回它）
+local function topOk(kind, spr, sq)
+    local ok, max, p = Place.topApplies(kind, spr)
+    if not ok then return false end
+    local top, surf = topTable(sq)
+    if not top then
+        return false, baseGridOk(sq) and "NO_SURFACE" or nil
+    end
+    if not sq:getMovingObjects():isEmpty() then return false, "OCCUPIED" end
+    if not baseGridOk(sq) then return false end
+    if hasSprite(sq, spr:getName()) then return false, "SAME_TILE" end
+    local h = top:getRenderYOffset() + surf
+    if h > TOP_MAX then return false, "STACK_FULL" end
+    if surfaceTaken(sq, top, h) then return false, "SURFACE_TAKEN" end
+    if Place.occupants(sq) >= max then return false, "SQUARE_FULL" end
+    -- 高度照原版桌上物件（ISMoveableSpriteProps.lua:1752-1763）：自己有 IsSurfaceOffset 時減自己的 Surface
+    return true, h - drawnHeight(p)
+end
+
+-- 格上最上面那張檯面的高度（renderYOffset＋Surface），沒有回 nil；drawnHeight 同上。藍圖虛影畫放到檯面上的片用
+function Place.surfaceHeight(sq)
+    local top, surf = topTable(sq)
+    return top and top:getRenderYOffset() + surf or nil
+end
+Place.drawnHeight = drawnHeight
+
+-- o 是不是墊在同格另一件檯面上（放到檯面上、原版桌上物件）：o 畫出來的底（renderYOffset＋drawnHeight）剛好是另一件
+-- IsTable＋數值 Surface 物件的頂，同 topOk 算墊高的式子。看底不看 yoff：IsSurfaceOffset 的墊上去 yoff 可以是 0；
+-- 墊上去的那件自己也是檯面時，格上最上面的檯面就是它，所以不能拿 topTable 當支撐。PlanCheck.built、Capture.square 用
+function Place.onTable(sq, o)
+    local base
+    local objects = sq:getObjects()
+    for i = 0, objects:size() - 1 do
+        local t = objects:get(i)
+        if t ~= o and not instanceof(t, "IsoWorldInventoryObject") then
+            local ts = t:getSprite()
+            local p = ts and ts:getProperties()
+            local surf = p and p:has("IsTable") and tonumber(p:get("Surface"))
+            if surf and surf > 0 then
+                if not base then
+                    local s = o:getSprite()
+                    base = o:getRenderYOffset() + drawnHeight(s and s:getProperties())
+                    if base <= 0 then return false end
+                end
+                if math.abs(t:getRenderYOffset() + surf - base) < 1 then return true end
+            end
+        end
+    end
+    return false
 end
 
 -- ---------------------------------------------------------------- 水面（使用者 2026-11-13 選 pond=do、cost=shovel）
@@ -886,13 +999,14 @@ end
 --   SAME_TILE：同一格已經有同一張圖（不是可疊的）。VEHICLE：車子壓著。OCCUPIED：會擋路的東西那格有人、殭屍或動物。
 --   STACK_FULL：可疊的箱子疊到原版的高度上限。NOT_SURFACE：可疊的箱子放在可疊、卻不是桌面的箱子上。
 --   NOT_NATURAL：樹叢、樹籬、墓碑這類（MoveType 是 Vegitation）放在不是天然地面的地板上；水面挖在不是天然地面的格子（waterOk）。
---   SQUARE_FULL：疊放模式下這一格已經到沙盒的上限。
+--   SQUARE_FULL：同格放置或放到檯面上時這一格已經到沙盒的上限。SURFACE_TAKEN：檯面上已經有東西。
+--   NO_SURFACE：放到檯面上模式、沒有檯面且地上也放不下。
 -- player 只給原版搬家具的判斷讀玩家所在格（窗上物件）；擺放技能與工具不查（placeTool 已清掉）。
 -- role：多格項目裡這一格的角色（Entry.cells 第 5 欄；樓梯、坡道有）。planned：見 Place.roofAt。
 -- replacing：要被原地替換掉的那件（Check.item 的 info.replace.obj）：它佔的格邊、它的實心與擋放置都不算擋；
 -- 同一張圖照樣擋（同一張不算替換）。原版搬家具的判斷（IsMoveAble）不能叫它跳過，照舊看整格。
--- overlap：疊放模式（見 overlapOk）。照原本的規則放得下就照原本的（桌上、疊箱子的高度照舊），放不下才照疊放，
--- 這時第三個回傳值是 true（游標寫「疊放」、伺服器 log 記 over）；和 replacing 不會同時有（Check.item 疊放時不找替換）。
+-- overlap：true＝同格放置（overlapOk），照原本的規則放得下就照原本的，放不下才照同格放置；2＝放到檯面上（topOk），
+-- 屬於 Place.OVERLAP 時先找檯面墊高，沒檯面再照原規則放地上；成功且照模式放置時第三個回傳值是 true；和 replacing 不會同時有。
 function Place.check(kind, spr, sq, ...)
     local player, role, planned, replacing, overlap = ...
     if sq:hasSlopedSurface() and not slopeOk(kind, spr) then return false end
@@ -901,7 +1015,7 @@ function Place.check(kind, spr, sq, ...)
     if kind == "ramp" then return rampOk(spr, sq, role) end
     if sq:isVehicleIntersecting() then return false, "VEHICLE" end
     if kind == "water" then return waterOk(sq) end
-    overlap = overlap == true -- Kahlua 少傳的參數不保證是 nil（家族 pitfalls）：只認明確的 true
+    if overlap ~= true and overlap ~= 2 then overlap = false end -- Kahlua 少傳的參數不保證是 nil（家族 pitfalls）：只認 true 或 2
     local p = spr:getProperties()
     -- 可疊的（IsStackable：軍用箱、紙箱這類）同一張也能疊，高度交給下面原版搬家具的判斷
     if not p:has("IsStackable") and hasSprite(sq, spr:getName()) then return false, "SAME_TILE" end
@@ -973,6 +1087,16 @@ function Place.check(kind, spr, sq, ...)
         if not sq:getMovingObjects():isEmpty() then return false, "OCCUPIED" end
         if buildUtil.stairIsBlockingPlacement(sq, true, nil) then return false end
     end
+    local noSurface = false
+    if overlap == 2 and Place.OVERLAP[kind] then
+        local fits, val = topOk(kind, spr, sq)
+        if fits then return true, val, true end
+        if val == "NO_SURFACE" then
+            noSurface = true
+        elseif val ~= nil then
+            return false, val
+        end
+    end
     if p:has("IsMoveAble") then
         -- 原版搬家具放下的判斷（地板、桌面、掛牆要有牆、窗上物件要有窗框、地毯不疊、箱子疊多高…），伺服器能跑。
         -- 成功時回的不一定是 true（掛牆時回那面牆），照真假看。
@@ -987,8 +1111,8 @@ function Place.check(kind, spr, sq, ...)
                 local fname = fs and fs:getName()
                 if fname and string.sub(fname, 1, 14) ~= "blends_natural" then return false, "NOT_NATURAL" end
             end
-            -- 疊放模式：格上有東西而放不下的，照疊放放（畫好高度的圖不墊高）。樓梯頂照原版不放（:1779）
-            if overlap and not props:isSquareAtTopOfStairs(sq) then
+            -- 同格放置模式：格上有東西而放不下的，照同格放置放（畫好高度的圖不墊高）。樓梯頂照原版不放（:1779）
+            if overlap == true and not props:isSquareAtTopOfStairs(sq) then
                 local fits, why = overlapOk(kind, spr, sq)
                 if fits then return true, 0, true end
                 if why then return false, why end
@@ -1006,7 +1130,7 @@ function Place.check(kind, spr, sq, ...)
                 and not props:isSquareAtTopOfStairs(sq) and sq:has("IsStackable") and not sq:has("IsTable") then
                 return false, "NOT_SURFACE"
             end
-            return false
+            return false, (noSurface and not props:isSquareAtTopOfStairs(sq)) and "NO_SURFACE" or nil
         end
         return true, (props.isTableTop or props.isTable) and props.yOffsetCursor or 0
     end
@@ -1016,7 +1140,7 @@ function Place.check(kind, spr, sq, ...)
         local solid = replacing and (has(sq, F.solid, replacing) or has(sq, F.solidtrans, replacing))
             or (not replacing and (sq:isSolid() or sq:isSolidTrans()))
         if not solid and not (has(sq, "BlocksPlacement", replacing) and not sq:has(F.canBeRemoved)) then return true end
-        if not overlap then return false end
+        if overlap ~= true then return false, noSurface and "NO_SURFACE" or nil end
         local fits, why = overlapOk(kind, spr, sq)
         return fits, fits and 0 or why, fits
     end
@@ -2082,7 +2206,35 @@ local function rampRest(obj, x, y, z, set)
     return false
 end
 
+-- 底下那件是檯面（IsTable＋數值 Surface）時，把站在它上面的非原版物件降下來：
+-- 引擎移除桌面時只降「桌上物件」與「非櫃台的桌面」（IsoGridSquare.java:5715-5724、RemoveItemFromSquarePacket.java:141-148），
+-- 放到檯面上的一般物件與櫃台不會降；在這裡補降同一段高度（等同 obj:getSurfaceOffset()，IsoObject.java:3453-3463）。
+-- 兩端都會觸發 OnObjectAboutToBeRemoved，不另同步
+local function dropAbove(obj)
+    local sq = obj:getSquare()
+    if not sq then return end
+    local spr = obj:getSprite()
+    local p = spr and spr:getProperties()
+    local surf = p and p:has("IsTable") and tonumber(p:get("Surface"))
+    if not surf or surf <= 0 then return end
+    local top = obj:getRenderYOffset() + surf
+    local objects = sq:getObjects()
+    for i = 0, objects:size() - 1 do
+        local o = objects:get(i)
+        if o ~= obj and not instanceof(o, "IsoWorldInventoryObject") then
+            local os = o:getSprite()
+            local op = os and os:getProperties()
+            if not (op and (op:has("IsTableTop") or (op:has("IsTable") and not op:has("Countertop")))) then
+                -- 畫高的（IsSurfaceOffset）放上去時少墊了自己的高度，連同它算；降到 0 為止
+                local y = o:getRenderYOffset()
+                if y + drawnHeight(op) >= top then o:setRenderYOffset(math.max(0, y - surf)) end
+            end
+        end
+    end
+end
+
 -- 移出世界前：
+--   檯面（IsTable＋數值 Surface）：站在上面的非原版物件降下來（dropAbove）。
 --   掛著圖的那一件（地板、牆）：圖跟著消失，覆蓋帳本清掉那一件的（只在伺服器，Overlays.drop）。
 --   IsoThumpable：一樓以下的地板清掉這一格的地板帳本（不管是不是本 MOD 蓋的）；本 MOD 蓋的清掉退料表：
 --     原版拆解、打壞都先讀退料表再移除（ISMoveableSpriteProps.lua:4323-4357、ISBuildingObject.lua:51-69），已經移除的
@@ -2094,6 +2246,7 @@ end
 function Place.onAboutToBeRemoved(obj)
     -- 地上的物品被撿走也會來（IsoGridSquare.java:5732-5738）：它不會是宿主，先擋掉，不替每件物品組帳本鍵
     if instanceof(obj, "IsoWorldInventoryObject") then return end
+    dropAbove(obj)
     -- 地下室的格子裡有東西被移除（拆、砸、蓋到一半撤回）：分房重算（Basement.dirty 排程，牆、門框、窗都可能隔開房間）；
     -- 格邊上的東西（牆、門框、窗、牆角柱）：下一個 tick 外邊沒有牆就補回土牆、外凸轉角補回牆角柱（Basement.touch 排程）
     local wsq = not isClient() and obj:getSquare()

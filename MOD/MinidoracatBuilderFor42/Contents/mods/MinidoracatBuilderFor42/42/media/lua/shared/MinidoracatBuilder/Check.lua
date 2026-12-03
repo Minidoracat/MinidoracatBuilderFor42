@@ -127,16 +127,17 @@ end
 -- 預覽時格子可能不存在：要格子的原版查詢略過（交給伺服器），denies 照座標查（格子不必存在）。
 -- checkPermissions 只在伺服器回 true（LuaManager.java:3075-3078），所以客戶端預覽對能進別人安全屋的管理員會偏嚴。
 -- why＝"build"（預設）、"dismantle" 或 "wire"（接線，Circuits）：拆除、接線一樣要 BUILD 權限（原版大錘、ISDismantleAction
--- 也是），但不看 WhereCanBuild。
+-- 也是），但不看 WhereCanBuild。bit＝選用的權限位元名（預設 "BUILD"，原版拆解傳 "MOVE"）。
 function Check.safehouse(player, c, preview, ...)
-    local why = (...) or "build"
+    local why, bit = ...
+    why = why or "build"
     if c.sq and not (isServer() and checkPermissions(player, Capability.CanGoInsideSafehouses) == true)
         and SafeHouse.isSafeHouse(c.sq, player:getUsername(), true) ~= nil then
         return "SAFEHOUSE"
     end
     local api = MinidoracatSafehouse and MinidoracatSafehouse.v1
     if api and api.API_MAJOR == 1 and type(api.CAPABILITIES) == "table" and api.CAPABILITIES.denies == true
-        and api.denies(player, c.x, c.y, c.z, api.BITS.BUILD, DENY[why][preview == true]) then
+        and api.denies(player, c.x, c.y, c.z, api.BITS[bit or "BUILD"] or api.BITS.BUILD, DENY[why][preview == true]) then
         return "PERM_DENIED"
     end
     if why == "build" and c.sq and setting("WhereCanBuild", 1) == 2 and SafeHouse.getSafeHouse(c.sq) == nil then
@@ -188,7 +189,7 @@ end
 --   code＝nil 通過；否則伺服器的拒絕碼（Place.check 的原因碼照傳，沒有時 BLOCKED）。extra＝拒絕附帶的欄位（x, y, z／need, tools
 --   ／SKILL 的 perk, level, have）。
 --   info＝{ entry, spr, cells = { { x, y, z, spr, sq, yoff, cost, over }, ... }, sprites, costs, total, replace, pay, back }，
---   算到哪填到哪（over＝這一格是照疊放放的，見 opts.overlap）。
+--   算到哪填到哪（over＝這一格是照同格放置或放到檯面上放的，見 opts.overlap）。
 -- 原地替換（單格、不是樓梯）：格上有本工具蓋的同一組另一款（Dismantle.replaceable）時，它不算擋（Place.check 的
 -- replacing），info.replace＝{ obj, kind, plan, had, estimated }；舊的不能拆（裡面有東西、框上裝著門窗）回 NOT_EMPTY／ATTACHED。
 -- had＝舊的退料表：伺服器照 Place.refundOf（查不到是 nil，Server.complete 回 NOT_OURS，一樓地板照一般蓋）；預覽照
@@ -200,8 +201,10 @@ end
 -- （Check.inReach），不看 MaxDistance、不查走不走得到（伺服器 complete 時照樣查；建造作弊兩邊都不查）；換地板的佔用檢查
 -- 不算玩家本人（occupied）。
 -- opts.planned（配 preview）：游標一排裡前面可蓋的屋頂或地板格（Place.roofAt、Place.floorAt），後面的格子可以靠它撐著。
--- opts.overlap：疊放模式（Place.check 的 overlap；只對 Place.OVERLAP 的種類有用）。玩家在建造視窗打開，隨請求送到伺服器
--- （Server.intent 的 o），伺服器只帶這一欄（沒有 preview，照樣補格子、不查摘要）。開著時不找原地替換：玩家要的是疊上去。
+-- opts.overlap：true＝同格放置、2＝放到檯面上（Place.check 的 overlap；只對 Place.OVERLAP 的種類有用）。玩家在建造視窗打開，
+-- 隨請求送到伺服器（Server.intent 的 o），伺服器只帶這一欄（沒有 preview，照樣補格子、不查摘要）。開著時不找原地替換：玩家要的是放上去。
+-- opts.needTop（配 overlap＝2）：照圖蓋的檯面片，那一格不是墊在檯面上（Place.check 的 over）就回 NO_SURFACE，不落回地上。
+-- 請求帶 t 時伺服器也帶（Server.intent）
 -- opts.memo（配 preview）：游標一次拖曳共用的空表（Cursor.preview 每次拖曳一張），每格都一樣的結果（項目解析、朝向、佔地、
 -- 技能、單格的成本；回填的整塊載入、塊裡的入口、格與格走不走得過，Basement.fillPre 的 memo.fill）只算一次。別次呼叫不帶它，
 -- 照當下的設定重算。
@@ -228,7 +231,9 @@ function Check.item(player, name, d, anchor, ...)
         end
     end
     if not entry then return code, nil, info end
-    local overlap = opts ~= nil and opts.overlap == true and Place.OVERLAP[entry.kind] == true
+    local overlap = opts ~= nil and Place.OVERLAP[entry.kind] == true and (opts.overlap == true or opts.overlap == 2)
+        and opts.overlap or false
+    local needTop = overlap == 2 and opts.needTop == true
     info.entry = entry
     if Policy.locked(entry, player) then return "ADMIN_ONLY", nil, info end
     local spr = once(memo, "face", d, Entry.face, entry, d, nil)
@@ -373,6 +378,7 @@ function Check.item(player, name, d, anchor, ...)
                 return "INTERNAL", nil, info
             end
             if not fine then return yoff or "BLOCKED", { x = c.x, y = c.y, z = c.z }, info end
+            if needTop and over ~= true then return "NO_SURFACE", { x = c.x, y = c.y, z = c.z }, info end
             -- 換地板是先拆舊的再放新的（Place.clearFloor），兩個封包之間那格沒有地板：正下方那一層有格子時（樓上的樓板、
             -- 地下室正上方的一樓地板），站在上面的人會掉下去受傷。格上有人、殭屍或動物回 OCCUPIED
             if entry.kind == "floor" and c.sq:getFloor() and cell:getGridSquare(c.x, c.y, c.z - 1)
@@ -401,6 +407,9 @@ function Check.item(player, name, d, anchor, ...)
             -- 地面覆蓋（半格這類）要掛在那格的地板上，沒有格子就沒有地板（伺服器補了格子照樣走上面那段，回同一個 BLOCKED）；
             -- 其他要地板的種類（掛件、牆上物件、家具…，Place.emptyOk）伺服器補出的空格子上也放不下
             return "BLOCKED", { x = c.x, y = c.y, z = c.z }, info
+        elseif needTop then
+            -- 格子還不存在就沒有檯面（照圖蓋要等檯面的片，同上面有格子時的 NO_SURFACE）
+            return "NO_SURFACE", { x = c.x, y = c.y, z = c.z }, info
         end
     end
     -- 預覽照摘要讀技能等級（記下讀過的技能）：之後只升技能、背包沒變，Materials.same 才看得出來

@@ -458,7 +458,10 @@ SafeHouse = {
     getSafeHouse = function(sq) return sq.owner and {} or nil end,
     isSafehouseAllowLoot = function(sq, p) return not (sq.owner and sq.owner ~= p:getUsername()) end,
 }
-buildUtil = { setHaveConstruction = function() end, stairIsBlockingPlacement = function() return false end }
+-- 照原版（ISBuildUtil.lua:495-600）：一組查詢查不到成員時回空表；情境要成員時各自換掉
+buildUtil = { setHaveConstruction = function() end, stairIsBlockingPlacement = function() return false end,
+    getStairObjects = function() return {} end, getDoubleDoorObjects = function() return {} end,
+    getGarageDoorObjects = function() return {} end, getGraveObjects = function() return {} end }
 -- 舊的多格物件（例：跨兩格的植物）：group＝{ { sq, o }, ... }，可被換地板拆掉；flag＝它帶的旗標（預設 canBeRemoved）
 local function oldPiece(sq, group, flag)
     local o = { group = group }
@@ -1487,6 +1490,21 @@ for k = 1, 25 do
     if intent(R, { n = 1000 + k, v = "bad" }) then refusedCount = refusedCount + 1 end
 end
 check(refusedCount == 20, "限流：5 秒內第 21 個起不處理、不回覆")
+;(function()
+    -- 照圖蓋要等檯面的片（請求帶 t）只在 o＝2 時把 needTop 帶給 Check.item；o＝true（同格放置）的 t 不算
+    local realItem, got = Check.item, {}
+    Check.item = function(_, _, _, _, opts) got[#got + 1] = opts or false; return "BLOCKED", {} end
+    local T61 = player({ id = 61 })
+    for k, ot in ipairs({ { 2, true }, { 2, nil }, { true, true } }) do
+        sent = {}
+        Server.intent(T61, { n = 6100 + k, e = "walls_test_01_4", c = { 10, 20, 0, 0 }, v = Entry.digest(), o = ot[1], t = ot[2] })
+        Server.complete(T61, 6100 + k, 1)
+    end
+    Check.item = realItem
+    check(#got == 3 and got[1].overlap == 2 and got[1].needTop == true
+        and got[2].overlap == 2 and not got[2].needTop and got[3].overlap == true and not got[3].needTop,
+        "請求帶 t：o＝2 時 Check.item 收到 needTop，沒帶 t 或同格放置（o＝true）不帶")
+end)()
 
 print("情境十二：放置（假格子、假背包）：放好才扣料、擋下時世界與背包都不動")
 sb.MaxCellsPerDrag = 4
@@ -2046,6 +2064,15 @@ do
             self.dict[id] = option
             return option
         end
+        function Options:addSlider(id, name, min, max, step, value, _tooltip)
+            local option = { type = "slider", id = id, name = name, tooltip = _tooltip, min = min, max = max, step = step,
+                value = value, isEnabled = true }
+            option.getValue = function(self) return self.value end
+            option.setValue = function(self, v) self.value = v end
+            table.insert(self.data, option)
+            self.dict[id] = option
+            return option
+        end
         local realPZAPI, realMUI = PZAPI, MinidoracatUI
         local made, protected, news = {}, nil, nil
         PZAPI = { ModOptions = {} }
@@ -2063,18 +2090,19 @@ do
         local W = MinidoracatBuilder.Window
         local o = W and W.options
         local op = o and o:getOption("WindowOpacity")
-        check(okLoad and o == made.MinidoracatBuilderFor42 and protected == o and op and #op.values == 3 and op:getValue() == 1
+        check(okLoad and o == made.MinidoracatBuilderFor42 and protected == o and op and op.type == "slider" and op.min == 30
+            and op.max == 100 and op.step == 5 and op:getValue() == 100
             and o:getOption("ShowDock") and news and news.modId == "MinidoracatBuilderFor42"
             and count("OnKeyPressed") == n0.key + 1 and count("OnGameBoot") == n0.boot + 1 and count("OnGameStart") == n0.start + 1,
-            "載入工坊（開發模式的 getText）：檔尾全部登記到——選項（不透明度三項、預設第 1 項）、選項備份、更新概要、按鍵與開局事件"
+            "載入工坊（開發模式的 getText）：檔尾全部登記到——選項（不透明度滑桿 30–100、每格 5、預設 100）、選項備份、更新概要、按鍵與開局事件"
                 .. (okLoad and "" or "（" .. tostring(errLoad) .. "）"))
         if not (okLoad and op) then return end
-        -- 用這份選項走一次：選 1／2／3 → 不透明度 1、0.75、0.5；Dock 勾掉 → 不顯示
+        -- 用這份選項走一次：滑桿 100／75／50 → 不透明度 1、0.75、0.5；超出範圍夾到 30–100；Dock 勾掉 → 不顯示
         local realV, realAlpha, realDock = W.v, W.alpha, W.showDock
         W.v = nil
         local got = {}
-        for i = 1, 3 do
-            op:setValue(i)
+        for i, pct in ipairs({ 100, 75, 50, 10, 120 }) do
+            op:setValue(pct)
             W.applyOptions()
             got[i] = W.alpha
         end
@@ -2082,10 +2110,25 @@ do
         W.readOptions()
         local dockOff = W.showDock
         o:getOption("ShowDock"):setValue(true)
-        op:setValue(1)
+        op:setValue(100)
         W.readOptions()
-        check(got[1] == 1 and got[2] == 0.75 and got[3] == 0.5 and dockOff == false and W.showDock == true and W.alpha == 1,
-            "選項下拉選 100%／75%／50%：工坊不透明度 1、0.75、0.5；Dock 勾掉就不顯示")
+        check(got[1] == 1 and got[2] == 0.75 and got[3] == 0.5 and got[4] == 0.3 and got[5] == 1 and dockOff == false
+            and W.showDock == true and W.alpha == 1,
+            "選項滑桿 100／75／50：工坊不透明度 1、0.75、0.5；10 夾成 0.3、120 夾成 1；Dock 勾掉就不顯示")
+        -- 舊版下拉存的序號（ModOptions.load 寫進 selected）：換算成百分比並清掉；和建選項時讀到的是同一行就只清掉
+        W.iniLegacy = nil
+        op.selected = 3
+        W.readOptions()
+        local legacyOk = W.alpha == 0.5 and op.selected == nil and op:getValue() == 50
+        W.iniLegacy = 75
+        op:setValue(60)
+        op.selected = 2
+        W.readOptions()
+        check(legacyOk and W.alpha == 0.6 and op.selected == nil,
+            "舊版下拉序號：備份還原的換算成 50%；建選項時已換算過的同一行不再套，玩家剛改的 60% 留著")
+        W.iniLegacy = nil
+        op:setValue(100)
+        W.readOptions()
         W.v, W.alpha, W.showDock = realV, realAlpha, realDock
         W.options = nil -- 後面的情境照舊沒有選項（readOptions 什麼都不做），要選項的自己換
     end)()
@@ -8441,14 +8484,16 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
     local D1, DB, D2 = obj(S(112, 114), wallN), obj(S(113, 114), boxS, nil, { full = true }), obj(S(114, 114), wallN)
     local gone = { getSquare = function() return nil end }
     local summary
+    sb.MaxCellsPerDrag = 4 -- 原版路線也送進同一張清單（r），四件要放得下
     local nm = Client.dismantleMany(P, { item3(112, 114, "cs_wall_01_1"),
         { x = 115, y = 114, z = 0, name = "cs_x_01_0", route = "scrap", obj = gone },
         item3(113, 114, "cs_box_01_0", "container"), item3(114, 114, "cs_wall_01_1") }, function(s) summary = s end)
     local b = Client.pendingUnbuild
-    check(b and b.n == nm and #b.list == 3 and #queued == 3 and queued[1].i == 1 and queued[2].i == 2 and queued[3].i == 3
+    check(b and b.n == nm and #b.list == 4 and #queued == 3 and queued[1].i == 1 and queued[2].i == 3 and queued[3].i == 4
         and b.skipped.GONE == 1 and b.left == 3,
-        "dismantleMany：本工具拆的照順序送一張清單、收下後照順序排（第 i 件）；原版拆解那件已經不在：當場記成跳過")
+        "dismantleMany：全部件照順序送一張清單、收下後照順序排（第 i 件）；原版拆解那件已經不在：當場記成跳過")
     for _, a in ipairs(queued) do a:complete() end
+    sb.MaxCellsPerDrag = 3
     check(summary and summary.done == 2 and summary.total == 4 and summary.skipped.NOT_EMPTY == 1 and summary.skipped.GONE == 1
         and summary.refund["Base.Plank"] == 8 and summary.stopped == false and Client.pendingUnbuild == nil
         and not has(S(112, 114), D1) and has(S(113, 114), DB) and not has(S(114, 114), D2),
@@ -9675,7 +9720,7 @@ print("情境三十八之二：2026-11-21 回饋：全高窗放進同形狀的�
     IsoWindow = realWindow
     check(made and bq.objects[1] == o1 and bq.objects[2] == o2 and bq.objects[3] == made and bq.objects[4] == o3,
         "蓋全高窗：插在同形狀的牆飾後面")
-    check(B.Entry.digest():sub(1, 4) == "r33:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
+    check(B.Entry.digest():sub(1, 4) == "r34:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
 
     -- 預覽提醒 RAMP_EXIT：坡道頂的出口那條邊（這一層與上一層）要放會擋路的牆、門、窗框、柵欄時提醒；門框、柱子不擋路不提醒
     local function top(dir, id)
@@ -15682,6 +15727,17 @@ print("情境四十三：疊放模式（使用者 2026-11-12 選 overlap、每�
     local okOff, aOff = send(4306, "ov_locker_01_5", { 173, 174 }, true)
     sb.MaxPerSquare = nil
     check(not okOff and aOff.code == "BLOCKED" and #s10.objects == 1, "伺服器：沙盒設成 1 時，客戶端硬帶 o 也照舊拒絕")
+    -- 放到檯面上（o＝2）：伺服器記下 2、照檯面高度放；2 以外的數字不算
+    local s11 = at(174, 173)
+    obj(s11, counter)
+    local okT, _, itT = send(4307, "ov_locker_01_5", { 174, 173 }, 2)
+    local onCounter = s11.objects[#s11.objects]
+    local s12 = at(174, 174)
+    obj(s12, counter)
+    local okT3, _, itT3 = send(4308, "ov_locker_01_5", { 174, 174 }, 3)
+    check(okT and itT.o == 2 and #s11.objects == 2 and onCounter.set and onCounter.set.setRenderYOffset == 36
+        and not okT3 and itT3.o == nil and #s12.objects == 1,
+        "伺服器：請求帶 o＝2 放到櫃台上（墊高 36）；o＝3 不算，照原本的規則拒絕")
 
     -- 客戶端：請求帶旗標、拒絕訊息帶上限
     local realS, realC, realSend, realGetText = isServer, isClient, sendClientCommand, getText
@@ -15692,6 +15748,10 @@ print("情境四十三：疊放模式（使用者 2026-11-12 選 overlap、每�
     local withO = args and args.o
     B.Client.build(P, "ov_locker_01_5", { { 173, 174, 0, 0 } })
     local withoutO = args and args.o
+    B.Client.build(P, "ov_locker_01_5", { { 173, 174, 0, 0 } }, 2)
+    local withTop = args and args.o
+    B.Client.build(P, "ov_locker_01_5", { { 173, 174, 0, 0 } }, 3)
+    local withBad = args and args.o
     isServer, isClient, sendClientCommand = realS, realC, realSend
     getText = function(k, ...)
         local a = { ... }
@@ -15699,8 +15759,8 @@ print("情境四十三：疊放模式（使用者 2026-11-12 選 overlap、每�
     end
     local msg = Messages.refusal("SQUARE_FULL", { x = 1, y = 2, z = 0 })
     getText = realGetText
-    check(withO == true and withoutO == nil and msg == "IGUI_MBLD_Refuse_SQUARE_FULL(3)",
-        "客戶端：Client.build 第四個參數才帶 o；SQUARE_FULL 的訊息寫沙盒上限")
+    check(withO == true and withoutO == nil and withTop == 2 and withBad == nil and msg == "IGUI_MBLD_Refuse_SQUARE_FULL(3)",
+        "客戶端：Client.build 第四個參數帶 o（true 或 2，其他不送）；SQUARE_FULL 的訊息寫沙盒上限")
     local res, okCells = B.Cursor.preview(P, "ov_locker_01_5", 0, { { 173, 174, 0, 0 } }, nil, true)
     local resOff = B.Cursor.preview(P, "ov_locker_01_5", 0, { { 173, 174, 0, 0 } }, nil)
     check(okCells == 1 and res[1].code == nil and res[1].cells[1].over == true and resOff[1].code == "BLOCKED",
@@ -19895,7 +19955,7 @@ end)()
         end
         bad(with(10, false), "NO_END", 10, "缺 END")
         bad(good:gsub("\nEND\n$", "\n"):sub(1, -20), "FORMAT", 8, "寫到一半斷掉（最後一行只剩半行）")
-        bad(with(1, "MBLDPLAN\t2"), "VERSION", 1, "版本不認得")
+        bad(with(1, "MBLDPLAN\t3"), "VERSION", 1, "版本不認得")
         bad(with(7, "p\t0\t0\t0\t1\t0"), "FORMAT", 7, "片行欄位少一個")
         bad(with(5, "i\t1\t2\t-\t-\t-\twalls_01_4"), "FORMAT", 5, "項目行欄位少一個")
         bad(with(8, "p\t2\t0\t0\t1\t0\t1"), "RANGE", 8, "座標超出 size")
@@ -20015,7 +20075,26 @@ end)()
         rejects(rechk("MBLD2;K0"), "NO_END", "只有開頭與檢查碼", 2)
         rejects(rechk(code:gsub("C17", "C18", 1)), "COUNT", "改了片數並重算檢查碼", 3)
         rejects(rechk(code:gsub("C17", "C4097", 1)), "FULL", "片數 4,097", 3)
-        rejects(rechk(code:gsub("^MBLD2", "MBLD3")), "VERSION", "版本不認得", 1)
+        rejects(rechk(code:gsub("^MBLD2", "MBLD4")), "VERSION", "版本不認得", 1)
+        do -- 放到檯面上（o＝2；使用者 2026-12-03 planTop=yes）：有這種片才寫 MBLD3／MBLDPLAN 2，沒有的照舊一字不差
+            local top = sample()
+            local mw = Plan.item(top, "appliances_cooking_01_16")
+            Plan.add(top, 4, 0, 0, 0, 2, mw)
+            local m1 = Plan.add(top, 5, 0, 0, 0, 1, mw)
+            local m2 = Plan.add(top, 5, 0, 0, 0, 2, mw) -- 同格同項目同朝向，模式 1 與 2 各一片
+            local tcode = PF.share(top, true)
+            local tback, twhy, tat = PF.unshare(tcode)
+            check(m1 and m2 and top.n == 20 and tcode:sub(1, 6) == "MBLD3;" and tcode:find(";G470,!06070;", 1, true) ~= nil
+                and tback and sig(tback) == sig(top) and PF.share(tback, true) == tcode,
+                "放到檯面上的片：分享碼寫 MBLD3、組頭前加 !，來回一致（" .. tostring(twhy) .. " " .. tostring(tat) .. "）")
+            local text = PF.encode(top)
+            local fback = PF.decode(text)
+            check(text:sub(1, 11) == "MBLDPLAN\t2\n" and fback and sig(fback) == sig(top) and PF.encode(fback) == text
+                and PF.encode(sample()):sub(1, 11) == "MBLDPLAN\t1\n",
+                "放到檯面上的片：藍圖檔寫版本 2、來回一致；沒有這種片照寫版本 1")
+            rejects(rechk((tcode:gsub(",!0", ",!4", 1))), "FORMAT", "! 組頭帶同格放置位元")
+            check(PF.unshare(rechk((code:gsub("^MBLD2", "MBLD3")))) ~= nil, "MBLD3 開頭、沒有 ! 組的碼照收")
+        end
         rejects(rechk(code:gsub("^MBLD2", "MBLD1")), "VERSION", "舊的 MBLD1 不收", 1)
         rejects("MBLD1;Nx;C0;K0", "VERSION", "舊的 MBLD1 不收（不看後面）", 1)
         rejects(rechk(code:gsub(";N[^;]*", ";N<x>", 1)), "FORMAT", "名稱有不認得的字元", 2)
@@ -20740,7 +20819,7 @@ end)()
     W.toggleCursorOverlap(0)
     check(cursor.overlap == true and cursor.kgen == nil and W.st.overlap == true, "疊放鍵：打開、標籤重算、視窗的疊放跟著開")
     W.toggleCursorOverlap(0)
-    check(cursor.overlap == nil and W.st.overlap == false, "疊放鍵：再按關掉")
+    check(cursor.overlap == nil and W.st.overlap == nil, "疊放鍵：再按關掉")
     cursor.entry.kind = "wall"
     W.toggleCursorOverlap(0)
     check(cursor.overlap == nil and toasts[#toasts] == "IGUI_MBLD_Overlap_TipKind", "疊放鍵：不能疊的種類不切、說原因")
@@ -30592,9 +30671,9 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         W.filter, W.categories, W.sources, W.st.jumpPrev, B.Index.bucket = realFilter, realCats, realSources, nil, realBucket
     end
 
-    -- 2026-11-21 回饋：工坊視窗可以調淡（ModOptions 下拉 100%／75%／50%，getValue 回 1 起算的序號）
+    -- 2026-11-21 回饋：工坊視窗可以調淡（2026-12-03 起 ModOptions 滑桿 30–100，getValue 回百分比）
     local realOpts, realAlpha, realDock, realNew = W.options, W.alpha, W.showDock, UI.Window.new
-    local opacity, made = 2, nil
+    local opacity, made = 75, nil
     W.options = { getOption = function(_, id)
         return { getValue = function() if id == "WindowOpacity" then return opacity end return true end }
     end }
@@ -30606,15 +30685,15 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
     W.v = nil
     local okF = pcall(W.create, UI)
     check(okF and made.theme.alpha == 0.75 and made.opaque == nil, "選 75%：工坊開出來底色乘 0.75，不設不透明（opaque 時框架不乘 alpha）")
-    opacity = 1
+    opacity = 100
     W.readOptions()
     W.v = nil
     local okO = pcall(W.create, UI)
     check(okO and made.theme.alpha == 1 and made.opaque == true, "選 100%：照舊不透明")
-    opacity = 3
+    opacity = 50
     W.applyOptions()
     local faded = W.v.theme.alpha == 0.5 and W.v.win.opaque == false
-    opacity = 1
+    opacity = 100
     W.applyOptions()
     check(faded and W.v.theme.alpha == 1 and W.v.win.opaque == true, "工坊開著時改成 50% 當場變淡，改回 100% 當場不透明")
     UI.Window.new, W.options, W.alpha, W.showDock = realNew, realOpts, realAlpha, realDock
@@ -35524,16 +35603,35 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     Menu.tiles = function() return {} end
     Menu.planBoxes = function() return {} end
     local here = { { getSquare = function() return click end } }
+    -- 滑鼠時點到格子也列「拆除一區...」（原版的東西也能框）；手把不列
+    local keepJoy, keepCancels = getJoypadData, B.Cursor.cancels
+    getJoypadData = function() return nil end
+    B.Cursor.cancels = function() return 0 end
     local ctx = fakeMenu()
     Menu.fill(0, ctx, here, false)
     local sub = ctx.options[1] and ctx.options[1].subOption
     local o = sub and sub.options[1]
+    local area = false
+    for _, so in ipairs(sub and sub.options or {}) do
+        if so.name == "IGUI_MBLD_Menu_Area" then area = so.onSelect == B.Area.start end
+    end
+    getJoypadData = function() return {} end
+    local padCtx = fakeMenu()
+    Menu.fill(0, padCtx, here, false)
+    local padSub = padCtx.options[1] and padCtx.options[1].subOption
+    local padArea = false
+    for _, so in ipairs(padSub and padSub.options or {}) do
+        if so.name == "IGUI_MBLD_Menu_Area" then padArea = true end
+    end
     local none = fakeMenu()
     Menu.fill(0, none, {}, false)
     Menu.fill(0, fakeMenu(), here, true)
+    getJoypadData, B.Cursor.cancels = keepJoy, keepCancels
     check(o and o.name == "IGUI_MBLD_Menu_Indoor" and o.onSelect == Indoor.open and o.target == 0 and o.param1 == click
         and #none.options == 0 and tested,
         "右鍵：空地上也列「自由建造 › 這裡算室內嗎？」、沒點到格子不列、手把測試模式回報有選項")
+    check(area and padSub ~= nil and not padArea,
+        "右鍵：空地上也列「拆除一區...」（原版的東西也能框），手把不列")
     -- 封頂的成本：照一般木地板，每格木板 1、釘子 1
     local items = B.Cost.of("floor", sprite(Entry.SEAL, 6113, { flags = { "solidfloor", "attachedFloor" } })).items
     local nItems = 0
@@ -41751,6 +41849,3558 @@ end)()
     B.Window.options, getNumActivePlayers, getClimateManager, FBORenderChunk = real.opts, real.n, real.climate, real.fbo
 end)()
 
+print("情境五十二：Dismantle.vanilla／smashable 分類（本工具／坡道／原版拆解／Thumpable 拆卸／能搬／大鎚與不可砸規則）")
+;(function()
+    local B = MinidoracatBuilder
+    local Dismantle, Place = B.Dismantle, B.Place
+    local keep = {
+        inst = instanceof, props = ISMoveableSpriteProps, dc = ISDestroyCursor,
+        map = spriteMap, order = spriteOrder,
+        saw = ItemTag.SAW, sledge = ItemTag.SLEDGEHAMMER,
+    }
+    ItemTag.SAW, ItemTag.SLEDGEHAMMER = "SAW", "SLEDGEHAMMER"
+    instanceof = function(o, cls) return type(o) == "table" and o.class ~= nil and (o.class == cls or cls == "IsoObject") end
+
+    local sFloor = sprite("p52_fl_01_0", 5201, { flags = { "solidfloor" } })
+    local sWall = sprite("p52_wl_01_0", 5202, { flags = { "cutN", "WallN" } })
+    local sFurn = sprite("p52_fu_01_0", 5203, {})
+    local sAd = sprite("advertising_01_14", 5204, {})
+    local sWater = sprite("blends_natural_02_0", 5205, {})
+    local sGrass = sprite("blends_grassoverlays_01_0", 5206, {})
+    local sDecal = sprite("d_floor_01_0", 5207, {})
+    local sTrash = sprite("trash_01_0", 5208, {})
+    local sCurb = sprite("street_curbs_01_0", 5209, {})
+    local sVegOut = sprite("vegetation_trees_01_0", 5210, {})
+    local sVegIn = sprite("vegetation_indoor_01_0", 5211, {})
+    local sVegDry = sprite("vegetation_drying_01_0", 5212, {})
+    local sVegFlag = sprite("p52_vf_01_0", 5213, { flags = { "vegitation" } })
+    local sSheet = sprite("p52_sh_01_0", 5214, { flags = { "climbSheetN" } })
+    local sDoorWall = sprite("p52_dw_01_0", 5215, { flags = { "cutN", "DoorWallN" }, keys = { DoorWallN = "DoorWallN" } })
+    local sDoor = sprite("p52_dr_01_0", 5216, { flags = { "doorN" } })
+    local sStairTN = sprite("p52_st_01_0", 5217, { type = T.stairsTN })
+    world({ sFloor, sWall, sFurn, sAd, sWater, sGrass, sDecal, sTrash, sCurb, sVegOut, sVegIn, sVegDry, sVegFlag,
+        sSheet, sDoorWall, sDoor, sStairTN })
+
+    local sq0 = square(520, 520, 0)
+    local sq1 = square(520, 520, 1)
+    local sqSt = square(520, 521, 0)
+    local function mk(sq, spr, cls, opts)
+        opts = opts or {}
+        local o = { class = cls or "IsoObject", md = opts.md or {} }
+        function o:getSprite() return spr end
+        function o:getSquare() return sq end
+        function o:getProperties() return spr:getProperties() end
+        function o:getType() return spr:getType() end
+        function o:hasModData() return next(self.md) ~= nil end
+        function o:getModData() return self.md end
+        function o:isFloor() return opts.isFloor == true end
+        function o:isDismantable() return opts.dism ~= false end
+        function o:isStairsObject() return spr:getType() == T.stairsTN end
+        function o:isDoor() return opts.door == true end
+        function o:getNorth() return opts.north == true end
+        function o:getX() return sq:getX() end
+        function o:getY() return sq:getY() end
+        function o:getZ() return sq:getZ() end
+        sq.objects[#sq.objects + 1] = o
+        return o
+    end
+
+    -- 假 ISMoveableSpriteProps / ISDestroyCursor（只提供 helper）
+    local propsOf = {}
+    ISMoveableSpriteProps = { fromObject = function(o) return propsOf[o] or {} end }
+    ISDestroyCursor = {
+        isBasementWallAdjacentToTheVoid = function() return false end,
+        _isDoorWallN = function(_, o) return o:getProperties():has("DoorWallN") end,
+        _isDoorWallW = function(_, o) return o:getProperties():has("DoorWallW") end,
+        _isDoorN = function(_, o) return (o.class == "IsoDoor" or (o.class == "IsoThumpable" and o:isDoor())) and o:getNorth() end,
+        _isDoorW = function(_, o) return (o.class == "IsoDoor" or (o.class == "IsoThumpable" and o:isDoor())) and not o:getNorth() end,
+        isFloorAtTopOfStairs = function(_, o)
+            if o:getZ() == 0 or not o:getProperties():has(F.solidfloor) then return false end
+            local s = getCell():getGridSquare(o:getX(), o:getY() + 1, o:getZ() - 1)
+            return s and s:has(T.stairsTN) or false
+        end,
+    }
+
+    local oBuilder = mk(sq0, sWall, "IsoThumpable", { md = { builderEntry = "p52_wl_01_0" } })
+    local oScrap = mk(sq0, sFurn)
+    propsOf[oScrap] = { canScrap = true }
+    local oThump = mk(sq0, sWall, "IsoThumpable")
+    propsOf[oThump] = { canScrap = true, scrapThumpable = true }
+    local oPick = mk(sq0, sFurn)
+    propsOf[oPick] = { isMoveable = true }
+    local oWall = mk(sq0, sWall)
+    local oTree = mk(sq0, sFurn, "IsoTree")
+    local oWItem = mk(sq0, sFurn, "IsoWorldInventoryObject")
+    local oVegFlag = mk(sq0, sVegFlag)
+    local oSheet = mk(sq0, sSheet)
+    local oFloor0 = mk(sq0, sFloor, "IsoObject", { isFloor = true })
+    local oFloor1Top = mk(sq1, sFloor, "IsoObject", { isFloor = true })
+    mk(sqSt, sStairTN)
+    local oDoorWall = mk(sq0, sDoorWall)
+    local oDoorN = mk(sq0, sDoor, "IsoDoor", { north = true })
+    local sq2 = square(521, 520, 1)
+    local oFloor1Open = mk(sq2, sFloor, "IsoObject", { isFloor = true })
+
+    local badPrefixes = true
+    for _, sp in ipairs({ sAd, sWater, sGrass, sDecal, sTrash, sCurb, sVegOut }) do
+        local bo = mk(sq0, sp)
+        if Dismantle.smashable(bo) or Dismantle.vanilla(bo) ~= nil then badPrefixes = false end
+    end
+    local oVegIn = mk(sq0, sVegIn)
+    local oVegDry = mk(sq0, sVegDry)
+
+    check(Dismantle.vanilla(oBuilder) == nil and Dismantle.vanilla(oScrap) == "s"
+        and Dismantle.vanilla(oThump) == "s" and Dismantle.vanilla(oPick) == "pickup"
+        and Dismantle.vanilla(oWall) == "h",
+        "五十二(1) Dismantle.vanilla 分類：本工具拆 nil、可拆解與 Thumpable 拆卸 s、能搬 pickup、地圖牆 h")
+    check(not Dismantle.smashable(oTree) and not Dismantle.smashable(oWItem)
+        and not Dismantle.smashable(oVegFlag) and not Dismantle.smashable(oSheet)
+        and not Dismantle.smashable(oFloor0) and not Dismantle.smashable(oFloor1Top)
+        and Dismantle.smashable(oFloor1Open)
+        and not Dismantle.smashable(oDoorWall)
+        and badPrefixes and Dismantle.smashable(oVegIn) and Dismantle.smashable(oVegDry),
+        "五十二(2) Dismantle.smashable：擋樹/掉落物/植被/逃生繩/一樓地板/樓梯頂地板/有門門牆/禁止前綴；放行二樓地板與室內乾燥植物")
+    sq0.removeHere(oDoorN)
+    check(Dismantle.smashable(oDoorWall) == true and Dismantle.vanilla(oDoorWall) == "h",
+        "五十二(3) 門拿掉後門牆恢復可砸（h）")
+
+    -- 還原
+    for _, k in ipairs({ "520,520,0", "520,520,1", "520,521,0", "521,520,1" }) do squares[k] = nil end
+    instanceof, ISMoveableSpriteProps, ISDestroyCursor = keep.inst, keep.props, keep.dc
+    spriteMap, spriteOrder = keep.map, keep.order
+    ItemTag.SAW, ItemTag.SLEDGEHAMMER = keep.saw, keep.sledge
+end)()
+
+print("情境五十三：伺服器原版路線把關順序、各拒絕碼、原版動作委派與 duration、r 格式驗證")
+;(function()
+    local B = MinidoracatBuilder
+    local Server, Check, Dismantle, Place = B.Server, B.Check, B.Dismantle, B.Place
+    local keep = {
+        inst = instanceof, props = ISMoveableSpriteProps, ma = ISMoveablesAction, ds = ISDestroyStuffAction,
+        dc = ISDestroyCursor, so = getServerOptions, sh = SafeHouse, msh = MinidoracatSafehouse,
+        map = spriteMap, order = spriteOrder, isS = isServer, sent = sendServerCommand,
+        sbMax = sb.MaxCellsPerDrag, saw = ItemTag.SAW, sledge = ItemTag.SLEDGEHAMMER,
+    }
+    sb.MaxCellsPerDrag = 32
+    ItemTag.SAW, ItemTag.SLEDGEHAMMER = "SAW", "SLEDGEHAMMER"
+    isServer = function() return true end
+    instanceof = function(o, cls) return type(o) == "table" and o.class ~= nil and (o.class == cls or cls == "IsoObject") end
+
+    local cmds = {}
+    sendServerCommand = function(_, _, cmd, args) cmds[#cmds + 1] = { cmd = cmd, args = args } end
+    local function last() return cmds[#cmds] end
+
+    local sFurn = sprite("p53_fu_01_0", 5301, {})
+    local sWallN = sprite("p53_wl_01_0", 5302, { flags = { "cutN", "WallN" } })
+    local sCorner = sprite("p53_cn_01_0", 5303, { flags = { "WallNW" }, keys = { CornerNorthWall = "p53_cn_01_0", CornerWestWall = "p53_cn_01_1" } })
+    local sCornerW = sprite("p53_cn_01_1", 5304, { flags = { "cutW", "WallW" } })
+    local sFloor = sprite("p53_fl_01_0", 5305, { flags = { "solidfloor" } })
+    world({ sFurn, sWallN, sCorner, sCornerW, sFloor })
+
+    local sqA = square(530, 530, 0, { flags = { "solidfloor" } })
+    local sqN = square(530, 529, 0, { flags = { "solidfloor" } })
+    local function mk(sq, spr, cls, opts)
+        opts = opts or {}
+        local o = { class = cls or "IsoObject", md = opts.md or {} }
+        function o:getSprite() return spr end
+        function o:getSquare() return sq end
+        function o:getProperties() return spr:getProperties() end
+        function o:getType() return spr:getType() end
+        function o:hasModData() return next(self.md) ~= nil end
+        function o:getModData() return self.md end
+        function o:isFloor() return opts.isFloor == true end
+        function o:isDismantable() return true end
+        function o:isStairsObject() return false end
+        function o:isObjectNoContainerOrEmpty() return not opts.full end
+        function o:getSpriteGridObjectsIncludingSelf() return javaList({ self }) end
+        function o:isConnectedSpriteGridObject(x) return x == self end
+        function o:getObjectIndex() return sq:getObjects():indexOf(self) end
+        sq.objects[#sq.objects + 1] = o
+        return o
+    end
+
+    local srvOpts = { AllowDestructionBySledgehammer = true, SledgehammerOnlyInSafehouse = false }
+    getServerOptions = function() return { getBoolean = function(_, k) return srvOpts[k] end } end
+    local safeAllow = true
+    SafeHouse = {
+        isSafeHouse = function(sq, name)
+            if sq.owner and (name == nil or sq.owner ~= name) then
+                return { playerAllowed = function() return safeAllow end }
+            end
+            return nil
+        end,
+        getSafeHouse = function(sq) return sq.owner and {} or nil end,
+        isSafehouseAllowLoot = function() return true end,
+    }
+
+    local P = player({ id = 5301, name = "p53", x = 530.5, y = 530.5, z = 0, here = sqA })
+    local mainHand = nil
+    function P:getPrimaryHandItem() return mainHand end
+    function P:getRole() return { hasCapability = function() return P.admin == true end } end
+
+    local propsOf, scrapRes = {}, {}
+    ISMoveableSpriteProps = { fromObject = function(o) return propsOf[o] or {} end }
+    ISDestroyCursor = nil
+
+    local calls = {}
+    ISMoveablesAction = {
+        completeRet = true, dur = 123,
+        new = function(cls, ch, sq, mode, orig, obj)
+            local a = { cls = "ISMoveablesAction", character = ch, sq = sq, mode = mode, obj = obj }
+            function a:getDuration() return cls.dur end
+            function a:complete()
+                calls[#calls + 1] = { cls = "ISMoveablesAction", obj = obj, sq = sq }
+                if cls.completeRet == false then return false end
+                if not cls.keepObj then sq.removeHere(obj) end
+                return true
+            end
+            return a
+        end,
+    }
+    ISDestroyStuffAction = {
+        completeRet = true, dur = 240, keepWindow = false,
+        -- 原版 getDuration 只看角色（ISDestroyStuffAction.lua:352-357）；伺服器拿 { character } 當 self 靜態呼叫
+        getDuration = function(self) return self and self.character and ISDestroyStuffAction.dur or 0 end,
+        new = function(cls, ch, obj, corner)
+            local a = { cls = "ISDestroyStuffAction", character = ch, obj = obj, corner = corner }
+            function a:getDuration() return cls.dur end
+            function a:complete()
+                calls[#calls + 1] = { cls = "ISDestroyStuffAction", obj = obj, corner = corner }
+                if cls.completeRet == false then return false end
+                if not cls.keepWindow then
+                    local sq = obj:getSquare()
+                    local at = sq.removeHere(obj)
+                    -- cornerSwap＝西面的圖：照原版 complete，角落牆砸北面後換上 CornerWestWall 那件；dropAlso＝原版順帶
+                    -- 移除的同格附著物（排在角落牆前面），新那件排在最後，index 和砸之前不同
+                    if cls.cornerSwap and corner == 1 and at >= 0 then
+                        if cls.dropAlso then sq.removeHere(cls.dropAlso) end
+                        cls.swapped = mk(sq, cls.cornerSwap)
+                    end
+                end
+                return true
+            end
+            return a
+        end,
+    }
+
+    local nonce = 53000
+    local function sendIntent(t, r)
+        nonce = nonce + 1
+        nowMs = nowMs + 6000
+        cmds = {}
+        local ok = Server.dismantleIntent(P, { n = nonce, t = t, r = r })
+        return ok, nonce, last()
+    end
+
+    -- 1. r 格式檢查與沒有 r 照舊
+    local okBad1 = sendIntent({ 530, 530, 0, "p53_fu_01_0" }, "s")
+    local okBad2 = sendIntent({ 530, 530, 0, "p53_fu_01_0" }, { [1] = "x" })
+    local okBad3 = sendIntent({ 530, 530, 0, "p53_fu_01_0" }, { [2] = "s" })
+    local okNoR = sendIntent({ 530, 530, 0, "p53_fu_01_0" }, nil)
+    check(okBad1 == false and okBad2 == false and okBad3 == false and okNoR == true and last().cmd == "dismantleAccepted",
+        "五十三(1) r 格式錯（非表/非 s,h/越界）回 BAD_REQUEST；沒有 r 照舊收下")
+
+    -- 2. NOT_LOADED、GONE、CHANGED
+    local oMine = mk(sqA, sWallN, "IsoThumpable", { md = { builderEntry = "p53_wl_01_0" } })
+    local oFloor = mk(sqA, sFloor, "IsoObject", { isFloor = true })
+    local _, nNL = sendIntent({ 531, 530, 0, "p53_fu_01_0", 530, 530, 0, "p53_fu_01_0", 530, 530, 0, "p53_wl_01_0", 530, 530, 0, "p53_fl_01_0" },
+        { "s", "s", "h", "h" })
+    Server.dismantle(P, nNL, 1); local cNL = last().args.code
+    Server.dismantle(P, nNL, 2); local cGO = last().args.code
+    Server.dismantle(P, nNL, 3); local cCH1 = last().args.code
+    Server.dismantle(P, nNL, 4); local cCH2 = last().args.code
+    check(cNL == "NOT_LOADED" and cGO == "GONE" and cCH1 == "CHANGED" and cCH2 == "CHANGED",
+        "五十三(2) 未載入 NOT_LOADED、無物 GONE、本工具牆/一樓地板偽造 r=h 回 CHANGED（"
+        .. tostring(cNL) .. "/" .. tostring(cGO) .. "/" .. tostring(cCH1) .. "/" .. tostring(cCH2) .. "）")
+    sqA.removeHere(oMine); sqA.removeHere(oFloor)
+
+    -- 3. 距離 TOO_FAR、安全屋 MOVE vs BUILD（MOVE 有權、BUILD 沒權）
+    local oScrap = mk(sqA, sFurn)
+    propsOf[oScrap] = {
+        canScrap = true,
+        canScrapObject = function() return scrapRes end,
+    }
+    local oWall = mk(sqA, sWallN)
+    scrapRes = { canScrap = true }
+    P.pos.x = 550.5
+    local _, nFar = sendIntent({ 530, 530, 0, "p53_fu_01_0" }, { "s" })
+    Server.dismantle(P, nFar, 1)
+    local cFar = last().args.code
+    P.pos.x = 530.5
+
+    local permMove, permBuild = false, true
+    MinidoracatSafehouse = {
+        v1 = {
+            API_MAJOR = 1,
+            CAPABILITIES = { denies = true },
+            BITS = { MOVE = 2, BUILD = 4 },
+            denies = function(_, _, _, _, bit)
+                if bit == 2 then return permMove end
+                if bit == 4 then return permBuild end
+                return false
+            end,
+        },
+    }
+    local saw = P.inv:add(item("Base.Saw", { SAW = true }))
+    local screw = P.inv:add(item("Base.Screwdriver", { SCREWDRIVER = true }))
+    local hammer = P.inv:add(item("Base.Hammer", { HAMMER = true }))
+    local sledge = P.inv:add(item("Base.Sledgehammer", { SLEDGEHAMMER = true }))
+    function sledge:getType() return "Sledgehammer" end
+    mainHand = sledge
+
+    local _, nPerm = sendIntent({ 530, 530, 0, "p53_wl_01_0", 530, 530, 0, "p53_fu_01_0" }, { "h", "s" })
+    Server.dismantle(P, nPerm, 1); local cBuildDeny = last()
+    local durS = Server.dismantleDuration(P, nPerm, 2)
+    Server.dismantle(P, nPerm, 2); local cMoveOk = last()
+    check(cFar == "TOO_FAR" and cBuildDeny.args.code == "PERM_DENIED"
+        and durS == 123 and cMoveOk.cmd == "dismantled"
+        and #calls == 1 and calls[1].cls == "ISMoveablesAction" and not sqA:getObjects():contains(oScrap),
+        "五十三(3) TOO_FAR 先擋；僅有 MOVE 權限時 h 回 PERM_DENIED、s 讀 getDuration() 並呼叫 ISMoveablesAction:complete")
+
+    -- 4. s 路線失敗碼與 Thumpable 拆卸（NOT_EMPTY, NO_TOOL, SCRAP, complete 回 false -> PERM_DENIED）。收下時就綁定格上那一件
+    -- （Server.dismantleIntent）：要拆的都在收下前放好；第 5 件收下時格上沒有，之後放上同款也回 GONE、不拆
+    MinidoracatSafehouse = nil
+    sqA.removeHere(oWall)
+    local function furn()
+        local o = mk(sqA, sFurn)
+        propsOf[o] = { canScrap = true, canScrapObject = function() return scrapRes end }
+        return o
+    end
+    local oF1, oF2, oF3 = furn(), furn(), furn()
+    local fullThump = { getSquare = function() return sqA end, getSprite = function() return sWallN end,
+        getProperties = function() return sWallN:getProperties() end, getType = function() return T.normal end,
+        hasModData = function() return false end, isObjectNoContainerOrEmpty = function() return false end,
+        isDismantable = function() return true end, isStairsObject = function() return false end,
+        getSpriteGridObjectsIncludingSelf = function(self) return javaList({ self }) end }
+    propsOf[fullThump] = { canScrap = true, scrapThumpable = true, canScrapObject = function() return { canScrap = true } end }
+    sqA.objects[#sqA.objects + 1] = fullThump
+    local oF6 = furn()
+
+    local _, nSErr = sendIntent({ 530, 530, 0, "p53_fu_01_0", 530, 530, 0, "p53_fu_01_0", 530, 530, 0, "p53_fu_01_0",
+        530, 530, 0, "p53_wl_01_0", 530, 530, 0, "p53_wl_01_0", 530, 530, 0, "p53_fu_01_0" },
+        { "s", "s", "s", "s", "s", "s" })
+    scrapRes = { canScrap = false, containerFull = true }; Server.dismantle(P, nSErr, 1); local sFull = last().args.code
+    scrapRes = { canScrap = false, haveTool = false, haveTool2 = true }; Server.dismantle(P, nSErr, 2); local sTool = last().args.code
+    scrapRes = { canScrap = false }; Server.dismantle(P, nSErr, 3); local sOther = last().args.code
+    Server.dismantle(P, nSErr, 4); local tFull = last().args.code
+    sqA.removeHere(fullThump)
+    local oThump = mk(sqA, sWallN, "IsoThumpable")
+    propsOf[oThump] = { canScrap = true, scrapThumpable = true, canScrapObject = function() return { canScrap = true } end }
+    local durGone = Server.dismantleDuration(P, nSErr, 5)
+    Server.dismantle(P, nSErr, 5); local tGone = last().args.code
+    scrapRes = { canScrap = true }
+    ISMoveablesAction.completeRet = false
+    Server.dismantle(P, nSErr, 6); local sFalse = last().args.code
+    ISMoveablesAction.completeRet = true
+    -- Thumpable 拆卸沒鋸子：另收一次，綁格上現在那件 oThump
+    P.inv:Remove(saw)
+    local _, nSaw = sendIntent({ 530, 530, 0, "p53_wl_01_0" }, { "s" })
+    Server.dismantle(P, nSaw, 1); local tNoSaw = last().args.code
+    P.inv:add(saw)
+    check(sFull == "NOT_EMPTY" and sTool == "NO_TOOL" and sOther == "SCRAP" and tFull == "NOT_EMPTY"
+        and tGone == "GONE" and durGone == 1 and sqA:getObjects():contains(oThump)
+        and sFalse == "PERM_DENIED" and tNoSaw == "NO_TOOL",
+        "五十三(4) s 路線：NOT_EMPTY / NO_TOOL / SCRAP、Thumpable 拆卸補查容器空與鋸子、收下時不在的回 GONE（之後放上的同款不拆）、"
+        .. "complete false 回 PERM_DENIED（" .. tostring(sFull) .. "/" .. tostring(sTool) .. "/" .. tostring(sOther) .. "/"
+        .. tostring(tFull) .. "/" .. tostring(tGone) .. "/" .. tostring(durGone) .. "/" .. tostring(sFalse) .. "/"
+        .. tostring(tNoSaw) .. "）")
+    for _, o in ipairs({ oF1, oF2, oF3, oF6, oThump }) do sqA.removeHere(o) end
+
+    -- 5. h 路線：SMASH_OFF、SMASH_SAFEHOUSE、主手大鎚檢查、角落牆 cornerCounter=1、complete false -> TOO_FAR、窗留格 -> AGAIN
+    -- 收下時每件綁一件：六項各放一件角落牆，最後一件是真的砸掉的那件
+    local oCs = {}
+    for i = 1, 6 do oCs[i] = mk(sqA, sCorner) end
+    local oCorner = oCs[6]
+    local _, nH = sendIntent({ 530, 530, 0, "p53_cn_01_0", 530, 530, 0, "p53_cn_01_0", 530, 530, 0, "p53_cn_01_0",
+        530, 530, 0, "p53_cn_01_0", 530, 530, 0, "p53_cn_01_0", 530, 530, 0, "p53_cn_01_0" },
+        { "h", "h", "h", "h", "h", "h" })
+    srvOpts.AllowDestructionBySledgehammer = false
+    Server.dismantle(P, nH, 1); local hOff = last().args.code
+    srvOpts.AllowDestructionBySledgehammer = true
+    srvOpts.SledgehammerOnlyInSafehouse = true; safeAllow = false; sqA.owner = nil
+    Server.dismantle(P, nH, 2); local hSafe = last().args.code
+    srvOpts.SledgehammerOnlyInSafehouse = false
+    mainHand = hammer -- 主手不是大鎚（就算背包裡有大鎚也不過）
+    Server.dismantle(P, nH, 3); local hNoTool = last().args.code
+    mainHand = sledge
+    ISDestroyStuffAction.completeRet = false
+    Server.dismantle(P, nH, 4); local hTooFar = last().args.code
+    ISDestroyStuffAction.completeRet = true; ISDestroyStuffAction.keepWindow = true
+    Server.dismantle(P, nH, 5); local hAgain = last().args.code
+    ISDestroyStuffAction.keepWindow = false
+    calls = {}
+    local durH = Server.dismantleDuration(P, nH, 6)
+    Server.dismantle(P, nH, 6); local hOk = last()
+    check(hOff == "SMASH_OFF" and hSafe == "SMASH_SAFEHOUSE" and hNoTool == "NO_TOOL"
+        and hTooFar == "TOO_FAR" and hAgain == "AGAIN"
+        and durH == 240 and hOk.cmd == "dismantled" and #calls == 1 and calls[1].cls == "ISDestroyStuffAction"
+        and calls[1].corner == 1 and calls[1].obj == oCorner and not sqA:getObjects():contains(oCorner),
+        "五十三(5) h 路線：SMASH_OFF / SMASH_SAFEHOUSE / 主手大鎚 NO_TOOL / TOO_FAR / AGAIN / 角落牆 cornerCounter=1 與 duration（"
+        .. tostring(hOff) .. "/" .. tostring(hSafe) .. "/" .. tostring(hNoTool) .. "/" .. tostring(hTooFar) .. "/"
+        .. tostring(hAgain) .. "/" .. tostring(durH) .. "/" .. tostring(hOk.cmd) .. "）")
+    for i = 1, 5 do sqA.removeHere(oCs[i]) end
+
+    -- 6. 原版動作 complete() 丟錯 -> pcall 接住回 INTERNAL 並結束批次
+    local oBoom = mk(sqA, sCorner)
+    local _, nBoom = sendIntent({ 530, 530, 0, "p53_cn_01_0", 530, 530, 0, "p53_cn_01_0" }, { "h", "h" })
+    local realNewDS = ISDestroyStuffAction.new
+    ISDestroyStuffAction.new = function(cls, ch, obj, corner)
+        local a = realNewDS(cls, ch, obj, corner)
+        function a:complete() error("boom") end
+        return a
+    end
+    Server.dismantle(P, nBoom, 1); local rBoom = last()
+    local ok2 = Server.dismantle(P, nBoom, 2)
+    ISDestroyStuffAction.new = realNewDS
+    sqA.removeHere(oBoom)
+    check(rBoom.cmd == "dismantleRefused" and rBoom.args.code == "INTERNAL" and ok2 == false
+        and Server.unbuilds[P:getOnlineID()] == nil,
+        "五十三(6) 原版動作 complete 拋錯：pcall 接住回 INTERNAL 且清掉 batch 整批停（"
+        .. tostring(rBoom.args and rBoom.args.code) .. "/ok2=" .. tostring(ok2) .. "）")
+
+    -- 7. r 的鍵是字串（"1"）也是格式錯
+    local okStrKey = sendIntent({ 530, 530, 0, "p53_fu_01_0" }, { ["1"] = "s" })
+    check(okStrKey == false and last().args.code == "BAD_REQUEST",
+        "五十三(7) r 的鍵是字串 \"1\" 回 BAD_REQUEST（" .. tostring(okStrKey) .. "）")
+
+    -- 8. 收下時綁定格上那一件：同格同名兩件各綁一件；綁的那件換成同款另一件時回 GONE，不拆替代品
+    local function scrapObj(sq)
+        local o = mk(sq, sFurn)
+        propsOf[o] = { canScrap = true, canScrapObject = function() return { canScrap = true } end }
+        return o
+    end
+    local oB1, oB2 = scrapObj(sqA), scrapObj(sqA)
+    local _, nB = sendIntent({ 530, 530, 0, "p53_fu_01_0", 530, 530, 0, "p53_fu_01_0" }, { "s", "s" })
+    sqA.removeHere(oB1)
+    local oB3 = scrapObj(sqA)
+    calls = {}
+    Server.dismantle(P, nB, 1); local bFirst = last().args.code
+    Server.dismantle(P, nB, 2); local bSecond = last().cmd
+    check(bFirst == "GONE" and bSecond == "dismantled" and #calls == 1 and calls[1].obj == oB2
+        and sqA:getObjects():contains(oB3) and not sqA:getObjects():contains(oB2),
+        "五十三(8) 收下時綁定：同格同名兩件各綁一件，綁的那件換成同款另一件回 GONE、不拆替代品（"
+        .. tostring(bFirst) .. "/" .. tostring(bSecond) .. "）")
+    sqA.removeHere(oB3)
+
+    -- 9. 安全屋照原版會一起移除的整組查：多格家具的另一格在別人的安全屋
+    local oG1 = scrapObj(sqA)
+    local oG2 = mk(sqN, sFurn)
+    function oG1:getSpriteGridObjectsIncludingSelf() return javaList({ oG1, oG2 }) end
+    function oG1:isConnectedSpriteGridObject(x) return x == oG1 or x == oG2 end
+    sqN.owner = "other"
+    calls = {}
+    local _, nG = sendIntent({ 530, 530, 0, "p53_fu_01_0" }, { "s" })
+    Server.dismantle(P, nG, 1); local gCode = last().args.code
+    sqN.owner = nil
+    check(gCode == "SAFEHOUSE" and #calls == 0 and sqA:getObjects():contains(oG1),
+        "五十三(9) 原版拆解多格家具：另一格在別人的安全屋回 SAFEHOUSE、不拆（" .. tostring(gCode) .. "）")
+    sqA.removeHere(oG1); sqN.removeHere(oG2)
+
+    -- 10. 原版拆解 complete 回 true 但物件還在（沒拆成）：回 SCRAP
+    local oK = scrapObj(sqA)
+    ISMoveablesAction.keepObj = true
+    local _, nK = sendIntent({ 530, 530, 0, "p53_fu_01_0" }, { "s" })
+    Server.dismantle(P, nK, 1); local kCode = last().args.code
+    ISMoveablesAction.keepObj = false
+    sqA.removeHere(oK)
+    check(kCode == "SCRAP", "五十三(10) 原版拆解回 true 但物件還在：回 SCRAP、不算拆好（" .. tostring(kCode) .. "）")
+
+    -- 11. 大鎚作弊照原版 complete 認的 isBuildCheat：只開單機 ISBuildMenu.cheat 不算；isBuildCheat 主手不是大鎚也能砸
+    local keepBM, keepCheat = ISBuildMenu, P.isBuildCheat
+    mainHand = hammer
+    local oC1, oC2 = mk(sqA, sCorner), mk(sqA, sCorner)
+    local _, nC = sendIntent({ 530, 530, 0, "p53_cn_01_0", 530, 530, 0, "p53_cn_01_0" }, { "h", "h" })
+    ISBuildMenu = { cheat = true }
+    Server.dismantle(P, nC, 1); local cMenuOnly = last().args.code
+    function P:isBuildCheat() return true end
+    Server.dismantle(P, nC, 2); local cBuildCheat = last().cmd
+    P.isBuildCheat, ISBuildMenu, mainHand = keepCheat, keepBM, sledge
+    check(cMenuOnly == "NO_TOOL" and cBuildCheat == "dismantled" and not sqA:getObjects():contains(oC2),
+        "五十三(11) 大鎚作弊只認 isBuildCheat：只有 ISBuildMenu.cheat 回 NO_TOOL，isBuildCheat 拿槌子也砸得掉（"
+        .. tostring(cMenuOnly) .. "/" .. tostring(cBuildCheat) .. "）")
+    sqA.removeHere(oC1)
+
+    -- 12. 地下室角落牆北面鄰虛空：改砸西面（cornerCounter 0），同原版游標選邊
+    local keepCell = IsoCell
+    IsoCell = { isBasementWallAdjacentToTheVoid_North = function() return true end,
+        isBasementWallAdjacentToTheVoid_West = function() return false end }
+    local oV = mk(sqA, sCorner)
+    local _, nV = sendIntent({ 530, 530, 0, "p53_cn_01_0" }, { "h" })
+    calls = {}
+    Server.dismantle(P, nV, 1); local vCmd = last().cmd
+    local vN, vW = MinidoracatBuilder.Dismantle.cornerSides(oV)
+    IsoCell = keepCell
+    sqA.removeHere(oV)
+    check(vCmd == "dismantled" and #calls == 1 and calls[1].corner == 0 and vN == false and vW == true,
+        "五十三(12) 地下室角落牆北面鄰虛空：改砸西面 cornerCounter=0（" .. tostring(vCmd) .. "/"
+        .. tostring(calls[1] and calls[1].corner) .. "）")
+
+    -- 13. 原版拆解 Thumpable 樓梯：只有走 ISThumpableSpriteProps（scrapThumpable）的原版才連另外兩片與平台一起拆，另一片在別人的
+    -- 安全屋時回 SAFEHOUSE、不拆；圖本身能拆解的 Thumpable 與一般家具不收樓梯；buildUtil 查詢丟錯時回報查不全，
+    -- 伺服器回 INTERNAL、不叫原版動作（原版拆解先退料才收樓梯）
+    local keepStairs, keepGrave = buildUtil.getStairObjects, buildUtil.getGraveObjects
+    local oSt1 = mk(sqA, sFurn, "IsoThumpable")
+    propsOf[oSt1] = { canScrap = true, scrapThumpable = true, canScrapObject = function() return { canScrap = true } end }
+    local oSt2 = mk(sqN, sFurn, "IsoThumpable")
+    local oPlain = mk(sqA, sFurn)
+    local graveAsked = false
+    buildUtil.getStairObjects = function(o) return { o, oSt2 } end
+    buildUtil.getGraveObjects = function() graveAsked = true; error("grave") end
+    sqN.owner = "other"
+    calls = {}
+    local _, nSt = sendIntent({ 530, 530, 0, "p53_fu_01_0" }, { "s" })
+    Server.dismantle(P, nSt, 1); local stCode = last().args and last().args.code
+    sqN.owner = nil
+    local gS, gH, gPlain, gMat = #Dismantle.vanillaGroup(oSt1, "s"), #Dismantle.vanillaGroup(oSt1, "h"),
+        #Dismantle.vanillaGroup(oPlain, "s"), #Dismantle.vanillaGroup(oSt2, "s")
+    local _, hFail = Dismantle.vanillaGroup(oSt1, "h")
+    buildUtil.getStairObjects = function() error("stairs") end
+    local _, nStE = sendIntent({ 530, 530, 0, "p53_fu_01_0" }, { "s" })
+    Server.dismantle(P, nStE, 1); local steCmd, steCode = last().cmd, last().args and last().args.code
+    -- 查詢回的不是表、查詢函式不存在：一樣算查不全
+    buildUtil.getStairObjects = function() return nil end
+    local _, nStN = sendIntent({ 530, 530, 0, "p53_fu_01_0" }, { "s" })
+    Server.dismantle(P, nStN, 1); local stnCode = last().args and last().args.code
+    buildUtil.getStairObjects = nil
+    local _, nStM = sendIntent({ 530, 530, 0, "p53_fu_01_0" }, { "s" })
+    Server.dismantle(P, nStM, 1); local stmCode = last().args and last().args.code
+    buildUtil.getStairObjects, buildUtil.getGraveObjects = keepStairs, keepGrave
+    local stKept = sqA:getObjects():contains(oSt1)
+    sqA.removeHere(oSt1); sqA.removeHere(oPlain); sqN.removeHere(oSt2)
+    check(stCode == "SAFEHOUSE" and #calls == 0 and stKept and gS == 2 and gH == 2 and graveAsked and type(hFail) == "string"
+        and gPlain == 1 and gMat == 1 and steCmd == "dismantleRefused" and steCode == "INTERNAL" and stnCode == "INTERNAL"
+        and stmCode == "INTERNAL",
+        "五十三(13) 原版拆解 Thumpable 樓梯：另一片在別人的安全屋回 SAFEHOUSE、不拆；不是 scrapThumpable 的不收樓梯；"
+        .. "查詢丟錯回報查不全、伺服器回 INTERNAL 不動手（" .. tostring(stCode) .. "/" .. gS .. "/" .. gH .. "/"
+        .. tostring(hFail) .. "/" .. gPlain .. "/" .. gMat .. "/" .. tostring(steCode) .. "/" .. tostring(stnCode) .. "/"
+        .. tostring(stmCode) .. "/" .. #calls .. "）")
+
+    -- 14. 角落牆第二面（收下時還沒有那張圖）：配給前面兩面都能砸的角落牆，先記 GONE、時間 1；砸完北面才綁到原版換上的
+    -- 西面（原版順帶移除前面的附著物、新那件換了位置，照「新出現的同圖那件」認），之後照角色算時間、只拆那件。
+    -- 格上找不到的大鎚件記 GONE、時間 1；配過的角落牆不再配第二項；地下室只能砸一面的角落牆不配
+    local oAtt = mk(sqA, sFurn)
+    local oCw = mk(sqA, sCorner)
+    ISDestroyStuffAction.dropAlso = oAtt
+    local _, nCw = sendIntent({ 530, 530, 0, "p53_cn_01_0", 530, 530, 0, "p53_cn_01_1", 530, 530, 0, "p53_wl_01_0",
+        530, 530, 0, "p53_cn_01_1" }, { "h", "h", "h", "h" })
+    local lCw = (Server.unbuilds[P:getOnlineID()] or {}).list or {}
+    local pair7 = lCw[1] and lCw[1][7]
+    local pre6, extra6, gone3 = lCw[2] and lCw[2][6], lCw[4] and lCw[4][6], lCw[3] and lCw[3][6]
+    local dur2a, dur3 = Server.dismantleDuration(P, nCw, 2), Server.dismantleDuration(P, nCw, 3)
+    ISDestroyStuffAction.cornerSwap, ISDestroyStuffAction.swapped = sCornerW, nil
+    calls = {}
+    Server.dismantle(P, nCw, 1); local c1 = last().cmd
+    local nw = ISDestroyStuffAction.swapped
+    local post6 = lCw[2] and lCw[2][6]
+    local dur2b = Server.dismantleDuration(P, nCw, 2)
+    Server.dismantle(P, nCw, 2); local c2 = last().cmd
+    Server.dismantle(P, nCw, 4); local c4 = last().args and last().args.code
+    ISDestroyStuffAction.cornerSwap, ISDestroyStuffAction.dropAlso = nil, nil
+    sqA.removeHere(oAtt)
+    local nwGone = nw ~= nil and not sqA:getObjects():contains(nw)
+    check(lCw[1] ~= nil and lCw[1][6] == oCw and pair7 == 2 and pre6 == "GONE" and extra6 == "GONE" and gone3 == "GONE"
+        and dur2a == 1 and dur3 == 1 and c1 == "dismantled" and nw ~= nil and post6 == nw and dur2b == 240
+        and c2 == "dismantled" and #calls == 2 and calls[2].obj == nw and nwGone and c4 == "GONE",
+        "五十三(14) 角落牆第二面：先記 GONE、時間 1，砸完北面綁到換上的西面、照角色算時間、只拆那件；多的一項與找不到的件 GONE（"
+        .. tostring(pair7) .. "/" .. tostring(pre6) .. "/" .. tostring(dur2a) .. "/" .. tostring(c1) .. "/"
+        .. tostring(post6 == nw) .. "/" .. tostring(dur2b) .. "/" .. tostring(c2) .. "/" .. tostring(c4) .. "）")
+    local keepCell2 = IsoCell
+    IsoCell = { isBasementWallAdjacentToTheVoid_North = function() return true end,
+        isBasementWallAdjacentToTheVoid_West = function() return false end }
+    local oCb = mk(sqA, sCorner)
+    sendIntent({ 530, 530, 0, "p53_cn_01_0", 530, 530, 0, "p53_cn_01_1" }, { "h", "h" })
+    local lCb = (Server.unbuilds[P:getOnlineID()] or {}).list or {}
+    IsoCell = keepCell2
+    sqA.removeHere(oCb)
+    check(lCb[1] ~= nil and lCb[1][6] == oCb and lCb[1][7] == nil and lCb[2] ~= nil and lCb[2][6] == "GONE",
+        "五十三(14b) 地下室只能砸西面的角落牆：不配第二面，那項留 GONE（" .. tostring(lCb[1] and lCb[1][7]) .. "/"
+        .. tostring(lCb[2] and lCb[2][6]) .. "）")
+
+    for _, k in ipairs({ "530,530,0", "530,529,0" }) do squares[k] = nil end
+    instanceof, ISMoveableSpriteProps, ISMoveablesAction, ISDestroyStuffAction = keep.inst, keep.props, keep.ma, keep.ds
+    ISDestroyCursor, getServerOptions, SafeHouse, MinidoracatSafehouse = keep.dc, keep.so, keep.sh, keep.msh
+    spriteMap, spriteOrder, isServer, sendServerCommand = keep.map, keep.order, keep.isS, keep.sent
+    sb.MaxCellsPerDrag, ItemTag.SAW, ItemTag.SLEDGEHAMMER = keep.sbMax, keep.saw, keep.sledge
+end)()
+
+print("情境五十四：一區掃描（角落牆展開／整組去重／窗牆順序／自由建造門窗併入）／確認框兩區與送出")
+;(function()
+    local B = MinidoracatBuilder
+    local Area, Client, Dismantle = B.Area, B.Client, B.Dismantle
+    local keep = {
+        inst = instanceof, props = ISMoveableSpriteProps, dc = ISDestroyCursor,
+        ma = ISMoveablesAction, ds = ISDestroyStuffAction, bu = buildUtil,
+        so = getServerOptions, sh = SafeHouse, ui = MinidoracatUI, winUi = B.Window.ui,
+        md = ISMoveableDefinitions, gt = getText, caa = CharacterActionAnims, as = addSound,
+        wt = ISWalkToTimedAction,
+        tm = getTextManager, font = UIFont, panel = ISPanel,
+        sl = getPlayerScreenLeft, st = getPlayerScreenTop, sw = getPlayerScreenWidth, shh = getPlayerScreenHeight,
+        sp = getSpecificPlayer, q = ISTimedActionQueue, lu = luautils, aff = AdjacentFreeTileFinder,
+        cm = ISWorldObjectContextMenu, isS = isServer, isC = isClient, sent = sendClientCommand,
+        map = spriteMap, order = spriteOrder, sbMax = sb.MaxCellsPerDrag, isoDoor = IsoDoor,
+        saw = ItemTag.SAW, sledge = ItemTag.SLEDGEHAMMER,
+    }
+    getText = function(k, ...)
+        local n = select("#", ...)
+        if n == 0 then return k end
+        local t = {}
+        for i = 1, n do t[i] = tostring(select(i, ...)) end
+        return k .. "(" .. table.concat(t, ",") .. ")"
+    end
+    ItemTag.SAW, ItemTag.SLEDGEHAMMER = "SAW", "SLEDGEHAMMER"
+    IsoDoor = { getGarageDoorIndex = function() return -1 end, getDoubleDoorIndex = function() return -1 end }
+    instanceof = function(o, cls) return type(o) == "table" and o.class ~= nil and (o.class == cls or cls == "IsoObject") end
+    ISMoveableDefinitions = { getInstance = function()
+        return {
+            getScrapDefinition = function(mat)
+                if mat == "Wood" then
+                    return { tools = { "Base.Hammer" }, perk = "Woodwork", baseChance = 0,
+                        returnItems = { { returnItem = "Base.Plank", maxAmount = 1 } } }
+                end
+                return nil
+            end,
+            getHealthDefinition = function(mat) return ({ Wood = 1.5 })[mat] end,
+        }
+    end }
+
+    local sFloor = sprite("p54_fl_01_0", 5401, { flags = { "solidfloor" } })
+    local sWall = sprite("p54_wl_01_0", 5402, { flags = { "cutN" }, keys = { WallN = "WallN" } })
+    local sCorner = sprite("p54_cn_01_0", 5403, { flags = { "WallNW" }, keys = { CornerNorthWall = "p54_cn_01_0", CornerWestWall = "p54_cn_01_1" } })
+    local sCornerW = sprite("p54_cn_01_1", 5404, { flags = { "cutW" }, keys = { WallW = "WallW" } })
+    local sFurn = sprite("p54_fu_01_0", 5405, { keys = { BlocksPlacement = "", CanScrap = "", Material = "Wood" } })
+    local sWin = sprite("p54_wn_01_0", 5406, { flags = { "windowN" } })
+    local sDoor = sprite("p54_dr_01_0", 5407, { flags = { "doorN" } })
+    world({ sFloor, sWall, sCorner, sCornerW, sFurn, sWin, sDoor })
+
+    local sq1 = square(540, 540, 0, { flags = { "solidfloor" } })
+    local sq2 = square(541, 540, 0, { flags = { "solidfloor" } })
+    local sq3 = square(542, 540, 0, { flags = { "solidfloor" } })
+    local function mk(sq, spr, cls, opts)
+        opts = opts or {}
+        local o = { class = cls or "IsoObject", md = opts.md or {} }
+        function o:getSprite() return spr end
+        function o:getSquare() return sq end
+        function o:getProperties() return spr:getProperties() end
+        function o:getType() return spr:getType() end
+        function o:hasModData() return next(self.md) ~= nil end
+        function o:getModData() return self.md end
+        function o:isFloor() return opts.isFloor == true end
+        function o:isDismantable() return true end
+        function o:isStairsObject() return false end
+        function o:isObjectNoContainerOrEmpty() return true end
+        function o:isBarricaded() return false end
+        function o:hasFluid() return false end
+        function o:getNorth() return true end
+        function o:getSpriteGridObjectsIncludingSelf() return javaList(opts.grid or { self }) end
+        function o:isConnectedSpriteGridObject(x) return x == self end
+        sq.objects[#sq.objects + 1] = o
+        return o
+    end
+
+    local propsOf = {}
+    ISMoveableSpriteProps = { fromObject = function(o) return propsOf[o] or {} end }
+    ISDestroyCursor = { canDestroy = function(_, o) return not o.hidden end }
+    local doubleDoorA, doubleDoorB
+    buildUtil = {
+        setHaveConstruction = function() end,
+        stairIsBlockingPlacement = function() return false end,
+        getDoubleDoorObjects = function(o)
+            if o == doubleDoorA or o == doubleDoorB then return { doubleDoorA, doubleDoorB } end
+            return {}
+        end,
+        getStairObjects = function() return {} end,
+        getGarageDoorObjects = function() return {} end,
+        getGraveObjects = function() return {} end,
+    }
+    local srvOpts = { AllowDestructionBySledgehammer = true, SledgehammerOnlyInSafehouse = false }
+    getServerOptions = function() return { getBoolean = function(_, k) return srvOpts[k] end } end
+    SafeHouse = {
+        isSafeHouse = function(sq, name) if sq.owner and (name == nil or sq.owner ~= name) then return { playerAllowed = function() return false end } end return nil end,
+        getSafeHouse = function(sq) return sq.owner and {} or nil end,
+        isSafehouseAllowLoot = function() return true end,
+    }
+
+    local P = player({ id = 5401, name = "p54", x = 540.5, y = 541.5, z = 0, here = sq1 })
+    P.inv:add(item("Base.Hammer", { HAMMER = true })) -- 本工具牆拆得動（第二區 oMapScrap 仍由 canScrapObject 回缺工具）
+    function P:getPrimaryHandItem() return nil end
+    function P:hasEquippedTag() return false end
+    getSpecificPlayer = function() return P end
+
+    -- 第一區：本工具牆 + 本工具 scrap 家具；第二區：地圖可拆家具(s)、自由建造單扇門(h)、地圖窗(h)與牆(h)、角落牆(展開兩項 h)、雙開門兩片(去重)、隱藏物件(視野外不收)
+    local oOurWall = mk(sq1, sWall, "IsoThumpable", { md = { builderEntry = "p54_wl_01_0" } })
+    local oOurScrap = mk(sq1, sFurn, "IsoThumpable", { md = { builderEntry = "p54_fu_01_0" } })
+    propsOf[oOurScrap] = { object = oOurScrap, canScrap = true, hasScrapTool = function() return true end,
+        canScrapObject = function() return { canScrap = true } end }
+    local oOurDoor = mk(sq1, sDoor, "IsoDoor", { md = { builderEntry = "p54_dr_01_0" } }) -- 自由建造單扇門（none -> 併入第二區 h）
+    local oMapScrap = mk(sq2, sFurn)
+    local mapScrapOk = false
+    propsOf[oMapScrap] = { object = oMapScrap, canScrap = true, material = "Wood",
+        hasScrapTool = function() return mapScrapOk end,
+        canScrapObject = function() return mapScrapOk and { canScrap = true } or { canScrap = false, haveTool = false, haveTool2 = true } end }
+    local oMapWall = mk(sq2, sWall)
+    local oMapWin = mk(sq2, sWin, "IsoWindow") -- 必須排在 oMapWall 前面
+    local oCorner = mk(sq3, sCorner) -- 應展開成 p54_cn_01_0 與 p54_cn_01_1 兩項
+    doubleDoorA = mk(sq2, sDoor, "IsoDoor")
+    doubleDoorB = mk(sq3, sDoor, "IsoDoor")
+    local oHidden = mk(sq3, sWall); oHidden.hidden = true
+
+    -- Area.route 相容性：不傳 player 時保留舊行為（單扇門回 none）；傳 player 時單扇門併入 h（ours=false）
+    local rNoP = Area.route(oOurDoor)
+    local rWithP, _, oursDoor = Area.route(oOurDoor, nil, P)
+    check(rNoP == "none" and rWithP == "h" and oursDoor == false,
+        "五十四(1) 自由建造單扇門：不傳 player 維持 none（Menu/Queue），傳 player 併入第二區 h（ours=false）")
+
+    -- 缺工具掃描
+    local list = Area.collect(540, 540, 542, 540, 0, P)
+    local winIdx, wallIdx, cornerCount, doorCount, hiddenSeen = 0, 0, 0, 0, false
+    for idx, t in ipairs(list) do
+        if t.obj == oMapWin then winIdx = idx end
+        if t.obj == oMapWall then wallIdx = idx end
+        if t.obj == oCorner then cornerCount = cornerCount + 1 end
+        if t.obj == doubleDoorA or t.obj == doubleDoorB then doorCount = doorCount + 1 end
+        if t.obj == oHidden then hiddenSeen = true end
+    end
+    check(winIdx > 0 and wallIdx > 0 and winIdx < wallIdx and cornerCount == 2 and doorCount == 1 and not hiddenSeen,
+        "五十四(2) Area.collect：窗排在牆前、角落牆展開兩項、雙開門去重成一項、視野外物件不列（win="
+        .. winIdx .. " wall=" .. wallIdx .. " corner=" .. cornerCount .. " door=" .. doorCount
+        .. " hid=" .. tostring(hiddenSeen) .. "）")
+    -- 拖曳預覽只標本工具的（Area.preview 帶 oursOnly）：原版那區一件都不列
+    local oursList, oursOnlyOk = Area.collect(540, 540, 542, 540, 0, P, nil, true), true
+    for _, t in ipairs(oursList) do oursOnlyOk = oursOnlyOk and t.ours ~= false end
+    check(#oursList > 0 and #oursList < #list and oursOnlyOk,
+        "五十四(2b) Area.collect 帶 oursOnly：只列本工具的，原版那區不列（" .. #oursList .. "/" .. #list .. "）")
+
+    -- 確認框兩區、預設不勾、缺工具停用
+    B.Window.ui = function() return MinidoracatUI.v1 end
+    local boxes, rowsDrawn, goTitle, goEnabled = {}, {}, "", false
+    CharacterActionAnims = CharacterActionAnims or { Disassemble = "Disassemble", Destroy = "Destroy" }
+    if not CharacterActionAnims.Disassemble then CharacterActionAnims.Disassemble = "Disassemble" end
+    if not CharacterActionAnims.Destroy then CharacterActionAnims.Destroy = "Destroy" end
+    addSound = function() end
+    ISWalkToTimedAction = { new = function(_, c, s) return { character = c, sq = s, isValid = function() return true end, start = function() end, perform = function() end } end }
+    local function fakeCtrl(o)
+        local c = { x = o.x or 0, y = o.y or 0, width = o.width or 100, height = o.height or 20, checked = o.checked == true,
+            enabled = true, title = o.title or o.label or "" }
+        function c:setY(ny) self.y = ny end
+        function c:getY() return self.y end
+        function c:setX(nx) self.x = nx end
+        function c:getX() return self.x end
+        function c:setChecked(v)
+            self.checked = v == true
+            if o.onChange then o.onChange(o.target, self.checked) end
+        end
+        function c:setEnabled(e) self.enabled = e ~= false; if o == nil then end end
+        function c:setTitle(t) self.title = t; goTitle = t end
+        return c
+    end
+    MinidoracatUI = { v1 = {
+        Theme = { create = function() return { colors = { text = {}, textMuted = {}, warning = {} } } end },
+        Text = { wrap = function(s) rowsDrawn[#rowsDrawn + 1] = s; return { s } end },
+        Checkbox = { new = function(o) local b = fakeCtrl(o); boxes[#boxes + 1] = b; return b end },
+        Button = { new = function(o)
+            local b = fakeCtrl(o)
+            if o.style == "danger" then
+                local origEn = b.setEnabled
+                function b:setEnabled(e) origEn(self, e); goEnabled = e ~= false end
+            end
+            return b
+        end },
+        Window = { new = function(o)
+            local w = { children = {} }
+            function w:contentTop() return 24 end
+            function w:setHeight() end
+            function w:setX() end
+            function w:setY() end
+            function w:setVisible() end
+            function w:bringToTop() end
+            function w:addToUIManager() end
+            function w:close() if o.onClose then o.onClose() end end
+            function w:addChild(c) self.children[#self.children + 1] = c end
+            return w
+        end },
+    } }
+    UIFont = { Small = "Small" }
+    getTextManager = function() return { getFontHeight = function() return 16 end, MeasureStringX = function(_, _, s) return #s * 8 end } end
+    getPlayerScreenLeft, getPlayerScreenTop, getPlayerScreenWidth, getPlayerScreenHeight =
+        function() return 0 end, function() return 0 end, function() return 1280 end, function() return 720 end
+    ISPanel = { new = function(_, x, y, w, h)
+        local p = { x = x, y = y, w = w, h = h }
+        function p:initialise() end
+        return p
+    end }
+
+    Area.confirm(0, list, 3, 1)
+    local p1 = Area.panel
+    local hasOurs, hasOther, hasOtherNote, hasNeedTool, hasOldSmash = false, false, false, false, false
+    for _, line in ipairs(rowsDrawn) do
+        if line == "IGUI_MBLD_Area_OursHead" then hasOurs = true end
+        if line == "IGUI_MBLD_Area_OtherHead" then hasOther = true end
+        if line == "IGUI_MBLD_Area_OtherNote" then hasOtherNote = true end
+        if line:find("IGUI_MBLD_Area_NeedTool", 1, true) then hasNeedTool = true end
+        if line == "IGUI_MBLD_Area_Smash" then hasOldSmash = true end
+    end
+    local sumBefore = Area.summary(list, p1.on)
+    local furnBox
+    for _, b in ipairs(boxes) do
+        if b.title:find("IGUI_MBLD_Tab_furniture", 1, true) then furnBox = b end
+    end
+    if furnBox then furnBox:setChecked(false) end
+    local sumUnchecked = Area.summary(list, p1.on)
+    check(hasOurs and hasOther and hasOtherNote and hasNeedTool and not hasOldSmash
+        and p1.scrapBox and not p1.scrapBox.checked and not p1.scrapBox.enabled
+        and p1.smashBox and not p1.smashBox.checked and not p1.smashBox.enabled
+        and sumBefore.n == 2 and sumBefore.scrap == 1 and furnBox and sumUnchecked.scrap == 0,
+        "五十四(3) 確認框兩區：預設不勾第二區、全缺工具停用並顯示 NeedTool、無舊 Area_Smash、未勾不計件數／取消家具頁籤 scrap 歸 0（"
+        .. tostring(hasOurs) .. "/" .. tostring(hasOther) .. "/" .. tostring(hasOtherNote) .. "/"
+        .. tostring(hasNeedTool) .. "/" .. tostring(hasOldSmash)
+        .. " sb=" .. tostring(p1.scrapBox and p1.scrapBox.enabled)
+        .. " mb=" .. tostring(p1.smashBox and p1.smashBox.enabled)
+        .. " n=" .. tostring(sumBefore.n) .. " sc=" .. tostring(sumBefore.scrap)
+        .. " fb=" .. tostring(furnBox ~= nil) .. " usc=" .. tostring(sumUnchecked.scrap) .. "）")
+    p1.win:close()
+
+    -- 部分缺工具（1 件可拆 + 1 件缺工具）與 SmashOff / SmashHome 停用說明
+    local oMapScrapOk = mk(sq3, sFurn)
+    propsOf[oMapScrapOk] = { object = oMapScrapOk, canScrap = true, material = "Wood",
+        hasScrapTool = function() return true end,
+        canScrapObject = function() return { canScrap = true } end }
+    isClient = function() return true end
+    srvOpts.AllowDestructionBySledgehammer = false
+    local listOff = Area.collect(540, 540, 542, 540, 0, P)
+    boxes, rowsDrawn = {}, {}
+    Area.confirm(0, listOff, 3, 1)
+    local pOff = Area.panel
+    local hasNeedPart, hasSmashOff = false, false
+    for _, line in ipairs(rowsDrawn) do
+        if line:find("IGUI_MBLD_Area_NeedTool", 1, true) then hasNeedPart = true end
+        if line == "IGUI_MBLD_Area_SmashOff" then hasSmashOff = true end
+    end
+    local partialScrapOk = pOff.scrapBox and pOff.scrapBox.enabled and pOff.scrapBox.title:find("(1)", 1, true) ~= nil
+    local offSmashDis = pOff.smashBox and not pOff.smashBox.enabled and hasSmashOff
+    pOff.win:close()
+
+    srvOpts.AllowDestructionBySledgehammer = true
+    srvOpts.SledgehammerOnlyInSafehouse = true
+    local listHome = Area.collect(540, 540, 542, 540, 0, P)
+    boxes, rowsDrawn = {}, {}
+    Area.confirm(0, listHome, 3, 1)
+    local pHome = Area.panel
+    local hasSmashHome = false
+    for _, line in ipairs(rowsDrawn) do
+        if line == "IGUI_MBLD_Area_SmashHome" then hasSmashHome = true end
+    end
+    check(partialScrapOk and hasNeedPart and offSmashDis and pHome.smashBox and not pHome.smashBox.enabled and hasSmashHome,
+        "五十四(3b) 部分缺工具啟用 UseScrap(1) 並保留 NeedTool；SmashOff／SmashHome 停用 UseSmash 並顯示對應說明")
+    pHome.win:close()
+    srvOpts.SledgehammerOnlyInSafehouse = false
+    sq3.removeHere(oMapScrapOk)
+
+    -- 補上工具（含大鎚）再重掃、測試勾選後件數＝送出清單與兩區合計上限
+    local sledge = P.inv:add(item("Base.Sledgehammer", { SLEDGEHAMMER = true }))
+    sledge.class = "HandWeapon"
+    function sledge:getType() return "Sledgehammer" end
+    function sledge:getDoorHitSound() return "SledgehammerHit" end
+    mapScrapOk = true
+    list = Area.collect(540, 540, 542, 540, 0, P)
+    boxes, rowsDrawn = {}, {}
+    Area.confirm(0, list, 3, 1)
+    local p2 = Area.panel
+    -- 勾第一區預設只有 2 件，勾起 UseScrap 和 UseSmash 後會變多
+    local nOff = Area.summary(list, p2.on).n
+    p2.scrapBox:setChecked(true)
+    p2.smashBox:setChecked(true)
+    local nOn = Area.summary(list, p2.on).n
+    sb.MaxCellsPerDrag = 4
+    p2.max = 4
+    p2:refresh()
+    local picked = Area.pick(list, p2.on, 4)
+    check(p2.scrapBox.enabled and p2.smashBox.enabled and nOff == 2 and nOn > nOff
+        and goTitle == "IGUI_MBLD_Area_Go(4)" and #picked == 4 and goEnabled,
+        "五十四(4) 有工具時啟用、勾選後件數與按鈕一致且兩區合計受 MaxCellsPerDrag=4 上限控制（" .. nOff .. "→" .. nOn .. "）")
+
+    -- 透過 Client.dismantleMany 實際送出並驗 r 陣列與動作外觀
+    isServer, isClient = function() return false end, function() return true end
+    local sentCmd, queued = {}, {}
+    sendClientCommand = function(_, _, cmd, args) sentCmd[#sentCmd + 1] = { cmd = cmd, args = args } end
+    ISTimedActionQueue = { clear = function() queued = {} end, add = function(a) queued[#queued + 1] = a end,
+        isPlayerDoingAction = function() return false end,
+        getTimedActionQueue = function() return { queue = queued } end }
+    luautils = { walkAdjWall = function() return true end, walkAdj = function() return true end,
+        walkAdjWindowOrDoor = function() return true end, getCorrectSquareForWall = harnessWallSquare }
+    AdjacentFreeTileFinder = { Find = function() return sq1 end }
+    ISWorldObjectContextMenu = { equip = function() end }
+    function P:getSecondaryHandItem() return nil end
+    local doneSum
+    Client.dismantleMany(P, picked, function(s) doneSum = s end)
+    local lastCmd = sentCmd[#sentCmd]
+    local hasS, hasH = false, false
+    for _, rv in pairs(lastCmd and lastCmd.args and lastCmd.args.r or {}) do
+        if rv == "s" then hasS = true elseif rv == "h" then hasH = true end
+    end
+    Client.onServerCommand("dismantleAccepted", { n = lastCmd.args.n })
+    -- 佇列裡還有補的走路（Client 的 stayHere）：只跑拆除動作，照它的第幾件回報
+    local anims = {}
+    for _, act in ipairs(queued) do
+        if act.i then
+            local i = act.i
+            act.setActionAnim = function(_, a) anims[#anims + 1] = a end
+            act.setOverrideHandModels = function() end
+            act:start()
+            Client.onServerCommand("dismantled", { n = lastCmd.args.n, i = i, x = 540, y = 540, z = 0, refund = {} })
+        end
+    end
+    check(lastCmd and lastCmd.cmd == "dismantle" and hasS and hasH and doneSum and doneSum.done == 4
+        and #anims == 4,
+        "五十四(5) Client.dismantleMany 送平行 r（含 s/h）並走 MinidoracatBuilderDismantleAction 換動畫完成（" .. table.concat(anims, ",") .. "）")
+
+    -- 五十四(6) 二樓地板 DestroyFloor 動畫、caloriesModifier=8 與 PlayHitSound 打擊音效／肌力疲勞
+    local sqUp = square(540, 540, 1, { flags = { "solidfloor" } })
+    local oFloorUp = mk(sqUp, sFloor, "IsoObject", { isFloor = true })
+    local P2Hand = sledge
+    function P:getPrimaryHandItem() return P2Hand end
+    local sounds, strained, meleeSurf = {}, false, nil
+    function P:setMeleeHitSurface(sf) meleeSurf = sf end
+    function P:playSound(snd) sounds[#sounds + 1] = snd; return 1 end
+    function P:stopOrTriggerSound() end
+    function P:addCombatMuscleStrain() strained = true end
+    sentCmd, queued = {}, {}
+    Client.dismantleMany(P, { { x = 540, y = 540, z = 1, name = "p54_fl_01_0", kind = "floor", north = false,
+        own = {}, route = "h", obj = oFloorUp } }, function() end)
+    Client.onServerCommand("dismantleAccepted", { n = sentCmd[#sentCmd].args.n })
+    local actF = queued[#queued]
+    local animF
+    actF.setActionAnim = function(_, a) animF = a end
+    actF.setOverrideHandModels = function() end
+    actF:start()
+    actF:animEvent("PlayHitSound", nil)
+    Client.onServerCommand("dismantled", { n = sentCmd[#sentCmd].args.n, i = 1, x = 540, y = 540, z = 1, refund = {} })
+    check(animF == "DestroyFloor" and actF.caloriesModifier == 8 and meleeSurf == "Default"
+        and sounds[1] == "SledgehammerHit" and strained == true,
+        "五十四(6) 地板 h 路線動畫 DestroyFloor、caloriesModifier=8、PlayHitSound 播 SledgehammerHit 並記肌力疲勞（"
+        .. tostring(animF) .. "/" .. tostring(actF.caloriesModifier) .. "/" .. tostring(sounds[1]) .. "）")
+
+    -- 五十四(7) 一批兩件大鎚：第二件照第一件裝備後的手比對（equipFor 推算），不照現在手上的；前面已排動作、
+    -- 這件已在旁邊不必走時補一個走回現在這格（stayHere），免得被前面的動作帶走
+    local hammerItem = item("Base.Hammer", { HAMMER = true })
+    P2Hand = hammerItem
+    local eq = {}
+    ISWorldObjectContextMenu = { equip = function(_, hand, it) eq[#eq + 1] = hand; return it end }
+    local oW2 = mk(sq3, sWall)
+    sentCmd, queued = {}, {}
+    Client.dismantleMany(P, {
+        { x = 541, y = 540, z = 0, name = "p54_wl_01_0", kind = "wall", north = true, own = {}, route = "h", obj = oMapWall },
+        { x = 542, y = 540, z = 0, name = "p54_wl_01_0", kind = "wall", north = true, own = {}, route = "h", obj = oW2 },
+    }, function() end)
+    Client.onServerCommand("dismantleAccepted", { n = sentCmd[#sentCmd].args.n })
+    local walksHome, acts = 0, 0
+    for _, a in ipairs(queued) do
+        if a.i then acts = acts + 1 elseif a.sq == sq1 then walksHome = walksHome + 1 end
+    end
+    check(#eq == 2 and eq[1] == hammerItem and eq[2] == sledge and acts == 2 and walksHome == 1,
+        "五十四(7) 兩件大鎚：第二件照推算的手（大鎚）比對、只補一次走回原地（eq=" .. #eq .. " acts=" .. acts
+        .. " walks=" .. walksHome .. "）")
+
+    -- 8. 原版拆解的 Thumpable 樓梯：走 ISThumpableSpriteProps（scrapThumpable）時原版連另外兩片一起拆，一區只列 1 件；
+    -- 圖本身能拆解（一般材質拆解，只拆那片）的三片各列；樓梯查詢丟錯時三片各列、標 INTERNAL，掃描不中斷
+    local stairs = {}
+    for i = 1, 3 do
+        local o = mk(square(542 + i, 540, 0, { flags = { "solidfloor" } }), sFurn, "IsoThumpable")
+        propsOf[o] = { object = o, canScrap = true, scrapThumpable = true, material = "Wood",
+            hasScrapTool = function() return true end, canScrapObject = function() return { canScrap = true } end }
+        stairs[i] = o
+    end
+    local function stairRows()
+        local n, route, codes = 0, nil, {}
+        for _, t in ipairs(Area.collect(543, 540, 545, 540, 0, P)) do
+            for i = 1, 3 do
+                if t.obj == stairs[i] then n, route, codes[#codes + 1] = n + 1, t.route, tostring(t.code) end
+            end
+        end
+        return n, route, table.concat(codes, ",")
+    end
+    buildUtil.getStairObjects = function() return stairs end
+    local stCount, stRoute = stairRows()
+    for i = 1, 3 do propsOf[stairs[i]].scrapThumpable = nil end
+    local matCount = stairRows()
+    for i = 1, 3 do propsOf[stairs[i]].scrapThumpable = true end
+    buildUtil.getStairObjects = function() error("stairs") end
+    local errCount, _, errCodes = stairRows()
+    buildUtil.getStairObjects = function() return {} end
+    check(stCount == 1 and stRoute == "s" and matCount == 3 and errCount == 3 and errCodes == "INTERNAL,INTERNAL,INTERNAL",
+        "五十四(8) 原版拆解的 Thumpable 樓梯三片：scrapThumpable 只列 1 件、一般材質拆解各列、查詢丟錯各列標 INTERNAL（"
+        .. stCount .. "/" .. tostring(stRoute) .. "/" .. matCount .. "/" .. errCount .. "/" .. errCodes .. "）")
+
+    -- 還原
+    for _, k in ipairs({ "540,540,0", "541,540,0", "542,540,0", "540,540,1", "543,540,0", "544,540,0", "545,540,0" }) do
+        squares[k] = nil
+    end
+    sb.MaxCellsPerDrag = keep.sbMax
+    instanceof, ISMoveableSpriteProps, ISDestroyCursor = keep.inst, keep.props, keep.dc
+    ISMoveablesAction, ISDestroyStuffAction, buildUtil = keep.ma, keep.ds, keep.bu
+    getServerOptions, SafeHouse, MinidoracatUI = keep.so, keep.sh, keep.ui
+    B.Window.ui, ISMoveableDefinitions, getText, CharacterActionAnims, addSound, ISWalkToTimedAction =
+        keep.winUi, keep.md, keep.gt, keep.caa, keep.as, keep.wt
+    getTextManager, UIFont, ISPanel = keep.tm, keep.font, keep.panel
+    getPlayerScreenLeft, getPlayerScreenTop, getPlayerScreenWidth, getPlayerScreenHeight = keep.sl, keep.st, keep.sw, keep.shh
+    getSpecificPlayer, ISTimedActionQueue, luautils, AdjacentFreeTileFinder = keep.sp, keep.q, keep.lu, keep.aff
+    ISWorldObjectContextMenu, isServer, isClient, sendClientCommand = keep.cm, keep.isS, keep.isC, keep.sent
+    spriteMap, spriteOrder, IsoDoor = keep.map, keep.order, keep.isoDoor
+    ItemTag.SAW, ItemTag.SLEDGEHAMMER = keep.saw, keep.sledge
+end)()
+print("情境五十五：放到檯面上（Place.check 模式 2）：支撐面、高度含 IsSurfaceOffset、四個碼、原規則、MaxPerSquare=1、模式 true 不變")
+;(function()
+    local B = MinidoracatBuilder
+    local Place = B.Place
+    local realInst, realProps = instanceof, ISMoveableSpriteProps
+    local realStair = buildUtil.stairIsBlockingPlacement
+    local sb = SandboxVars.MinidoracatBuilder
+    local keepMax = sb.MaxPerSquare
+    local keepMap, keepOrder = spriteMap, spriteOrder
+    instanceof = function(o, cls) return type(o) == "table" and o.class == cls end
+
+    local function sp(name, id, flags, keys)
+        local s = sprite(name, id, { flags = flags, keys = keys or {} })
+        s.spec = { flags = flags, keys = keys or {} }
+        return s
+    end
+
+    local BP = "BlocksPlacement"
+    -- 檯面：櫃台（IsTable + Countertop + Surface 36）、桌子（IsTable + Surface 32）、高櫃（IsTable 但無 Surface）、普通家具
+    local counter = sp("p2_counter_01_0", 5501, { "solidtrans" },
+        { container = "counter", [BP] = "", IsTable = "", Countertop = "", Surface = "36" })
+    local counter2 = sp("p2_counter_01_1", 5502, { "solidtrans" },
+        { container = "counter", [BP] = "", IsTable = "", Countertop = "", Surface = "36" })
+    local table32 = sp("p2_table_01_0", 5503, { "solidtrans" },
+        { IsMoveAble = "", [BP] = "", IsTable = "", Surface = "32" })
+    local table33 = sp("p2_table_01_1", 5504, { "solidtrans" },
+        { IsMoveAble = "", [BP] = "", IsTable = "", Surface = "33" })
+    local tallCab = sp("p2_tall_01_0", 5505, { "solidtrans" },
+        { IsMoveAble = "", [BP] = "", IsTable = "" }) -- 沒有 Surface 的高櫃不算支撐面
+    -- 可放上檯面的物件：不可搬垃圾桶、可搬儲物櫃、帶 IsSurfaceOffset 的爐面、不能搬的爐面（無 IsSurfaceOffset）
+    local bin = sp("p2_bin_01_0", 5506, { "solid" }, { container = "bin", [BP] = "" })
+    local lock = sp("p2_locker_01_0", 5507, { "solidtrans" },
+        { IsMoveAble = "", [BP] = "", IsLow = "", container = "locker" })
+    local stoveOff = sp("p2_stove_01_0", 5508, { "solidtrans" },
+        { IsMoveAble = "", [BP] = "", container = "stove", IsSurfaceOffset = "", Surface = "10" })
+    local cooktop = sp("p2_stove_01_1", 5509, { "solidtrans" },
+        { container = "stove", IsSurfaceOffset = "", Surface = "34" })
+    -- 照原規則走的：桌上物件、可疊箱子、掛牆、掛窗、多格家具、不在 OVERLAP 的種類、非桌面半箱
+    local onTop = sp("p2_top_01_0", 5510, { "solid" },
+        { IsMoveAble = "", [BP] = "", container = "microwave", IsTableTop = "" })
+    local crate = sp("p2_crate_01_0", 5511, { "solid" },
+        { IsMoveAble = "", [BP] = "", IsStackable = "", IsTable = "", Surface = "32", container = "crate" })
+    local halfNoTbl = sp("p2_half_01_32", 5512, { "solidtrans" },
+        { IsMoveAble = "", [BP] = "", IsStackable = "", container = "crate" })
+    local hung = sp("p2_hung_01_0", 5513, { "solid" },
+        { IsMoveAble = "", MoveType = "WallObject" })
+    local winObj = sp("p2_winobj_01_0", 5514, { "solid" },
+        { IsMoveAble = "", MoveType = "WindowObject" })
+    local multi = sp("p2_multi_01_0", 5515, { "solid" },
+        { IsMoveAble = "", [BP] = "" })
+    multi.grid = {}
+    local lampS = sp("p2_lamp_01_0", 5516, { "solid" }, {})
+    local boxA = sp("p2_box_01_0", 5517, { "solid" }, { container = "crate", [BP] = "" })
+
+    world({ counter, counter2, table32, table33, tallCab, bin, lock, stoveOff, cooktop,
+        onTop, crate, halfNoTbl, hung, winObj, multi, lampS, boxA })
+    for x = 550, 559 do for y = 550, 559 do square(x, y, 0) end end
+    local P = player({ id = 5501, x = 553.5, y = 553.5, here = squares["553,553,0"], cheat = true })
+
+    local function at(x, y, flags, o)
+        o = o or {}
+        squares[x .. "," .. y .. ",0"] = nil
+        o.flags = flags or {}
+        if o.floor == nil then o.floor = {} end
+        if o.floor == false then o.floor = nil end
+        local sq = square(x, y, 0, o)
+        sq.flagsRef = o.flags
+        function sq:isSolid() return o.flags.solid == true end
+        function sq:isSolidTrans() return o.flags.solidtrans == true end
+        return sq
+    end
+
+    local function obj(sq, spr, yoff, cls)
+        local x = { class = cls or "IsoThumpable", yoff = yoff or 0, md = { builderEntry = spr:getName() } }
+        function x:getSprite() return spr end
+        function x:getProperties() return spr:getProperties() end
+        function x:getSquare() return sq end
+        function x:hasModData() return true end
+        function x:getModData() return self.md end
+        function x:isFloor() return false end
+        function x:getRenderYOffset() return self.yoff end
+        function x:setRenderYOffset(v) self.yoff = v end
+        sq.objects[#sq.objects + 1] = x
+        for _, f in ipairs(spr.spec.flags or {}) do sq.flagsRef[f] = true end
+        for k in pairs(spr.spec.keys) do sq.flagsRef[k] = true end
+        return x
+    end
+
+    ISMoveableSpriteProps = { new = function(spr)
+        local p = spr:getProperties()
+        local s = {
+            isStackable = p:has("IsStackable"),
+            isTable = p:has("IsTable"),
+            isTableTop = p:has("IsTableTop"),
+            surface = tonumber(p:get("Surface")),
+            surfaceIsOffset = p:has("IsSurfaceOffset"),
+            blocksPlacement = p:has(BP),
+            type = p:get("MoveType") or "Object",
+            yOffsetCursor = 0,
+        }
+        function s:getTotalTableHeight(sq)
+            for i = #sq.objects, 1, -1 do
+                local o = sq.objects[i]
+                local op = o:getSprite():getProperties()
+                if op:has("IsTable") and tonumber(op:get("Surface")) then
+                    return o:getRenderYOffset() + tonumber(op:get("Surface"))
+                end
+            end
+            return 0
+        end
+        function s:isFreeTile(sq)
+            return not (sq:has(BP) and not sq:has("canBeRemoved"))
+        end
+        function s:canPlaceMoveableInternal(_, sq)
+            if not sq:getFloor() then return false end
+            if self.type ~= "Object" then return false end
+            if self.isTableTop then
+                local cur = self:getTotalTableHeight(sq)
+                if sq:has("IsTable") then
+                    if self.surface and self.surfaceIsOffset then cur = cur - self.surface end
+                    self.yOffsetCursor = cur
+                    return not sq:has("IsTableTop") and (self:getTotalTableHeight(sq) <= 64)
+                end
+                self.yOffsetCursor = 0
+                return self.blocksPlacement and self:isFreeTile(sq)
+            end
+            if self:isFreeTile(sq) then return true end
+            if self.isStackable and self.isTable and self.surface and sq:has("IsTable")
+                and not sq:has("IsTableTop") and not sq:has("IsHigh") then
+                local tot = self:getTotalTableHeight(sq)
+                self.yOffsetCursor = tot
+                return tot + self.surface <= 96
+            end
+            return false
+        end
+        function s:isSquareAtTopOfStairs(sq) return sq.topOfStairs == true end
+        return s
+    end }
+
+    local function try(kind, spr, sq, overlap)
+        return Place.check(kind, spr, sq, P, nil, nil, nil, overlap)
+    end
+
+    -- 1. 櫃台／桌子上的基本放置與 IsSurfaceOffset
+    local s1 = at(551, 551)
+    obj(s1, counter, 0)
+    local okBin, yBin, ovBin = try("container", bin, s1, 2)
+    local okLock, yLock, ovLock = try("container", lock, s1, 2)
+    local okStv, yStv, ovStv = try("container", stoveOff, s1, 2)
+    local okC2, yC2, ovC2 = try("container", counter2, s1, 2)
+    check(okBin == true and yBin == 36 and ovBin == true
+        and okLock == true and yLock == 36 and ovLock == true
+        and okStv == true and yStv == 26 and ovStv == true
+        and okC2 == true and yC2 == 36 and ovC2 == true,
+        "模式 2 放上櫃台（Surface 36）：一般／可搬家具墊高 36、帶 IsSurfaceOffset 減自己 Surface（26）、另一櫃台不減（36）")
+
+    -- 2. 已有墊高檯面與高度上限 64（STACK_FULL）
+    local s2 = at(551, 552)
+    obj(s2, table32, 32) -- top = 32 + 32 = 64（邊界可放）
+    local ok64, y64, ov64 = try("container", bin, s2, 2)
+    local s2b = at(551, 553)
+    obj(s2b, table33, 32) -- top = 32 + 33 = 65 > 64 -> STACK_FULL
+    local ok65, c65 = try("container", bin, s2b, 2)
+    check(ok64 == true and y64 == 64 and ov64 == true and ok65 == false and c65 == "STACK_FULL",
+        "模式 2 高度上限：檯面高剛好 64 可放；超過 64 回 STACK_FULL")
+
+    -- 3. 一個檯面一件（SURFACE_TAKEN）
+    local s3 = at(552, 551)
+    obj(s3, counter, 0)
+    local taken1 = obj(s3, bin, 0) -- 地上（yoff=0 < 36）：不算佔住檯面
+    local okFree, yFree = try("container", lock, s3, 2)
+    taken1.yoff = 36 -- 改放檯面上（yoff >= 36）
+    local okTaken, cTaken = try("container", lock, s3, 2)
+    local s3b = at(552, 552)
+    obj(s3b, counter, 0)
+    obj(s3b, onTop, 36) -- 已有桌上物件 IsTableTop
+    local okTT, cTT = try("container", bin, s3b, 2)
+    -- 已有地面上的世界物品（IsoWorldInventoryObject）：不當成佔住檯面
+    local s3c = at(552, 553)
+    obj(s3c, counter, 0)
+    obj(s3c, bin, 36, "IsoWorldInventoryObject")
+    local okWI, yWI = try("container", lock, s3c, 2)
+    check(okFree == true and yFree == 36 and okTaken == false and cTaken == "SURFACE_TAKEN"
+        and okTT == false and cTT == "SURFACE_TAKEN" and okWI == true and yWI == 36,
+        "模式 2 一個檯面一件：地上物件不擋、renderYOffset>=檯面或已有 IsTableTop 回 SURFACE_TAKEN、地面物品不擋")
+
+    -- 4. 每格件數上限（SQUARE_FULL）與 MaxPerSquare = 1
+    local s4 = at(553, 551)
+    obj(s4, counter, 0)
+    obj(s4, boxA, 0)
+    obj(s4, lock, 0) -- 共 3 件（預設上限 3）
+    local okFull, cFull = try("container", bin, s4, 2)
+    sb.MaxPerSquare = 4
+    local ok4, y4, ov4 = try("container", bin, s4, 2)
+    sb.MaxPerSquare = 1
+    local s4b = at(553, 552)
+    obj(s4b, counter, 0)
+    local okOff1, cOff1 = try("container", bin, s4b, 2) -- 設成 1 關閉模式 2，不回 NO_SURFACE
+    local okSpace1, ySpace1, ovSpace1 = try("container", bin, at(553, 553), 2) -- 空格照原規則放地上
+    sb.MaxPerSquare = nil
+    check(okFull == false and cFull == "SQUARE_FULL" and ok4 == true and y4 == 36 and ov4 == true
+        and okOff1 == false and cOff1 == nil and okSpace1 == true and ovSpace1 == nil,
+        "模式 2 件數上限：滿 3 件回 SQUARE_FULL、設 4 可放；MaxPerSquare=1 時關閉模式 2、空格照原規則")
+
+    -- 5. 沒有檯面（NO_SURFACE）與空格照原規則放地上
+    local s5 = at(554, 551)
+    obj(s5, boxA, 0) -- 實心、不是檯面
+    local okNs1, cNs1 = try("container", bin, s5, 2) -- 不可搬
+    local okNs2, cNs2 = try("container", lock, s5, 2) -- 可搬
+    local s5b = at(554, 552)
+    obj(s5b, tallCab, 0) -- IsTable 但無 Surface 的高櫃：不算支撐面
+    local okTall, cTall = try("container", bin, s5b, 2)
+    local okSp, ySp, ovSp = try("container", bin, at(554, 553), 2) -- 沒有檯面的空格照原規則放地上
+    local okSpMov, ySpMov, ovSpMov = try("container", lock, at(554, 554), 2)
+    check(okNs1 == false and cNs1 == "NO_SURFACE" and okNs2 == false and cNs2 == "NO_SURFACE"
+        and okTall == false and cTall == "NO_SURFACE"
+        and okSp == true and ovSp == nil and okSpMov == true and ovSpMov == nil,
+        "模式 2 無檯面：格上有東西（含無 Surface 高櫃）放不下回 NO_SURFACE；空格照原規則放地上、不標 mode")
+
+    -- 6. 照原規則走的項目：桌上物件、可疊箱子、掛牆／掛窗、多格、非 OVERLAP 種類
+    local s6 = at(555, 551)
+    obj(s6, crate, 0)
+    obj(s6, crate, 32) -- 總高 64，還可疊第 3 層（照原規則到 96）
+    local okCr3, yCr3, ovCr3 = try("furniture", crate, s6, 2)
+    obj(s6, crate, 64) -- 總高 96，第 4 層回 STACK_FULL
+    local okCr4, cCr4 = try("furniture", crate, s6, 2)
+    local s6b = at(555, 552)
+    obj(s6b, halfNoTbl, 0) -- 無 IsTable 的半箱：放可疊箱子回 NOT_SURFACE（不變 NO_SURFACE）
+    local okNotSurf, cNotSurf = try("furniture", crate, s6b, 2)
+    local s6c = at(555, 553)
+    obj(s6c, counter, 0)
+    local okTTonC, yTTonC, ovTTonC = try("container", onTop, s6c, 2) -- 桌上物件照原版（ov == nil）
+    local okTTonB, cTTonB = try("container", onTop, s5, 2) -- 桌上物件在非桌面照原版回裸 false（不回 NO_SURFACE）
+    local okHung, cHung = try("furniture", hung, s6c, 2)
+    local okWin, cWin = try("furniture", winObj, s6c, 2)
+    local okMul, cMul = try("furniture", multi, s6c, 2)
+    local okLmp, cLmp = try("light", lampS, s6c, 2)
+    check(okCr3 == true and yCr3 == 64 and ovCr3 == nil and okCr4 == false and cCr4 == "STACK_FULL"
+        and okNotSurf == false and cNotSurf == "NOT_SURFACE"
+        and okTTonC == true and yTTonC == 36 and ovTTonC == nil and okTTonB == false and cTTonB == nil
+        and okHung == false and cHung == nil and okWin == false and cWin == nil
+        and okMul == false and cMul == nil and okLmp == false and cLmp == nil,
+        "模式 2 照原規則：可疊箱子 96／NOT_SURFACE、桌上物件、掛牆掛窗、多格、非 OVERLAP 皆走原規則、不回 NO_SURFACE")
+
+    -- 7. 不放寬條件與前置擋下：無地板、水、污水、樓梯格、植被、格上有人、車壓著、同圖、擋樓梯、樓梯頂
+    local sNoF = at(556, 551, nil, { floor = false })
+    obj(sNoF, counter, 0)
+    local sWa = at(556, 552, { water = true })
+    obj(sWa, counter, 0)
+    local sTw = at(556, 553, { taintedWater = true })
+    obj(sTw, counter, 0)
+    local sSt = at(556, 554, nil, { stairs = true })
+    obj(sSt, counter, 0)
+    local sVeg = at(556, 555, { canBeCut = true })
+    obj(sVeg, counter, 0)
+    local sOcc = at(556, 556)
+    obj(sOcc, counter, 0)
+    sOcc.moving = { {} }
+    local sVeh = at(556, 557)
+    obj(sVeh, counter, 0)
+    function sVeh:isVehicleIntersecting() return true end
+    local sTop = at(556, 558)
+    obj(sTop, counter, 0)
+    sTop.topOfStairs = true
+    local _, cOcc = try("container", bin, sOcc, 2)
+    local _, cVeh = try("container", bin, sVeh, 2)
+    local _, cSame = try("container", counter, s1, 2)
+    buildUtil.stairIsBlockingPlacement = function(sq) return sq == s1 or sq == sTop end
+    local okTopSt, cTopSt = try("container", lock, sTop, 2)
+    local okBlkSt, cBlkSt = try("container", bin, s1, 2)
+    buildUtil.stairIsBlockingPlacement = realStair
+    -- 無地板的非檯面格：不誤回 NO_SURFACE（可搬看 sq:getFloor()、不可搬在樓上看 floorUnder）
+    local sNoF2 = at(556, 559, nil, { floor = false })
+    local okNoF2, cNoF2 = try("container", lock, sNoF2, 2)
+    squares["556,559,1"] = nil
+    local sNoF3 = square(556, 559, 1, { floor = nil })
+    local okNoF3, cNoF3 = try("container", bin, sNoF3, 2)
+    check(try("container", bin, sNoF, 2) == false and try("container", bin, sWa, 2) == false
+        and try("container", bin, sTw, 2) == false and try("container", bin, sSt, 2) == false
+        and try("container", bin, sVeg, 2) == false
+        and cOcc == "OCCUPIED" and cVeh == "VEHICLE" and cSame == "SAME_TILE"
+        and okTopSt == false and cTopSt == nil and okBlkSt == false and cBlkSt == nil
+        and okNoF2 == false and cNoF2 == nil and okNoF3 == false and cNoF3 == nil,
+        "模式 2 不放寬：無地板／水／污水／樓梯／植被／樓梯頂／擋樓梯皆不放、無地板不誤回 NO_SURFACE；有人／車／同圖照擋")
+
+    -- 8. 模式 true（同格放置）行為不變、非 true/2 值視為關
+    local okM1, yM1, ovM1 = try("container", cooktop, s1, true)
+    local okBad, cBad = try("container", cooktop, s1, 1)
+    local okBad3, cBad3 = try("container", cooktop, s1, 3)
+    check(okM1 == true and yM1 == 0 and ovM1 == true and okBad == false and cBad == nil and okBad3 == false and cBad3 == nil,
+        "模式 true（同格放置）照舊不墊高（y=0, over=true）；1 或 3 等其他值視為關閉")
+
+    -- 9. 畫高的物件（IsSurfaceOffset）算進檯面佔用：櫃台上墊 26 的爐子（26＋10＝36）已佔住檯面
+    local s9 = at(557, 551)
+    obj(s9, counter, 0)
+    obj(s9, stoveOff, 26)
+    local okDrawn, cDrawn = try("container", bin, s9, 2)
+    local s9b = at(557, 552)
+    obj(s9b, counter, 0)
+    obj(s9b, stoveOff, 0) -- 放在地上的（0＋10 < 36）不算
+    local okLow = try("container", bin, s9b, 2)
+    check(okDrawn == false and cDrawn == "SURFACE_TAKEN" and okLow == true,
+        "模式 2：畫高的物件連同自己畫高的部分到檯面高就算佔住（SURFACE_TAKEN），在地上的不算")
+
+    instanceof = realInst
+    ISMoveableSpriteProps = realProps
+    buildUtil.stairIsBlockingPlacement = realStair
+    sb.MaxPerSquare = keepMax
+    spriteMap, spriteOrder = keepMap, keepOrder
+end)()
+
+print("情境五十六：放到檯面上：底下檯面被移走時，只降非原版處理的物件、高度不夠不動、兩端皆觸發")
+;(function()
+    local B = MinidoracatBuilder
+    local Place = B.Place
+    local realInst, realIsC, realIsS = instanceof, isClient, isServer
+    local keepMap, keepOrder = spriteMap, spriteOrder
+    instanceof = function(o, cls) return type(o) == "table" and o.class == cls end
+
+    local function sp(name, id, flags, keys)
+        local s = sprite(name, id, { flags = flags, keys = keys or {} })
+        s.spec = { flags = flags, keys = keys or {} }
+        return s
+    end
+
+    local counter = sp("p2d_counter_01_0", 5601, { "solidtrans" },
+        { container = "counter", IsTable = "", Countertop = "", Surface = "36" })
+    local table32 = sp("p2d_table_01_0", 5602, { "solidtrans" },
+        { IsTable = "", Surface = "32" })
+    local tallCab = sp("p2d_tall_01_0", 5603, { "solidtrans" },
+        { IsTable = "" }) -- 無 Surface
+    local bin = sp("p2d_bin_01_0", 5604, { "solid" }, { container = "bin" })
+    local tt = sp("p2d_tt_01_0", 5605, { "solid" }, { IsTableTop = "" })
+    local stoveOff = sp("p2d_stove_01_0", 5606, { "solidtrans" }, { container = "stove", IsSurfaceOffset = "", Surface = "10" })
+
+    world({ counter, table32, tallCab, bin, tt, stoveOff })
+
+    local function makeSq(x, y)
+        squares[x .. "," .. y .. ",0"] = nil
+        return square(x, y, 0, { floor = {} })
+    end
+    local function addObj(sq, spr, yoff, cls)
+        local o = {
+            class = cls or "IsoThumpable",
+            yoff = yoff or 0,
+            md = { builderEntry = spr:getName() },
+            mats = { ["Base.Plank"] = "2" },
+        }
+        function o:getSprite() return spr end
+        function o:getProperties() return spr:getProperties() end
+        function o:getSquare() return sq end
+        function o:hasModData() return true end
+        function o:getModData() return self.md end
+        function o:isFloor() return false end
+        function o:getBuildMaterials() return self.mats end
+        function o:getRenderYOffset() return self.yoff end
+        function o:setRenderYOffset(v) self.yoff = v end
+        sq.objects[#sq.objects + 1] = o
+        return o
+    end
+
+    -- 1. 移走櫃台（top=36）：一般物件與另一櫃台降 36；桌上物件與非櫃台桌面不動；高度不夠的不動；退料表照清
+    local sq1 = makeSq(561, 561)
+    local baseC = addObj(sq1, counter, 0)
+    local onBin = addObj(sq1, bin, 36)
+    local onCounter = addObj(sq1, counter, 36)
+    local onTT = addObj(sq1, tt, 36)
+    local onTbl = addObj(sq1, table32, 36)
+    local lowBin = addObj(sq1, bin, 20)
+    local floorBin = addObj(sq1, bin, 0)
+    local worldItem = addObj(sq1, bin, 36, "IsoWorldInventoryObject")
+    fire("OnObjectAboutToBeRemoved", baseC)
+    check(onBin.yoff == 0 and onCounter.yoff == 0 and onTT.yoff == 36 and onTbl.yoff == 36
+        and lowBin.yoff == 20 and floorBin.yoff == 0 and worldItem.yoff == 36
+        and next(baseC.mats) == nil,
+        "移走櫃台（Surface 36）：一般物件與櫃台降 36；桌上物件、非櫃台桌面、低於檯面、地面物品不動；退料表照清")
+
+    -- 2. 三層疊放：底層桌（0, Surf=32）＋中層桌（32, Surf=32）＋頂上一般物件（64）
+    local sq2 = makeSq(561, 562)
+    local botT = addObj(sq2, table32, 0)
+    local midT = addObj(sq2, table32, 32)
+    local topBin = addObj(sq2, bin, 64)
+    -- 移走中層桌（top = 64）：底層桌不動、頂上一般物件降 32 -> 32
+    fire("OnObjectAboutToBeRemoved", midT)
+    local afterMid = (botT.yoff == 0 and topBin.yoff == 32)
+    sq2.removeHere(midT)
+    -- 再移走底層桌（top = 32）：頂上一般物件（32 >= 32）再降 32 -> 0
+    fire("OnObjectAboutToBeRemoved", botT)
+    local afterBot = (topBin.yoff == 0)
+    check(afterMid and afterBot, "兩層桌面疊一般物件：逐層移走時頂上物件每次各降 32（64→32→0）")
+
+    -- 3. 移走非檯面（高櫃無 Surface／一般物件）：同格墊高物件不動
+    local sq3 = makeSq(561, 563)
+    local tc = addObj(sq3, tallCab, 0)
+    local b3 = addObj(sq3, bin, 36)
+    fire("OnObjectAboutToBeRemoved", tc)
+    local still1 = (b3.yoff == 36)
+    fire("OnObjectAboutToBeRemoved", addObj(sq3, bin, 0))
+    local still2 = (b3.yoff == 36)
+    check(still1 and still2, "移走非檯面（無 Surface 高櫃或一般物件）：同格墊高物件不動")
+
+    -- 4. 客戶端模式（isClient()==true）也會執行降高
+    isClient, isServer = function() return true end, function() return false end
+    local sq4 = makeSq(561, 564)
+    local c4 = addObj(sq4, counter, 0)
+    local b4 = addObj(sq4, bin, 36)
+    fire("OnObjectAboutToBeRemoved", c4)
+    check(b4.yoff == 0, "客戶端觸發 OnObjectAboutToBeRemoved 同樣降高")
+
+    -- 5. 畫高的物件：放上去時少墊了自己的高度（36－10＝26），移走櫃台照樣降到 0；降不成負數
+    local sq5 = makeSq(561, 565)
+    local c5 = addObj(sq5, counter, 0)
+    local st5 = addObj(sq5, stoveOff, 26)
+    local sq6 = makeSq(561, 566)
+    local t6 = addObj(sq6, table32, 0)
+    local st6 = addObj(sq6, stoveOff, 22) -- 22＋10 ＞＝ 32：降 32 會變負數，停在 0
+    fire("OnObjectAboutToBeRemoved", c5)
+    fire("OnObjectAboutToBeRemoved", t6)
+    check(st5.yoff == 0 and st6.yoff == 0, "移走檯面：畫高的物件照放上去的高度降下來，最低到 0")
+
+    isClient, isServer = realIsC, realIsS
+    instanceof = realInst
+    spriteMap, spriteOrder = keepMap, keepOrder
+end)()
+-- 切片 P3 驗證：情境五十七（Keys、Cursor.keyText、PlanMode 工具列 tooltip、Cursor 模式 2、PlanMode c.overlap == true）、
+-- 情境五十九（RS.set 三項、RoofView 展開框、分割畫面停用、選項頁改了同步、RoofPanel 掛鈕）、拖草補測
+
+;(function()
+    print("情境五十七：Keys.text / Keys.tip、Cursor.keyText、PlanMode 工具列 tooltip、Cursor 模式 2 與 AT_CELL")
+    local B = MinidoracatBuilder
+    assert(loadfile(MEDIA .. "/client/MinidoracatBuilder/Keys.lua"))()
+    require "MinidoracatBuilder/Cursor"
+    require "MinidoracatBuilder/PlanMode"
+    local Keys, Cursor, PM = B.Keys, B.Cursor, B.PlanMode
+
+    local real = {
+        getText = getText,
+        getCore = getCore,
+        getKeyName = getKeyName,
+        Keyboard = Keyboard,
+        MainOptions = MainOptions,
+        Window = B.Window,
+        ui = B.Window and B.Window.ui,
+        ISPanel = ISPanel,
+        UIFont = UIFont,
+        KeybindId = KeybindId,
+        getTextManager = getTextManager,
+        planning = PM.planning,
+        maxPerSq = B.Place.maxPerSquare,
+        pmState = PM.state(),
+        pmPlan = PM.plan(),
+    }
+
+    getText = function(k, ...) return table.concat({ k, ... }, "|") end
+    local kn = {
+        [0] = "NONE", [15] = "Tab", [19] = "R", [44] = "Z", [45] = "X", [63] = "F5",
+        [201] = "PgUp", [209] = "PgDn", [211] = "Delete",
+    }
+    getKeyName = function(c) return kn[c] or ("K" .. tostring(c)) end
+    Keyboard = { KEY_PRIOR = 201, KEY_NEXT = 209, KEY_NONE = 0 }
+
+    local coreKeys, coreAlts = {}, {}
+    getCore = function()
+        return {
+            getKey = function(_, b) return coreKeys[b] or 0 end,
+            getAltKey = function(_, b) return coreAlts[b] or 0 end,
+            getScreenWidth = function() return 1920 end,
+            getScreenHeight = function() return 1080 end,
+        }
+    end
+
+    local function txtObj(name) return { getName = function() return name end } end
+    MainOptions = {
+        keys = {
+            { value = "[MinidoracatBuilder]" },
+            { value = "MinidoracatBuilder_PlanUndo", key = 44, altCode = 63, shift = false, ctrl = true, alt = false },
+            { value = "MinidoracatBuilder_MultiMod", key = 44, altCode = 0, shift = true, ctrl = true, alt = true },
+            { value = "MinidoracatBuilder_AltOnly", key = 0, altCode = 63, shift = false, ctrl = true, alt = false },
+            { value = "MinidoracatBuilder_SameAlt", key = 45, altCode = 45, shift = false, ctrl = false, alt = false },
+            { value = "MinidoracatBuilder_LayerUp", key = 201, altCode = 0, shift = false, ctrl = false, alt = false },
+            { value = "MinidoracatBuilder_LayerDown", key = 209, altCode = 0, shift = false, ctrl = false, alt = false },
+            { value = "MinidoracatBuilder_PlanHide", key = 0, altCode = 0, shift = false, ctrl = false, alt = false },
+        },
+        keyText = {},
+    }
+
+    check(Keys.text("MinidoracatBuilder_PlanUndo") == "Ctrl+Z / Ctrl+F5", "Keys.text：修飾鍵套在主鍵與替代鍵（引擎兩個都要配修飾鍵）")
+    check(Keys.text("MinidoracatBuilder_MultiMod") == "Ctrl+Alt+Shift+Z", "Keys.text：三個修飾鍵同時保留（不照原版覆寫）")
+    check(Keys.text("MinidoracatBuilder_AltOnly") == "Ctrl+F5", "Keys.text：主鍵沒綁、只有替代鍵時顯示替代鍵（帶修飾鍵）")
+    check(Keys.text("MinidoracatBuilder_SameAlt") == "X", "Keys.text：主鍵等於替代鍵不重複")
+    check(Keys.text("MinidoracatBuilder_PlanHide") == nil, "Keys.text：都沒綁回 nil")
+    check(Keys.text("") == nil and Keys.text(nil) == nil, "Keys.text：空綁定名回 nil")
+    MainOptions.keys[#MainOptions.keys + 1] = { value = "MinidoracatBuilder_Mouse", key = 44, altCode = 10001, shift = false, ctrl = true, alt = false }
+    check(Keys.text("MinidoracatBuilder_Mouse") == "Ctrl+Z / K10001", "Keys.text：滑鼠鍵（代碼 10000 起）不套修飾鍵")
+
+    -- 不快取 MainOptions.keys：loadKeys 重建新表立即反映
+    MainOptions.keys = {
+        { value = "MinidoracatBuilder_PlanUndo", key = 19, altCode = 0, shift = false, ctrl = false, alt = true },
+    }
+    check(Keys.text("MinidoracatBuilder_PlanUndo") == "Alt+R", "Keys.text：不快取 MainOptions.keys，換新表即更新")
+
+    -- keyText 與 keys 同步／取消比對
+    coreKeys.MinidoracatBuilder_PlanUndo = 15
+    MainOptions.keyText = {
+        { txt = txtObj("MinidoracatBuilder_PlanUndo"), keyCode = 15, altCode = 63, shift = true, ctrl = false, alt = false },
+    }
+    check(Keys.text("MinidoracatBuilder_PlanUndo") == "Shift+Tab / Shift+F5", "Keys.text：已改綁（keyText 與 core 一致）取最新修飾鍵")
+    -- 按返回取消：loadKeys 重建 keys 並更新 core，但 keyText 還留著舊的
+    coreKeys.MinidoracatBuilder_PlanUndo = 19
+    MainOptions.keys = {
+        { value = "MinidoracatBuilder_PlanUndo", key = 19, altCode = 0, shift = false, ctrl = true, alt = false },
+    }
+    check(Keys.text("MinidoracatBuilder_PlanUndo") == "Ctrl+R", "Keys.text：取消改綁後 keyText 與 core 不符時退回 keys")
+
+    -- 沒有 MainOptions 時退回 getCore():getKey / getAltKey（沒有修飾鍵）
+    MainOptions = nil
+    coreKeys.FallbackBind, coreAlts.FallbackBind = 44, 63
+    check(Keys.text("FallbackBind") == "Z / F5", "Keys.text：沒有 MainOptions 時退回 getCore():getKey / getAltKey")
+    getCore = function() return { getKey = function(_, b) return b == "OnlyMain" and 19 or 0 end } end
+    check(Keys.text("OnlyMain") == "R" and Keys.text("NoBind") == nil, "Keys.text：退路缺 getAltKey 時也不丟錯")
+
+    -- Keys.tip
+    MainOptions = { keys = { { value = "BindA", key = 44, altCode = 0, shift = false, ctrl = true, alt = false } } }
+    check(Keys.tip("Undo", "BindA") == "Undo IGUI_MBLD_Key_Bound|Ctrl+Z", "Keys.tip：有綁接 Bound key")
+    check(Keys.tip("Hide", "Unbound") == "Hide IGUI_MBLD_Key_Unbound", "Keys.tip：沒綁接 Unbound key")
+    check(Keys.tip("", "BindA") == "IGUI_MBLD_Key_Bound|Ctrl+Z", "Keys.tip：空前綴只回按鍵字")
+
+    -- Cursor.keyText 內部改用 Keys.text
+    getCore = function()
+        local hc = { getR = function() return 1 end, getG = function() return 1 end, getB = function() return 1 end }
+        return {
+            getKey = function(_, b) return coreKeys[b] or 0 end,
+            getAltKey = function(_, b) return coreAlts[b] or 0 end,
+            getScreenWidth = function() return 1920 end,
+            getScreenHeight = function() return 1080 end,
+            getGoodHighlitedColor = function() return hc end,
+            getBadHighlitedColor = function() return hc end,
+        }
+    end
+    coreKeys.MinidoracatBuilder_LayerUp, coreKeys.MinidoracatBuilder_LayerDown = 201, 209
+    MainOptions = {
+        keys = {
+            { value = "MinidoracatBuilder_LayerUp", key = 201, altCode = 0, shift = false, ctrl = false, alt = false },
+            { value = "MinidoracatBuilder_LayerDown", key = 209, altCode = 0, shift = false, ctrl = false, alt = false },
+        },
+    }
+    check(Cursor.keyText("PgUp / PgDn") == "PgUp / PgDn", "Cursor.keyText：預設無修飾鍵與替代鍵時保留原文")
+    MainOptions.keys[1].shift = true
+    MainOptions.keys[2] = { value = "MinidoracatBuilder_LayerDown", key = 0, altCode = 0, shift = false, ctrl = false, alt = false }
+    coreKeys.MinidoracatBuilder_LayerDown = 0
+    check(Cursor.keyText("PgUp / PgDn") == "Shift+PgUp / -", "Cursor.keyText：同鍵加修飾鍵與未綁時正確置換")
+
+    -- PlanMode 規劃列：六顆有綁定的按鈕帶 tooltip，其餘不加
+    MainOptions = {
+        keys = {
+            { value = PM.BIND_UNDO, key = 44, altCode = 0, shift = false, ctrl = true, alt = false },
+            { value = PM.BIND_REDO, key = 45, altCode = 0, shift = false, ctrl = true, alt = false },
+            { value = PM.BIND_DELETE, key = 211, altCode = 0, shift = false, ctrl = false, alt = false },
+            { value = PM.BIND_HIDE, key = 0, altCode = 0, shift = false, ctrl = false, alt = false },
+            { value = "MinidoracatBuilder_LayerUp", key = 201, altCode = 0, shift = false, ctrl = false, alt = false },
+            { value = "MinidoracatBuilder_LayerDown", key = 209, altCode = 0, shift = false, ctrl = false, alt = false },
+        },
+    }
+    local barBtns = {}
+    local noop = function() end
+    local E = { initialise = noop, setX = noop, setY = noop, getX = function() return 0 end, getY = function() return 0 end,
+        setHeight = noop, setVisible = noop, removeFromUIManager = noop, addToUIManager = noop,
+        contentTop = function() return 24 end, drawText = noop }
+    function E.addChild(s, c) s.children[#s.children + 1] = c end
+    local function mkEl(o) o.children = {}; o.width = o.width or 40; o.height = o.height or 24; return setmetatable(o, { __index = E }) end
+    ISPanel = { new = function(_, x, y, w, h) return mkEl({ x = x, y = y, width = w, height = h }) end }
+    local col = { r = 1, g = 1, b = 1 }
+    local fakeUI = {
+        Theme = { create = function() return { colors = { text = col, warning = col } } end },
+        Button = { new = function(o)
+            local b = mkEl({ title = o.title, tooltip = o.tooltip, onClick = o.onClick })
+            barBtns[o.title] = b
+            return b
+        end },
+        Window = { new = function(o) return mkEl({ title = o.title, width = o.width, height = o.height }) end },
+    }
+    UIFont = UIFont or { Small = 0 }
+    KeybindId = KeybindId or { ROTATE_BUILDING = "Rotate" }
+    getTextManager = function() return { getFontHeight = function() return 16 end, MeasureStringX = function(_, _, s) return #s * 7 end } end
+    B.Window = B.Window or {}
+    B.Window.ui = function() return fakeUI end
+    local oldGetPlayer = getSpecificPlayer
+    getSpecificPlayer = function() return { getX = function() return 10 end, getY = function() return 10 end, getZ = function() return 0 end } end
+    local realCell = getCell
+    local realDrag = { getGridSquare = realCell().getGridSquare, getDrag = function() return nil end, setDrag = noop }
+    getCell = function() return realDrag end
+    if PM.state() ~= "none" then PM.clear() end
+    PM.toggle(0)
+    local plan = PM.plan()
+    local it = B.Plan.item(plan, "pm_bar_01_0")
+    B.Plan.add(plan, 1, 1, 0, 0, 0, it)
+    PM.selectRect(11, 11, 11, 11)
+    check(barBtns.IGUI_MBLD_PlanUndo and barBtns.IGUI_MBLD_PlanUndo.tooltip == "IGUI_MBLD_PlanUndo IGUI_MBLD_Key_Bound|Ctrl+Z"
+        and barBtns.IGUI_MBLD_PlanRedo and barBtns.IGUI_MBLD_PlanRedo.tooltip == "IGUI_MBLD_PlanRedo IGUI_MBLD_Key_Bound|Ctrl+X"
+        and barBtns.IGUI_MBLD_PlanUp and barBtns.IGUI_MBLD_PlanUp.tooltip == "IGUI_MBLD_PlanUp IGUI_MBLD_Key_Bound|PgUp"
+        and barBtns.IGUI_MBLD_PlanDown and barBtns.IGUI_MBLD_PlanDown.tooltip == "IGUI_MBLD_PlanDown IGUI_MBLD_Key_Bound|PgDn"
+        and barBtns.IGUI_MBLD_PlanHide and barBtns.IGUI_MBLD_PlanHide.tooltip == "IGUI_MBLD_PlanHide IGUI_MBLD_Key_Unbound"
+        and barBtns.IGUI_MBLD_PlanDelete and barBtns.IGUI_MBLD_PlanDelete.tooltip == "IGUI_MBLD_PlanDelete IGUI_MBLD_Key_Bound|Delete"
+        and barBtns.IGUI_MBLD_PlanDraw and barBtns.IGUI_MBLD_PlanDraw.tooltip == nil
+        and barBtns.IGUI_MBLD_PlanDone and barBtns.IGUI_MBLD_PlanDone.tooltip == nil,
+        "PlanMode 工具列：只有 6 顆有綁定的按鈕帶 Keys.tip，其餘不加")
+
+    -- Cursor.new 模式 2（規劃中、非規劃中都收：使用者 2026-12-03 planTop=yes）、AT_CELL、texts 標籤、PlanMode hook.label/commit
+    local realHookLabel, realHookCommit = Cursor.hook.label, Cursor.hook.commit
+    local fakeEntry = {
+        name = "test_chair_01_0", kind = "furniture", tileset = "test_chair_01", num = 0,
+        spr = sprite("test_chair_01_0", 99001, {}),
+    }
+    local realFace, realCells, realDoorSet, realStates = B.Entry.face, B.Entry.cells, B.Entry.doorSet, B.Turn.states
+    local realUI = MinidoracatUI
+    MinidoracatUI = { v1 = { Theme = { create = function() return { colors = { text = col, warning = col, textMuted = col } } end } } }
+    B.Entry.face = function() return fakeEntry.spr end
+    B.Entry.cells = function() return { { 0, 0, 0 } } end
+    B.Entry.doorSet = function() return nil end
+    B.Turn.states = function() return { n = 1, { d = 0, dx = 0, dy = 0 } } end
+    local realJoy, realCoreK = JoypadState, Core
+    JoypadState = { players = {} }
+    Core = { getTileScale = function() return 2 end }
+    local fakePlayer = { getPlayerNum = function() return 0 end }
+    ISBuildingObject = ISBuildingObject or { derive = function(_, name) return { init = noop } end }
+
+    B.Place.maxPerSquare = function() return 3 end
+    PM.planning = function() return false end
+    local c2 = Cursor.new(fakePlayer, fakeEntry, 0, 2)
+    c2.res, c2.okN, c2.shortN, c2.swapN, c2.S = { { a = { 1, 1, 0, 0 }, cells = { { x = 1, y = 1, z = 0 } } } }, 1, 0, 0, {}
+    c2:texts()
+    check(c2.overlap == 2 and c2.stack == "IGUI_MBLD_OnTopOn", "Cursor.new 非規劃中接受 overlap=2，標籤顯示 IGUI_MBLD_OnTopOn")
+
+    local c1 = Cursor.new(fakePlayer, fakeEntry, 0, true)
+    c1.res, c1.okN, c1.shortN, c1.swapN, c1.S = { { a = { 1, 1, 0, 0 }, cells = { { x = 1, y = 1, z = 0 } } } }, 1, 0, 0, {}
+    c1:texts()
+    check(c1.overlap == true and c1.stack == "IGUI_MBLD_OverlapOn", "Cursor.new 模式 true 照常顯示 IGUI_MBLD_OverlapOn")
+
+    PM.planning = function() return true end
+    local cPlan2 = Cursor.new(fakePlayer, fakeEntry, 0, 2)
+    check(cPlan2.overlap == 2, "Cursor.new 規劃中也接受 overlap=2（藍圖記成 o＝2）")
+
+    local cNonOverlap = Cursor.new(fakePlayer, { name = "w_0", kind = "wall", tileset = "w", num = 0, spr = fakeEntry.spr }, 0, 2)
+    check(cNonOverlap.overlap == nil, "Cursor.new 非可疊種類不接受 overlap=2")
+
+    B.Place.maxPerSquare = function() return 1 end
+    PM.planning = function() return false end
+    local cMax1 = Cursor.new(fakePlayer, fakeEntry, 0, 2)
+    check(cMax1.overlap == nil, "Cursor.new MaxPerSquare=1 時不接受 overlap=2")
+
+    -- PlanMode hook.label / commit：c.overlap == 2 記 2、true 記 1
+    local ovs = {}
+    local realOverflow = PM.overflow
+    PM.overflow = function(_, _, _, o) ovs[#ovs + 1] = o return nil end
+    local fakeC = { name = "test_chair_01_0", overlap = 2, res = { { a = { 1, 1, 0, 0 } } }, colors = {} }
+    realHookLabel(fakeC, { "A", col })
+    fakeC.overlap = true
+    realHookLabel(fakeC, { "A", col })
+    PM.overflow = realOverflow
+    check(ovs[1] == 2 and ovs[2] == 1, "PlanMode hook.label：c.overlap==2 記成 2，true 記成 1")
+
+    -- AT_CELL 含 SURFACE_TAKEN / NO_SURFACE（多格只標出問題那一格）
+    B.Entry.cells = function() return { { 0, 0, 0 }, { 1, 0, 0 } } end
+    local realPreview = Cursor.preview
+    for _, code in ipairs({ "SURFACE_TAKEN", "NO_SURFACE" }) do
+        Cursor.preview = function()
+            return { { a = { 10, 10, 0, 0 }, code = code, extra = { x = 11, y = 10, z = 0 } } }, 0, 0, {}, nil
+        end
+        c2:refresh(10, 10, 0, 10, 10)
+        local g = c2.g
+        local markAtBad = g.n == 2 and g.m[1] == 0 and g.m[2] == 1
+        check(markAtBad, "Cursor AT_CELL[" .. code .. "]：多格拒絕時只標問題那一格")
+    end
+    Cursor.preview = realPreview
+
+    -- 清理並還原
+    if PM.state() == "edit" then
+        PM.selectRect(0, 0, 100, 100, true)
+        PM.deleteSel()
+        PM.stopEdit()
+    end
+    getCell = realCell
+    getSpecificPlayer = oldGetPlayer
+    B.Entry.face, B.Entry.cells, B.Entry.doorSet, B.Turn.states = realFace, realCells, realDoorSet, realStates
+    MinidoracatUI, JoypadState, Core = realUI, realJoy, realCoreK
+    PM.planning = real.planning
+    B.Place.maxPerSquare = real.maxPerSq
+    getText, getCore, getKeyName, Keyboard, MainOptions = real.getText, real.getCore, real.getKeyName, real.Keyboard, real.MainOptions
+    B.Window, ISPanel, UIFont, KeybindId, getTextManager = real.Window, real.ISPanel, real.UIFont, real.KeybindId, real.getTextManager
+end)()
+
+;(function()
+    print("情境五十九：RS.set 三項、RoofView 展開框、分割畫面停用、選項頁改了同步、RoofPanel 掛鈕")
+    local B = MinidoracatBuilder
+    assert(loadfile(MEDIA .. "/client/MinidoracatBuilder/Keys.lua"))()
+    require "MinidoracatBuilder/RoofShow"
+    require "MinidoracatBuilder/UpperRoofs"
+    assert(loadfile(MEDIA .. "/client/MinidoracatBuilder/RoofView.lua"))()
+    require "MinidoracatBuilder/RoofPanel"
+    local RS, UR, RV, RP, Roof = B.RoofShow, B.UpperRoofs, B.RoofView, B.RoofPanel, B.Roof
+
+    local real = {
+        getText = getText,
+        PZAPI = PZAPI,
+        Window = B.Window,
+        getNumActivePlayers = getNumActivePlayers,
+        getSpecificPlayer = getSpecificPlayer,
+        getPlayerScreenLeft = getPlayerScreenLeft,
+        getPlayerScreenTop = getPlayerScreenTop,
+        getPlayerScreenWidth = getPlayerScreenWidth,
+        getPlayerScreenHeight = getPlayerScreenHeight,
+        getTextManager = getTextManager,
+        UIFont = UIFont,
+        ISPanel = ISPanel,
+        JoypadState = JoypadState,
+        MainOptions = MainOptions,
+        getCore = getCore,
+        getKeyName = getKeyName,
+        toast = B.Messages.toast,
+        roofShapes = Roof.shapes,
+        roofLayout = Roof.layout,
+        PM = B.PlanMode,
+        rvPanel = RV.panel,
+        rpPanel = RP.panel,
+        rpSt = {},
+    }
+    for k, v in pairs(RP.st) do real.rpSt[k] = v end
+
+    getText = function(k, ...) return table.concat({ k, ... }, "|") end
+    getKeyName = function(c) return "K" .. tostring(c) end
+    MainOptions = { keys = { { value = RV.BIND, key = 35, altCode = 0, shift = false, ctrl = true, alt = false } } }
+    getCore = function() return { getKey = function() return 0 end, getAltKey = function() return 0 end } end
+
+    local function makeOpt(typeName, val)
+        local o = { type = typeName, value = val, selected = val, values = typeName == "combobox" and { "Off", "Ghost", "Real" } or nil }
+        function o:getValue()
+            if self.type == "combobox" then return self.selected end
+            return self.value
+        end
+        function o:setValue(v)
+            if self.type == "combobox" then self.selected = v else self.value = v end
+        end
+        return o
+    end
+    local opts = {
+        ShowRoofs = makeOpt("tickbox", false),
+        ShowRoofsAlways = makeOpt("tickbox", false),
+        UpperRoofs = makeOpt("combobox", 2),
+    }
+    local saves, toasts = 0, {}
+    PZAPI = { ModOptions = { save = function() saves = saves + 1 end } }
+    B.Messages.toast = function(_, t) toasts[#toasts + 1] = t end
+
+    local nPlayers = 1
+    getNumActivePlayers = function() return nPlayers end
+    getSpecificPlayer = function() return { getZ = function() return 0 end, isAsleep = function() return false end } end
+    getPlayerScreenLeft, getPlayerScreenTop = function() return 0 end, function() return 0 end
+    getPlayerScreenWidth, getPlayerScreenHeight = function() return 1920 end, function() return 1080 end
+    UIFont = { Small = 0 }
+    UIFont = UIFont or { Small = 0 }
+    KeybindId = KeybindId or { ROTATE_BUILDING = "Rotate" }
+    getTextManager = function() return { getFontHeight = function() return 16 end, MeasureStringX = function(_, _, s) return #s * 7 end } end
+    JoypadState = { players = {} }
+
+    local inUI, noop = {}, function() end
+    local E = { initialise = noop, bringToTop = noop, drawText = noop }
+    function E.addToUIManager(s) inUI[s] = true end
+    function E.removeFromUIManager(s) inUI[s] = nil end
+    function E.addChild(s, c) s.children[#s.children + 1] = c end
+    function E.removeChild(s, c) for i, k in ipairs(s.children) do if k == c then table.remove(s.children, i) return end end end
+    function E.setX(s, v) s.x = v end
+    function E.setY(s, v) s.y = v end
+    function E.getX(s) return s.x end
+    function E.getY(s) return s.y end
+    function E.getAbsoluteX(s) return s.x end
+    function E.getAbsoluteY(s) return s.y end
+    function E.setWidth(s, v) s.width = v end
+    function E.setHeight(s, v) s.height = v end
+    function E.setVisible(s, v) s.visible = v end
+    function E.setEnabled(s, v) s.enabled = v end
+    function E.setTooltip(s, t) s.tooltip = t end
+    function E.setActive(s, v) s.active = v end
+    function E.setAlwaysOnTop(s, v) s.alwaysOnTop = v end
+    function E.fitWidth(s) s.width = #(s.title or "") * 7 + 20 end
+    function E.contentTop() return 24 end
+    function E.setChecked(s, v, silent)
+        v = v == true
+        if s.checked == v then return end
+        s.checked = v
+        if not silent and s.onChange then s.onChange(s.target, s.checked, s) end
+    end
+    function E.setOptions(s, o) s.options = o end
+    function E.setSelected(s, id, silent)
+        if s.selected == id then return end
+        s.selected = id
+        if not silent and s.onChange then s.onChange(s.target, id, s) end
+    end
+    function E.close(s)
+        s.visible = false
+        if s.onClose then s.onClose(s) end
+    end
+    local function mkEl(o)
+        o.x, o.y, o.width, o.height = o.x or 0, o.y or 0, o.width or 40, o.height or 24
+        o.children, o.visible, o.enabled = {}, true, true
+        return setmetatable(o, { __index = E })
+    end
+    ISPanel = { new = function(_, x, y, w, h) return mkEl({ x = x, y = y, width = w, height = h }) end }
+    local col = { r = 1, g = 1, b = 1 }
+    local fakeUI = {
+        Theme = { create = function() return { colors = { text = col, textMuted = col, warning = col } } end },
+        Text = { wrap = function(s) return { s } end },
+        Window = { new = function(o) return mkEl({ title = o.title, width = o.width, height = o.height, onClose = o.onClose }) end },
+        Button = { new = function(o)
+            return mkEl({ title = o.title, width = o.width or (#(o.title or "") * 7 + 20), height = o.height or 26,
+                tooltip = o.tooltip, active = o.active, onClick = o.onClick })
+        end },
+        Checkbox = { new = function(o)
+            return mkEl({ label = o.label, checked = o.checked == true, tooltip = o.tooltip, onChange = o.onChange,
+                width = #(o.label or "") * 7 + 44, height = 22 })
+        end },
+        Dropdown = { new = function(o)
+            return mkEl({ width = o.width or 120, options = o.options, selected = o.selected, tooltip = o.tooltip,
+                onChange = o.onChange, height = 24 })
+        end, close = noop },
+    }
+    B.Window = {
+        options = { getOption = function(_, id) return opts[id] end },
+        ui = function() return fakeUI end,
+    }
+
+    -- 1. RS.set 三項、字串轉序號、非法值與 RS.toggle
+    check(RS.set("ShowRoofs", true) and opts.ShowRoofs:getValue() == true and saves == 1
+        and RS.wanted(0, false) == true, "RS.set(ShowRoofs, true)：設值、存檔並同步")
+    check(RS.set("ShowRoofsAlways", true) and opts.ShowRoofsAlways:getValue() == true and saves == 2
+        and RS.wanted(0, true) == true, "RS.set(ShowRoofsAlways, true)：設值、存檔並同步")
+    check(RS.set("UpperRoofs", 3) and opts.UpperRoofs:getValue() == 3 and saves == 3 and UR.mode() == "real",
+        "RS.set(UpperRoofs, 3)：設成 real、存檔並同步 UpperRoofs")
+    check(RS.set("UpperRoofs", "off") and opts.UpperRoofs:getValue() == 1 and saves == 4 and UR.mode() == "off",
+        "RS.set(UpperRoofs, 'off')：支援模式字串並同步")
+    check(RS.set("UpperRoofs", 0) == false and RS.set("UpperRoofs", 4) == false and RS.set("UpperRoofs", "bad") == false
+        and RS.set("NoSuch", true) == false and saves == 4,
+        "RS.set：非法序號或不存在的 id 回 false 且不存檔")
+
+    RS.toggle(0)
+    check(opts.ShowRoofsAlways:getValue() == false and saves == 5 and toasts[#toasts] == "IGUI_MBLD_Roofs_Default",
+        "RS.toggle：透過 RS.set 切換並發 toast")
+
+    -- 2. RoofView.button 與展開框開關、同一時間只開一個
+    local btn = RV.button(fakeUI, fakeUI.Theme.create(), 0)
+    check(btn.title == "IGUI_MBLD_RoofView" and btn.tooltip == "IGUI_MBLD_RoofView_Tip",
+        "RoofView.button：標題為屋頂顯示、說明不帶按鍵（按鍵寫在展開框「不拿工具也顯示」）")
+    btn.onClick()
+    local p1 = RV.panel
+    check(p1 ~= nil and inUI[p1.win] and p1.cbShow.checked == true and p1.cbAlways.checked == false
+        and p1.ddUpper.selected == 1 and #p1.ddUpper.options == 3 and p1.noteLines[1] == "IGUI_MBLD_RoofView_Note",
+        "RoofView：點鈕開出展開框（2 勾選、3 項下拉、說明）")
+
+    -- 改元件寫進 ModOptions 並存檔
+    local savesBefore = saves
+    p1.cbAlways:setChecked(true)
+    p1.ddUpper:setSelected(3)
+    check(opts.ShowRoofsAlways:getValue() == true and opts.UpperRoofs:getValue() == 3
+        and UR.mode() == "real" and saves == savesBefore + 2,
+        "RoofView：操作展開框即時存檔並同步 RoofShow / UpperRoofs")
+
+    -- 選項頁改值 → RS.sync() / RV.refresh() 同步且不重複存檔
+    local savesSync = saves
+    opts.ShowRoofs:setValue(false)
+    opts.ShowRoofsAlways:setValue(false)
+    opts.UpperRoofs:setValue(2)
+    RS.sync()
+    check(p1.cbShow.checked == false and p1.cbAlways.checked == false and p1.ddUpper.selected == 2
+        and saves == savesSync,
+        "RoofView.refresh：選項頁改了同步重設三個元件，且不觸發 onChange 重存檔")
+
+    -- 再點按鈕關閉，且從 UIManager 移除；開著再 open 只留一個
+    btn.onClick()
+    check(RV.panel == nil and not inUI[p1.win], "RoofView：再點按鈕關閉並從 UIManager 移除")
+    RV.open(0, btn)
+    local pA = RV.panel
+    RV.open(0, btn)
+    local pB = RV.panel
+    local uiCount = 0
+    for _ in pairs(inUI) do uiCount = uiCount + 1 end
+    check(pA ~= pB and uiCount == 1 and not inUI[pA.win] and inUI[pB.win],
+        "RoofView：同一時間只開一個小視窗")
+    RV.close()
+
+    -- 3. 分割畫面時 ShowRoofsAlways 停用並顯示原因
+    nPlayers = 2
+    RV.open(0, btn)
+    local pSplit = RV.panel
+    check(pSplit.cbAlways.enabled == false and pSplit.cbAlways.tooltip == "IGUI_MBLD_RoofView_Split"
+        and pSplit.split == true and pSplit.splitLines[1] == "IGUI_MBLD_RoofView_Split",
+        "RoofView：分割畫面時 ShowRoofsAlways 停用並說明原因")
+    nPlayers = 1
+    RV.refresh()
+    check(pSplit.cbAlways.enabled == true
+        and pSplit.cbAlways.tooltip == "UI_MinidoracatBuilder_ShowRoofsAlways_tooltip IGUI_MBLD_Key_Bound|Ctrl+K35",
+        "RoofView.refresh：切回單人時重新啟用 ShowRoofsAlways，說明帶切換鍵")
+    RV.close()
+
+    -- 4. RoofPanel 頂端掛 RoofView.button
+    Roof.shapes = function() return { { id = "gable", dirs = { "EW" } } } end
+    B.PlanMode = { addMany = function() return 1 end, planning = function() return false end,
+        toggle = function() return true end, setLevel = function() end, level = function() return 1 end }
+    RP.open(0, "roofs_01_3")
+    local rp = RP.panel
+    check(rp ~= nil and rp.roofViewBtn ~= nil and rp.roofViewBtn.title == "IGUI_MBLD_RoofView",
+        "RoofPanel：面板頂端掛上 RoofView 按鈕")
+    rp.roofViewBtn.onClick()
+    check(RV.panel ~= nil and inUI[RV.panel.win], "RoofPanel：按面板上的屋頂顯示鈕能打開展開框")
+    RV.close()
+    rp.win:close()
+
+    -- 還原
+    opts.ShowRoofs:setValue(false)
+    opts.ShowRoofsAlways:setValue(false)
+    opts.UpperRoofs:setValue(1)
+    RS.sync()
+    RV.panel, RP.panel = real.rvPanel, real.rpPanel
+    for k in pairs(RP.st) do RP.st[k] = nil end
+    for k, v in pairs(real.rpSt) do RP.st[k] = v end
+    Roof.shapes, Roof.layout, B.PlanMode = real.roofShapes, real.roofLayout, real.PM
+    B.Messages.toast = real.toast
+    B.Window = real.Window
+    getText, PZAPI = real.getText, real.PZAPI
+    getNumActivePlayers, getSpecificPlayer = real.getNumActivePlayers, real.getSpecificPlayer
+    getPlayerScreenLeft, getPlayerScreenTop = real.getPlayerScreenLeft, real.getPlayerScreenTop
+    getPlayerScreenWidth, getPlayerScreenHeight = real.getPlayerScreenWidth, real.getPlayerScreenHeight
+    getTextManager, UIFont, ISPanel, JoypadState = real.getTextManager, real.UIFont, real.ISPanel, real.JoypadState
+    MainOptions, getCore, getKeyName = real.MainOptions, real.getCore, real.getKeyName
+end)()
+
+;(function()
+    print("拖草：草是 fill、盆栽不能拖、Recipes.dragMode 不變")
+    local B = MinidoracatBuilder
+    require "MinidoracatBuilder/Rules"
+    require "MinidoracatBuilder/Cursor"
+    require "MinidoracatBuilder/Recipes"
+    local Rules, Cursor, Recipes = B.Rules, B.Cursor, B.Recipes
+
+    local real = {
+        face = B.Entry.face,
+        cells = B.Entry.cells,
+        doorSet = B.Entry.doorSet,
+        states = B.Turn.states,
+        settings = B.Entry.settings,
+        UI = MinidoracatUI,
+        JoypadState = JoypadState,
+        Core = Core,
+        getCore = getCore,
+        getKeyName = getKeyName,
+        KeybindId = KeybindId,
+        ISBuildingObject = ISBuildingObject,
+    }
+
+    local noop = function() end
+    local col = { r = 1, g = 1, b = 1 }
+    MinidoracatUI = { v1 = { Theme = { create = function() return { colors = { text = col, warning = col } } end } } }
+    JoypadState = { players = {} }
+    Core = { getTileScale = function() return 2 end }
+    KeybindId = KeybindId or { ROTATE_BUILDING = "Rotate" }
+    getKeyName = function() return "R" end
+    getCore = function() return { getKey = function() return 19 end } end
+    ISBuildingObject = ISBuildingObject or { derive = function() return { init = noop } end }
+
+    local grassSpr = sprite("vegetation_01_0", 99101, { flags = { canBeRemoved = true }, keys = { MoveWithWind = "true" } })
+    local potSpr = sprite("vegetation_indoor_01_0", 99102, { flags = { vegitation = true }, keys = { IsMoveAble = "true" } })
+    B.Entry.face = function(e) return e.spr end
+    B.Entry.cells = function() return { { 0, 0, 0 } } end
+    B.Entry.doorSet = function() return nil end
+    B.Turn.states = function() return { n = 1, { d = 0, dx = 0, dy = 0 } } end
+    B.Entry.settings = function() return { MaxCellsPerDrag = 32 } end
+    local player = { getPlayerNum = function() return 0 end }
+
+    local grassEntry = { name = "vegetation_01_0", kind = "plant", tileset = "vegetation_01", num = 0, spr = grassSpr }
+    local potEntry = { name = "vegetation_indoor_01_0", kind = "plant", tileset = "vegetation_indoor_01", num = 0, spr = potSpr }
+
+    local cg = Cursor.new(player, grassEntry, 0, false)
+    local anchors = cg:anchors(10, 10, 0, 11, 11)
+    check(cg.dragMode == "fill" and cg.canDrag == true and #anchors == 4 and cg.mode == "fill",
+        "拖草：草與野花（plant 且無 IsMoveAble）dragMode=fill、canDrag=true、拖 2x2 出 4 格")
+
+    JoypadState.players[1] = true
+    local cgPad = Cursor.new(player, grassEntry, 0, false)
+    check(cgPad.canDrag == false, "拖草：手把只做單格（canDrag=false）")
+    JoypadState.players[1] = nil
+
+    local cp = Cursor.new(player, potEntry, 0, false)
+    check(cp.dragMode == nil and cp.canDrag == false, "拖草：盆栽（帶 IsMoveAble）不能拖")
+
+    local fakeInfo = { getFace = function() return nil end }
+    check(Cursor.DRAG.plant == nil and Recipes.dragMode({ kind = "plant", info = fakeInfo }) == nil,
+        "拖草：Cursor.DRAG.plant 保持 nil，Recipes.dragMode 對 plant 配方不變")
+
+    B.Entry.face, B.Entry.cells, B.Entry.doorSet = real.face, real.cells, real.doorSet
+    B.Turn.states, B.Entry.settings = real.states, real.settings
+    MinidoracatUI, JoypadState, Core = real.UI, real.JoypadState, real.Core
+    getCore, getKeyName, KeybindId, ISBuildingObject = real.getCore, real.getKeyName, real.KeybindId, real.ISBuildingObject
+end)()
+-- 任務 W1（Window.lua）驗證：
+-- 情境五十八（透明度與遷移）、兩顆 chip 互斥與傳模式值給 Cursor.new、OnTop 綁定與按鍵提示＋屋頂顯示鈕、常見問題小視窗
+
+;(function()
+    print("情境五十八：透明度（ModOptions.ini 遷移、selected 殘留、夾 30-100、W.setOpacity 與滑桿）")
+    local B = MinidoracatBuilder
+    require "MinidoracatBuilder/Window"
+    local W = B.Window
+
+    local real = {
+        getText = getText,
+        isServer = isServer,
+        getFileReader = getFileReader,
+        PZAPI = PZAPI,
+        MinidoracatUI = MinidoracatUI,
+        Events = Events,
+        options = W.options,
+        alpha = W.alpha,
+        opacityPct = W.opacityPct,
+        showDock = W.showDock,
+        v = W.v,
+        ui = W.ui,
+        getCore = getCore,
+        getTextManager = getTextManager,
+        getPlayerScreenLeft = getPlayerScreenLeft,
+        getPlayerScreenTop = getPlayerScreenTop,
+        getPlayerScreenWidth = getPlayerScreenWidth,
+        getPlayerScreenHeight = getPlayerScreenHeight,
+        getSpecificPlayer = getSpecificPlayer,
+        ISPanel = ISPanel,
+        UIFont = UIFont,
+        ISLayoutManager = ISLayoutManager,
+        KeybindId = KeybindId,
+        getKeyName = getKeyName,
+    }
+
+    isServer = function() return false end
+    getText = function(k, ...)
+        local a = { ... }
+        if #a == 0 then return k end
+        return k .. "|" .. table.concat(a, "|")
+    end
+
+    -- 1. W.migrateOpacityIni：舊 combobox 行 1/2/3、slider 夾限、混合以最後一行為準、缺檔回 100
+    local function fakeIni(content)
+        getFileReader = function(path, create)
+            check(path == "ModOptions.ini" and create == false, "migrateOpacityIni 讀 ModOptions.ini 且不建空檔")
+            if content == nil then return nil end
+            local lines, idx = {}, 0
+            for ln in (content .. "\n"):gmatch("(.-)\n") do
+                lines[#lines + 1] = ln
+            end
+            if lines[#lines] == "" then lines[#lines] = nil end
+            return {
+                readLine = function() idx = idx + 1; return lines[idx] end,
+                close = function() end,
+            }
+        end
+    end
+
+    fakeIni(nil)
+    check(W.migrateOpacityIni() == 100, "migrateOpacityIni：無檔回預設 100")
+
+    fakeIni("combobox|MinidoracatBuilderFor42|WindowOpacity|1\n")
+    check(W.migrateOpacityIni() == 100, "migrateOpacityIni：舊選項 1 -> 100")
+
+    fakeIni("combobox|MinidoracatBuilderFor42|WindowOpacity|2\n")
+    check(W.migrateOpacityIni() == 75, "migrateOpacityIni：舊選項 2 -> 75")
+
+    fakeIni("combobox|MinidoracatBuilderFor42|WindowOpacity|3\n")
+    check(W.migrateOpacityIni() == 50, "migrateOpacityIni：舊選項 3 -> 50")
+
+    fakeIni("combobox|MinidoracatBuilderFor42|WindowOpacity|2\nslider|MinidoracatBuilderFor42|WindowOpacity|45\n")
+    check(W.migrateOpacityIni() == 45, "migrateOpacityIni：已遷成 slider 時以最後一行為準")
+
+    fakeIni("slider|MinidoracatBuilderFor42|WindowOpacity|10\n")
+    check(W.migrateOpacityIni() == 30, "migrateOpacityIni：slider 低於 30 夾成 30")
+
+    fakeIni("slider|MinidoracatBuilderFor42|WindowOpacity|250\n")
+    check(W.migrateOpacityIni() == 100, "migrateOpacityIni：slider 高於 100 夾成 100")
+
+    -- 2. 建選項端對端（暫時清除 B.Window 載入一次 Window.lua 驗證 addSlider 與遷移值）
+    fakeIni("combobox|MinidoracatBuilderFor42|WindowOpacity|2\n")
+    local sliders, descs, saves = {}, {}, 0
+    local function makeFakeModOptions()
+        local dict = {}
+        return {
+            addTickBox = function(self, id, name, val)
+                local op = { type = "tickbox", id = id, name = name, value = val,
+                    getValue = function(s) return s.value end,
+                    setValue = function(s, v) s.value = v end }
+                dict[id] = op
+                return op
+            end,
+            addComboBox = function(self, id, name)
+                local op = { type = "combobox", id = id, name = name, selected = 1, values = {},
+                    addItem = function(s, _, sel) s.values[#s.values + 1] = _; if sel then s.selected = #s.values end end,
+                    getValue = function(s) return s.selected end,
+                    setValue = function(s, v) s.selected = v end }
+                dict[id] = op
+                return op
+            end,
+            addSlider = function(self, id, name, min, max, step, value)
+                local op = { type = "slider", id = id, name = name, min = min, max = max, step = step, value = value,
+                    getValue = function(s) return s.value end,
+                    setValue = function(s, v) s.value = v end }
+                dict[id] = op
+                sliders[id] = op
+                return op
+            end,
+            addDescription = function(_, key) descs[#descs + 1] = key end,
+            getOption = function(_, id) return dict[id] end,
+        }
+    end
+    local createdOpts
+    PZAPI = {
+        ModOptions = {
+            create = function(_, id, name)
+                createdOpts = makeFakeModOptions()
+                createdOpts.modOptionsID = id
+                createdOpts.name = name
+                return createdOpts
+            end,
+            save = function() saves = saves + 1 end,
+        },
+    }
+    MinidoracatUI = {
+        v1 = {
+            API_MAJOR = 1,
+            API_REVISION = 30,
+            CAPABILITIES = { modOptionsBackup = true, whatsNew = true },
+            ModOptionsBackup = { protect = function() end },
+            WhatsNew = { register = function() end },
+        },
+    }
+    local noop = function() end
+    Events = setmetatable({}, {
+        __index = function() return { Add = noop } end,
+    })
+    local savedWindow = B.Window
+    B.Window = nil
+    local okLoad, errLoad = pcall(function()
+        assert(loadfile(MEDIA .. "/client/MinidoracatBuilder/Window.lua"))()
+    end)
+    local W2 = B.Window
+    B.Window = savedWindow
+    Events = real.Events
+    check(okLoad and W2 and sliders.WindowOpacity ~= nil and sliders.WindowOpacity.type == "slider"
+        and sliders.WindowOpacity.min == 30 and sliders.WindowOpacity.max == 100 and sliders.WindowOpacity.step == 5
+        and sliders.WindowOpacity.value == 75 and sliders.WindowOpacity.name == "UI_MinidoracatBuilder_Opacity",
+        "建選項：WindowOpacity 改 addSlider(30, 100, 5, 遷移值 75) " .. tostring(errLoad or ""))
+
+    -- 3. W.readOptions：op.selected 殘留換算並清掉、夾 30-100
+    local op = sliders.WindowOpacity
+    W.options = createdOpts
+    op.selected = 3
+    W.readOptions()
+    check(op.selected == nil and op:getValue() == 50 and W.alpha == 0.5 and W.opacityPct == 50,
+        "W.readOptions：見到 op.selected=3 換算為 50 並清掉 selected")
+
+    -- 建選項時已從同一行換算過（W.iniLegacy＝75）：selected=2 只清掉，不蓋現在的值（玩家可能剛在選項頁改過）
+    local keepLegacy = W.iniLegacy
+    W.iniLegacy = 75
+    op.selected = 2
+    W.readOptions()
+    W.iniLegacy = keepLegacy
+    check(op.selected == nil and op:getValue() == 50 and W.alpha == 0.5,
+        "W.readOptions：和建選項時同一行的 op.selected=2 只清掉，留著現在的 50")
+
+    op.selected = 1
+    W.readOptions()
+    check(op.selected == nil and op:getValue() == 100 and W.alpha == 1,
+        "W.readOptions：op.selected=1 換算為 100 並清掉")
+
+    op:setValue(10)
+    W.readOptions()
+    check(W.opacityPct == 30 and W.alpha == 0.3, "W.readOptions：低於 30 夾成 30（alpha=0.3）")
+
+    op:setValue(150)
+    W.readOptions()
+    check(W.opacityPct == 100 and W.alpha == 1, "W.readOptions：高於 100 夾成 100（alpha=1）")
+
+    -- 4. W.setOpacity 與主視窗滑桿即時套用／拖曳延後存檔／窄版隱藏
+    local M = {}
+    function M.setX(s, x) s.x = x end
+    function M.setY(s, y) s.y = y end
+    function M.setWidth(s, w) s.width = w end
+    function M.setHeight(s, h) s.height = h end
+    function M.getWidth(s) return s.width end
+    function M.getHeight(s) return s.height end
+    function M.getX(s) return s.x end
+    function M.getY(s) return s.y end
+    function M.perRow() return 1 end
+    function M.setVisible(s, on) s.visible = on end
+    function M.getIsVisible(s) return s.visible end
+    function M.setTitle(s, t) s.title = t; if s._autoWidth then s:fitWidth() end end
+    function M.setStyle(s, st) s.style = st end
+    function M.setTooltip(s, t) s.tooltip = t end
+    function M.setEnabled(s, on) s.enabled = on end
+    function M.setActive(s, on) s.active = on end
+    function M.fitWidth(s) s.width = #(s.title or "") * 7 + 20 + (s.icon and 22 or 0) end
+    function M.addChild(s, c) s.children[#s.children + 1] = c; c.parent = s end
+    function M.removeChild(s, c)
+        for i, ch in ipairs(s.children) do
+            if ch == c then table.remove(s.children, i); break end
+        end
+    end
+    function M.contentTop() return 24 end
+    function M.contentWidth(s) return s.width - 12 end
+    function M.getItems(s) return s.items end
+    function M.setItems(s, items) s.items = items end
+    local function el(o)
+        o.x, o.y, o.width, o.height = o.x or 0, o.y or 0, o.width or 100, o.height or 24
+        o.children, o.visible, o.items = {}, true, o.items or { n = 0 }
+        return setmetatable(o, { __index = function(_, k) return M[k] or noop end })
+    end
+    local col = { r = 1, g = 1, b = 1, a = 1 }
+    local fakeUI = {
+        API_MAJOR = 1, API_REVISION = 30,
+        CAPABILITIES = { opaqueWindow = true, toastAvoid = true, tabsItemTooltip = true, dialog = true, dialogModeless = true },
+        Toast = { setAvoid = noop, show = noop },
+        Dock = { refresh = noop },
+        Theme = { create = function() return { colors = setmetatable({}, { __index = function() return col end }) } end },
+        Text = { fit = function(s) return s end, wrap = function(s) return { s } end },
+        Focus = { invalidate = noop },
+        Window = { new = function(o) return el({ x = o.x, y = o.y, width = o.width, height = o.height, minWidth = o.minWidth, minHeight = o.minHeight, theme = o.theme, opaque = o.opaque }) end },
+        Button = { new = function(o)
+            local b = el({ width = o.width, height = o.height, title = o.title, icon = o.icon, style = o.style, tooltip = o.tooltip, onClick = o.onClick, _autoWidth = not o.width })
+            if not o.width then b:fitWidth() end
+            return b
+        end },
+        TextField = { new = function(o) return el({ width = o.width, setText = noop }) end },
+        Dropdown = { new = function(o) return el({ width = o.width or 120, setOptions = noop, setSelected = noop }) end, close = noop },
+        Checkbox = { new = function(o) return el({ width = 42 + #(o.label or "") * 7, height = 20, label = o.label }) end },
+        SliderRow = { new = function(o)
+            local sr = el({ width = o.width or 200, height = 22, label = o.label, min = o.min, max = o.max, step = o.step,
+                value = o.value, format = o.format, tooltip = o.tooltip, onChange = o.onChange, _slider = { _drag = nil } })
+            function sr.setValue(s, val, silent)
+                s.value = val
+                s.text = s.format and s.format(val) or tostring(val)
+                if not silent and s.onChange then s.onChange(nil, val, s) end
+            end
+            sr.text = o.format and o.format(o.value) or tostring(o.value)
+            return sr
+        end },
+        Tabs = { new = function(o)
+            local w = 0
+            for _, it in ipairs(o.items) do w = w + #it.label * 7 + 24 end
+            return el({ width = w, height = 26, setItemEnabled = noop, setItemTooltip = noop, setSelected = noop })
+        end },
+        NavList = { new = function(o) return el({ width = o.width, setGroups = noop, setSelected = noop }) end },
+        ScrollPanel = { new = function(o) return el({ width = o.width, height = o.height, setYScroll = noop }) end },
+        TileGrid = { new = function(o) return el({ width = o.width, height = o.height, rowHeight = 50, scrollOffset = 0 }) end },
+    }
+    MinidoracatUI = { v1 = fakeUI }
+    W.ui = function() return fakeUI end
+    ISPanel = { new = function(_, x, y, w, h) return el({ x = x, y = y, width = w, height = h }) end }
+    UIFont = UIFont or { Small = 0, Medium = 1 }
+    KeybindId = KeybindId or { ROTATE_BUILDING = "Rotate" }
+    getKeyName = function(c) return "K" .. tostring(c) end
+    getCore = function() return { getKey = function() return 0 end, getAltKey = function() return 0 end } end
+    getTextManager = function() return { getFontHeight = function() return 16 end, MeasureStringX = function(_, _, s) return #s * 7 end } end
+    getPlayerScreenLeft, getPlayerScreenTop = function() return 0 end, function() return 0 end
+    getPlayerScreenWidth, getPlayerScreenHeight = function() return 1920 end, function() return 1080 end
+    getSpecificPlayer = function() return nil end
+    ISLayoutManager = nil
+
+    W.v = nil
+    op:setValue(75)
+    W.readOptions()
+    local okC, v = pcall(W.create, fakeUI)
+    check(okC and v and v.opacitySlider ~= nil and v.opacitySlider.min == 30 and v.opacitySlider.max == 100
+        and v.opacitySlider.step == 5 and v.opacitySlider.value == 75
+        and v.opacitySlider.text == "IGUI_MBLD_Opacity_Value|75"
+        and v.opacitySlider.tooltip == "IGUI_MBLD_Opacity_Tip",
+        "W.create：建立不透明度滑桿（30-100/5、值格式化、tooltip）" .. tostring(okC and "" or v))
+
+    saves = 0
+    W.setOpacity(55)
+    check(op:getValue() == 55 and W.alpha == 0.55 and v.theme.alpha == 0.55 and v.win.opaque == false
+        and v.opacitySlider.value == 55 and saves == 1,
+        "W.setOpacity(55)：寫 ModOptions、存檔、立刻同步視窗 alpha 與 opaque=false")
+
+    W.setOpacity(10)
+    check(op:getValue() == 30 and W.alpha == 0.3 and v.theme.alpha == 0.3 and saves == 2,
+        "W.setOpacity(10)：夾成 30 並存檔")
+
+    W.setOpacity(150)
+    check(op:getValue() == 100 and W.alpha == 1 and v.theme.alpha == 1 and v.win.opaque == true and saves == 3,
+        "W.setOpacity(150)：夾成 100、恢復不透明 opaque=true")
+
+    -- 拖曳中只套用不存檔，放開後 W.pump 補存一次
+    v.opacitySlider._slider._drag = true
+    W.setOpacity(40)
+    check(v.theme.alpha == 0.4 and v.opacityDirty == true and saves == 3,
+        "W.setOpacity 拖曳中：即時變淡但暫不寫 ModOptions.ini")
+    v.opacitySlider._slider._drag = nil
+    pcall(W.pump, v.status)
+    check(v.opacityDirty == nil and saves == 4,
+        "W.pump：放開滑桿後寫入 ModOptions.ini 一次")
+
+    -- 版面：寬版顯示在右側，窄版不排
+    v.win.width, v.win.height = 1100, 700
+    W.layout()
+    local wideOp = v.opacitySlider.visible == true and v.opacitySlider.x > v.rowSlider.x + v.rowSlider.width
+    v.win.width, v.win.height = 380, 400
+    W.layout()
+    local narrowOp = v.opacitySlider.visible == false
+    check(wideOp and narrowOp, "透明度滑桿排版：寬版放右上，窄版不排")
+
+    -- 還原
+    W.v = real.v
+    W.options = real.options
+    W.alpha = real.alpha
+    W.opacityPct = real.opacityPct
+    W.showDock = real.showDock
+    W.ui = real.ui
+    getText, isServer, getFileReader, PZAPI, MinidoracatUI = real.getText, real.isServer, real.getFileReader, real.PZAPI, real.MinidoracatUI
+    getCore, getTextManager = real.getCore, real.getTextManager
+    getPlayerScreenLeft, getPlayerScreenTop = real.getPlayerScreenLeft, real.getPlayerScreenTop
+    getPlayerScreenWidth, getPlayerScreenHeight = real.getPlayerScreenWidth, real.getPlayerScreenHeight
+    getSpecificPlayer, ISPanel, UIFont, ISLayoutManager = real.getSpecificPlayer, real.ISPanel, real.UIFont, real.ISLayoutManager
+    KeybindId, getKeyName = real.KeybindId, real.getKeyName
+end)()
+
+;(function()
+    print("W1：兩顆 chip 互斥與傳模式值給 Cursor.new / start、OnTop 綁定與按鍵提示、屋頂顯示鈕、常見問題")
+    local B = MinidoracatBuilder
+    require "MinidoracatBuilder/Window"
+    require "MinidoracatBuilder/Keys"
+    require "MinidoracatBuilder/RoofView"
+    require "MinidoracatBuilder/Cursor"
+    require "MinidoracatBuilder/PlanMode"
+    local W, Keys, RV, Cursor, PM = B.Window, B.Keys, B.RoofView, B.Cursor, B.PlanMode
+
+    local real = {
+        getText = getText,
+        getCore = getCore,
+        getKeyName = getKeyName,
+        MainOptions = MainOptions,
+        keyBinding = keyBinding,
+        Keyboard = Keyboard,
+        PZAPI = PZAPI,
+        MinidoracatUI = MinidoracatUI,
+        getTextManager = getTextManager,
+        getPlayerScreenLeft = getPlayerScreenLeft,
+        getPlayerScreenTop = getPlayerScreenTop,
+        getPlayerScreenWidth = getPlayerScreenWidth,
+        getPlayerScreenHeight = getPlayerScreenHeight,
+        getSpecificPlayer = getSpecificPlayer,
+        ISPanel = ISPanel,
+        UIFont = UIFont,
+        ISLayoutManager = ISLayoutManager,
+        KeybindId = KeybindId,
+        Clipboard = Clipboard,
+        activateSteamOverlayToWorkshopItem = activateSteamOverlayToWorkshopItem,
+        getSteamModeActive = getSteamModeActive,
+        isSteamOverlayEnabled = isSteamOverlayEnabled,
+        v = W.v,
+        ui = W.ui,
+        stOverlap = W.st.overlap,
+        stReplace = W.st.replace,
+        stPicked = W.st.picked,
+        options = W.options,
+        maxPerSq = B.Place.maxPerSquare,
+        resolve = B.Entry.resolve,
+        planning = PM.planning,
+        cursorStart = Cursor.start,
+        cursorGet = Cursor.get,
+        placing = W.placing,
+        rvRefresh = RV.refresh,
+        toast = B.Messages.toast,
+        addRecent = W.addRecent,
+        recipesShown = B.Recipes.shown,
+        recipesRefresh = B.Recipes.refresh,
+        joypadData = getJoypadData,
+        scriptMgr = getScriptManager,
+        getTexture = getTexture,
+        cell = getCell,
+        ISBuildingObject = ISBuildingObject,
+        face = B.Entry.face,
+        cells = B.Entry.cells,
+        doorSet = B.Entry.doorSet,
+        states = B.Turn.states,
+        JoypadState = JoypadState,
+        Core = Core,
+    }
+
+    isServer = function() return false end
+    getText = function(k, ...)
+        local a = { ... }
+        if #a == 0 then return k end
+        return k .. "|" .. table.concat(a, "|")
+    end
+
+    local noop = function() end
+    local M = {}
+    function M.setX(s, x) s.x = x end
+    function M.setY(s, y) s.y = y end
+    function M.setWidth(s, w) s.width = w end
+    function M.setHeight(s, h) s.height = h end
+    function M.getWidth(s) return s.width end
+    function M.getHeight(s) return s.height end
+    function M.getX(s) return s.x end
+    function M.getY(s) return s.y end
+    function M.perRow() return 1 end
+    function M.setVisible(s, on) s.visible = on end
+    function M.getIsVisible(s) return s.visible end
+    function M.setTitle(s, t) s.title = t; if s._autoWidth then s:fitWidth() end end
+    function M.setStyle(s, st) s.style = st end
+    function M.setTooltip(s, t) s.tooltip = t end
+    function M.setEnabled(s, on) s.enabled = on end
+    function M.setActive(s, on) s.active = on end
+    function M.fitWidth(s) s.width = #(s.title or "") * 7 + 20 + (s.icon and 22 or 0) end
+    function M.addChild(s, c) s.children[#s.children + 1] = c; c.parent = s end
+    function M.removeChild(s, c)
+        for i, ch in ipairs(s.children) do
+            if ch == c then table.remove(s.children, i); break end
+        end
+    end
+    function M.contentTop() return 24 end
+    function M.contentWidth(s) return s.width - 12 end
+    function M.getItems(s) return s.items end
+    function M.setItems(s, items) s.items = items end
+    local function el(o)
+        o.x, o.y, o.width, o.height = o.x or 0, o.y or 0, o.width or 100, o.height or 24
+        o.children, o.visible, o.enabled, o.items = {}, true, true, o.items or { n = 0 }
+        return setmetatable(o, { __index = function(_, k) return M[k] or noop end })
+    end
+    local col = { r = 1, g = 1, b = 1, a = 1 }
+    local dialogCalls = {}
+    local fakeUI = {
+        API_MAJOR = 1, API_REVISION = 30,
+        CAPABILITIES = { opaqueWindow = true, toastAvoid = true, tabsItemTooltip = true, dialog = true, dialogModeless = true },
+        Toast = { setAvoid = noop, show = noop },
+        Dock = { refresh = noop },
+        Theme = { create = function() return { colors = setmetatable({}, { __index = function() return col end }) } end },
+        Text = { fit = function(s) return s end, wrap = function(s) return { s } end },
+        Focus = { invalidate = noop, takeJoypad = noop, holdsJoypad = function() return false end },
+        Window = { new = function(o) return el({ x = o.x, y = o.y, width = o.width, height = o.height, minWidth = o.minWidth, minHeight = o.minHeight, theme = o.theme, opaque = o.opaque, bringToTop = noop }) end },
+        Button = { new = function(o)
+            local b = el({ width = o.width, height = o.height, title = o.title, icon = o.icon, style = o.style, tooltip = o.tooltip, onClick = o.onClick, _autoWidth = not o.width })
+            if not o.width then b:fitWidth() end
+            return b
+        end },
+        TextField = { new = function(o) return el({ width = o.width, setText = noop }) end },
+        Dropdown = { new = function(o) return el({ width = o.width or 120, setOptions = noop, setSelected = noop }) end, close = noop },
+        Checkbox = { new = function(o) return el({ width = 42 + #(o.label or "") * 7, height = 20, label = o.label }) end },
+        SliderRow = { new = function(o) return el({ width = o.width or 200, height = 22, setValue = noop }) end },
+        Tabs = { new = function(o)
+            local w = 0
+            for _, it in ipairs(o.items) do w = w + #it.label * 7 + 24 end
+            return el({ width = w, height = 26, setItemEnabled = noop, setItemTooltip = noop, setSelected = noop })
+        end },
+        NavList = { new = function(o) return el({ width = o.width, setGroups = noop, setSelected = noop }) end },
+        ScrollPanel = { new = function(o) return el({ width = o.width, height = o.height, setYScroll = noop }) end },
+        TileGrid = { new = function(o) return el({ width = o.width, height = o.height, rowHeight = 50, scrollOffset = 0 }) end },
+        Dialog = { show = function(o) dialogCalls[#dialogCalls + 1] = o; return o end },
+    }
+    MinidoracatUI = { v1 = fakeUI }
+    W.ui = function() return fakeUI end
+    ISPanel = { new = function(_, x, y, w, h) return el({ x = x, y = y, width = w, height = h }) end }
+    UIFont = UIFont or { Small = 0, Medium = 1 }
+    KeybindId = KeybindId or { ROTATE_BUILDING = "Rotate" }
+    getKeyName = function(c)
+        local map = { [19] = "R", [24] = "O", [25] = "P", [44] = "Z", [45] = "X", [63] = "F5", [64] = "F6" }
+        return map[c] or ("K" .. tostring(c))
+    end
+    local pressedBind = {}
+    MainOptions = {
+        keys = {
+            { value = W.BIND_PICK, key = 44, altCode = 0, shift = true, ctrl = false, alt = false },
+            { value = W.BIND_OVERLAP, key = 24, altCode = 0, shift = true, ctrl = false, alt = false },
+            { value = W.BIND_ONTOP, key = 0, altCode = 0, shift = false, ctrl = false, alt = false },
+            { value = W.BIND_UNDO, key = 44, altCode = 0, shift = false, ctrl = true, alt = false },
+            { value = W.BIND_SHOW_ROOFS, key = 63, altCode = 0, shift = false, ctrl = false, alt = false },
+        },
+    }
+    getCore = function()
+        return {
+            getKey = function(_, b)
+                for _, it in ipairs(MainOptions.keys) do if it.value == b then return it.key end end
+                return 0
+            end,
+            getAltKey = function() return 0 end,
+            isKey = function(_, b, k) return pressedBind[b] == k end,
+        }
+    end
+    getTextManager = function() return { getFontHeight = function() return 16 end, MeasureStringX = function(_, _, s) return #s * 7 end } end
+    getPlayerScreenLeft, getPlayerScreenTop = function() return 0 end, function() return 0 end
+    getPlayerScreenWidth, getPlayerScreenHeight = function() return 1920 end, function() return 1080 end
+    getSpecificPlayer = function() return { getPlayerNum = function() return 0 end } end
+    getJoypadData = function() return nil end
+    getTexture = function() return nil end
+    getScriptManager = function()
+        local base = real.scriptMgr and real.scriptMgr()
+        return setmetatable({ FindItem = function() return nil end }, { __index = base or {} })
+    end
+    B.Recipes.shown = function() return { list = { n = 0 }, set = {}, sig = "0" } end
+    B.Recipes.refresh = function() return false, "0", 0 end
+    ISLayoutManager = nil
+
+    -- 1. initBinds 含 MinidoracatBuilder_OnTop 且預設 0
+    keyBinding = {}
+    Keyboard = { KEY_NONE = 0, KEY_PRIOR = 201, KEY_NEXT = 209, KEY_Z = 44, KEY_O = 24, KEY_N = 45 }
+    W.initBinds()
+    local foundOnTop
+    for _, b in ipairs(keyBinding) do
+        if b.value == W.BIND_ONTOP then foundOnTop = b end
+    end
+    check(foundOnTop ~= nil and foundOnTop.key == 0, "W.initBinds：登記 MinidoracatBuilder_OnTop 且預設不綁(0)")
+
+    -- 2. 建立視窗：五顆鈕帶 Keys.tip、入口列有屋頂顯示鈕、兩顆 chip 存在
+    local rvRefreshed = 0
+    RV.refresh = function() rvRefreshed = rvRefreshed + 1 end
+    W.v = nil
+    W.st.overlap = nil
+    W.st.replace = nil
+    local okC, v = pcall(W.create, fakeUI)
+    check(okC and v and v.onTopBtn ~= nil and v.roofViewBtn ~= nil and v.faqBtn ~= nil,
+        "W.create：建立 v.onTopBtn、v.roofViewBtn 與 v.faqBtn " .. tostring(okC and "" or v))
+
+    local inEntry = false
+    for _, item in ipairs(v.entry) do
+        if item.btn == v.roofViewBtn then inEntry = true end
+    end
+    check(inEntry, "W.create：入口列 v.entry 包含屋頂顯示鈕")
+
+    check(v.pickBtn.tooltip == "IGUI_MBLD_Pick_Tip IGUI_MBLD_Key_Bound|Shift+Z"
+        and v.overBtn.tooltip == "IGUI_MBLD_Overlap_Tip|3 IGUI_MBLD_Key_Bound|Shift+O"
+        and v.onTopBtn.tooltip == "IGUI_MBLD_OnTop_Tip IGUI_MBLD_Key_Unbound"
+        and v.undoBtn.tooltip == "IGUI_MBLD_Entry_Undo_Tip IGUI_MBLD_Key_Bound|Ctrl+Z"
+        and v.roofViewBtn.tooltip == "IGUI_MBLD_RoofView_Tip",
+        "W.create：四顆鈕的 tooltip 帶 Keys.tip，屋頂顯示鈕只有說明")
+
+    -- W.applyOptions 呼叫 RoofView.refresh 並更新五顆提示（改綁後）
+    MainOptions.keys[3] = { value = W.BIND_ONTOP, key = 64, altCode = 0, shift = false, ctrl = true, alt = false }
+    W.applyOptions()
+    check(rvRefreshed == 1 and v.onTopBtn.tooltip == "IGUI_MBLD_OnTop_Tip IGUI_MBLD_Key_Bound|Ctrl+F6",
+        "W.applyOptions：呼叫 RoofView.refresh() 並刷新五顆鈕按鍵提示")
+
+    -- W.open 也刷新按鍵提示
+    MainOptions.keys[3] = { value = W.BIND_ONTOP, key = 25, altCode = 0, shift = false, ctrl = false, alt = false }
+    W.open(0)
+    check(v.onTopBtn.tooltip == "IGUI_MBLD_OnTop_Tip IGUI_MBLD_Key_Bound|P",
+        "W.open：開窗時刷新按鍵提示")
+
+    -- 3. 兩顆 chip 互斥與傳遞模式值
+    local chairSpr = sprite("test_chair_w1_0", 99501, { keys = { IsMoveAble = "" } })
+    local wallSpr = sprite("test_wall_w1_0", 99502, { type = T.wall, flags = { "WallN" } })
+    B.Entry.resolve = function(name)
+        if name == "test_chair_w1_0" then return { name = name, kind = "furniture", tileset = "test_chair_w1", num = 0, spr = chairSpr } end
+        if name == "test_wall_w1_0" then return { name = name, kind = "wall", tileset = "test_wall_w1", num = 0, spr = wallSpr } end
+        return nil
+    end
+    B.Place.maxPerSquare = function() return 3 end
+    PM.planning = function() return false end
+
+    W.st.overlap = nil
+    v.selName = "test_chair_w1_0"
+    W.prepareDetail(v)
+    check(v.overBtn.enabled == true and v.onTopBtn.enabled == true
+        and v.overBtn.active == false and v.onTopBtn.active == false,
+        "prepareDetail：家具預設兩顆 chip 都啟用且都未亮起")
+
+    W.toggleOverlap(true)
+    W.prepareDetail(v)
+    check(W.st.overlap == true and v.overBtn.active == true and v.onTopBtn.active == false,
+        "W.toggleOverlap(true)：只亮同格放置")
+
+    W.toggleOverlap(2)
+    W.prepareDetail(v)
+    check(W.st.overlap == 2 and v.overBtn.active == false and v.onTopBtn.active == true,
+        "W.toggleOverlap(2)：與同格放置互斥，改亮放到檯面上")
+    W.toggleOverlap(2)
+    W.prepareDetail(v)
+    check(W.st.overlap == nil and v.overBtn.active == false and v.onTopBtn.active == false,
+        "W.toggleOverlap(2)：再按一次關回 nil")
+    W.toggleOverlap(true)
+    W.toggleOverlap(true)
+    W.prepareDetail(v)
+    check(W.st.overlap == nil and v.overBtn.active == false,
+        "W.toggleOverlap(true)：再按一次關回 nil")
+    W.toggleOverlap(2)
+    W.prepareDetail(v)
+
+    -- 規劃中照樣可用（不因 PlanMode.planning()==true 停用）
+    PM.planning = function() return true end
+    W.prepareDetail(v)
+    check(v.onTopBtn.enabled == true and v.onTopBtn.active == true
+        and v.onTopBtn.tooltip == "IGUI_MBLD_OnTop_Tip IGUI_MBLD_Key_Bound|P",
+        "prepareDetail：規劃中兩顆 chip 照樣可用（不使用 TipPlan）")
+    PM.planning = function() return false end
+
+    -- 不可疊種類與 MaxPerSquare=1 時停用
+    v.selName = "test_wall_w1_0"
+    W.prepareDetail(v)
+    check(v.overBtn.enabled == false and v.onTopBtn.enabled == false
+        and v.onTopBtn.tooltip == "IGUI_MBLD_Overlap_TipKind",
+        "prepareDetail：不可疊種類兩顆皆停用並帶 TipKind")
+
+    B.Place.maxPerSquare = function() return 1 end
+    v.selName = "test_chair_w1_0"
+    W.prepareDetail(v)
+    check(v.overBtn.enabled == false and v.onTopBtn.enabled == false
+        and v.onTopBtn.tooltip == "IGUI_MBLD_Overlap_TipOff",
+        "prepareDetail：MaxPerSquare=1 兩顆皆停用並帶 TipOff")
+    B.Place.maxPerSquare = function() return 3 end
+
+    -- W.build 與 W.swapTo 把模式值傳給 Cursor.start，並測 Cursor.new 收 true / 2 / nil
+    local started = {}
+    W.addRecent = noop
+    getCell = function() return { getDrag = function() return nil end, setDrag = noop } end
+    ISBuildingObject = ISBuildingObject or { derive = function() return { init = noop } end }
+    Cursor.start = function(pn, name, d, ov)
+        started[#started + 1] = { pn = pn, name = name, d = d, ov = ov }
+        return { entry = { kind = "furniture" } }
+    end
+    v.selName = "test_chair_w1_0"
+    W.st.overlap = 2
+    W.build()
+    W.st.overlap = true
+    W.build()
+    W.st.overlap = nil
+    W.build()
+    W.st.overlap = 2
+    W.swapTo(0, "test_chair_w1_0")
+    check(started[1].ov == 2 and started[2].ov == true and started[3].ov == nil and started[4].ov == 2,
+        "W.build / W.swapTo：正確把模式值 2 / true / nil 傳給 Cursor.start")
+
+    -- 真的呼叫 Cursor.new 確認 2 / true / nil 都保留（規劃中亦保留）
+    Cursor.start = real.cursorStart
+    B.Entry.face = function() return chairSpr end
+    B.Entry.cells = function() return { { 0, 0, 0 } } end
+    B.Entry.doorSet = function() return nil end
+    B.Turn.states = function() return { n = 1, { d = 0, dx = 0, dy = 0 } } end
+    JoypadState = { players = {} }
+    Core = { getTileScale = function() return 2 end }
+    local fakePl = { getPlayerNum = function() return 0 end }
+    local cReal2 = Cursor.new(fakePl, { name = "test_chair_w1_0", kind = "furniture", tileset = "test_chair_w1", num = 0, spr = chairSpr }, 0, 2)
+    local cReal1 = Cursor.new(fakePl, { name = "test_chair_w1_0", kind = "furniture", tileset = "test_chair_w1", num = 0, spr = chairSpr }, 0, true)
+    check(cReal2.overlap == 2 and cReal1.overlap == true, "Cursor.new：接受 2 與 true")
+
+    -- 4. onKeyPressed：按 OnTop 切換 2，按 Overlap 互斥切換 true，再按關掉
+    local curObj = { entry = { kind = "furniture" }, character = fakePl, kgen = 5, overlap = nil }
+    Cursor.get = function() return curObj end
+    W.placing = function() return "test_chair_w1_0" end
+    getCell = function() return { getDrag = function() return curObj end, setDrag = noop } end
+    -- 由於 W.onKeyPressed 裡呼叫的是 local placing(0)（讀 B.Hotbar.current）而非 W.placing，這段補上 Hotbar 替身：
+    local realHbCurrent = B.Hotbar and B.Hotbar.current
+    if B.Hotbar then B.Hotbar.current = function() return "test_chair_w1_0" end end
+
+    pressedBind[W.BIND_ONTOP] = 25
+    pressedBind[W.BIND_OVERLAP] = 24
+    W.st.overlap = nil
+    W.onKeyPressed(25)
+    check(curObj.overlap == 2 and curObj.kgen == nil and W.st.overlap == 2,
+        "W.onKeyPressed(OnTop)：游標與視窗同時切換成模式 2")
+    W.onKeyPressed(25)
+    check(curObj.overlap == nil and W.st.overlap == nil,
+        "W.onKeyPressed(OnTop)：再按關回 nil")
+    W.onKeyPressed(25)
+    W.onKeyPressed(24)
+    check(curObj.overlap == true and W.st.overlap == true,
+        "W.onKeyPressed(Overlap)：與模式 2 互斥切換成 true")
+    W.onKeyPressed(24)
+    check(curObj.overlap == nil and W.st.overlap == nil,
+        "W.onKeyPressed(Overlap)：再按關回 nil")
+    if B.Hotbar then B.Hotbar.current = realHbCurrent end
+    getCell = real.cell
+
+    -- 5. 常見問題按鈕顯示與小視窗＋開不了時複製網址
+    v.win.width, v.win.height = 1100, 700
+    W.layout()
+    v.selName = nil
+    W.prepareDetail(v)
+    local faqShownEmpty = v.faqBtn.visible == true
+    v.selName = "test_chair_w1_0"
+    W.prepareDetail(v)
+    local faqHiddenSel = v.faqBtn.visible == false
+    v.selName = nil
+    v.win.width, v.win.height = 380, 400
+    W.layout()
+    W.prepareDetail(v)
+    local faqHiddenNarrow = v.faqBtn.visible == false
+    check(faqShownEmpty and faqHiddenSel and faqHiddenNarrow,
+        "v.faqBtn：沒選項目且非窄版顯示，選項目或窄版隱藏")
+
+    dialogCalls = {}
+    local dlg = W.openFaq()
+    check(#dialogCalls == 1
+        and dlg.title == "IGUI_MBLD_Faq"
+        and dlg.confirmText == "IGUI_MBLD_Faq_Guide"
+        and dlg.cancelText == "UI_Close"
+        and dlg.modal == false
+        and dlg.text == "IGUI_MBLD_Faq_Q1\nIGUI_MBLD_Faq_A1\n\nIGUI_MBLD_Faq_Q2\nIGUI_MBLD_Faq_A2\n\nIGUI_MBLD_Faq_Q3\nIGUI_MBLD_Faq_A3\n\nIGUI_MBLD_Faq_Q4\nIGUI_MBLD_Faq_A4",
+        "W.openFaq：傳給 UI.Dialog.show 的 title/text/confirmText/cancelText/modal=false 正確")
+
+    -- 開啟指南：Steam 可開時叫 activateSteamOverlayToWorkshopItem；開不了時複製網址並跳通知
+    local steamOpened, copied, toasts = nil, nil, {}
+    isServer = function() return false end
+    getText = function(k, ...)
+        if k == "IGUI_MBLD_Faq_GuideId" then return "3830047491" end
+        local a = { ... }
+        if #a == 0 then return k end
+        return k .. "|" .. table.concat(a, "|")
+    end
+    activateSteamOverlayToWorkshopItem = function(id) steamOpened = id; return true end
+    getSteamModeActive = function() return true end
+    isSteamOverlayEnabled = function() return true end
+    Clipboard = { setClipboard = function(s) copied = s end }
+    B.Messages.toast = function(_, msg) toasts[#toasts + 1] = msg end
+
+    dlg.onResult(true)
+    check(steamOpened == "3830047491" and copied == nil,
+        "W.openFaq onResult(true)：Steam 可用時呼叫 activateSteamOverlayToWorkshopItem")
+
+    steamOpened, copied, toasts = nil, nil, {}
+    isSteamOverlayEnabled = function() return false end
+    dlg.onResult(true)
+    check(steamOpened == nil
+        and copied == "https://steamcommunity.com/sharedfiles/filedetails/?id=3830047491"
+        and toasts[#toasts] == "IGUI_MBLD_Faq_Copied",
+        "W.openFaq onResult(true)：Steam 遮罩關時複製指南網址並跳 IGUI_MBLD_Faq_Copied")
+
+    -- 還原
+    W.v, W.ui = real.v, real.ui
+    W.st.overlap, W.st.replace, W.st.picked = real.stOverlap, real.stReplace, real.stPicked
+    W.options = real.options
+    B.Place.maxPerSquare = real.maxPerSq
+    B.Entry.resolve = real.resolve
+    PM.planning = real.planning
+    Cursor.start, Cursor.get = real.cursorStart, real.cursorGet
+    W.placing, RV.refresh = real.placing, real.rvRefresh
+    B.Messages.toast, W.addRecent = real.toast, real.addRecent
+    B.Recipes.shown, B.Recipes.refresh = real.recipesShown, real.recipesRefresh
+    B.Entry.face, B.Entry.cells, B.Entry.doorSet, B.Turn.states = real.face, real.cells, real.doorSet, real.states
+    getText, getCore, getKeyName = real.getText, real.getCore, real.getKeyName
+    MainOptions, keyBinding, Keyboard = real.MainOptions, real.keyBinding, real.Keyboard
+    PZAPI, MinidoracatUI = real.PZAPI, real.MinidoracatUI
+    getTextManager, getSpecificPlayer = real.getTextManager, real.getSpecificPlayer
+    getPlayerScreenLeft, getPlayerScreenTop = real.getPlayerScreenLeft, real.getPlayerScreenTop
+    getPlayerScreenWidth, getPlayerScreenHeight = real.getPlayerScreenWidth, real.getPlayerScreenHeight
+    ISPanel, UIFont, ISLayoutManager, KeybindId = real.ISPanel, real.UIFont, real.ISLayoutManager, real.KeybindId
+    Clipboard = real.Clipboard
+    activateSteamOverlayToWorkshopItem = real.activateSteamOverlayToWorkshopItem
+    getSteamModeActive, isSteamOverlayEnabled = real.getSteamModeActive, real.isSteamOverlayEnabled
+    getJoypadData, getScriptManager, getTexture = real.joypadData, real.scriptMgr, real.getTexture
+    getCell, ISBuildingObject = real.cell, real.ISBuildingObject
+    JoypadState, Core = real.JoypadState, real.Core
+end)()
+
+print("情境六十：藍圖模式 2（放到檯面上）：Place.topApplies、PlanCheck.needsTop/built、Runner、Capture、PlanGhost")
+;(function()
+    local B = MinidoracatBuilder
+    require "MinidoracatBuilder/Plan"
+    require "MinidoracatBuilder/PlanFile"
+    require "MinidoracatBuilder/PlanMode"
+    require "MinidoracatBuilder/PlanCheck"
+    require "MinidoracatBuilder/PlanGhost"
+    require "MinidoracatBuilder/Runner"
+    require "MinidoracatBuilder/Capture"
+    local Plan, PF, PM, PC, PG, Runner, Capture, Place, Check =
+        B.Plan, B.PlanFile, B.PlanMode, B.PlanCheck, B.PlanGhost, B.Runner, B.Capture, B.Place, B.Check
+
+    local real = {
+        inst = instanceof,
+        props = ISMoveableSpriteProps,
+        ibo = ISBuildingObject,
+        core = Core,
+        sp = getSpecificPlayer,
+        cell = getCell,
+        pmPlan = PM.plan,
+        pmOrigin = PM.origin,
+        pmState = PM.state,
+        pmFloating = PM.floating,
+        pmHidden = PM.hidden,
+        pmIsSel = PM.isSelected,
+        pmLevel = PM.level,
+        qPush = B.Queue.push,
+        qBusy = B.Queue.busy,
+        planAt = Plan.at,
+        planEach = Plan.each,
+        surfH = Place.surfaceHeight,
+        stair = buildUtil.stairIsBlockingPlacement,
+        maxPerSq = SandboxVars.MinidoracatBuilder.MaxPerSquare,
+        disabledTilesets = SandboxVars.MinidoracatBuilder.DisabledTilesets,
+        map = spriteMap,
+        order = spriteOrder,
+    }
+
+    instanceof = function(o, cls)
+        return type(o) == "table" and (o.class == cls or (cls == "IsoObject" and o.class ~= nil))
+    end
+    buildUtil.stairIsBlockingPlacement = function() return false end
+    SandboxVars.MinidoracatBuilder.MaxPerSquare = 3
+    Core = { getTileScale = function() return 2 end }
+
+    local function sp(name, id, flags, keys)
+        local s = sprite(name, id, { flags = flags or {}, keys = keys or {} })
+        s.spec = { flags = flags or {}, keys = keys or {} }
+        return s
+    end
+
+    local BP = "BlocksPlacement"
+    local tblS = sp("bt2_table_01_0", 6001, { "solidtrans" },
+        { container = "counter", [BP] = "", IsTable = "", Countertop = "", Surface = "36" })
+    local boxS = sp("bt2_box_01_0", 6002, { "solid" }, { container = "bin", [BP] = "" })
+    local offS = sp("bt2_off_01_0", 6003, { "solidtrans" },
+        { container = "stove", [BP] = "", IsSurfaceOffset = "", Surface = "36" })
+    local sofaS = sp("bt2_sofa_01_0", 6004, { "solid" }, { IsMoveAble = "", MoveType = "Object", [BP] = "" })
+    sofaS.grid = {
+        getAnchorSprite = function() return sofaS end,
+        getSpriteGridPosX = function(_, s) return s == sofaS and 0 or 1 end,
+        getSpriteGridPosY = function() return 0 end,
+        getLevels = function() return 1 end,
+        getWidth = function() return 2 end,
+        getHeight = function() return 1 end,
+        getSprite = function(_, gx, gy, gz) if gx == 0 and gy == 0 and (gz or 0) == 0 then return sofaS end return nil end,
+    }
+    local wallObjS = sp("bt2_wallobj_01_0", 6005, {}, { IsMoveAble = "", MoveType = "WallObject" })
+    local ttS = sp("bt2_tt_01_0", 6006, { "solid" }, { container = "bin", [BP] = "", IsTableTop = "" })
+    local crateS = sp("bt2_crate_01_0", 6007, { "solid" },
+        { IsMoveAble = "", [BP] = "", IsStackable = "", IsTable = "", Surface = "32", container = "crate" })
+    local deskS = sp("bt2_desk_01_0", 6013, { "solidtrans" },
+        { container = "counter", [BP] = "", IsTable = "", Countertop = "", Surface = "30" })
+    local wallHostS = sp("bt2_wallhost_01_0", 6008, { "WallN", "cutN" }, { WallN = "" })
+    -- 兩格寬桌子（d=0 橫向 (0,0)+(1,0)；d=1 縱向 (0,0)+(0,1)）
+    local wide0 = sp("bt2_wide_01_0", 6009, { "solidtrans" },
+        { IsMoveAble = "", [BP] = "", IsTable = "", Surface = "36", Facing = "S", Eoffset = "2" })
+    local wide1 = sp("bt2_wide_01_1", 6010, { "solidtrans" },
+        { IsMoveAble = "", [BP] = "", IsTable = "", Surface = "36", Facing = "S" })
+    wide0.grid = {
+        getAnchorSprite = function() return wide0 end,
+        getSpriteGridPosX = function(_, s) return s == wide0 and 0 or 1 end,
+        getSpriteGridPosY = function() return 0 end,
+        getLevels = function() return 1 end,
+        getWidth = function() return 2 end,
+        getHeight = function() return 1 end,
+        getSprite = function(_, gx, gy, gz)
+            if (gz or 0) == 0 and gy == 0 then
+                if gx == 0 then return wide0 elseif gx == 1 then return wide1 end
+            end
+            return nil
+        end,
+    }
+    wide1.grid = wide0.grid
+    local wide2 = sp("bt2_wide_01_2", 6011, { "solidtrans" },
+        { IsMoveAble = "", [BP] = "", IsTable = "", Surface = "36", Facing = "E", Soffset = "-2" })
+    local wide3 = sp("bt2_wide_01_3", 6012, { "solidtrans" },
+        { IsMoveAble = "", [BP] = "", IsTable = "", Surface = "36", Facing = "E" })
+    wide2.grid = {
+        getAnchorSprite = function() return wide2 end,
+        getSpriteGridPosX = function() return 0 end,
+        getSpriteGridPosY = function(_, s) return s == wide2 and 0 or 1 end,
+        getLevels = function() return 1 end,
+        getWidth = function() return 1 end,
+        getHeight = function() return 2 end,
+        getSprite = function(_, gx, gy, gz)
+            if (gz or 0) == 0 and gx == 0 then
+                if gy == 0 then return wide2 elseif gy == 1 then return wide3 end
+            end
+            return nil
+        end,
+    }
+    wide3.grid = wide2.grid
+
+    local allSprites = { tblS, boxS, offS, sofaS, wallObjS, ttS, crateS, wallHostS, wide0, wide1, wide2, wide3, deskS }
+    local boxMulti = {}
+    for i = 1, 20 do
+        local s = sp("bt2_box_01_" .. i, 6020 + i, { "solid" }, { container = "bin", [BP] = "" })
+        boxMulti[i] = s
+        allSprites[#allSprites + 1] = s
+    end
+    world(allSprites)
+
+    ISMoveableSpriteProps = { new = function(spr)
+        local p = spr:getProperties()
+        local s = {
+            isStackable = p:has("IsStackable"),
+            isTable = p:has("IsTable"),
+            isTableTop = p:has("IsTableTop"),
+            surface = tonumber(p:get("Surface")),
+            surfaceIsOffset = p:has("IsSurfaceOffset"),
+            blocksPlacement = p:has(BP),
+            type = p:get("MoveType") or "Object",
+            yOffsetCursor = 0,
+        }
+        function s:getTotalTableHeight(sq)
+            for i = #sq.objects, 1, -1 do
+                local o = sq.objects[i]
+                local op = o:getSprite():getProperties()
+                if op:has("IsTable") and tonumber(op:get("Surface")) then
+                    return o:getRenderYOffset() + tonumber(op:get("Surface"))
+                end
+            end
+            return 0
+        end
+        function s:isFreeTile(sq)
+            return not (sq:has(BP) and not sq:has("canBeRemoved"))
+        end
+        function s:canPlaceMoveableInternal(_, sq)
+            if not sq:getFloor() then return false end
+            if self.type == "WallObject" then return sq:getWall(true) ~= nil end
+            if self.type ~= "Object" then return false end
+            if self.isTableTop then
+                local cur = self:getTotalTableHeight(sq)
+                if sq:has("IsTable") then
+                    if self.surface and self.surfaceIsOffset then cur = cur - self.surface end
+                    self.yOffsetCursor = cur
+                    return not sq:has("IsTableTop") and (self:getTotalTableHeight(sq) <= 64)
+                end
+                self.yOffsetCursor = 0
+                return self.blocksPlacement and self:isFreeTile(sq)
+            end
+            if self:isFreeTile(sq) then return true end
+            if self.isStackable and self.isTable and self.surface and sq:has("IsTable")
+                and not sq:has("IsTableTop") and not sq:has("IsHigh") then
+                local tot = self:getTotalTableHeight(sq)
+                self.yOffsetCursor = tot
+                return tot + self.surface <= 96
+            end
+            return false
+        end
+        function s:isSquareAtTopOfStairs() return false end
+        return s
+    end }
+
+    local function makeSq(x, y, z)
+        local k = x .. "," .. y .. "," .. (z or 0)
+        squares[k] = nil
+        local f = {}
+        local sq = square(x, y, z or 0, { floor = {}, flags = f })
+        sq.flagsRef = f
+        function sq:isSolid() return self.flagsRef.solid == true end
+        function sq:isSolidTrans() return self.flagsRef.solidtrans == true end
+        function sq:getWall(north)
+            for _, o in ipairs(self.objects) do
+                local p = o:getProperties()
+                if p and p:has(north and IsoFlagType.cutN or IsoFlagType.cutW) then return o end
+            end
+            return nil
+        end
+        return sq
+    end
+
+    local function addWorldObj(sq, spr, yoff)
+        local o = { class = "IsoThumpable", yoff = yoff or 0, md = { builderEntry = spr:getName() } }
+        function o:getSprite() return spr end
+        function o:getProperties() return spr:getProperties() end
+        function o:getSquare() return sq end
+        function o:hasModData() return true end
+        function o:getModData() return self.md end
+        function o:isFloor() return false end
+        function o:isDismantable() return false end
+        function o:isBarricaded() return false end
+        function o:getContainerCount() return 0 end
+        function o:getRenderYOffset() return self.yoff end
+        function o:setRenderYOffset(v) self.yoff = v end
+        function o:getAttachedAnimSprite() return nil end
+        function o:getOverlaySprite() return nil end
+        sq.objects[#sq.objects + 1] = o
+        for _, f in ipairs(spr.spec.flags or {}) do sq.flagsRef[f] = true end
+        for k in pairs(spr.spec.keys or {}) do sq.flagsRef[k] = true end
+        return o
+    end
+
+    local function rebuildSqFlags(sq)
+        for k in pairs(sq.flagsRef) do sq.flagsRef[k] = nil end
+        for _, o in ipairs(sq.objects) do
+            local sp2 = o:getSprite()
+            if sp2 and sp2.spec then
+                for _, f in ipairs(sp2.spec.flags or {}) do sq.flagsRef[f] = true end
+                for k in pairs(sp2.spec.keys or {}) do sq.flagsRef[k] = true end
+            end
+        end
+    end
+
+    local P = player({ id = 6001, x = 600.5, y = 600.5, z = 0, cheat = true })
+    function P:isAsleep() return false end
+    function P:getVehicle() return nil end
+    function P:isDead() return false end
+    function P:getJoypadBind() return -1 end
+    function P:getStats() return { getNumChasingZombies = function() return 0 end } end
+    function P:isAttackStarted() return false end
+    function P:isAiming() return false end
+    function P:isJustMoved() return false end
+    getSpecificPlayer = function(pn) return pn == 0 and P or nil end
+
+    local activePlan, ox, oy, oz = nil, 600, 600, 0
+    PM.plan = function() return activePlan end
+    PM.origin = function() if not activePlan then return nil end return ox, oy, oz end
+    PM.state = function() return "fixed" end
+    PM.floating = function() return nil end
+    PM.hidden = function() return false end
+    PM.isSelected = function() return false end
+    PM.level = function() return 0 end
+
+    local function runPlanTicks(n)
+        for _ = 1, (n or 8) do PC.tick(P) end
+    end
+
+    -- 1. 桌子片 o=2 單獨一片：needsTop=false，judge 是可蓋
+    do
+        local sq = makeSq(601, 600, 0)
+        local plan = Plan.new("t1")
+        local itTbl = Plan.item(plan, "bt2_table_01_0")
+        local pTbl = Plan.add(plan, 1, 0, 0, 0, 2, itTbl)
+        activePlan = plan
+        PC.reset()
+        runPlanTicks()
+        local s, c = PC.state(pTbl)
+        check(Place.topApplies("container", tblS) == true
+            and PC.needsTop(plan, pTbl) == false and s == "ok" and c == nil,
+            "藍圖模式 2(1)：桌子片 o=2 單獨一片 needsTop=false 且可蓋（state=" .. tostring(s) .. ", code=" .. tostring(c) .. "）")
+        squares["601,600,0"] = nil
+    end
+
+    -- 2. 桌子片＋箱子片都 o=2（桌子在前）：桌子可蓋、箱子 WAIT（內部細節碼在未轉 WAIT 時為 NO_SURFACE）；桌子蓋好後箱子可蓋
+    --    另驗：箱子先加入、桌子 o=2 後加入時箱子照樣等桌子（不看加入順序）；桌子 o=0 在後、箱子 o=2 在前時箱子 WAIT；
+    --    不需要檯面的 o=2 放不下維持 NO_SURFACE（不轉 WAIT）；桌子停用（off）時箱子維持 NO_SURFACE（不轉 WAIT）
+    do
+        local sq = makeSq(602, 600, 0)
+        local plan = Plan.new("t2")
+        local itTbl = Plan.item(plan, "bt2_table_01_0")
+        local itBox = Plan.item(plan, "bt2_box_01_0")
+        local pTbl = Plan.add(plan, 2, 0, 0, 0, 2, itTbl)
+        local pBox = Plan.add(plan, 2, 0, 0, 0, 2, itBox)
+        activePlan = plan
+        PC.reset()
+        runPlanTicks()
+        local sT1, cT1 = PC.state(pTbl)
+        local sB1, cB1 = PC.state(pBox)
+        local codeRaw = Check.item(P, "bt2_box_01_0", 0, { 602, 600, 0 },
+            { preview = true, walk = true, overlap = 2, needTop = true })
+        addWorldObj(sq, tblS, 0)
+        PC.touch(602, 600, 0)
+        runPlanTicks()
+        local sT2, cT2 = PC.state(pTbl)
+        local sB2, cB2 = PC.state(pBox)
+        check(sT1 == "ok" and cT1 == nil and PC.needsTop(plan, pBox) == true
+            and sB1 == "blocked" and cB1 == "WAIT" and codeRaw == "NO_SURFACE"
+            and sT2 == "done" and sB2 == "ok" and cB2 == nil,
+            "藍圖模式 2(2)：桌子 o=2 在前先蓋、箱子 o=2 轉 WAIT（不畫紅框），桌子蓋好後箱子可蓋")
+
+        local sqB = makeSq(603, 600, 0)
+        local plan2 = Plan.new("t2b")
+        local pBoxFirst = Plan.add(plan2, 3, 0, 0, 0, 2, Plan.item(plan2, "bt2_box_01_0"))
+        local pTblSecond = Plan.add(plan2, 3, 0, 0, 0, 2, Plan.item(plan2, "bt2_table_01_0"))
+        local pBoxBeforeZero = Plan.add(plan2, 4, 0, 0, 0, 2, Plan.item(plan2, "bt2_box_01_0"))
+        local pTblZeroAfter = Plan.add(plan2, 4, 0, 0, 0, 0, Plan.item(plan2, "bt2_table_01_0"))
+        makeSq(604, 600, 0)
+        local sqNoNeed = makeSq(617, 600, 0)
+        addWorldObj(sqNoNeed, boxMulti[1], 0) -- 非檯面實心物
+        local pNoNeed = Plan.add(plan2, 17, 0, 0, 0, 2, Plan.item(plan2, "bt2_box_01_0"))
+        Plan.add(plan2, 16, 0, 0, 0, 0, Plan.item(plan2, "bt2_table_01_0"))
+        makeSq(616, 600, 0)
+        activePlan = plan2
+        PC.reset()
+        runPlanTicks()
+        local sBF, cBF = PC.state(pBoxFirst)
+        local sTS = PC.state(pTblSecond)
+        local sBZ, cBZ = PC.state(pBoxBeforeZero)
+        local sNN, cNN = PC.state(pNoNeed)
+        check(PC.needsTop(plan2, pBoxFirst) == true and PC.needsTop(plan2, pTblSecond) == false
+            and sBF == "blocked" and cBF == "WAIT" and sTS == "ok"
+            and PC.needsTop(plan2, pBoxBeforeZero) == true and sBZ == "blocked" and cBZ == "WAIT"
+            and PC.state(pTblZeroAfter) == "ok"
+            and PC.needsTop(plan2, pNoNeed) == false and sNN == "blocked" and cNN == "NO_SURFACE",
+            "藍圖模式 2(2b)：箱子先加入、桌子 o=2 後加入時箱子照樣等桌子（WAIT）；o=0 桌子在後時箱子轉 WAIT；"
+                .. "needsTop=false 的 NO_SURFACE 不轉 WAIT（" .. tostring(sBF) .. "/" .. tostring(cBF) .. "/" .. tostring(sTS) .. "）")
+
+        -- 桌子被停用（off）：支撐桌子不會蓋，要墊在它上面的箱子在空地也照樣要檯面，回 NO_SURFACE（不轉 WAIT、不落到地上）
+        makeSq(619, 600, 0)
+        SandboxVars.MinidoracatBuilder.DisabledTilesets = "bt2_table_01"
+        local planOff = Plan.new("t2off")
+        local pTblOff = Plan.add(planOff, 19, 0, 0, 0, 0, Plan.item(planOff, "bt2_table_01_0"))
+        local pBoxOff = Plan.add(planOff, 19, 0, 0, 0, 2, Plan.item(planOff, "bt2_box_01_0"))
+        ox, oy, oz = 600, 600, 0
+        activePlan = planOff
+        PC.reset()
+        runPlanTicks()
+        local sTOff = PC.state(pTblOff)
+        local sBOff, cBOff = PC.state(pBoxOff)
+        local needOff = PC.needsTop(planOff, pBoxOff)
+        SandboxVars.MinidoracatBuilder.DisabledTilesets = real.disabledTilesets
+        check(sTOff == "off" and needOff == true and sBOff == "blocked" and cBOff == "NO_SURFACE",
+            "藍圖模式 2(2c)：支撐桌子被停用不會蓋時，空地上的箱子照樣要檯面、回 NO_SURFACE 不轉 WAIT（" .. tostring(sTOff) .. "/"
+                .. tostring(needOff) .. "/" .. tostring(sBOff) .. "/" .. tostring(cBOff) .. "）")
+        squares["602,600,0"], squares["603,600,0"], squares["604,600,0"] = nil, nil, nil
+        squares["616,600,0"], squares["617,600,0"], squares["619,600,0"] = nil, nil, nil
+    end
+
+    -- 2d. 同格兩件都是要墊的檯面（o=2）：照圖名與朝向挑一件不等，跟加入順序無關（分享碼、存檔往返後不變）
+    do
+        local okAll, msg = true, ""
+        for _, deskFirst in ipairs({ true, false }) do
+            local pl = Plan.new("t2d")
+            local desk, tbl
+            if deskFirst then
+                desk = Plan.add(pl, 20, 0, 0, 0, 2, Plan.item(pl, "bt2_desk_01_0"))
+                tbl = Plan.add(pl, 20, 0, 0, 0, 2, Plan.item(pl, "bt2_table_01_0"))
+            else
+                tbl = Plan.add(pl, 20, 0, 0, 0, 2, Plan.item(pl, "bt2_table_01_0"))
+                desk = Plan.add(pl, 20, 0, 0, 0, 2, Plan.item(pl, "bt2_desk_01_0"))
+            end
+            local needD = PC.needsTop(pl, desk)
+            local needT, surfT, supT = PC.needsTop(pl, tbl)
+            okAll = okAll and needD == false and needT == true and surfT == 30 and supT == desk
+            msg = msg .. tostring(needD) .. "/" .. tostring(needT) .. "/" .. tostring(surfT) .. " "
+        end
+        check(okAll, "藍圖模式 2(2d)：同格兩件 o=2 檯面照圖名挑支撐，不看加入順序（" .. msg .. "）")
+    end
+
+    -- 3. 多格沙發、掛牆物、IsTableTop、可疊箱子 o=2：不適用模式 2，照 Check.item 一般結果，不因 o=2 被擋
+    do
+        local sq = makeSq(605, 600, 0)
+        addWorldObj(sq, wallHostS, 0)
+        local plan = Plan.new("t3")
+        Plan.add(plan, 5, 0, 0, 0, 0, Plan.item(plan, "bt2_table_01_0"))
+        local pSofa = Plan.add(plan, 5, 0, 0, 0, 2, Plan.item(plan, "bt2_sofa_01_0"))
+        local pWall = Plan.add(plan, 5, 0, 0, 0, 2, Plan.item(plan, "bt2_wallobj_01_0"))
+        local pTT = Plan.add(plan, 5, 0, 0, 0, 2, Plan.item(plan, "bt2_tt_01_0"))
+        local pCrate = Plan.add(plan, 5, 0, 0, 0, 2, Plan.item(plan, "bt2_crate_01_0"))
+        activePlan = plan
+        PC.reset()
+        runPlanTicks()
+        local sS, cS = PC.state(pSofa)
+        local sW, cW = PC.state(pWall)
+        local sTT, cTT = PC.state(pTT)
+        local sCr, cCr = PC.state(pCrate)
+        check(Place.topApplies("furniture", sofaS) == false
+            and Place.topApplies("wallObject", wallObjS) == false
+            and Place.topApplies("container", ttS) == false
+            and Place.topApplies("container", crateS) == false
+            and sS == "ok" and cS == nil
+            and sW == "ok" and cW == nil
+            and sTT == "ok" and cTT == nil
+            and sCr == "ok" and cCr == nil,
+            "藍圖模式 2(3)：多格沙發／掛牆物／IsTableTop／可疊箱子 o=2 皆照 Check.item 一般結果（不回 NO_SURFACE）（sofa="
+                .. tostring(sS) .. "/" .. tostring(cS) .. ", wall=" .. tostring(sW) .. "/" .. tostring(cW)
+                .. ", tt=" .. tostring(sTT) .. "/" .. tostring(cTT) .. ", crate=" .. tostring(sCr) .. "/" .. tostring(cCr) .. "）")
+        squares["605,600,0"] = nil
+
+        -- 掛牆物沒有牆時：照原版回 BLOCKED（不回 NO_SURFACE）
+        local sqNoWall = makeSq(618, 600, 0)
+        local planNW = Plan.new("t3nw")
+        local pWallNW = Plan.add(planNW, 18, 0, 0, 0, 2, Plan.item(planNW, "bt2_wallobj_01_0"))
+        ox, oy, oz = 600, 600, 0
+        activePlan = planNW
+        PC.reset()
+        runPlanTicks()
+        local sWNW, cWNW = PC.state(pWallNW)
+        check(sWNW == "blocked" and cWNW == "BLOCKED",
+            "藍圖模式 2(3b)：掛牆物 o=2 沒牆回 BLOCKED（不回 NO_SURFACE）（" .. tostring(sWNW) .. "/" .. tostring(cWNW) .. "）")
+        squares["618,600,0"] = nil
+    end
+
+    -- 4. 有 IsSurfaceOffset、墊上去 yoff 是 0 的片：可蓋（看 over，不看 yoff）
+    do
+        local sq = makeSq(606, 600, 0)
+        local plan = Plan.new("t4")
+        Plan.add(plan, 6, 0, 0, 0, 0, Plan.item(plan, "bt2_table_01_0"))
+        local pOff = Plan.add(plan, 6, 0, 0, 0, 2, Plan.item(plan, "bt2_off_01_0"))
+        activePlan = plan
+        PC.reset()
+        runPlanTicks()
+        local s1, c1 = PC.state(pOff)
+        addWorldObj(sq, tblS, 0)
+        local codeC, _, infoC = Check.item(P, "bt2_off_01_0", 0, { 606, 600, 0 },
+            { preview = true, walk = true, overlap = 2, needTop = true })
+        PC.touch(606, 600, 0)
+        runPlanTicks()
+        local s2, c2 = PC.state(pOff)
+        check(s1 == "blocked" and c1 == "WAIT"
+            and codeC == nil and infoC.cells[1].yoff == 0 and infoC.cells[1].over == true
+            and s2 == "ok" and c2 == nil,
+            "藍圖模式 2(4)：IsSurfaceOffset 墊上檯面 yoff==0（over=true）可蓋，沒檯面時轉 WAIT")
+        squares["606,600,0"] = nil
+    end
+
+    -- 5. 已蓋好：needsTop 的片同格只有落地的同款（沒有檯面）時不算完成；有檯面時才算完成
+    do
+        local sq = makeSq(607, 600, 0)
+        addWorldObj(sq, boxS, 0)
+        local plan = Plan.new("t5")
+        Plan.add(plan, 7, 0, 0, 0, 0, Plan.item(plan, "bt2_table_01_0"))
+        local pBox = Plan.add(plan, 7, 0, 0, 0, 2, Plan.item(plan, "bt2_box_01_0"))
+        activePlan = plan
+        PC.reset()
+        runPlanTicks()
+        local sFloorOnly, cFloorOnly = PC.state(pBox)
+        local sq2 = makeSq(608, 600, 0)
+        addWorldObj(sq2, tblS, 0)
+        addWorldObj(sq2, boxS, 36)
+        local plan2 = Plan.new("t5b")
+        Plan.add(plan2, 8, 0, 0, 0, 0, Plan.item(plan2, "bt2_table_01_0"))
+        local pBoxOnTbl = Plan.add(plan2, 8, 0, 0, 0, 2, Plan.item(plan2, "bt2_box_01_0"))
+        activePlan = plan2
+        PC.reset()
+        runPlanTicks()
+        local sOnTbl = PC.state(pBoxOnTbl)
+        -- 同格兩片同款櫃台（o=0、o=2），地上只有一件櫃台時 o=2 那片不算 done
+        local sq3 = makeSq(609, 600, 0)
+        addWorldObj(sq3, tblS, 0)
+        local plan3 = Plan.new("t5c")
+        local pTbl0 = Plan.add(plan3, 9, 0, 0, 0, 0, Plan.item(plan3, "bt2_table_01_0"))
+        local pTbl2 = Plan.add(plan3, 9, 0, 0, 0, 2, Plan.item(plan3, "bt2_table_01_0"))
+        activePlan = plan3
+        PC.reset()
+        runPlanTicks()
+        local sTbl0, sTbl2 = PC.state(pTbl0), PC.state(pTbl2)
+        -- 不同款檯面墊在櫃台上（墊上去的自己也是檯面）、IsSurfaceOffset 墊上去 yoff 是 0：都算蓋好
+        local sq4 = makeSq(621, 600, 0)
+        addWorldObj(sq4, tblS, 0)
+        addWorldObj(sq4, deskS, 36)
+        local sq5 = makeSq(622, 600, 0)
+        addWorldObj(sq5, tblS, 0)
+        addWorldObj(sq5, offS, 0)
+        local plan4 = Plan.new("t5d")
+        Plan.add(plan4, 21, 0, 0, 0, 0, Plan.item(plan4, "bt2_table_01_0"))
+        local pDesk = Plan.add(plan4, 21, 0, 0, 0, 2, Plan.item(plan4, "bt2_desk_01_0"))
+        Plan.add(plan4, 22, 0, 0, 0, 0, Plan.item(plan4, "bt2_table_01_0"))
+        local pOff0 = Plan.add(plan4, 22, 0, 0, 0, 2, Plan.item(plan4, "bt2_off_01_0"))
+        activePlan = plan4
+        PC.reset()
+        runPlanTicks()
+        local sDesk, sOff0 = PC.state(pDesk), PC.state(pOff0)
+        check(sFloorOnly ~= "done" and sFloorOnly == "blocked" and cFloorOnly == "SAME_TILE"
+            and sOnTbl == "done"
+            and sTbl0 == "done" and sTbl2 ~= "done"
+            and sDesk == "done" and sOff0 == "done",
+            "藍圖模式 2(5)：needsTop 同格只有落地同款不算完成，有檯面才算；同款雙櫃台不誤認第二片 done；"
+                .. "檯面墊在櫃台上、IsSurfaceOffset 零位移也算完成（" .. tostring(sDesk) .. "/" .. tostring(sOff0) .. "）")
+        squares["607,600,0"], squares["608,600,0"], squares["609,600,0"] = nil, nil, nil
+        squares["621,600,0"], squares["622,600,0"] = nil, nil
+    end
+
+    -- 6. Runner：同款項目一片要等檯面、一片不用時分成兩批，要等的那批 Queue.push 收到 needTop=true
+    do
+        local sqA = makeSq(610, 600, 0)
+        local sqB = makeSq(611, 600, 0)
+        addWorldObj(sqA, tblS, 0) -- 格 A 世界桌子已蓋好
+        local plan = Plan.new("t6")
+        Plan.add(plan, 10, 0, 0, 0, 0, Plan.item(plan, "bt2_table_01_0"))
+        Plan.add(plan, 10, 0, 0, 0, 2, Plan.item(plan, "bt2_box_01_0")) -- 格 A：needsTop=true
+        Plan.add(plan, 11, 0, 0, 0, 2, Plan.item(plan, "bt2_box_01_0")) -- 格 B：needsTop=false
+        activePlan = plan
+        PC.reset()
+        runPlanTicks()
+
+        local pushes = {}
+        B.Queue.busy = function() return 0 end
+        B.Queue.push = function(_, id, anchors, _, overlap, opts)
+            pushes[#pushes + 1] = { id = id, anchors = anchors, overlap = overlap, needTop = opts and opts.needTop }
+            if opts and opts.onDone then
+                opts.onDone({ placed = #anchors, count = #anchors })
+            end
+            return #pushes
+        end
+        local started, sWhy = Runner.start(P)
+        for _ = 1, 20 do
+            if Runner.state() ~= "pick" and Runner.state() ~= "build" and Runner.state() ~= "check" then break end
+            nowMs = nowMs + 500
+            Runner.tick()
+        end
+        Runner.stop()
+        local byX = {}
+        for _, push in ipairs(pushes) do
+            if #push.anchors == 1 then byX[push.anchors[1][1]] = push end
+        end
+        check(started == true
+            and #pushes == 2
+            and byX[610] ~= nil and byX[610].overlap == 2 and byX[610].needTop == true
+            and byX[611] ~= nil and byX[611].overlap == 2 and byX[611].needTop == nil,
+            "藍圖模式 2(6)：Runner 同款項目依 needTop 拆成兩批，要等檯面那批 Queue.push 收到 needTop=true（started="
+                .. tostring(started) .. " " .. tostring(sWhy) .. " batches=" .. #pushes .. "）")
+
+        -- 若預檢前世界桌子被移走，格 A 那批在 Runner.evaluate 失敗（記 skip NO_SURFACE）、不送出 Queue.push
+        local pushes2 = {}
+        B.Queue.push = function(_, id, anchors, _, overlap, opts)
+            pushes2[#pushes2 + 1] = { id = id, anchors = anchors, overlap = overlap, needTop = opts and opts.needTop }
+            if opts and opts.onDone then opts.onDone({ placed = #anchors, count = #anchors }) end
+            return #pushes2
+        end
+        local planB = Plan.new("t6b")
+        Plan.add(planB, 10, 0, 0, 0, 0, Plan.item(planB, "bt2_table_01_0"))
+        Plan.add(planB, 10, 0, 0, 0, 2, Plan.item(planB, "bt2_box_01_0"))
+        activePlan = planB
+        PC.reset()
+        runPlanTicks() -- 算好時桌子還在，箱子是 ok
+        sqA.objects = {}
+        rebuildSqFlags(sqA) -- 沒觸發 PlanCheck.touch 就移走桌子
+        local st2 = Runner.start(P)
+        for _ = 1, 20 do
+            if Runner.state() ~= "pick" and Runner.state() ~= "build" and Runner.state() ~= "check" then break end
+            nowMs = nowMs + 500
+            Runner.tick()
+        end
+        Runner.stop()
+        local sum2 = Runner.summary()
+        local blkNS = sum2 and sum2.blocked and sum2.blocked.NO_SURFACE
+        check(st2 == true and #pushes2 == 0 and blkNS == 1,
+            "藍圖模式 2(6b)：Runner.evaluate 送前桌子移走改回 NO_SURFACE，不呼叫 Queue.push（st2="
+                .. tostring(st2) .. ", pushes=" .. #pushes2 .. ", NO_SURFACE=" .. tostring(blkNS) .. "）")
+
+        B.Queue.push, B.Queue.busy = real.qPush, real.qBusy
+        squares["610,600,0"], squares["611,600,0"] = nil, nil
+    end
+
+    -- 7. Capture：桌上的容器擷取成 o=2，地上的同款是 0；存檔或分享碼往返後 o 還在
+    do
+        local sqA = makeSq(612, 600, 0)
+        local sqB = makeSq(613, 600, 0)
+        addWorldObj(sqA, tblS, 0)
+        addWorldObj(sqA, boxS, 36)
+        addWorldObj(sqB, boxS, 0)
+        local job = Capture.scan(612, 600, 613, 600, 0)
+        Capture.square(job.res, sqA, 0)
+        Capture.square(job.res, sqB, 0)
+        local out = Capture.build(job, "capTop")
+        local pA = Plan.at(out.plan, 0, 0, 0)
+        local pB = Plan.at(out.plan, 1, 0, 0)
+        local oTbl, oBoxA, oBoxB
+        for _, p in ipairs(pA) do
+            local id = out.plan.items[p.it].id
+            if id == "bt2_table_01_0" then oTbl = p.o
+            elseif id == "bt2_box_01_0" then oBoxA = p.o end
+        end
+        for _, p in ipairs(pB) do
+            if out.plan.items[p.it].id == "bt2_box_01_0" then oBoxB = p.o end
+        end
+        local text = PF.encode(out.plan)
+        local dec = PF.decode(text)
+        local code = PF.share(out.plan)
+        local unsh = PF.unshare(code)
+        local function boxO(pl, x)
+            for _, p in ipairs(Plan.at(pl, x, 0, 0)) do
+                if pl.items[p.it].id == "bt2_box_01_0" then return p.o end
+            end
+            return nil
+        end
+        -- IsSurfaceOffset 墊上去 yoff 是 0、檯面墊在櫃台上：都擷取成 o=2
+        local sqC = makeSq(623, 600, 0)
+        addWorldObj(sqC, tblS, 0)
+        addWorldObj(sqC, offS, 0)
+        local sqD = makeSq(624, 600, 0)
+        addWorldObj(sqD, tblS, 0)
+        addWorldObj(sqD, deskS, 36)
+        local jobC = Capture.scan(623, 600, 624, 600, 0)
+        Capture.square(jobC.res, sqC, 0)
+        Capture.square(jobC.res, sqD, 0)
+        local outC = Capture.build(jobC, "capOff")
+        local oOff, oDesk
+        for _, p in ipairs(Plan.at(outC.plan, 0, 0, 0)) do
+            if outC.plan.items[p.it].id == "bt2_off_01_0" then oOff = p.o end
+        end
+        for _, p in ipairs(Plan.at(outC.plan, 1, 0, 0)) do
+            if outC.plan.items[p.it].id == "bt2_desk_01_0" then oDesk = p.o end
+        end
+        check(oTbl == 0 and oBoxA == 2 and oBoxB == 0
+            and dec ~= nil and boxO(dec, 0) == 2 and boxO(dec, 1) == 0
+            and code ~= nil and code:sub(1, 6) == "MBLD3;"
+            and unsh ~= nil and boxO(unsh, 0) == 2 and boxO(unsh, 1) == 0
+            and oOff == 2 and oDesk == 2,
+            "藍圖模式 2(7)：Capture 桌上容器記 o=2、地上同款 o=0，存檔／分享碼往返保留；IsSurfaceOffset 零位移與墊在櫃台上的檯面也記 o=2（"
+                .. tostring(oOff) .. "/" .. tostring(oDesk) .. "）")
+        squares["612,600,0"], squares["613,600,0"], squares["623,600,0"], squares["624,600,0"] = nil, nil, nil, nil
+    end
+
+    -- 8. PlanGhost：同一格放 20 片 o=2、沒有支撐片時，一幀裡查支撐的次數不隨片數平方成長；另驗繪製 offsetY
+    do
+        local sq = makeSq(614, 600, 0)
+        local ghostDraws = {}
+        local function hookRender(s)
+            s.RenderGhostTileColor = function(_, gx, gy, gz, ox2, oy2)
+                ghostDraws[#ghostDraws + 1] = { spr = s:getName(), x = gx, y = gy, z = gz, ox = ox2, oy = oy2 }
+            end
+        end
+        for _, s in ipairs(boxMulti) do hookRender(s) end
+        hookRender(boxS); hookRender(offS); hookRender(sofaS); hookRender(tblS)
+        local floorCursor = { RenderGhostTileColor = function() end }
+        ISBuildingObject = { getFloorCursorSprite = function() return floorCursor end }
+        Core = { getTileScale = function() return 2 end }
+
+        local plan = Plan.new("t8")
+        for i = 1, 20 do
+            Plan.add(plan, 0, 0, 0, 0, 2, Plan.item(plan, "bt2_box_01_" .. i))
+        end
+        plan.ox, plan.oy, plan.oz = 614, 600, 0
+        ox, oy, oz = 614, 600, 0
+        activePlan = plan
+        PC.reset()
+        runPlanTicks()
+
+        local eachCalls, surfCalls, dgCalls = 0, 0, 0
+        local realDigest = B.Entry.digest
+        Plan.each = function(...) eachCalls = eachCalls + 1; return real.planEach(...) end
+        Place.surfaceHeight = function(...) surfCalls = surfCalls + 1; return real.surfH(...) end
+        B.Entry.digest = function(...) dgCalls = dgCalls + 1; return realDigest(...) end
+        PG.draw()
+        local each1, surf1, dg1 = eachCalls, surfCalls, dgCalls
+        PG.draw()
+        Plan.each, Place.surfaceHeight, B.Entry.digest = real.planEach, real.surfH, realDigest
+        check(PG.lastDrawn == 20 and each1 == 1 and surf1 == 1 and eachCalls == 1 and dg1 <= 1 and dgCalls - dg1 <= 1,
+            "藍圖模式 2(8)：PlanGhost 同格 20 片 o=2 無支撐片時首幀掃 1 次、第 2 幀 0 次、只查 1 次世界格，設定摘要每幀最多算 1 次（drawn="
+                .. tostring(PG.lastDrawn) .. ", each1=" .. each1 .. ", each2=" .. eachCalls .. ", surf=" .. surf1
+                .. ", digest=" .. dg1 .. "/" .. dgCalls .. "）")
+
+        -- 繪製高度偏移：藍圖桌子（Surface 36）＋一般容器（yoff=72）、IsSurfaceOffset 容器（yoff=0）、多格沙發（yoff=0）
+        local sq2 = makeSq(615, 600, 0)
+        addWorldObj(sq2, tblS, 0)
+        local plan2 = Plan.new("t8b")
+        Plan.add(plan2, 0, 0, 0, 0, 0, Plan.item(plan2, "bt2_table_01_0"))
+        Plan.add(plan2, 0, 0, 0, 0, 2, Plan.item(plan2, "bt2_box_01_0"))
+        Plan.add(plan2, 1, 0, 0, 0, 2, Plan.item(plan2, "bt2_sofa_01_0"))
+        local sq3 = makeSq(616, 600, 0)
+        addWorldObj(sq3, tblS, 0)
+        Plan.add(plan2, 2, 0, 0, 0, 2, Plan.item(plan2, "bt2_off_01_0"))
+        plan2.ox, plan2.oy, plan2.oz = 614, 600, 0
+        ox, oy, oz = 614, 600, 0
+        activePlan = plan2
+        PC.reset()
+        runPlanTicks()
+        ghostDraws = {}
+        PG.draw()
+        local yBox, ySofa, yOff
+        for _, d in ipairs(ghostDraws) do
+            if d.spr == "bt2_box_01_0" then yBox = d.oy
+            elseif d.spr == "bt2_sofa_01_0" then ySofa = d.oy
+            elseif d.spr == "bt2_off_01_0" then yOff = d.oy end
+        end
+        check(yBox == 72 and ySofa == 0 and yOff == 0,
+            "藍圖模式 2(8b)：PlanGhost 藍圖桌子墊高 36*2=72、IsSurfaceOffset=0、多格沙發不適用=0（"
+                .. tostring(yBox) .. "/" .. tostring(ySofa) .. "/" .. tostring(yOff) .. "）")
+
+        for _, s in ipairs(boxMulti) do s.RenderGhostTileColor = nil end
+        boxS.RenderGhostTileColor, offS.RenderGhostTileColor, sofaS.RenderGhostTileColor, tblS.RenderGhostTileColor =
+            nil, nil, nil, nil
+        squares["614,600,0"], squares["615,600,0"], squares["616,600,0"] = nil, nil, nil
+    end
+
+    -- 9. 多格支撐片：兩格寬桌子錨點在隔壁格、箱子在第二格；轉向（d=1）照朝向佔地認
+    do
+        local sq0 = makeSq(620, 600, 0)
+        local sq1 = makeSq(621, 600, 0)
+        local sq2 = makeSq(620, 601, 0)
+        local ghostDraws, floorDraws = {}, {}
+        local function hookR(s)
+            s.RenderGhostTileColor = function(_, gx, gy, gz, ox2, oy2, cr, cg, cb)
+                ghostDraws[#ghostDraws + 1] = { spr = s:getName(), x = gx, y = gy, z = gz, oy = oy2 }
+            end
+        end
+        hookR(boxS); hookR(wide0); hookR(wide1); hookR(wide2); hookR(wide3)
+        local floorCursor = { RenderGhostTileColor = function(_, gx, gy, gz, cr, cg, cb)
+            floorDraws[gx .. "," .. gy .. "," .. gz] = { cr, cg, cb }
+        end }
+        ISBuildingObject = { getFloorCursorSprite = function() return floorCursor end }
+        Core = { getTileScale = function() return 2 end }
+
+        local plan = Plan.new("t9")
+        Plan.add(plan, 0, 0, 0, 0, 0, Plan.item(plan, "bt2_wide_01_0")) -- d=0 橫向佔 (0,0) 與 (1,0)
+        local pBox = Plan.add(plan, 1, 0, 0, 0, 2, Plan.item(plan, "bt2_box_01_0"))
+        plan.ox, plan.oy, plan.oz = 620, 600, 0
+        ox, oy, oz = 620, 600, 0
+        activePlan = plan
+        PC.reset()
+        runPlanTicks()
+        local nt, surf = PC.needsTop(plan, pBox)
+        local sBefore, cBefore = PC.state(pBox)
+        ghostDraws = {}
+        PG.draw()
+        local yWait, fc = nil, floorDraws["621,600,0"]
+        for _, d in ipairs(ghostDraws) do if d.spr == "bt2_box_01_0" then yWait = d.oy end end
+
+        addWorldObj(sq1, wide1, 0)
+        PC.touch(621, 600, 0)
+        runPlanTicks()
+        local sAfter, cAfter = PC.state(pBox)
+
+        -- 轉成縱向（d=2，面對東 Facing=E）：佔 (0,0) 與 (0,1)；(1,0) 不再有支撐、(0,1) 有支撐
+        local planRot = Plan.new("t9r")
+        Plan.add(planRot, 0, 0, 0, 2, 0, Plan.item(planRot, "bt2_wide_01_0"))
+        local pBoxEast = Plan.add(planRot, 1, 0, 0, 0, 2, Plan.item(planRot, "bt2_box_01_0"))
+        local pBoxSouth = Plan.add(planRot, 0, 1, 0, 0, 2, Plan.item(planRot, "bt2_box_01_0"))
+        planRot.ox, planRot.oy, planRot.oz = 620, 600, 0
+        activePlan = planRot
+        PC.reset()
+        runPlanTicks()
+        local ntEast = PC.needsTop(planRot, pBoxEast)
+        local ntSouth, surfSouth = PC.needsTop(planRot, pBoxSouth)
+        local sSouth, cSouth = PC.state(pBoxSouth)
+
+        check(nt == true and surf == 36
+            and sBefore == "blocked" and cBefore == "WAIT"
+            and yWait == 72 and fc ~= nil and fc[1] < 0.9 -- WAIT 畫規劃紫，非紅框
+            and sAfter == "ok" and cAfter == nil
+            and ntEast == false and ntSouth == true and surfSouth == 36
+            and sSouth == "blocked" and cSouth == "WAIT",
+            "藍圖模式 2(9)：兩格寬桌子第二格認出 needsTop=true、未蓋轉 WAIT 且虛影墊高 72、蓋好轉 ok、轉向照朝向佔地判（nt="
+                .. tostring(nt) .. "/" .. tostring(surf) .. ", bef=" .. tostring(sBefore) .. "/" .. tostring(cBefore)
+                .. ", yWait=" .. tostring(yWait) .. ", fc=" .. tostring(fc and fc[1])
+                .. ", aft=" .. tostring(sAfter) .. "/" .. tostring(cAfter)
+                .. ", rot=" .. tostring(ntEast) .. "/" .. tostring(ntSouth) .. "/" .. tostring(sSouth) .. "/" .. tostring(cSouth) .. "）")
+
+        boxS.RenderGhostTileColor, wide0.RenderGhostTileColor, wide1.RenderGhostTileColor,
+            wide2.RenderGhostTileColor, wide3.RenderGhostTileColor = nil, nil, nil, nil, nil
+        squares["620,600,0"], squares["621,600,0"], squares["620,601,0"] = nil, nil, nil
+    end
+
+    -- 10. STALE 定期重查 NO_SURFACE：格上物件數不變（實心物原地換成櫃台），過 STALE_MS 後自動解開
+    do
+        local sq = makeSq(612, 600, 0)
+        addWorldObj(sq, boxMulti[1], 0) -- 1 件實心物，非檯面
+        local plan = Plan.new("t10")
+        local pBox = Plan.add(plan, 12, 0, 0, 0, 2, Plan.item(plan, "bt2_box_01_0"))
+        ox, oy, oz = 600, 600, 0
+        activePlan = plan
+        PC.reset()
+        runPlanTicks()
+        local s1, c1 = PC.state(pBox)
+        -- 原地換成 1 件櫃台（物件數 sigOf 仍為 1，不觸發 touch）；注意格距須在 PlanCheck.NEAR（12）內
+        sq.objects[1] = nil
+        addWorldObj(sq, tblS, 0)
+        rebuildSqFlags(sq)
+        nowMs = nowMs + PC.STALE_MS + 100
+        runPlanTicks()
+        local s2, c2 = PC.state(pBox)
+        check(s1 == "blocked" and c1 == "NO_SURFACE" and s2 == "ok" and c2 == nil,
+            "藍圖模式 2(10)：STALE 定期重查 NO_SURFACE（物件數不變替換成櫃台，過 STALE_MS 後自動變 ok）（"
+                .. tostring(s1) .. "/" .. tostring(c1) .. " -> " .. tostring(s2) .. "/" .. tostring(c2) .. "）")
+        squares["612,600,0"] = nil
+    end
+
+    -- 還原
+    activePlan = nil
+    PC.reset()
+    instanceof = real.inst
+    ISMoveableSpriteProps = real.props
+    ISBuildingObject = real.ibo
+    Core = real.core
+    getSpecificPlayer = real.sp
+    getCell = real.cell
+    PM.plan, PM.origin, PM.state, PM.floating, PM.hidden, PM.isSelected, PM.level =
+        real.pmPlan, real.pmOrigin, real.pmState, real.pmFloating, real.pmHidden, real.pmIsSel, real.pmLevel
+    B.Queue.push, B.Queue.busy = real.qPush, real.qBusy
+    Plan.at, Plan.each = real.planAt, real.planEach
+    Place.surfaceHeight = real.surfH
+    buildUtil.stairIsBlockingPlacement = real.stair
+    SandboxVars.MinidoracatBuilder.MaxPerSquare = real.maxPerSq
+    SandboxVars.MinidoracatBuilder.DisabledTilesets = real.disabledTilesets
+    spriteMap, spriteOrder = real.map, real.order
+end)()
 print()
 if failures > 0 then
     print(failures .. " 項失敗")

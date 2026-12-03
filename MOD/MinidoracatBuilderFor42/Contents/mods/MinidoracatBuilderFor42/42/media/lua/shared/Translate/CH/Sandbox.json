@@ -19,7 +19,7 @@
     "Sandbox_MinidoracatBuilder_MaxCellsPerDrag": "一次最多幾項",
     "Sandbox_MinidoracatBuilder_MaxCellsPerDrag_tooltip": "1 到 64。每一筆建造或拆除請求最多幾項。拖得比這個多時會分成幾批接著蓋，「拆掉剛蓋的」也分批拆；框一區拆除照舊一次最多這麼多項。",
     "Sandbox_MinidoracatBuilder_MaxPerSquare": "同一格最多幾件",
-    "Sandbox_MinidoracatBuilder_MaxPerSquare_tooltip": "1 到 5。玩家打開「疊放」時，同一格最多放幾件會擋路的東西與容器；原版疊三個箱子也是 3。設成 1 就不能疊放。\n只管之後蓋的，已經蓋好的不動。",
+    "Sandbox_MinidoracatBuilder_MaxPerSquare_tooltip": "1 到 5。玩家打開「同格放置」或「放到檯面上」時，同一格最多放幾件會擋路的東西與容器；原版疊三個箱子也是 3。設成 1 就兩種都不能用。\n只管之後蓋的，已經蓋好的不動。",
     "Sandbox_MinidoracatBuilder_CostMultiplier": "材料倍率",
     "Sandbox_MinidoracatBuilder_CostMultiplier_tooltip": "0 到 10。每種材料的數量乘上這個倍率，無條件進位。0 表示不用材料，工具照樣要帶。會依自身材質拆出材料的物件（多數家具）、窗簾、燈泡、草與野花，以及能撿起的地磚與地毯的木底板低於 1 時仍照 1 收，拆掉才不會拿得比付的多。土、草、碎石、沙、黏土地板低於 1 時也收一整袋，拆了不退。車庫門以外的門每片至少收 2 個門鉸鏈和 1 個門把。水面完全不收材料。開著建造作弊的管理員一律免材料。",
     "Sandbox_MinidoracatBuilder_RequireSkill": "需要原版技能等級",

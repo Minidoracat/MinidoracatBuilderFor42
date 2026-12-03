@@ -744,8 +744,9 @@ local function pickBatch(player, plan, settled)
                 if state == nil then
                     if not pendingSeg or seg < pendingSeg then pendingSeg = seg end
                 elseif not early then
+                    local needTop = o == 2 and PC.needsTop ~= nil and PC.needsTop(plan, p) == true or false
                     local c = { p = p, id = id, x = x, y = y, z = z, d = d, o = o, w = w, seg = seg,
-                        overlay = cachedKind(id) == "floorOverlay" }
+                        needTop = needTop, overlay = cachedKind(id) == "floorOverlay" }
                     c.key = seg == 1 and snakeKey(x, y) or (x + 0.5 - px) ^ 2 + (y + 0.5 - py) ^ 2
                     cand[#cand + 1] = c
                     if not c.overlay and (not best or c.seg < bk1 or (c.seg == bk1 and (c.z < bk2 or (c.z == bk2 and c.key < bk3)))) then
@@ -802,7 +803,7 @@ local function pickBatch(player, plan, settled)
     local max = one and 1 or perBatch()
     local list = {}
     for _, c in ipairs(cand) do
-        if c.id == best.id and c.z == best.z and c.o == best.o and not c.overlay then
+        if c.id == best.id and c.z == best.z and c.o == best.o and c.needTop == best.needTop and not c.overlay then
             local k = #list + 1
             if k <= max or c.key < list[max].key then
                 if k > max then k = max end
@@ -818,7 +819,8 @@ local function pickBatch(player, plan, settled)
     for _, c in ipairs(list) do
         if live(c.p) then fresh[#fresh + 1] = c end
     end
-    return { id = best.id, z = best.z, overlap = best.o == 1 or best.o == true, garage = garage, list = fresh }
+    local overlap = best.o == 2 and 2 or (best.o == 1 or best.o == true) -- 片的 o：1＝同格放置、2＝放到檯面上
+    return { id = best.id, z = best.z, overlap = overlap, needTop = best.needTop or nil, garage = garage, list = fresh }
 end
 
 -- 這一批逐片問 Check.item（同游標預覽：可蓋的照順序扣掉材料，屋頂、地板能靠前面可蓋的撐）。
@@ -833,7 +835,8 @@ local function evaluate(player, b)
     for _, c in ipairs(b.list) do
         local a = { c.x, c.y, c.z, c.d, c.w }
         local fine, code, extra, info = pcall(Check.item, player, b.id, c.d, a,
-            { preview = true, walk = true, summary = work, planned = planned, overlap = b.overlap or nil })
+            { preview = true, walk = true, summary = work, planned = planned, overlap = b.overlap or nil,
+                needTop = b.needTop })
         if not fine then
             print(LOG .. "runner check failed e=" .. tostring(b.id) .. ": " .. tostring(code))
             code, extra, info = "INTERNAL", nil, nil
@@ -1040,7 +1043,7 @@ local function sendTiles(player, b)
     b.sent = sent
     st.batch, st.state = b, "build"
     local gid, code = Queue.push(player, b.id, anchors, partsOf(b.id, ok), b.overlap, {
-        owner = "plan", onDone = function(sum) batchDone(b, sum) end })
+        owner = "plan", needTop = b.needTop, onDone = function(sum) batchDone(b, sum) end })
     if gid then return end
     -- 當場送不出去（單機的請求當場被拒時 onDone 已經處理過）
     if st.batch == b then

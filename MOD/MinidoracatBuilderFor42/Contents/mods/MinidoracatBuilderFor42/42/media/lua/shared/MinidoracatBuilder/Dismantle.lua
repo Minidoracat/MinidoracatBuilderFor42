@@ -786,4 +786,238 @@ function Dismantle.estimateRefund(obj, kind)
     return Dismantle.lightRefund(obj, had), true
 end
 
+-- ---------------------------------------------------------------- 原版拆除路線（兩端共用）
+local SHEET_ROPE_FLAGS = { "climbSheetTopW", "climbSheetTopE", "climbSheetTopN", "climbSheetTopS",
+    "climbSheetW", "climbSheetE", "climbSheetN", "climbSheetS" }
+local NO_SMASH = { advertising_01_14 = true, lighting_outdoor_01_16 = true, lighting_outdoor_01_17 = true }
+local NO_SMASH_PRE = { "blends_natural_02", "blends_grassoverlays", "d_", "e_", "f_", "trash_01", "street_curbs" }
+local PRE_VEG, PRE_VEG_IN, PRE_VEG_DRY = "vegetation_", "vegetation_indoor", "vegetation_drying"
+local SCRAP_TOOL_TAG = {
+    ["Base.Hammer"] = "HAMMER", ["Base.Saw"] = "SAW", ["Base.Screwdriver"] = "SCREWDRIVER",
+    ["Base.BlowTorch"] = "BLOW_TORCH", ["Base.WeldingMask"] = "WELDING_MASK",
+}
+
+-- 沒壞的大鎚（對齊 ISDestroyStuffAction.lua:8-12）
+function Dismantle.isSledge(item)
+    if not item or item:isBroken() then return false end
+    local t = item.getType and item:getType() or nil
+    return item:hasTag(ItemTag.SLEDGEHAMMER) or t == "Sledgehammer" or t == "Sledgehammer2"
+end
+
+-- 主手或背包裡第一把沒壞的大鎚（相容未實作 getFirstEvalRecurse 的離線測試替身）
+function Dismantle.findSledge(player)
+    local hand = player.getPrimaryHandItem and player:getPrimaryHandItem() or nil
+    if Dismantle.isSledge(hand) then return hand end
+    local inv = player:getInventory()
+    if not inv then return nil end
+    if inv.getFirstEvalRecurse then return inv:getFirstEvalRecurse(Dismantle.isSledge) end
+    return (ItemTag.SLEDGEHAMMER ~= nil and inv:getFirstTagEvalRecurse(ItemTag.SLEDGEHAMMER, Dismantle.isSledge))
+        or inv:getFirstTypeEvalRecurse("Sledgehammer", Dismantle.isSledge)
+        or inv:getFirstTypeEvalRecurse("Sledgehammer2", Dismantle.isSledge)
+end
+
+-- 格上有沒有帶門的門牆（ISDestroyCursor.lua:56-74,298-306）
+local function hasDoorOnWall(DC, obj, sq, props)
+    local isN = DC and DC._isDoorWallN and DC:_isDoorWallN(obj) or props:has("DoorWallN")
+    local isW = DC and DC._isDoorWallW and DC:_isDoorWallW(obj) or props:has("DoorWallW")
+    if not (isN or isW) then return false end
+    local objects = sq:getObjects()
+    for i = 0, objects:size() - 1 do
+        local o2 = objects:get(i)
+        if o2 ~= obj then
+            local dn, dw
+            if DC and DC._isDoorN and DC._isDoorW then
+                dn, dw = DC:_isDoorN(o2), DC:_isDoorW(o2)
+            elseif instanceof(o2, "IsoDoor") or (instanceof(o2, "IsoThumpable") and o2.isDoor and o2:isDoor()) then
+                local n = o2.getNorth and o2:getNorth()
+                dn, dw = n == true, not n
+            end
+            if (isN and dn) or (not isN and dw) then return true end
+        end
+    end
+    return false
+end
+
+-- 能不能用大鎚砸：照 ISDestroyCursor:canDestroy（ISDestroyCursor.lua:293-362）去掉視野兩段；ISDestroyCursor 在 server/，函式內才取用
+function Dismantle.smashable(obj)
+    if not obj or not obj:getSquare() or not obj:getSprite() then return false end
+    local sq, props = obj:getSquare(), obj:getProperties()
+    if not props then return false end
+    local DC = ISDestroyCursor
+    if DC and DC.isBasementWallAdjacentToTheVoid and DC:isBasementWallAdjacentToTheVoid(obj) then return false end
+    if hasDoorOnWall(DC, obj, sq, props) then return false end
+    if instanceof(obj, "IsoWorldInventoryObject") or instanceof(obj, "IsoTree") then return false end
+    if props:has(IsoFlagType.vegitation) then return false end
+    for _, fn in ipairs(SHEET_ROPE_FLAGS) do
+        local f = IsoFlagType[fn]
+        if f ~= nil and props:has(f) then return false end
+    end
+    local z = sq:getZ()
+    if z > 0 then
+        if DC and DC.isFloorAtTopOfStairs and obj.getX then
+            if DC:isFloorAtTopOfStairs(obj) then return false end
+        elseif props:has(IsoFlagType.solidfloor) and stairsTop({ x = sq:getX(), y = sq:getY(), z = z }) then
+            return false
+        end
+    end
+    local name = obj:getSprite():getName()
+    if name then
+        if NO_SMASH[name] then return false end
+        for _, pre in ipairs(NO_SMASH_PRE) do
+            if name:sub(1, #pre) == pre then return false end
+        end
+        if name:sub(1, #PRE_VEG) == PRE_VEG
+            and name:sub(1, #PRE_VEG_IN) ~= PRE_VEG_IN and name:sub(1, #PRE_VEG_DRY) ~= PRE_VEG_DRY then
+            return false
+        end
+    end
+    if props:has(IsoFlagType.solidfloor) then return z > 0 end
+    return true
+end
+
+-- 不歸本工具拆的物件走原版哪條路線：回 "s"（原版拆解／拆卸）、"pickup"（能搬）、"h"（大鎚）或 nil。
+-- 本工具拆得到的（kindOf）或坡道片不歸這裡；最後一個選用參數 memo 見 Dismantle.classOf。
+-- 能不能拆、能不能搬照原版 fromObject；不是 Thumpable 的只看圖（ISMoveableSpriteProps.new），有 memo 時照圖名記住。
+-- Thumpable（樓梯、柱上燈走 fromObject 的 ISThumpableSpriteProps 分支）與大鎚的條件看物件，每件照算
+local VMEMO = {} -- memo 裡這張表的鍵（memo 其他鍵是圖名，用表當鍵不會撞）
+function Dismantle.vanilla(obj, ...)
+    local memo = ...
+    if not obj then return nil end
+    if Dismantle.kindOf(obj, memo) or Place.rampOrigin(obj) then return nil end
+    local spr = obj:getSprite()
+    local name = memo and spr and not instanceof(obj, "IsoThumpable") and spr:getName()
+    local vm = name and memo[VMEMO]
+    if name and not vm then
+        vm = {}
+        memo[VMEMO] = vm
+    end
+    local r = nil
+    if vm then r = vm[name] end
+    if r == nil then
+        local props = ISMoveableSpriteProps and ISMoveableSpriteProps.fromObject(obj)
+        r = (props and props.canScrap and "s") or (props and props.isMoveable and "pickup") or false
+        if vm then vm[name] = r end
+    end
+    if r then return r end
+    if Dismantle.smashable(obj) then return "h" end
+    return nil
+end
+
+-- 物件所在格與格邊另一側（對齊 MinidoracatSafehouse public-api.md）；同時回是否為格邊物件（Check.near 用）
+function Dismantle.edgeSquares(obj)
+    local sq = obj:getSquare()
+    local x, y, z = sq:getX(), sq:getY(), sq:getZ()
+    local cells = { { x = x, y = y, z = z, sq = sq } }
+    local props = obj.getProperties and obj:getProperties() or nil
+    local t = obj.getType and obj:getType() or nil
+    if props and not props:has(IsoFlagType.WallSE) then
+        local hasN, hasW
+        if (instanceof(obj, "IsoDoor") or instanceof(obj, "IsoWindow") or instanceof(obj, "IsoCurtain")
+            or (instanceof(obj, "IsoThumpable") and ((obj.isDoor and obj:isDoor())
+                or (obj.isDoorFrame and obj:isDoorFrame()) or (obj.isWindow and obj:isWindow()))))
+            and obj.getNorth then
+            local n = obj:getNorth()
+            hasN, hasW = n == true, not n
+        else
+            hasN = props:has(IsoFlagType.cutN) or props:has(IsoFlagType.collideN)
+                or props:has("WindowN") or props:has("TallHoppableN") or t == IsoObjectType.doorFrN
+            hasW = props:has(IsoFlagType.cutW) or props:has(IsoFlagType.collideW)
+                or props:has("WindowW") or props:has("TallHoppableW") or t == IsoObjectType.doorFrW
+        end
+        local cell = getCell()
+        if hasN then cells[#cells + 1] = { x = x, y = y - 1, z = z, sq = cell:getGridSquare(x, y - 1, z) } end
+        if hasW then cells[#cells + 1] = { x = x - 1, y = y, z = z, sq = cell:getGridSquare(x - 1, y, z) } end
+    end
+    return cells, #cells > 1
+end
+
+-- 原版動作會一起移除的物件（含自己）：多格家具整組（原版拆解 ISMoveableSpriteProps:scrapObject 的 getSpriteGridInfo）；
+-- 樓梯三片與頂端平台（大鎚 ISDestroyStuffAction.lua:266-304；原版拆解只有走 ISThumpableSpriteProps 的〔scrapThumpable〕才整組拆，
+-- ISMoveableSpriteProps.lua:33-47,4350-4357，圖本身有拆解材質的照一般拆解只拆那片）；大鎚另加雙開門四片、車庫門、墳墓。
+-- 安全屋與一區拆除的去重照它。第二個回傳值：要用的 buildUtil 查詢丟錯、不存在或回的不是表（例：墳墓少 modData）時的錯誤訊息，
+-- 這時清單不完整，呼叫者不能拿它查權限後照樣動手（原版拆解先退料才收樓梯，大鎚先倒出容器才收整組）
+function Dismantle.vanillaGroup(obj, route)
+    local out, seen, failed = {}, {}, nil
+    local function add(o)
+        if o and not seen[o] then
+            seen[o] = true
+            out[#out + 1] = o
+        end
+    end
+    local bu = buildUtil or {}
+    local function addAll(key)
+        local ok, list = false, "missing"
+        if bu[key] then ok, list = pcall(bu[key], obj) end
+        if ok and type(list) == "table" then
+            for _, o in ipairs(list) do add(o) end
+        else
+            failed = failed or (key .. ": " .. tostring(list))
+        end
+    end
+    add(obj)
+    if obj.getSpriteGridObjectsIncludingSelf then
+        local grid = obj:getSpriteGridObjectsIncludingSelf(ArrayList.new())
+        for i = 0, (grid and grid:size() or 0) - 1 do add(grid:get(i)) end
+    end
+    local props = route == "s" and ISMoveableSpriteProps and ISMoveableSpriteProps.fromObject(obj)
+    if route == "h" or (props and props.scrapThumpable) then addAll("getStairObjects") end
+    if route == "h" then
+        addAll("getDoubleDoorObjects")
+        addAll("getGarageDoorObjects")
+        addAll("getGraveObjects")
+    end
+    return out, failed
+end
+
+-- 原版拆解定義轉成缺的工具 tag 清單（給 Messages.tools 用）；沒缺或查不到定義回 nil
+local function scrapToolTag(items)
+    if not items or #items == 0 then return nil end
+    for _, v in ipairs(items) do
+        if SCRAP_TOOL_TAG[v] then return SCRAP_TOOL_TAG[v] end
+    end
+    return items[1]
+end
+
+function Dismantle.missingScrapTools(player, props, res)
+    if props and props.scrapThumpable then
+        return Materials.missingTools(player, { "SAW", "SCREWDRIVER" })
+    end
+    local defs = ISMoveableDefinitions and ISMoveableDefinitions:getInstance()
+    local def = defs and props and props.material and defs.getScrapDefinition(props.material) or nil
+    if not def then return nil end
+    local out, seen = {}, {}
+    local function add(tag)
+        if tag and not seen[tag] then
+            seen[tag] = true
+            out[#out + 1] = tag
+        end
+    end
+    if res and res.haveTool == false then add(scrapToolTag(def.tools)) end
+    if res and res.haveTool2 == false then add(scrapToolTag(def.tools2)) end
+    return out[1] and out or nil
+end
+
+-- 格上找同名且 Dismantle.vanilla 等於 route 的物件；回 obj, sameName（格上有同名但路線不同）。
+-- 選用的 skip＝{ [obj] = true }：已經綁給別件的跳過（Server.dismantleIntent 同格同名多件各綁一件）
+function Dismantle.findVanilla(sq, name, route, ...)
+    local skip = ...
+    local objects, sameName = sq:getObjects(), false
+    for i = 0, objects:size() - 1 do
+        local o = objects:get(i)
+        local spr = o:getSprite()
+        if spr and spr:getName() == name and not (skip and skip[o]) then
+            sameName = true
+            if Dismantle.vanilla(o) == route then return o, true end
+        end
+    end
+    return nil, sameName
+end
+
+-- 角落牆（CornerNorthWall／CornerWestWall）北面、西面各自能不能砸：地下室鄰虛空的那一面不能（同原版
+-- ISDestroyCursor:canDestroyWall_North／_West 的虛空判斷）。回 north, west
+function Dismantle.cornerSides(obj)
+    if not (IsoCell and IsoCell.isBasementWallAdjacentToTheVoid_North) then return true, true end
+    return not IsoCell.isBasementWallAdjacentToTheVoid_North(obj), not IsoCell.isBasementWallAdjacentToTheVoid_West(obj)
+end
+
 return Dismantle

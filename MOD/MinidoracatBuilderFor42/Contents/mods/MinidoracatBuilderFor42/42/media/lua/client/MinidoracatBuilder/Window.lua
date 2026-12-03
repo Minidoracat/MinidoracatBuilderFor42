@@ -22,6 +22,8 @@ require "MinidoracatBuilder/Place"
 require "MinidoracatBuilder/Recipes"
 require "MinidoracatBuilder/Recent"
 require "MinidoracatBuilder/Hotbar"
+require "MinidoracatBuilder/Keys"
+require "MinidoracatBuilder/RoofView"
 
 local B = MinidoracatBuilder
 local first = B.Window == nil
@@ -37,6 +39,12 @@ W.CAPS = { "window", "controls", "sliderRow", "dropdown", "focus", "tileGrid", "
     "scrollPanel" }
 W.DEBOUNCE_MS = 120     -- 同框架 ItemPicker（Widgets/ItemPicker.lua:73,584-588）
 W.BIND = "MinidoracatBuilder_Toggle"
+W.BIND_PICK = "MinidoracatBuilder_Pick"
+W.BIND_OVERLAP = "MinidoracatBuilder_Overlap"
+W.BIND_ONTOP = "MinidoracatBuilder_OnTop"
+W.BIND_NEXT = "MinidoracatBuilder_Next"
+W.BIND_UNDO = "MinidoracatBuilder_Undo"
+W.BIND_SHOW_ROOFS = "MinidoracatBuilder_ShowRoofs"
 local PAD, GAP = 8, 6
 local CATALOG_MS = 500  -- 整理中每 0.5 秒才重設方格
 local SUMMARY_MS = 1000 -- 材料摘要每秒最多重算一次
@@ -46,6 +54,7 @@ local DIM_MAX = 1024    -- 缺料快取：滿了整張清掉，要比一個畫�
 -- 一排幾格（使用者 2026-10-29：視窗裡的滑桿 2–10、預設 5，存在本機）。檔案一行一個數字。
 W.PER_ROW_FILE = "MinidoracatBuilder/window.txt"
 W.PER_ROW_MIN, W.PER_ROW_MAX, W.PER_ROW_DEFAULT = 2, 10, 5
+W.OPACITY_MIN, W.OPACITY_MAX, W.OPACITY_STEP, W.OPACITY_DEFAULT = 30, 100, 5, 100
 
 -- 頁籤與種類（設計稿的九個頁籤；只列 Entry.BUILDABLE）。柱子在「牆」頁籤（使用者 2026-10-31 選新增「柱子」）
 W.TABS = { "all", "floor", "wall", "doorWindow", "roof", "stairs", "furniture", "light", "decor" }
@@ -67,10 +76,10 @@ do
     W.TAB_KINDS.all = all
 end
 
--- 視窗關掉再開仍保留的選擇；v（W.v）是畫面元件與快取。overlap＝「疊放」鈕開著（W.toggleOverlap）、
+-- 視窗關掉再開仍保留的選擇；v（W.v）是畫面元件與快取。overlap＝「同格放置」（true）或「放到檯面上」（2），nil／false＝關（W.toggleOverlap）、
 -- material＝材料篩選（W.setMaterial；nil 當 "all"：換版重載時留著的舊表沒有這一欄）
 W.st = W.st or { query = "", tab = "all", cat = "all", source = "all", only = false, recent = { n = 0 },
-    overlap = false, material = "all" }
+    overlap = nil, material = "all" }
 W.playerNum = W.playerNum or 0
 
 local EMPTY = { n = 0 }
@@ -2105,7 +2114,21 @@ local function prepareDetail(v)
             local key = "IGUI_MBLD_Start_" .. i .. (i == 3 and W.usingPad() and "_Pad" or "") -- 手把沒有點地與拖一排
             y = para(v, ops, getText(key), ind, y, dw - ind, c.text, math.huge) + 2
         end
-        h = math.max(h, para(v, ops, getText("IGUI_MBLD_Detail_Pick"), 0, y + GAP, dw, c.textMuted, math.huge))
+        local y2 = para(v, ops, getText("IGUI_MBLD_Detail_Pick"), 0, y + GAP, dw, c.textMuted, math.huge)
+        if v.faqBtn then
+            v.faqBtn:setX(0)
+            v.faqBtn:setY(y2 + GAP)
+            v.faqBtn:setWidth(math.min(dw, v.faqW))
+            h = math.max(h, y2 + GAP + v.faqBtn.height + GAP)
+        else
+            h = math.max(h, y2)
+        end
+    end
+    local showFaq = not r and not e and not name and v.mode ~= "narrow"
+    if v.faqBtn and v.faqBtn:getIsVisible() ~= showFaq then
+        v.faqBtn:setVisible(showFaq)
+        local F = v.UI.Focus
+        if F and F.invalidate then F.invalidate(v.win) end
     end
     v.detail:setHeight(h)
     -- 換了項目從頭看（拆除方式、材料在最前面）。選取有兩條路會變：方格點選（W.pump）與搜尋、篩選（applyItems
@@ -2146,9 +2169,8 @@ local function prepareDetail(v)
         local F = v.UI.Focus
         if F and F.invalidate then F.invalidate(v.win) end -- 焦點正在被藏起來的那顆上時換到別處
     end
-    -- 「疊放」（W.toggleOverlap）：選著的項目是能疊的種類、伺服器沒關掉（MaxPerSquare 大於 1）、不在「換成」條件下才能按；
-    -- 提示寫上限；伺服器關掉、這一項不能疊時寫原因（配方項目走原版游標，算不能疊；「換成」條件下照一般的提示）。
-    -- 窄版只有圖示
+    -- 「同格放置」與「放到檯面上」（W.toggleOverlap）：互斥；選著的項目是能疊的種類、伺服器沒關掉（MaxPerSquare 大於 1）、
+    -- 不在「換成」條件下才能按（規劃中照樣可用）。窄版只有圖示
     local P = B.Place
     local max = P.maxPerSquare()
     local kindOk = e ~= nil and P.OVERLAP[e.kind] == true
@@ -2156,9 +2178,18 @@ local function prepareDetail(v)
     v.overBtn:setTitle(v.mode == "narrow" and "" or v.overTitle)
     v.overBtn:setEnabled(can)
     v.overBtn:setActive(can and W.st.overlap == true)
-    v.overBtn:setTooltip(max <= 1 and getText("IGUI_MBLD_Overlap_TipOff")
+    v.onTopBtn:setTitle(v.mode == "narrow" and "" or v.onTopTitle)
+    v.onTopBtn:setEnabled(can)
+    v.onTopBtn:setActive(can and W.st.overlap == 2)
+    local offTip = max <= 1 and getText("IGUI_MBLD_Overlap_TipOff")
         or (name ~= nil and not kindOk) and getText("IGUI_MBLD_Overlap_TipKind")
-        or getText("IGUI_MBLD_Overlap_Tip", tostring(max)))
+        or nil
+    v.overOffTip = offTip
+    local K = B.Keys
+    v.overBtn:setTooltip(offTip or (K and K.tip and K.tip(getText("IGUI_MBLD_Overlap_Tip", tostring(max)), W.BIND_OVERLAP)
+        or getText("IGUI_MBLD_Overlap_Tip", tostring(max))))
+    v.onTopBtn:setTooltip(offTip or (K and K.tip and K.tip(getText("IGUI_MBLD_OnTop_Tip"), W.BIND_ONTOP)
+        or getText("IGUI_MBLD_OnTop_Tip")))
     -- 管理員快捷鈕（W.layout 只在管理員的寬、中版排出來）：停用這一項的圖塊組；來源是 MOD 才能整個停用
     -- （DisabledSources 只收 MOD ID，原版的圖改用圖塊組或種類關）。挖地下室只照種類開關（Entry.resolve）：兩顆都不能按，
     -- 提示寫去哪裡關
@@ -2224,9 +2255,19 @@ local function roofNoteWanted()
     return W.st.tab == "roof" and R ~= nil and R.vanillaStripped ~= nil and R.vanillaStripped() == true
 end
 
+local function saveModOptions()
+    if PZAPI and PZAPI.ModOptions and PZAPI.ModOptions.save then
+        pcall(PZAPI.ModOptions.save, PZAPI.ModOptions)
+    end
+end
+
 function W.pump(panel)
     local v = W.v
     if not v then return end
+    if v.opacityDirty and not (v.opacitySlider and v.opacitySlider._slider and v.opacitySlider._slider._drag) then
+        v.opacityDirty = nil
+        saveModOptions()
+    end
     if roofNoteWanted() ~= (v.roofNoteOn == true) then W.layout() end
     local now = getTimestampMs()
     if v.typedAt and now - v.typedAt >= W.DEBOUNCE_MS then
@@ -2840,10 +2881,18 @@ function W.setMaterial(id)
     W.refilter(false)
 end
 
--- 「疊放」鈕：開著時下一次按「建造」的游標帶疊放模式（W.build）；鈕的樣子在 prepareDetail 更新
-function W.toggleOverlap()
-    W.st.overlap = not W.st.overlap
+-- 「同格放置」（mode＝true，預設）與「放到檯面上」（mode＝2）：兩顆互斥，再按同一個關掉；鈕的樣子在 prepareDetail 更新
+function W.toggleOverlap(...)
+    local mode = ...
+    if mode == nil then mode = true end
+    if mode ~= true and mode ~= 2 then return end
+    if W.st.overlap == mode then W.st.overlap = nil else W.st.overlap = mode end
     if W.v then W.v.detailDirty = true end
+end
+
+local function overlapMode()
+    local o = W.st.overlap
+    return (o == true or o == 2) and o or nil
 end
 
 function W.onQuery(text)
@@ -2901,7 +2950,7 @@ function W.swapTo(playerNum, name)
         ok, o = pcall(Recipes.build, playerNum, name)
         if ok and o then o.mbldId = name end
     elseif C then
-        ok, o = pcall(C.start, playerNum, name, old and old.d or 0, W.st.overlap == true)
+        ok, o = pcall(C.start, playerNum, name, old and old.d or 0, overlapMode())
         if ok and o and old and old.entry.kind == o.entry.kind then o.up = old.up end
     end
     if ok == false then print(LOG .. "swap failed: " .. tostring(o)) end
@@ -2975,8 +3024,11 @@ function W.undoLast(playerNum)
     return n
 end
 
--- 疊放鍵：切換目前游標的疊放（這一種能疊、伺服器沒關掉才切；不能時說原因），視窗的「疊放」一起跟著
-function W.toggleCursorOverlap(playerNum)
+-- 放置模式鍵：切換目前游標的「同格放置」（mode＝true，預設）或「放到檯面上」（mode＝2）；兩顆互斥、規劃中照樣可用
+function W.toggleCursorOverlap(playerNum, ...)
+    local mode = ...
+    if mode == nil then mode = true end
+    if mode ~= true and mode ~= 2 then return end
     local C, P = B.Cursor, B.Place
     local c = C and C.get(playerNum)
     if not c or c.area then return end
@@ -2985,9 +3037,9 @@ function W.toggleCursorOverlap(playerNum)
     if P.OVERLAP[c.entry.kind] ~= true then
         return Messages.toast(p, getText("IGUI_MBLD_Overlap_TipKind"), getText("IGUI_MBLD_Title"))
     end
-    c.overlap = not c.overlap or nil
-    c.kgen = nil -- 下一幀重算：可蓋格子與標籤（疊放：這一格 n／max）
-    W.st.overlap = c.overlap == true
+    if c.overlap == mode then c.overlap = nil else c.overlap = mode end
+    c.kgen = nil -- 下一幀重算：可蓋格子與標籤（同格放置／放到檯面上）
+    W.st.overlap = c.overlap
     if W.v then W.v.detailDirty = true end
 end
 
@@ -3063,6 +3115,65 @@ function W.toggleFavorite()
     if W.st.cat == "fav" then W.refilter(true) end
 end
 
+-- 開啟 Steam 指南；開不了（非 Steam、遮罩關閉）時複製網址並跳通知（重用 PlanLibrary.openWorkshop／copy），複製不了就直接顯示網址
+function W.openFaqGuide()
+    local id = trim(getText("IGUI_MBLD_Faq_GuideId"))
+    local L = B.PlanLibrary
+    if id ~= "" and L and L.openWorkshop and L.openWorkshop(id) then return true end
+    local url = "https://steamcommunity.com/sharedfiles/filedetails/?id=" .. id
+    local copied = false
+    if L and L.copy then
+        copied = L.copy(url)
+    elseif Clipboard and Clipboard.setClipboard then
+        copied = pcall(Clipboard.setClipboard, url) == true
+    end
+    local msg = copied and getText("IGUI_MBLD_Faq_Copied") or url
+    local p = getSpecificPlayer and getSpecificPlayer(W.playerNum) or nil
+    if Messages and Messages.toast then
+        Messages.toast(p, msg, getText("IGUI_MBLD_Title"))
+    else
+        notify(msg)
+    end
+    return false
+end
+
+-- 常見問題小視窗：非模態 Dialog，四題短答用 "\n" 分段，確認後開指南
+function W.openFaq()
+    local UI = W.ui({ "dialog" })
+    if not (UI and UI.Dialog and UI.Dialog.show) then
+        notify(getText("IGUI_MBLD_NeedFramework"))
+        return nil
+    end
+    local parts = {}
+    local FAQ_KEYS = {
+        { "IGUI_MBLD_Faq_Q1", "IGUI_MBLD_Faq_A1" },
+        { "IGUI_MBLD_Faq_Q2", "IGUI_MBLD_Faq_A2" },
+        { "IGUI_MBLD_Faq_Q3", "IGUI_MBLD_Faq_A3" },
+        { "IGUI_MBLD_Faq_Q4", "IGUI_MBLD_Faq_A4" },
+    }
+    for i = 1, #FAQ_KEYS do
+        if i > 1 then parts[#parts + 1] = "" end
+        parts[#parts + 1] = getText(FAQ_KEYS[i][1])
+        parts[#parts + 1] = getText(FAQ_KEYS[i][2])
+    end
+    local s = W.v and W.v.s or 1
+    local sw = getPlayerScreenWidth and getPlayerScreenWidth(W.playerNum) or 1920
+    local theme = UI.Theme.create({ variant = "dark" })
+    return UI.Dialog.show({
+        title = getText("IGUI_MBLD_Faq"),
+        text = table.concat(parts, "\n"),
+        confirmText = getText("IGUI_MBLD_Faq_Guide"),
+        cancelText = getText("UI_Close"),
+        modal = false,
+        opaque = UI.CAPABILITIES.opaqueWindow == true,
+        theme = theme,
+        width = math.min(sw - 40, math.floor(460 * s)),
+        onResult = function(ok)
+            if ok then MinidoracatBuilder.Window.openFaqGuide() end
+        end,
+    })
+end
+
 -- 「管理」：管理面板（Admin.lua；權限由原版沙盒封包檢查，這裡只決定看不看得到）
 function W.openAdmin()
     local A = B.Admin
@@ -3114,9 +3225,9 @@ function W.build()
         end
     else
         local rp = W.st.replace
-        -- 換成條件下不帶疊放：玩家要的是換掉那一件
+        -- 換成條件下不帶同格／檯面模式：玩家要的是換掉那一件
         ok, res = pcall(C.start, W.playerNum, name, rp and rp.match and rp.match[name] or 0,
-            not rp and W.st.overlap == true)
+            not rp and overlapMode() or nil)
         if not ok then print(LOG .. "Cursor.start failed: " .. tostring(res)) end
     end
     if not (ok and res) then
@@ -3313,14 +3424,24 @@ function W.layout()
     local md = v.material
     local mx = PAD + pr.width + GAP + (cbRowS and (cbW + GAP) or 0)
     local mdRowS = PAD + inner - abW - mx >= md.width
+    -- 不透明度滑桿（W.setOpacity）：非窄版且右邊還有位置時排在管理鈕左邊，放不下就隱藏
+    local opS = v.opacitySlider
+    local leftEnd = mdRowS and (mx + md.width + GAP) or mx
+    local opOn = mode ~= "narrow" and (PAD + inner - abW - leftEnd >= opS.width)
+    opS:setVisible(opOn)
     local hS = cbRowS and math.max(pr.height, v.only.height) or pr.height
     if mdRowS then hS = math.max(hS, md.height) end
+    if opOn then hS = math.max(hS, opS.height) end
     if admin then hS = math.max(hS, ab.height) end
     pr:setX(PAD)
     pr:setY(y + math.floor((hS - pr.height) / 2))
     if cbRowS then
         v.only:setX(PAD + pr.width + GAP)
         v.only:setY(y + math.floor((hS - v.only.height) / 2))
+    end
+    if opOn then
+        opS:setX(PAD + inner - abW - opS.width)
+        opS:setY(y + math.floor((hS - opS.height) / 2))
     end
     if admin then
         ab:setX(PAD + inner - ab.width)
@@ -3429,24 +3550,35 @@ function W.layout()
         gw = gw - dw - GAP
         local dx = PAD + inner - dw
         local by = y + bodyH - btnH
-        -- 「整套」「疊放」排在最愛、建造上面一列（疊放照標題寬、最多一半，整套拿剩下的）；管理員快捷鈕再上面：
-        -- 兩顆並排放得下（各自的標題寬）就一列，不然各占一列
+        -- 「整套」（或屋頂助手）獨佔最愛／建造上面一列，「同格放置」「放到檯面上」並排在再上面一列；管理員快捷鈕再上面
         local sy = by - btnH - GAP
-        local ow = math.min(v.overW, math.floor((dw - GAP) / 2))
         for _, b in ipairs({ v.setBtn, v.roofBtn }) do -- 屋頂助手和整套占同一格，一次只顯示一顆（prepareDetail）
             b:setX(dx)
             b:setY(sy)
-            b:setWidth(dw - ow - GAP)
+            b:setWidth(dw)
         end
-        v.overBtn:setX(dx + dw - ow)
-        v.overBtn:setY(sy)
+        local oy = sy - btnH - GAP
+        local half = math.floor((dw - GAP) / 2)
+        local ow = half
+        if v.overW + v.onTopW + GAP <= dw then
+            ow = v.overW + math.floor((dw - GAP - v.overW - v.onTopW) / 2)
+        elseif v.overW < half then
+            ow = v.overW
+        elseif v.onTopW < dw - GAP - half then
+            ow = dw - GAP - v.onTopW
+        end
+        v.overBtn:setX(dx)
+        v.overBtn:setY(oy)
         v.overBtn:setWidth(ow)
+        v.onTopBtn:setX(dx + ow + GAP)
+        v.onTopBtn:setY(oy)
+        v.onTopBtn:setWidth(dw - ow - GAP)
         local qh = 0
         if quick then
-            local qT, qS, half = v.qTileset, v.qSource, math.floor((dw - GAP) / 2)
+            local qT, qS = v.qTileset, v.qSource
             local one = v.qTW <= half and v.qSW <= half
             qh = one and (btnH + GAP) or 2 * (btnH + GAP)
-            local qy = sy - qh
+            local qy = oy - qh
             qT:setX(dx)
             qT:setY(qy)
             qT:setWidth(one and half or dw)
@@ -3457,7 +3589,7 @@ function W.layout()
         v.detailBox:setX(dx)
         v.detailBox:setY(y)
         v.detailBox:setWidth(dw)
-        v.detailBox:setHeight(math.max(btnH, bodyH - 2 * (btnH + GAP) - qh))
+        v.detailBox:setHeight(math.max(btnH, bodyH - 3 * (btnH + GAP) - qh))
         v.detail:setWidth(v.detailBox:contentWidth())
         -- 最愛按鈕至少放得下較長的標題（v.favW），建造按鈕拿剩下的，不小於自己的標題寬
         local bw = math.min(dw - GAP - v.buildW, math.max(math.floor((dw - GAP) / 2), v.favW))
@@ -3479,14 +3611,18 @@ function W.layout()
         v.favBtn:setX(bx - GAP - v.favW)
         v.favBtn:setY(by)
         v.favBtn:setWidth(v.favW)
-        -- 「整套」（或屋頂助手）在最愛左邊、「疊放」再左邊，都只有圖示（標題在 prepareDetail 清掉）
+        -- 「整套」（或屋頂助手）在最愛左邊、「放到檯面上」「同格放置」再往左，都只有圖示（標題在 prepareDetail 清掉）
         local sx = bx - GAP - v.favW - GAP - btnH
         for _, b in ipairs({ v.setBtn, v.roofBtn }) do
             b:setX(sx)
             b:setY(by)
             b:setWidth(btnH)
         end
-        local ox = sx - GAP - btnH
+        local tx = sx - GAP - btnH
+        v.onTopBtn:setX(tx)
+        v.onTopBtn:setY(by)
+        v.onTopBtn:setWidth(btnH)
+        local ox = tx - GAP - btnH
         v.overBtn:setX(ox)
         v.overBtn:setY(by)
         v.overBtn:setWidth(btnH)
@@ -3614,6 +3750,12 @@ function W.create(UI)
         format = function(n) return getText("IGUI_MBLD_PerRow_Value", tostring(math.floor(n + 0.5))) end,
         onChange = function(_, n) MinidoracatBuilder.Window.setPerRow(n) end })
     win:addChild(v.rowSlider)
+    v.opacitySlider = UI.SliderRow.new({ x = PAD, y = 0, width = math.floor(200 * s), label = getText("IGUI_MBLD_Opacity"),
+        min = W.OPACITY_MIN, max = W.OPACITY_MAX, step = W.OPACITY_STEP,
+        value = W.opacityPct or math.floor((W.alpha or 1) * 100 + 0.5), tooltip = getText("IGUI_MBLD_Opacity_Tip"), theme = theme,
+        format = function(n) return getText("IGUI_MBLD_Opacity_Value", tostring(math.floor(n + 0.5))) end,
+        onChange = function(_, n) MinidoracatBuilder.Window.setOpacity(n) end })
+    win:addChild(v.opacitySlider)
     -- 入口列（W.layout 排在材料篩選下面）：給了寬度建，setTitle 不會照標題重算寬度；先照標題量一次（w），窄的時候只放圖示
     local function entry(key, icon, fn, avail, ...)
         local style = ...
@@ -3637,6 +3779,16 @@ function W.create(UI)
         entry("IGUI_MBLD_Entry_Undo", (UI.API_REVISION or 0) >= 28 and "undo" or "reload",
             function() Wn.undoLast(Wn.playerNum) end, function() return true end),
     }
+    local RV = B.RoofView
+    if RV and RV.button then
+        local title = getText("IGUI_MBLD_RoofView")
+        -- 建造視窗分割畫面共用一個：點的時候才讀現在是哪位玩家（同 undo 鈕讀 Wn.playerNum）
+        local rb = RV.button(UI, theme, function() return Wn.playerNum end, { width = 100, title = title, icon = "house" })
+        rb:fitWidth()
+        win:addChild(rb)
+        v.roofViewBtn = rb
+        v.entry[#v.entry + 1] = { btn = rb, w = rb.width, title = title, avail = function() return B.RoofView ~= nil end }
+    end
     v.planBtn, v.undoBtn = v.entry[3].btn, v.entry[4].btn
     v.undoBtn:setEnabled(false)
     v.undoOn, v.planOn = false, false
@@ -3669,19 +3821,32 @@ function W.create(UI)
     detail.render = W.drawDetail
     v.detailBox:addChild(detail)
     v.detail = detail
+    v.faqBtn = UI.Button.new({ x = 0, y = 0, title = getText("IGUI_MBLD_Faq"), theme = theme,
+        onClick = function() MinidoracatBuilder.Window.openFaq() end })
+    v.faqBtn:fitWidth()
+    v.faqW = v.faqBtn.width
+    v.faqBtn:setVisible(false)
+    detail:addChild(v.faqBtn)
     -- 「整套」（W.openSet）：寬、中版在最愛、建造上面一列，窄版是最愛左邊的圖示鈕；標題、提示、能不能按照選著的項目
     -- （prepareDetail）。給了寬度，setTitle 不會照標題重算寬度
     v.setBtn = UI.Button.new({ x = 0, y = 0, width = 100, title = getText("IGUI_MBLD_Set"), icon = "layers", theme = theme,
         tooltip = getText("IGUI_MBLD_Set_Tip"), onClick = function() MinidoracatBuilder.Window.openSet() end })
     v.setBtn:setEnabled(false)
-    -- 「疊放」（W.toggleOverlap）：chip 樣式畫得出開著的狀態；先照標題量一次寬度（v.overW），之後寬度由 W.layout 給
+    -- 「同格放置」與「放到檯面上」（W.toggleOverlap）：chip 樣式畫得出開著的狀態；先照標題量一次寬度，之後寬度由 W.layout 給
     v.overTitle = getText("IGUI_MBLD_Overlap")
     v.overBtn = UI.Button.new({ x = 0, y = 0, width = 100, title = v.overTitle, icon = "copy", style = "chip", theme = theme,
-        onClick = function() MinidoracatBuilder.Window.toggleOverlap() end })
+        onClick = function() MinidoracatBuilder.Window.toggleOverlap(true) end })
     v.overBtn:fitWidth()
     v.overW = v.overBtn.width
     v.overBtn:setEnabled(false)
+    v.onTopTitle = getText("IGUI_MBLD_OnTop")
+    v.onTopBtn = UI.Button.new({ x = 0, y = 0, width = 100, title = v.onTopTitle, icon = "eject", style = "chip", theme = theme,
+        onClick = function() MinidoracatBuilder.Window.toggleOverlap(2) end })
+    v.onTopBtn:fitWidth()
+    v.onTopW = v.onTopBtn.width
+    v.onTopBtn:setEnabled(false)
     win:addChild(v.overBtn)
+    win:addChild(v.onTopBtn)
     win:addChild(v.setBtn)
     -- 「屋頂助手」（W.openRoof）：選著屋頂時取代整套鈕（同一格、焦點順序也在同一處），認得出整套才能按（prepareDetail）
     v.roofBtn = UI.Button.new({ x = 0, y = 0, width = 100, title = getText("IGUI_MBLD_Entry_Roof"), icon = "house",
@@ -3736,6 +3901,7 @@ function W.create(UI)
     W.restartReplace(v) -- 框架換版重建視窗時，留著的換成條件重算
     W.refreshTabs(v)
     W.refreshCatalog(v)
+    W.refreshKeyTips(v)
     return v
 end
 
@@ -3787,6 +3953,7 @@ function W.open(playerNum)
     v.sumAt = 0 -- 下一幀就重算材料
     W.resetPick(v) -- 關了又開：第一下只是選取
     W.syncSettings(v)
+    W.refreshKeyTips(v)
     v.win:setVisible(true) -- 框架 Window：Focus.onFocus＋takeJoypad（Widgets/Window.lua:336-348）
     v.win:bringToTop()
     return true
@@ -3805,7 +3972,13 @@ end
 
 function W.onClosed()
     local v = W.v
-    if v then v.UI.Dropdown.close(v.win) end -- 只關這個視窗的下拉（ARCH §3.17）
+    if v then
+        if v.opacityDirty then
+            v.opacityDirty = nil
+            saveModOptions()
+        end
+        v.UI.Dropdown.close(v.win) -- 只關這個視窗的下拉（ARCH §3.17）
+    end
 end
 
 -- ===== 入口：Dock、按鍵、ModOptions =====
@@ -3817,14 +3990,78 @@ local function tick(o, id)
     return t == nil or t:getValue() ~= false
 end
 
--- 視窗不透明度：ModOptions 下拉的第幾項（getValue 回 1 起算的序號，PZAPI/ModOptions.lua:137）→ theme.alpha
-local OPACITY = { 1, 0.75, 0.5 }
+local LEGACY_OPACITY = { [1] = 100, [2] = 75, [3] = 50 }
+
+local function clampOpacity(v)
+    v = tonumber(v)
+    if not v or v ~= v then return W.OPACITY_DEFAULT end
+    return math.max(W.OPACITY_MIN, math.min(W.OPACITY_MAX, math.floor(v + 0.5)))
+end
+
+-- 建選項前讀 ModOptions.ini 舊的 combobox 行並換算百分比：在主選單直接按套用也不會把舊設定寫回 100
+function W.migrateOpacityIni()
+    local pct = W.OPACITY_DEFAULT
+    local ok, reader = pcall(getFileReader, "ModOptions.ini", false)
+    if not (ok and reader) then return pct end
+    local readOk = pcall(function()
+        while true do
+            local line = reader:readLine()
+            if line == nil then break end
+            local t = {}
+            for s in string.gmatch(line, "[^|]+") do t[#t + 1] = s end
+            if t[2] == "MinidoracatBuilderFor42" and t[3] == "WindowOpacity" then
+                if t[1] == "combobox" then
+                    local mapped = LEGACY_OPACITY[tonumber(trim(t[4]))]
+                    if mapped then pct = mapped end
+                    W.iniLegacy = mapped -- readOptions 見到同一行讀進的 selected 不再套一次
+                elseif t[1] == "slider" then
+                    local num = tonumber(trim(t[4]))
+                    if num then pct = clampOpacity(num) end
+                end
+            end
+        end
+    end)
+    pcall(function() reader:close() end)
+    if not readOk then return W.OPACITY_DEFAULT end
+    return pct
+end
+
+-- 主視窗按鈕的快捷鍵提示：開窗、建窗與選項頁按套用後刷新（屋頂顯示鈕沒有自己的鍵，只刷新說明）
+function W.refreshKeyTips(v)
+    if not v then return end
+    local K = B.Keys
+    if not (K and K.tip) then return end
+    if v.pickBtn then v.pickBtn:setTooltip(K.tip(getText("IGUI_MBLD_Pick_Tip"), W.BIND_PICK)) end
+    if v.overBtn then
+        v.overBtn:setTooltip(v.overOffTip or K.tip(getText("IGUI_MBLD_Overlap_Tip", tostring(B.Place.maxPerSquare())), W.BIND_OVERLAP))
+    end
+    if v.onTopBtn then
+        v.onTopBtn:setTooltip(v.overOffTip or K.tip(getText("IGUI_MBLD_OnTop_Tip"), W.BIND_ONTOP))
+    end
+    if v.undoBtn then v.undoBtn:setTooltip(K.tip(getText("IGUI_MBLD_Entry_Undo_Tip"), W.BIND_UNDO)) end
+    if v.roofViewBtn and B.RoofView then v.roofViewBtn:setTooltip(B.RoofView.tip()) end
+end
 
 function W.readOptions()
     if not W.options then return end
     W.showDock = tick(W.options, "ShowDock")
     local op = W.options:getOption("WindowOpacity")
-    W.alpha = op and OPACITY[op:getValue()] or 1
+    if op then
+        -- ModOptions.ini 還留著舊版 combobox 行時，ModOptions.load 會把序號寫進 selected（PZAPI/ModOptions.lua:320）：換算並清掉。
+        -- 和建選項時讀到的是同一行（W.iniLegacy）就只清掉：起始值已經換算過，再套會蓋掉玩家在主選單選項頁剛改的值。
+        -- 框架備份只還原同型別的行（MinidoracatUI ModOptionsBackup.lua:99），不會還原舊 combobox 行
+        if op.selected ~= nil then
+            local legacy = LEGACY_OPACITY[tonumber(op.selected)]
+            op.selected = nil
+            if legacy and legacy ~= W.iniLegacy then
+                if op.setValue then op:setValue(legacy) else op.value = legacy end
+            end
+        end
+        W.opacityPct = clampOpacity(op:getValue())
+    else
+        W.opacityPct = W.OPACITY_DEFAULT
+    end
+    W.alpha = W.opacityPct / 100
     local R = B.RoofShow if R then R.sync() end
 end
 
@@ -3832,12 +4069,40 @@ function W.applyOptions()
     W.readOptions()
     local UI = W.ui({ "dock" })
     if UI and UI.Dock then UI.Dock.refresh() end
+    if B.RoofView and B.RoofView.refresh then B.RoofView.refresh() end
     -- 框架每幀讀這兩個欄位（Widgets/Window.lua:63,148）：視窗開著也當場換
-    local v = W.v
+    local v, a = W.v, W.alpha or 1
     if v then
-        v.theme.alpha = W.alpha
-        v.win.opaque = W.alpha >= 1 and v.UI.CAPABILITIES.opaqueWindow == true
+        v.theme.alpha = a
+        v.win.opaque = a >= 1 and v.UI.CAPABILITIES.opaqueWindow == true
+        if v.opacitySlider and v.opacitySlider.setValue then
+            v.opacitySlider:setValue(W.opacityPct or clampOpacity(a * 100), true)
+        end
+        W.refreshKeyTips(v)
     end
+end
+
+-- 主視窗不透明度滑桿：夾限、寫進 ModOptions 並立即套用；拖曳中先記髒旗標、放開滑桿才存 ModOptions.ini
+function W.setOpacity(pct)
+    pct = clampOpacity(pct)
+    local op = W.options and W.options:getOption("WindowOpacity")
+    if op then
+        op.selected = nil
+        if op.setValue then op:setValue(pct) else op.value = pct end
+    else
+        W.opacityPct = pct
+        W.alpha = pct / 100
+    end
+    local v = W.v
+    local dragging = v and v.opacitySlider and v.opacitySlider._slider and v.opacitySlider._slider._drag == true
+    if dragging then
+        v.opacityDirty = true
+    else
+        if v then v.opacityDirty = nil end
+        saveModOptions()
+    end
+    W.applyOptions()
+    return pct
 end
 
 -- Dock 回呼每幀被 pcall：只讀快取，不配置（UI ARCH §3.16）。入口圖照家族定案用彩色「遊戲物品風」（UI ARCH 第 1004 行；
@@ -3872,13 +4137,16 @@ function W.initBinds()
     -- 帶修飾鍵的綁定而且按的正好是它時，原版那一項不算按到（Core.invalidBindingShiftCtrl，Core.java:2366-2401）；欄位 shift、
     -- ctrl 由按鍵設定頁讀進去（MainOptions.lua:3478-3479）
     if Keyboard then
-        table.insert(keyBinding, { value = "MinidoracatBuilder_Pick", key = Keyboard.KEY_Z, shift = true })
-        table.insert(keyBinding, { value = "MinidoracatBuilder_Overlap", key = Keyboard.KEY_O, shift = true })
-        table.insert(keyBinding, { value = "MinidoracatBuilder_Next", key = Keyboard.KEY_N, shift = true })
-        table.insert(keyBinding, { value = "MinidoracatBuilder_Undo", key = Keyboard.KEY_Z, ctrl = true })
+        table.insert(keyBinding, { value = W.BIND_PICK, key = Keyboard.KEY_Z, shift = true })
+        table.insert(keyBinding, { value = W.BIND_OVERLAP, key = Keyboard.KEY_O, shift = true })
+    end
+    table.insert(keyBinding, { value = W.BIND_ONTOP, key = (Keyboard and Keyboard.KEY_NONE) or 0 })
+    if Keyboard then
+        table.insert(keyBinding, { value = W.BIND_NEXT, key = Keyboard.KEY_N, shift = true })
+        table.insert(keyBinding, { value = W.BIND_UNDO, key = Keyboard.KEY_Z, ctrl = true })
     end
     -- 切換「不拿建造工具也顯示同層屋頂」（RoofShow.toggle）：預設不綁
-    table.insert(keyBinding, { value = "MinidoracatBuilder_ShowRoofs", key = (Keyboard and Keyboard.KEY_NONE) or 0 })
+    table.insert(keyBinding, { value = W.BIND_SHOW_ROOFS, key = (Keyboard and Keyboard.KEY_NONE) or 0 })
 end
 
 function W.onKeyPressed(key)
@@ -3887,14 +4155,16 @@ function W.onKeyPressed(key)
     -- isKey 連修飾鍵、替代鍵一起比；沒綁時回 false（Core.java:2405-2408）。主選單、載入中也收得到按鍵（1.0.0 回報），那時
     -- 沒有玩家：不開視窗（材料、技能、佇列都照 getSpecificPlayer(W.playerNum) 算）
     if core:isKey(W.BIND, key) and getSpecificPlayer(0) then W.toggle(0) end
-    if core:isKey("MinidoracatBuilder_ShowRoofs", key) and getSpecificPlayer(0) then B.RoofShow.toggle(0) end
+    if core:isKey(W.BIND_SHOW_ROOFS, key) and getSpecificPlayer(0) then B.RoofShow.toggle(0) end
     -- 放置中的鍵只給玩家 0（鍵盤滑鼠；分割畫面的其他玩家用手把）。吸管鍵是按住的，由 Cursor:isValid 讀
     if not placing(0) then return end
-    if core:isKey("MinidoracatBuilder_Overlap", key) then
-        W.toggleCursorOverlap(0)
-    elseif core:isKey("MinidoracatBuilder_Next", key) then
+    if core:isKey(W.BIND_OVERLAP, key) then
+        W.toggleCursorOverlap(0, true)
+    elseif core:isKey(W.BIND_ONTOP, key) then
+        W.toggleCursorOverlap(0, 2)
+    elseif core:isKey(W.BIND_NEXT, key) then
         W.nextRecent(0)
-    elseif core:isKey("MinidoracatBuilder_Undo", key) then
+    elseif core:isKey(W.BIND_UNDO, key) then
         -- 預設和規劃的「上一步」同一組 Ctrl+Z（PlanMode.initBinds）：規劃開著時交給它，不拆真的東西
         local M = B.PlanMode
         if not (M and M.planning and M.planning()) then W.undoLast(0) end
@@ -3913,14 +4183,9 @@ if first then
         ur:addItem("UI_MinidoracatBuilder_UpperRoofs_Ghost", true)
         ur:addItem("UI_MinidoracatBuilder_UpperRoofs_Real", false)
         o:addDescription("UI_MinidoracatBuilder_UpperRoofs_tooltip")
-        local op = o:addComboBox("WindowOpacity", "UI_MinidoracatBuilder_Opacity")
-        -- addItem 會 getText，getText 對回傳的字做 formatted；字面的 "100%" 格式不合法，引擎印錯誤時又把帶著這個字的訊息
-        -- 拿去套格式，例外直接丟出來、整個檔停在這裡，不分開發模式（PZAPI/ModOptions.lua:132；Translator.java:509-531；
-        -- DebugType.java:318-320）。所以選項用自己的翻譯 key，值寫成兩個百分號（"100%%"）
-        op:addItem("UI_MinidoracatBuilder_Opacity_100", true)
-        op:addItem("UI_MinidoracatBuilder_Opacity_75", false)
-        op:addItem("UI_MinidoracatBuilder_Opacity_50", false)
-        -- 原版選項頁的下拉不設 tooltip（只有勾選框設，MainOptions.lua:2809-2812,2910-2933），說明改寫在下拉下面。
+        o:addSlider("WindowOpacity", "UI_MinidoracatBuilder_Opacity",
+            W.OPACITY_MIN, W.OPACITY_MAX, W.OPACITY_STEP, W.migrateOpacityIni())
+        -- 原版選項頁的滑桿不顯示 tooltip（MainOptions.lua:3019-3044），說明改寫在下面；
         -- 說明沒有 id、getValue，存檔與備份都跳過（PZAPI/ModOptions.lua:263；MinidoracatUI ModOptionsBackup.lua:133,180）
         o:addDescription("UI_MinidoracatBuilder_Opacity_tooltip")
         o.apply = function() MinidoracatBuilder.Window.applyOptions() end

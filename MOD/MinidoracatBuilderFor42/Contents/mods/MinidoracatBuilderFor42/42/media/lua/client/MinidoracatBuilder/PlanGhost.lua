@@ -48,7 +48,7 @@ end
 local function computeParts(item, p)
     local id = item and item.id
     if type(id) ~= "string" then return nil end
-    local cells
+    local cells, kind
     if id:sub(1, 7) == "recipe:" then
         -- 那一面每一格（Recipes.parts）；只會擋、沒有圖的格只畫地框。一格圖都查不到才算畫不出來
         local R = B.Recipes
@@ -66,10 +66,11 @@ local function computeParts(item, p)
         local entry = Entry.resolve(id)
         local spr = entry and Entry.face(entry, p.d)
         if not spr then return nil end
+        kind = entry.kind
         local set = p.w and entry.kind == "door" and Entry.doorSet(spr)
         cells = set and set.garage and Entry.groupCells(set, p.w) or Entry.cells(spr)
     end
-    local out = {}
+    local out = { kind = kind }
     for i, c in ipairs(cells) do
         out[i] = { c[1], c[2], c[3] or 0, Entry.alternate(c[4], 0, 0), Entry.alternate(c[4], 1, 0) }
     end
@@ -140,8 +141,33 @@ local function mark(x, y, z)
     G.mx[n], G.my[n], G.mz[n], G.mn = x, y, z, n
 end
 
+-- 放到檯面上（o＝2）的片畫在檯面高度（同游標，乘 tileScale 當 offsetY）。只對 Place.topApplies 成立的片算；
+-- 格上有檯面照它，沒有就照藍圖的支撐片（PlanCheck.supportAt）。同一幀裡記住世界格的結果（含無檯面）與藍圖的支撐索引
+local function liftOf(plan, p, x, y, z, parts, cache)
+    local P = B.Place
+    local spr = parts[1] and (parts[1][4] or parts[1][5])
+    if not (P and spr and parts.kind and P.topApplies(parts.kind, spr)) then return 0 end
+    local wk = P.key(x, y, z)
+    local h = cache.world[wk]
+    if h == nil then
+        local sq = getCell():getGridSquare(x, y, z)
+        h = (sq and P.surfaceHeight(sq)) or false
+        cache.world[wk] = h
+    end
+    if not h then
+        local PC = B.PlanCheck
+        if PC and PC.supports then
+            cache.sup = cache.sup or PC.supports(plan)
+            local need, surf = PC.supportAt(cache.sup, p)
+            if need then h = surf end
+        end
+    end
+    if not h then return 0 end
+    return (h - P.drawnHeight(spr:getProperties())) * Core.getTileScale()
+end
+
 -- 畫一片，錨點在世界 (x, y, z)。畫不出圖的只畫地框加記號
-local function drawPiece(plan, p, x, y, z, col, a, floorSpr, warn)
+local function drawPiece(plan, p, x, y, z, col, a, floorSpr, warn, liftCache)
     local parts = partsOf(plan, p)
     local r, g, b = col[1], col[2], col[3]
     if not parts then
@@ -153,11 +179,12 @@ local function drawPiece(plan, p, x, y, z, col, a, floorSpr, warn)
     local whole = col == SEL or col == FLASH
     local tr, tg, tb = 1, 1, 1
     if whole then tr, tg, tb = r, g, b end
+    local lift = p.o == 2 and liftOf(plan, p, x, y, z, parts, liftCache) or 0
     for i = 1, #parts do
         local c = parts[i]
         local cx, cy, cz = x + c[1], y + c[2], z + c[3]
         local spr = (cx + cy) % 2 == 0 and c[4] or c[5]
-        if spr then spr:RenderGhostTileColor(cx, cy, cz, 0, 0, tr, tg, tb, a) end
+        if spr then spr:RenderGhostTileColor(cx, cy, cz, 0, lift, tr, tg, tb, a) end
         floorSpr:RenderGhostTileColor(cx, cy, cz, r, g, b, whole and a * 0.6 or a)
     end
     if warn then mark(x, y, z) end
@@ -217,6 +244,7 @@ function PG.draw()
     local C = not placing and B.PlanCheck or nil
     local moving = drag and (drag.kind == "move" or drag.kind == "copy") and drag.dx ~= nil
     local drawn, max = 0, PG.DRAW_MAX
+    local liftCache = { world = {} }
 
     local fl = G.flashList
     local left = fl and (G.flashUntil or 0) - getTimestampMs() or 0
@@ -225,7 +253,7 @@ function PG.draw()
         local col = math.floor(left / 150) % 2 == 0 and FLASH or PLAN
         for i = 1, #fl do
             local fp = fl[i]
-            drawPiece(plan, fp, fp.x + ox, fp.y + oy, fp.z + oz, col, 0.8, floorSpr, false)
+            drawPiece(plan, fp, fp.x + ox, fp.y + oy, fp.z + oz, col, 0.8, floorSpr, false, liftCache)
         end
         drawn = #fl
     else
@@ -244,7 +272,7 @@ function PG.draw()
             local k = math.max(0, math.min(#pv, max - drawn))
             for i = 1, k do
                 local p = pv[i]
-                drawPiece(plan, p, p.x + ox + drag.dx + g * sx, p.y + oy + drag.dy + g * sy, p.z + oz, SEL, 0.6, floorSpr, false)
+                drawPiece(plan, p, p.x + ox + drag.dx + g * sx, p.y + oy + drag.dy + g * sy, p.z + oz, SEL, 0.6, floorSpr, false, liftCache)
             end
             drawn = drawn + k
         end
@@ -282,7 +310,7 @@ function PG.draw()
                                     col = SEL
                                     if moving then col, a = PLAN, drag.kind == "copy" and a or 0.12 end
                                 end
-                                drawPiece(plan, p, p.x + ox, p.y + oy, wz, col, a, floorSpr, warn)
+                                drawPiece(plan, p, p.x + ox, p.y + oy, wz, col, a, floorSpr, warn, liftCache)
                                 drawn = drawn + 1
                             end
                         end

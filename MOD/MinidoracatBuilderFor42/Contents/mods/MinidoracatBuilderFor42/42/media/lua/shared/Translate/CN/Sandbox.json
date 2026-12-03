@@ -19,7 +19,7 @@
     "Sandbox_MinidoracatBuilder_MaxCellsPerDrag": "一次最多几项",
     "Sandbox_MinidoracatBuilder_MaxCellsPerDrag_tooltip": "1 到 64。每一笔建造或拆除请求最多几项。拖得比这个多时会分成几批接着建，「拆掉刚建的」也分批拆；框一区拆除照旧一次最多这么多项。",
     "Sandbox_MinidoracatBuilder_MaxPerSquare": "同一格最多几件",
-    "Sandbox_MinidoracatBuilder_MaxPerSquare_tooltip": "1 到 5。玩家打开「叠放」时，同一格最多放几件会挡路的东西和容器；原版叠三个箱子也是 3。设为 1 就不能叠放。\n只影响之后建的，已经建好的不变。",
+    "Sandbox_MinidoracatBuilder_MaxPerSquare_tooltip": "1 到 5。玩家打开「同格放置」或「放到台面上」时，同一格最多放几件会挡路的东西和容器；原版叠三个箱子也是 3。设为 1 就两种都不能用。\n只影响之后建的，已经建好的不变。",
     "Sandbox_MinidoracatBuilder_CostMultiplier": "材料倍率",
     "Sandbox_MinidoracatBuilder_CostMultiplier_tooltip": "0 到 10。每种材料的数量乘以这个倍率，向上取整。0 表示不需要材料，工具仍要带。按自身材质拆出材料的物体（多数家具）、窗帘、灯泡、草与野花，以及能捡起的地砖与地毯的木底板低于 1 时仍按 1 收取，这样拆除时不会拿回比付出更多的材料。泥土、草、碎石、沙、黏土地板低于 1 时也收一整袋，拆了不退。车库门以外的门每片至少收 2 个门铰链和 1 个门把手。水面完全不收材料。开启建造作弊模式的管理员一律免材料。",
     "Sandbox_MinidoracatBuilder_RequireSkill": "需要原版技能等级",

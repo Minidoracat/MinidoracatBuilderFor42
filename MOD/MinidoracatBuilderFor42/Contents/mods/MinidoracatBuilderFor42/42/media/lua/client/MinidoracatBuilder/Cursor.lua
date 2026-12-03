@@ -10,13 +10,14 @@ require "MinidoracatBuilder/Queue"
 require "MinidoracatBuilder/Turn"
 require "MinidoracatBuilder/Messages"
 require "MinidoracatBuilder/Basement"
+require "MinidoracatBuilder/Keys"
 
 MinidoracatBuilder = MinidoracatBuilder or {}
 local B = MinidoracatBuilder
 local Cursor = B.Cursor or {}
 B.Cursor = Cursor
 local Entry, Check, Materials, Queue, Turn, Messages = B.Entry, B.Check, B.Materials, B.Queue, B.Turn, B.Messages
-local Basement = B.Basement
+local Basement, Keys = B.Basement, B.Keys
 
 -- 給其他模組在游標的固定時機插手（規劃模式從自己的檔案設欄位，不改這個檔；不要整張換掉，Class 建立時複製了這張表的參照）。
 -- 欄位都可以是 nil：valid(cursor) 回 true＝沒有一格可蓋也照樣在放開時呼叫 tryBuild，回 false＝這次不能放（地框變紅）；commit(cursor) 在 tryBuild 算完
@@ -76,7 +77,8 @@ local ICON, PAD = 16, 6
 -- 指出某一格的拒絕碼：只標那一格；其他碼整個項目的格子都標
 local AT_CELL = { BLOCKED = true, NOT_LOADED = true, SAFEHOUSE = true, PERM_DENIED = true, OUTSIDE_SAFEHOUSE = true,
     UNREACHABLE = true, SAME_TILE = true, VEHICLE = true, OCCUPIED = true, STACK_FULL = true, NOT_SURFACE = true,
-    NOT_NATURAL = true, NO_UPPER = true, SQUARE_FULL = true, NOT_EMPTY = true, ATTACHED = true, DIG_ROOM = true,
+    NOT_NATURAL = true, NO_UPPER = true, SQUARE_FULL = true, NOT_EMPTY = true, ATTACHED = true, SURFACE_TAKEN = true,
+    NO_SURFACE = true, DIG_ROOM = true,
     DIG_CLEAR = true, DIG_STAND = true, DIG_DONE = true, DIG_ENTRY = true, DIG_SHUT = true, DIG_HUNG = true, FILL_NONE = true,
     FILL_CLEAR = true, FILL_CUT = true, PART_UNLOADED = true }
 local SHORT = { NO_MATERIAL = true, NO_TOOL = true }
@@ -322,18 +324,23 @@ local function base(player)
     return o
 end
 
--- overlap：建造視窗的「疊放」開著（Window.build）；只在這一種能疊、伺服器沒關掉時記下
+-- overlap：建造視窗的「同格放置」（true）或「放到檯面上」（2）；只在這一種能放、伺服器沒關掉時記下（規劃藍圖兩種都記，
+-- 使用者 2026-12-03 選藍圖也支援放到檯面上）
 function Cursor.new(player, entry, d, overlap)
     local o = base(player)
     o.name, o.entry = entry.name, entry
     local P = B.Place
-    o.overlap = overlap == true and P.OVERLAP[entry.kind] == true and P.maxPerSquare() > 1 or nil
+    if (overlap == true or overlap == 2) and P.OVERLAP[entry.kind] == true and P.maxPerSquare() > 1 then
+        o.overlap = overlap
+    end
     o.offsBy = {}
     o.states = Turn.states(entry) -- 按旋轉鍵輪流的朝向與邊（格邊種類四條邊，Turn）
     o:setState(Cursor.pickState(entry, o.states, d))
     -- 欄位不能叫 mirror：實例查不到欄位時會拿到 Cursor.mirror 這個函式，判斷永遠成立（roof1 實踩）
     o.mirrorName = o.states.n == 1 and Cursor.mirror(entry) or nil
-    o.canDrag = DRAG[entry.kind] ~= nil and not o.joypad -- 手把只做單格（使用者 10-29、11-01 裁定）
+    -- 草與野花照地板鋪一片（使用者 2026-12-03 計畫頁）。不加進 DRAG：Recipes.dragMode 讀同一張表，盆栽這類能搬的植物照舊一次一個
+    o.dragMode = DRAG[entry.kind] or (B.Rules.isGrass(entry.kind, entry.spr:getProperties()) and "fill") or nil
+    o.canDrag = o.dragMode ~= nil and not o.joypad -- 手把只做單格（使用者 10-29、11-01 裁定）
         and (entry.kind ~= "dig" or entry.name == Entry.DIG_CELL or entry.name == Entry.DIG_FILL)
     -- 屋頂預設蓋在上一層：站在下面那層往上蓋。能換層的種類（layerable）都能用 PgUp／PgDn、手把 X 切換（isValid 照它換算）
     o.up = entry.kind == "roof"
@@ -463,12 +470,25 @@ function Cursor:getSprite()
     return self.sprName
 end
 
--- 翻譯寫的是預設鍵名 PgUp／PgDn；玩家改過換層鍵（Window.initBinds 登記）時換成實際的鍵名，沒綁寫「-」
+-- 翻譯寫的是預設鍵名 PgUp／PgDn；玩家改過換層鍵（Window.initBinds 登記）時換成實際的鍵名（含修飾鍵與替代鍵），沒綁寫「-」
 function Cursor.keyText(s)
-    local core = getCore()
-    local up, down = core:getKey("MinidoracatBuilder_LayerUp"), core:getKey("MinidoracatBuilder_LayerDown")
-    if up ~= Keyboard.KEY_PRIOR then s = (s:gsub("PgUp", up > 0 and getKeyName(up) or "-")) end
-    if down ~= Keyboard.KEY_NEXT then s = (s:gsub("PgDn", down > 0 and getKeyName(down) or "-")) end
+    local core = getCore and getCore()
+    local up = core and core.getKey and core:getKey("MinidoracatBuilder_LayerUp") or 0
+    local down = core and core.getKey and core:getKey("MinidoracatBuilder_LayerDown") or 0
+    local upTxt = Keys.text("MinidoracatBuilder_LayerUp")
+    local downTxt = Keys.text("MinidoracatBuilder_LayerDown")
+    local defUp = Keyboard and Keyboard.KEY_PRIOR
+    local defDown = Keyboard and Keyboard.KEY_NEXT
+    local defUpName = defUp and getKeyName and getKeyName(defUp) or nil
+    local defDownName = defDown and getKeyName and getKeyName(defDown) or nil
+    if up ~= defUp or upTxt ~= defUpName then
+        local rep = upTxt or "-"
+        s = (s:gsub("PgUp", function() return rep end))
+    end
+    if down ~= defDown or downTxt ~= defDownName then
+        local rep = downTxt or "-"
+        s = (s:gsub("PgDn", function() return rep end))
+    end
     return s
 end
 
@@ -726,7 +746,7 @@ function Cursor:anchors(ax, ay, az, ex, ey)
     ey = math.max(ay - SIDE_MAX, math.min(ay + SIDE_MAX, ey))
     local list
     if ax ~= ex and ay ~= ey then
-        self.mode, self.shapeW, self.shapeH = DRAG[self.entry.kind], math.abs(ex - ax) + 1, math.abs(ey - ay) + 1
+        self.mode, self.shapeW, self.shapeH = self.dragMode or DRAG[self.entry.kind], math.abs(ex - ax) + 1, math.abs(ey - ay) + 1
         list = Cursor.shape(ax, ay, az, ex, ey, self.mode, DRAW_MAX)
     else
         list = Cursor.line(ax, ay, az, ex, ey, DRAW_MAX)
@@ -1027,12 +1047,14 @@ function Cursor:texts()
     local batches = self.perBatch and math.ceil(ok / self.perBatch) or 1
     self.batch = batches > 1 and getText("IGUI_MBLD_Batches" .. verb, tostring(batches),
         tostring(self.perBatch)) or nil
-    local level = n == 1 and ok == 1 and stackLevel(res[1])
+    -- 放到檯面上開著時只寫「放到檯面上：開著」：墊高不是疊第幾層，也不吃同格件數上限（Place.check 模式 2）
+    local level = n == 1 and ok == 1 and self.overlap ~= 2 and stackLevel(res[1])
     local over, max = nil, nil
-    if n == 1 and ok == 1 then over, max = overlapLevel(res[1]) end
+    if n == 1 and ok == 1 and self.overlap ~= 2 then over, max = overlapLevel(res[1]) end
     self.stack = level and getText("IGUI_MBLD_StackLevel", tostring(level))
         or over and getText("IGUI_MBLD_OverlapLevel", tostring(over), tostring(max))
-        or self.overlap and getText("IGUI_MBLD_OverlapOn") or nil -- 疊放鍵切換時看得出開著；關掉就不寫
+        or self.overlap == 2 and getText("IGUI_MBLD_OnTopOn")
+        or self.overlap and getText("IGUI_MBLD_OverlapOn") or nil -- 切換時看得出開著；關掉就不寫
     self.swap = self:swapText()
     -- 身上和地上不夠、要用旁邊箱子裡的：放之前說會拿哪些（伺服器照同一個順序扣）。建造作弊不扣，不寫
     local boxes = ok > 0 and self.work and not self.S.cheat and Materials.fromBoxes(self.S, self.work)

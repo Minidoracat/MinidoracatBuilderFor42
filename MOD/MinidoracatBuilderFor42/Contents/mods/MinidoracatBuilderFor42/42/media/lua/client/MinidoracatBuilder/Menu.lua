@@ -328,7 +328,8 @@ local function addFillAll(context, player, sq)
 end
 
 -- 拆除：一件直接列「拆除：名稱」，好幾件時展開成子選單、每件寫名稱（不歸本工具拆的排在後面、變灰）。
--- 有本 MOD 蓋的東西時另加「拆除一區...」（手把不開：長方形游標只用滑鼠）與能原地換的「換成...」。挑圖塊：一律子選單。
+-- 「拆除一區...」（手把不開：長方形游標只用滑鼠）點到格子或東西就列：區域裡原版的東西也能拆（原版拆解、大鎚）。
+-- 能原地換的加「換成...」。挑圖塊：一律子選單。
 -- 點到格子就加「這裡算室內嗎？」（Indoor.open，空地上也列：自建房子不算室內時從這裡查、補封頂）
 function Menu.fill(playerNum, context, worldobjects, test)
     local player = getSpecificPlayer(playerNum)
@@ -346,14 +347,21 @@ function Menu.fill(playerNum, context, worldobjects, test)
         context:addOption(getText("IGUI_MBLD_Menu_Indoor"), playerNum, MinidoracatBuilder.Indoor.open, isq)
         addFillAll(context, player, isq)
     end
-    if n == 0 and #tiles == 0 then return end
+    local B = MinidoracatBuilder
+    local Cursor = B.Cursor
+    local canArea = (n > 0 or isq) and getJoypadData(playerNum) == nil and Cursor and Cursor.startArea
+    if n == 0 and #tiles == 0 and not canArea then return end
     local left, lines = unbuildLeft(player), {}
     if left > 0 then lines[1] = getText("IGUI_MBLD_Menu_CancelsUnbuild", tostring(left)) end
     -- 拆除也清佇列、作廢建造請求（Client.dismantleMany）：圖塊排隊中的與配方拖的一排還沒蓋的格子一起停，先說
-    local B = MinidoracatBuilder
-    local rows = B.Cursor and B.Cursor.cancels(player) or 0
+    local rows = Cursor and Cursor.cancels(player) or 0
     if rows > 0 then lines[#lines + 1] = getText(rows == 1 and "IGUI_MBLD_ReplaceOne" or "IGUI_MBLD_Replace", tostring(rows)) end
     local cancel = #lines > 0 and table.concat(lines, " <LINE> ") or nil
+    local function addArea()
+        local opt = context:addOption(getText("IGUI_MBLD_Menu_Area"), playerNum, Area.start)
+        if cancel then tip(opt, cancel) end
+    end
+    if n == 0 and #tiles == 0 then return addArea() end
     local cancels = cancel and (" <LINE> " .. cancel) or ""
     local label = getText("IGUI_MBLD_Menu_Dismantle")
     local into = context
@@ -367,11 +375,7 @@ function Menu.fill(playerNum, context, worldobjects, test)
     end
     for _, t in ipairs(targets) do addOne(into, named(t), player, t, cancels) end
     for _, t in ipairs(others) do addOther(into, named(t), t) end
-    local Cursor = MinidoracatBuilder.Cursor
-    if n > 0 and getJoypadData(playerNum) == nil and Cursor and Cursor.startArea then
-        local opt = context:addOption(getText("IGUI_MBLD_Menu_Area"), playerNum, Area.start)
-        if cancel then tip(opt, cancel) end
-    end
+    if canArea then addArea() end
     local swaps = {}
     for _, t in ipairs(targets) do
         if swappable(t) then swaps[#swaps + 1] = t end

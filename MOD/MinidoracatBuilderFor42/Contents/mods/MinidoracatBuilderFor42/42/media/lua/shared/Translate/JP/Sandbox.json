@@ -19,7 +19,7 @@
     "Sandbox_MinidoracatBuilder_MaxCellsPerDrag": "一度に扱える最大数",
     "Sandbox_MinidoracatBuilder_MaxCellsPerDrag_tooltip": "1〜64。1 回の建築または取り壊しリクエストで扱える最大数です。これより多くドラッグすると何回かに分けて順に建築し、「直前の建築を取消」も分けて取り壊します。範囲の取り壊しは、これまでどおり一度にこの数までです。",
     "Sandbox_MinidoracatBuilder_MaxPerSquare": "1 タイルに置ける最大数",
-    "Sandbox_MinidoracatBuilder_MaxPerSquare_tooltip": "1〜5。「重ね置き」がオンのとき、1 タイルに置ける、通行をふさぐ物とコンテナの最大数です。バニラの木箱を 3 つ積んだ場合も 3 です。1 にすると重ね置きはできません。\nこれから建てるものだけに適用され、建築済みのものはそのままです。",
+    "Sandbox_MinidoracatBuilder_MaxPerSquare_tooltip": "1〜5。「同タイル配置」または「台の上に置く」がオンのとき、1 タイルに置ける通行をふさぐ物とコンテナの最大数です。バニラの木箱を 3 つ積んだ場合も 3 です。1 にするとどちらも使えません。\nこれから建てるものだけに適用され、建築済みのものはそのままです。",
     "Sandbox_MinidoracatBuilder_CostMultiplier": "材料コスト倍率",
     "Sandbox_MinidoracatBuilder_CostMultiplier_tooltip": "0〜10。すべての材料の数にこの倍率を掛け、端数は切り上げます。0 なら材料は不要ですが、道具は必要です。自身の素材の種類に応じて材料に解体されるオブジェクト（ほとんどの家具）、カーテン、電球、草と野花、拾えるフロアタイルやカーペットの木の下地は 1 を下回らないため、解体で支払った以上の材料が戻ることはありません。土・草・砂利・砂・粘土の床は 1 未満でも丸ごと 1 袋消費し、解体しても戻りません。ガレージドア以外のドアは 1 枚につき最低でもドアヒンジ 2 個とドアノブ 1 個がかかります。水面には材料が一切かかりません。建築チートをオンにしている管理者は材料を支払いません。",
     "Sandbox_MinidoracatBuilder_RequireSkill": "バニラのスキルレベルが必要",

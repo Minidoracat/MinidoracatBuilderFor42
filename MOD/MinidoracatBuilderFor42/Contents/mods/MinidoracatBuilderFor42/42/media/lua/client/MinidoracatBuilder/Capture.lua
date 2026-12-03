@@ -150,7 +150,14 @@ function Capture.square(res, sq, z0)
             else
                 local n, deck = res.n, platform(res, name, sq)
                 Capture.tile(res, name, x, y, z, z0)
-                if deck and res.n > n then res.pieces[res.n].deck = deck end
+                if res.n > n then
+                    local piece = res.pieces[res.n]
+                    if deck then piece.deck = deck end
+                    if Place.onTable(sq, o) then
+                        local entry = Entry.resolve(piece.id)
+                        if entry and Place.topApplies(entry.kind, entry.spr) then piece.o = 2 end
+                    end
+                end
             end
             local att = o:getAttachedAnimSprite()
             for j = 0, att and att:size() - 1 or -1 do
@@ -227,7 +234,7 @@ function Capture.build(job, name, ...)
                 over = over + 1
             else
                 local it = Plan.item(plan, p.id, PlanFile.source(p.id))
-                local ok, why = Plan.add(plan, p.x - job.x1, p.y - job.y1, dz - base, p.d, 0, it, p.w)
+                local ok, why = Plan.add(plan, p.x - job.x1, p.y - job.y1, dz - base, p.d, p.o or 0, it, p.w)
                 if ok then
                     if p.w and p.w > maxW then wide = wide + 1 end
                 elseif why == "TOO_WIDE" or why == "TOO_HIGH" or why == "RANGE" then

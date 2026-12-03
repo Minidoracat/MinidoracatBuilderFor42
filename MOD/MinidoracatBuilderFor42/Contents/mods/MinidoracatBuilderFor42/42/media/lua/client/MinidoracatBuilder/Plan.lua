@@ -96,10 +96,10 @@ local function dec(t, v)
     t[v] = c > 0 and c or nil
 end
 
--- 同一格裡「項目、朝向、疊放」各有幾片（plan._kinds[格子鍵][kind]）：same() 先查這張，沒有就不必逐片掃。
--- 別人給的碼或檔可以把 4,096 個不同項目疊在同一格，逐片掃是 840 萬次比對（實機解碼 1.2 秒）
+-- 同一格裡「項目、朝向、模式（o：0 一般、1 同格放置、2 放到檯面上）」各有幾片（plan._kinds[格子鍵][kind]）：same() 先查這張，
+-- 沒有就不必逐片掃。別人給的碼或檔可以把 4,096 個不同項目疊在同一格，逐片掃是 840 萬次比對（實機解碼 1.2 秒）
 local function kind(it, d, o)
-    return (it * 16 + d) * 2 + o
+    return (it * 16 + d) * 3 + o
 end
 
 local function place(plan, p)

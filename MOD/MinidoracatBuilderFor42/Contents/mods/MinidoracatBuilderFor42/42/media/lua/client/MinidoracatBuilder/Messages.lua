@@ -34,7 +34,7 @@ Messages.CODES = { OFF = true, NOT_ALLOWED = true, STATE = true, STALE = true, R
     NO_UPPER = true, STAND_OUTSIDE = true, DOOR_WIDE = true, COVER = true, DARK = true, DIG_BD = true, DIG_LEVEL = true,
     DIG_ROOM = true, DIG_EDGE = true, DIG_FULL = true, DIG_CLEAR = true, DIG_DONE = true, DIG_ENTRY = true, DIG_STAND = true,
     DIG_PATCH = true, DIG_HUNG = true, DIG_SHUT = true, FILL_NONE = true, FILL_CLEAR = true, FILL_CUT = true, PART_UNLOADED = true,
-    FILL_DENIED = true, FILL_STAND = true, ADMIN_ONLY = true }
+    FILL_DENIED = true, FILL_STAND = true, ADMIN_ONLY = true, SURFACE_TAKEN = true, NO_SURFACE = true }
 
 -- 耗材鍵（Cost 的 uses）→ 名稱：tag:base:concrete 照標籤收（黏土漿、混凝土的桶子都算），寫通稱；其他是 fullType
 function Messages.useName(key)
@@ -64,11 +64,13 @@ function Messages.items(need)
     return table.concat(parts, getText("IGUI_MBLD_ListSep"))
 end
 
--- tools＝ItemTag 欄位名陣列（Cost 的 tools，例 HAMMER）→ 名稱。沒有翻譯的照原名。
+-- tools＝ItemTag 欄位名陣列（Cost 的 tools，例 HAMMER）→ 名稱。沒有翻譯的退回物品顯示名稱或原名。
+local TOOL_ITEM = { SAW = "Base.Saw", SLEDGEHAMMER = "Base.Sledgehammer" }
 function Messages.tools(tools)
     local parts = {}
     for i, tag in ipairs(tools or {}) do
-        parts[i] = getTextOrNull("IGUI_MBLD_Tool_" .. tag) or tag
+        parts[i] = getTextOrNull("IGUI_MBLD_Tool_" .. tag)
+            or (TOOL_ITEM[tag] and getItemName(TOOL_ITEM[tag])) or tag
     end
     return table.concat(parts, getText("IGUI_MBLD_ListSep"))
 end
@@ -117,7 +119,8 @@ end
 Messages.UNBUILD_CODES = { OFF = true, NOT_ALLOWED = true, STATE = true, BAD_REQUEST = true, NO_INTENT = true,
     TOO_FAR = true, UNREACHABLE = true, NOT_LOADED = true, GONE = true, NOT_OURS = true, SAFEHOUSE = true,
     PERM_DENIED = true, NOT_EMPTY = true, ATTACHED = true, FLOOR_IN_USE = true, STAIRS_TOP = true, OCCUPIED = true,
-    NO_TOOL = true, INTERNAL = true, NO_ROOM = true, SCRAP = true, LAST_STAIR = true }
+    NO_TOOL = true, INTERNAL = true, NO_ROOM = true, SCRAP = true, LAST_STAIR = true,
+    CHANGED = true, SMASH_OFF = true, SMASH_SAFEHOUSE = true, AGAIN = true }
 
 function Messages.unbuildRefusal(code, ...)
     local extra = ...

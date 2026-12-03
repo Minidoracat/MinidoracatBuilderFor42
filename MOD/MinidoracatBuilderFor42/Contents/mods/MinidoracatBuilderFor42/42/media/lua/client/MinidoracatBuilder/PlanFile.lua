@@ -3,7 +3,9 @@
 --
 -- 檔案格式（欄位用 Tab 分隔，圖塊名可能帶空白；i 行全在 p 行前面；沒有 END＝不完整，不用；END 之後不讀）：
 --   MBLDPLAN 1 / name 顯示名稱 / size 寬 深 層數 / count 片數 / pos x y z（選填）/
---   i 編號 片數 MOD-ID 工作坊編號 MOD版本 MOD名稱 項目ID（沒有的寫 -）/ p x y z 朝向 疊放 項目編號 [寬度] / END
+--   i 編號 片數 MOD-ID 工作坊編號 MOD版本 MOD名稱 項目ID（沒有的寫 -）/ p x y z 朝向 模式 項目編號 [寬度] / END
+-- 模式：0 一般、1 同格放置、2 放到檯面上（2026-12-03 起）。有放到檯面上的片才寫版本 2，舊版讀到回 VERSION（請玩家更新）；
+-- 沒有的照寫 1，和舊版一字不差。讀的時候 1、2 都收，模式都收 0..2。
 -- 寬度只有車庫門有（2..64，一扇門＝一片），其他片不寫這一欄；沒有這一欄的舊檔照讀。
 -- 片的座標相對包圍盒的角（0 起算），pos 是那個角在世界上的位置。
 -- 別人給的檔與分享碼一律當不可信：逐行檢查型別、範圍、項目編號、片數；任何一行不對整張拒收，回原因碼與行號，
@@ -112,10 +114,13 @@ function PlanFile.encode(plan)
         put("i\t" .. k .. "\t" .. item.n .. "\t" .. dash(item.mod) .. "\t" .. ws .. "\t" .. dash(item.version)
             .. "\t" .. dash(item.modName) .. "\t" .. clean(item.id))
     end
+    local top = false
     Plan.each(plan, function(p)
         put("p\t" .. (p.x - x0) .. "\t" .. (p.y - y0) .. "\t" .. (p.z - z0) .. "\t" .. p.d .. "\t" .. p.o .. "\t" .. map[p.it]
             .. (p.w and ("\t" .. p.w) or ""))
+        top = top or p.o == 2
     end)
+    if top then out[1] = MAGIC .. "\t2" end
     put("END")
     return table.concat(out, "\n") .. "\n"
 end
@@ -142,7 +147,7 @@ local function parse(nextLine, headOnly)
     if not row() then return stop() end
     if f[1] ~= MAGIC or n ~= 2 then return nil, "FORMAT", ln end
     if line == TOMB then return nil, "DELETED", ln end
-    if f[2] ~= "1" then return nil, "VERSION", ln end
+    if f[2] ~= "1" and f[2] ~= "2" then return nil, "VERSION", ln end
 
     if not row() then return stop() end
     if f[1] ~= "name" or n ~= 2 then return nil, "FORMAT", ln end
@@ -234,7 +239,7 @@ local function parse(nextLine, headOnly)
         if not z then return nil, why, ln end
         d, why = num(f[5], 0, 5)
         if not d then return nil, why, ln end
-        o, why = num(f[6], 0, 1)
+        o, why = num(f[6], 0, 2)
         if not o then return nil, why, ln end
         it, why = num(f[7], 1, #items)
         if not it then return nil, why == "RANGE" and "ITEM" or why, ln end
@@ -322,10 +327,12 @@ PlanFile.SHARE_MAX = 60000
 --   S MOD-ID,工作坊編號,版本,MOD名稱：後面的 T 段都來自這個 MOD；第一個 S 之前的 T 段是原版的。
 --   T 前綴[,數字…]：每個數字是一個項目，ID＝前綴_數字（數字照原樣，前面的 0 也留著）；沒有數字時 ID＝前綴本身（配方）。
 --     項目編號照出現的順序，不寫出來。
---   G 一個項目的片，照項目編號一段一個、不寫編號。裡面一到多組，逗號分開；一組＝1 個字的（朝向×2＋疊放）×4＋層，
+--   G 一個項目的片，照項目編號一段一個、不寫編號。裡面一到多組，逗號分開；一組＝1 個字的（朝向×2＋同格放置）×4＋層，
 --     後面接格子：xy＝一格、=xy寬高＝長方形（寬與高各減 1）、-xy寬＝帶寬度的一片（車庫門，寬減 1）。
 --   G 段裡的數值都是一個字：0-9 A-Z a-z + /＝0..63（所以邊長上限 64、層數上限 4 寫死在格式裡）。
--- 發布後玩家手上的分享碼要一直收得下：要改格式就換 MBLD3，MBLD2 的解碼留著。
+-- 發布後玩家手上的分享碼要一直收得下：要改格式就換版本號，舊版本的解碼留著。
+-- MBLD3＝MBLD2 加上放到檯面上的組（組頭前一個「!」，組頭照同格放置位元 0 編）；只在有這種片時寫 MBLD3，
+-- 舊版讀到回 VERSION（請玩家更新）。解碼兩種都收。
 -- 字串欄位：英數與 - / ( ) 照寫，_ 寫成 .，空白寫成 +，其他（含冒號＝=3A）寫成 =XX（字碼 < 256）或 =uXXXX（Kahlua 的 UTF-16 字）。
 --   照寫的冒號不收（發布後解碼只能放寬、不能收緊）；英數與 - / ( ) 寫成 =XX 照收，以後編碼可以多跳脫幾種字。
 --   S 的 MOD-ID、版本、MOD 名稱與 T 的前綴還原後最多 128 字、不能有控制字元，不合的整張拒收
@@ -515,12 +522,15 @@ function PlanFile.share(plan, ...)
     end)
     local groups = {}
     for it = 1, n do groups[it] = {} end
+    local top = false
     for k = 0, 4095 do
         local b = bucket[k]
         if b then
             for _, p in ipairs(b) do
                 local gi = groups[newOf[map[p.it]]]
-                local h = (p.d * 2 + p.o) * 4 + p.z - z0
+                -- 組頭一個字裝朝向、同格放置、樓層（0..47）；放到檯面上的組另外放在 64 起（組頭前加「!」，見下面）
+                local h = (p.d * 2 + (p.o == 1 and 1 or 0)) * 4 + p.z - z0 + (p.o == 2 and 64 or 0)
+                top = top or p.o == 2
                 local g = gi[h]
                 if not g then
                     g = { cells = {}, set = {}, wide = {} }
@@ -537,12 +547,16 @@ function PlanFile.share(plan, ...)
     end
     for it = 1, n do
         local parts = {}
-        for h = 0, 47 do
+        for h = 0, 111 do
             local g = groups[it][h]
-            if g then parts[#parts + 1] = c64(h) .. rects(g.cells, g.set) .. table.concat(g.wide) end
+            if g then
+                -- 放到檯面上的組：組頭前加「!」（A64 與分隔字以外的字）
+                parts[#parts + 1] = (h >= 64 and "!" .. c64(h - 64) or c64(h)) .. rects(g.cells, g.set) .. table.concat(g.wide)
+            end
         end
         put("G" .. table.concat(parts, ","))
     end
+    if top then out[1] = "MBLD3" end
     local body = table.concat(out, ";") .. ";"
     return body .. "K" .. checksum(body)
 end
@@ -554,7 +568,7 @@ function PlanFile.unshare(code)
     if #code > MAX_SHARE then return nil, "TOO_BIG", 0 end
     local recs, nr = split(code, ";")
     if recs[1]:sub(1, 4) ~= "MBLD" then return nil, "FORMAT", 1 end
-    if recs[1] ~= "MBLD2" then return nil, "VERSION", 1 end
+    if recs[1] ~= "MBLD2" and recs[1] ~= "MBLD3" then return nil, "VERSION", 1 end
     local last = recs[nr]
     if nr < 4 or last:sub(1, 1) ~= "K" then return nil, "NO_END", nr end
     local sum = num(last:sub(2), 0, 9999990)
@@ -619,12 +633,19 @@ function PlanFile.unshare(code)
         local gs, ng = split(rec:sub(2), ",")
         for gi = 1, ng do
             local s = gs[gi]
+            local top = s:sub(1, 1) == "!" -- 放到檯面上的組（PlanFile.share）
+            if top then s = s:sub(2) end
             local len = #s
             if len < 3 then return nil, "FORMAT", r end -- 至少 1 個字的組頭加一格
             local h = D64[s:byte(1)]
             if not h then return nil, "FORMAT", r end -- 48 以上拆出來的朝向超出 0..5，parse 回 RANGE
             local z = h % 4
-            local g = { it = it, d = math.floor(h / 8), o = math.floor(h / 4) % 2, z = z }
+            local o = math.floor(h / 4) % 2
+            if top then
+                if o ~= 0 then return nil, "FORMAT", r end -- 「!」組頭不帶同格放置的位元
+                o = 2
+            end
+            local g = { it = it, d = math.floor(h / 8), o = o, z = z }
             if z > mz then mz = z end
             local i = 2
             while i <= len do

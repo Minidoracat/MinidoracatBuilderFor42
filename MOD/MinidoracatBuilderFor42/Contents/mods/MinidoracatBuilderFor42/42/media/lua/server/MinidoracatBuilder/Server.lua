@@ -29,7 +29,9 @@ local INTENT_TTL_MS = 180000          -- 收下後要先走過去（INTENT_REACH
 local RATE_WINDOW_MS, RATE_MAX = 5000, 20 -- 照 VehicleManager 的 intent 限流；改了要和 client/Client.lua 的 Client.RATE_WINDOW_MS、Client.RATE_MAX 一起改（harness 釘住兩邊一致）
 local WAKE_MS = 3000                  -- 剛喚醒區域系統的那一帶，第一項至少等這麼久
 local WAKE_SPAN = 24                  -- 喚醒一次涵蓋周圍 7×7 chunk，約 ±24 格
-local OVERLAP = { overlap = true }    -- 疊放的請求交給 Check.item 的 opts（只讀；沒有 preview，照伺服器的路走）
+local OVERLAP = { overlap = true }    -- 同格放置的請求交給 Check.item 的 opts（只讀；沒有 preview，照伺服器的路走）
+local ONTOP = { overlap = 2 }         -- 放到檯面上，同上
+local ONTOP_NEED = { overlap = 2, needTop = true } -- 照圖蓋的檯面片（請求帶 t）：沒墊上就不落回地上
 -- Kahlua 沒有弱表：表裡的 player 物件靠新請求取代，過期的在下一次有人送請求時清掉（sweep）。
 Server.intents = {}
 local rate, woken, quietUntil, ledgerUntil, basementUntil, gapsUntil, gapWoken = {}, {}, {}, {}, {}, {}, {}
@@ -148,7 +150,8 @@ end
 
 -- 客戶端請求：{ n = nonce, e = 項目 ID, c = { x1, y1, z1, d1, x2, ... }（各項原點與朝向，攤平）, v = Entry.digest() }
 -- 朝向 d：0＝項目本身那一面、1..4＝N、E、S、W、5＝配對面（Entry.face）；每格各帶一個（牆拉長方形圍一圈時四邊不同）。
--- o = true（選填）：疊放模式（Check.item 的 opts.overlap）；能不能疊、每格幾件在 complete 時照沙盒重算，這裡只記下。
+-- o = true 或 2（選填）：同格放置或放到檯面上（Check.item 的 opts.overlap）；能不能放、每格幾件在 complete 時照沙盒重算，這裡只記下。
+-- t = true（選填，配 o = 2）：照圖蓋的檯面片，一定要墊在檯面上（Check.item 的 opts.needTop）。
 -- w（車庫門才有、也一定要有）：拖一排的寬度（格數），只能一個錨點（整扇門一個動作，要嘛全蓋要嘛不蓋）；範圍在 Check.item 驗。
 -- 收下回 true；被拒回 false（原因已推給玩家）；洗包回 nil。
 function Server.intent(player, args)
@@ -197,7 +200,8 @@ function Server.intent(player, args)
         if not Entry.face(entry, a[4]) then return Server.refuse(player, n, 0, "BAD_FACE", { x = a[1], y = a[2], z = a[3] }) end
     end
     Server.intents[k] = { player = player, n = n, e = entry.name, c = anchors, done = {}, left = #anchors,
-        exp = now() + INTENT_TTL_MS, wake = wake(anchors[1][1], anchors[1][2]), o = args.o == true or nil }
+        exp = now() + INTENT_TTL_MS, wake = wake(anchors[1][1], anchors[1][2]),
+        o = (args.o == true or args.o == 2) and args.o or nil, t = args.o == 2 and args.t == true or nil }
     -- 收下才回 accepted，客戶端收到才排動作：請求與動作走不同通道，動作不能比請求先到
     Server.send(player, "accepted", { n = n })
     return true
@@ -472,7 +476,8 @@ function Server.complete(player, n, i)
     if why then return Server.refuse(player, n, i, why) end
     -- 目錄重算、距離、補格子、安全屋、可放置（和客戶端預覽同一份）
     local a = it.c[i]
-    local code, extra, info = Check.item(player, it.e, a[4], a, it.o and OVERLAP or nil)
+    local code, extra, info = Check.item(player, it.e, a[4], a,
+        it.o == 2 and (it.t and ONTOP_NEED or ONTOP) or it.o and OVERLAP or nil)
     if code then return Server.refuse(player, n, i, code, extra) end
     local entry, spr, cells, costs, total = info.entry, info.spr, info.cells, info.costs, info.total
     local rep = info.replace
@@ -609,11 +614,12 @@ function Server.complete(player, n, i)
             MinidoracatBuilder.Circuits.send(player, { auto = "switch", code = "INTERNAL", who = player:getOnlineID() })
         end
     end
-    local over = false -- 照疊放放的（Place.check 的第三個回傳值）：log 記下來，事後查得到哪些是疊上去的
+    local over = false -- 照同格放置或放到檯面上放的（Place.check 的第三個回傳值）：log 記下來（over=1／2），事後查得到
     for _, c in ipairs(cells) do over = over or c.over == true end
     local head = LOG .. (rep and "REPLACE" or "BUILD") .. " user=" .. who(player) .. " id=" .. tostring(player:getOnlineID())
         .. " e=" .. spr:getName() .. (rep and " old=" .. oldSpr:getName() or "") .. " kind=" .. entry.kind
-        .. " at=" .. a[1] .. "," .. a[2] .. "," .. a[3] .. (a[5] and " w=" .. a[5] or "") .. (over and " over=1" or "")
+        .. " at=" .. a[1] .. "," .. a[2] .. "," .. a[3] .. (a[5] and " w=" .. a[5] or "")
+        .. (over and (" over=" .. (it.o == 2 and 2 or 1)) or "")
     local used = plan and costLine(total.uses) or ""
     used = used ~= "" and " uses=" .. used or ""
     if rep then
@@ -646,8 +652,9 @@ local function dismantleRefused(player, n, i, code, ...)
     return false
 end
 
--- 客戶端請求：{ n = nonce, t = { x1, y1, z1, "名稱1", x2, ... }（照拆的順序，攤平；名稱＝那件的 sprite 名稱）}，最多
--- MaxCellsPerDrag 件（和建造同一個上限）。收下回 true；被拒回 false（原因已推給玩家）；洗包回 nil。
+-- 客戶端請求：{ n = nonce, t = { x1, y1, z1, "名稱1", x2, ... }（照拆的順序，攤平；名稱＝那件的 sprite 名稱）,
+-- r = { [i] = "s" | "h" }（選填平行陣列：原版拆解／大鎚，省略為本工具拆）}，最多 MaxCellsPerDrag 件（和建造同一個上限）。
+-- 收下回 true；被拒回 false（原因已推給玩家）；洗包回 nil。
 -- 能不能拆在動作完成時才查（玩家要先走過去，建造作弊不走），這裡只驗格式與大概的距離（和建造請求同一個範圍，Check.inReach）。
 function Server.dismantleIntent(player, args)
     if type(args) ~= "table" then return end
@@ -658,8 +665,10 @@ function Server.dismantleIntent(player, args)
     sweep(now(), Server.unbuilds)
     local why = notAllowed(player)
     if why then return dismantleRefused(player, n, 0, why) end
-    local t = args.t
-    if type(t) ~= "table" then return dismantleRefused(player, n, 0, "BAD_REQUEST") end
+    local t, r = args.t, args.r
+    if type(t) ~= "table" or (r ~= nil and type(r) ~= "table") then
+        return dismantleRefused(player, n, 0, "BAD_REQUEST")
+    end
     local maxItems = setting("MaxCellsPerDrag", 32)
     local list = {}
     for i = 1, maxItems * 4 + 1, 4 do
@@ -671,10 +680,55 @@ function Server.dismantleIntent(player, args)
         if not Check.inReach(player, x, y, z) then
             return dismantleRefused(player, n, 0, "TOO_FAR", { x = x, y = y, z = z })
         end
-        list[#list + 1] = { x, y, z, e }
+        list[#list + 1] = { x, y, z, e, nil }
     end
     if #list == 0 then return dismantleRefused(player, n, 0, "BAD_REQUEST") end
-    -- 期限照一區最多幾件給：清單只列本工具拆的，一區裡夾著的原版拆解伺服器看不到（不經過這裡、不會延長），每件留一份 TTL
+    if r ~= nil then
+        for rk, rv in pairs(r) do
+            local ri = type(rk) == "number" and int(rk, 1, #list) or nil
+            if not ri or (rv ~= "s" and rv ~= "h") then
+                return dismantleRefused(player, n, 0, "BAD_REQUEST")
+            end
+            list[ri][5] = rv
+        end
+    end
+    -- 原版路線收下時就綁定格上那一件（第 6 欄；同格同名的各綁不同件）：輪到時只拆這件，被搬走或換成同款的另一件就不拆。
+    -- 格子載入了卻找不到的記成要回的碼（"GONE"／"CHANGED"），輪到時不照圖名另找（免得拆到之後放回的同款）。
+    -- 只有格子沒載入的留空，輪到時照座標與圖名找
+    local bound = {}
+    for _, a in ipairs(list) do
+        local sq = a[5] and getCell():getGridSquare(a[1], a[2], a[3])
+        if sq then
+            local obj, sameName = Dismantle.findVanilla(sq, a[4], a[5], bound)
+            if obj then
+                bound[obj] = true
+                a[6] = obj
+            else
+                a[6] = sameName and "CHANGED" or "GONE"
+            end
+        end
+    end
+    -- 角落牆第二面（Area.scan 展開；收下時還沒有那張圖）：配給前面同格、兩面都能砸、CornerWestWall 是這張圖的角落牆，
+    -- 每座只配一項（角落牆記在第 7 欄）。第二面先照舊記碼，砸完北面才綁到原版換上的那件（Server.dismantle）
+    local paired = {}
+    for i, a in ipairs(list) do
+        if a[5] == "h" and type(a[6]) == "string" then
+            for j = i - 1, 1, -1 do
+                local b = list[j]
+                local o = b[6]
+                local p = not paired[j] and type(o) ~= "string" and o and b[5] == "h" and b[1] == a[1] and b[2] == a[2]
+                    and b[3] == a[3] and o:getSprite() and o:getSprite():getProperties()
+                if p and p:has("CornerNorthWall") and p:get("CornerWestWall") == a[4] then
+                    local n, w = Dismantle.cornerSides(o)
+                    if n and w then
+                        paired[j] = true
+                        b[7] = i
+                        break
+                    end
+                end
+            end
+        end
+    end
     local ttl = INTENT_TTL_MS * maxItems
     Server.unbuilds[k] = { player = player, n = n, list = list, done = {}, left = #list, ttl = ttl, exp = now() + ttl }
     Server.send(player, "dismantleAccepted", { n = n })
@@ -694,12 +748,26 @@ local function unbuildFor(player, n, i)
     return it
 end
 
--- 拆除動作的施工時間：和蓋同一種類一樣（Entry.duration）。找不到請求或那一件回 1，讓它馬上進 complete()（被拒或跳過）。
+-- 拆除動作的施工時間：本工具照同一種類（Entry.duration）；原版拆解新建原版動作讀 getDuration()；大鎚只看角色。
+-- 找不到請求或那一件回 1（大鎚沒綁的件照角色算：沒載入的格）
 function Server.dismantleDuration(player, n, i)
     local it = unbuildFor(player, n, i)
     if not it or player:isTimedActionInstant() then return 1 end
     local a = it.list[i]
     local sq = getCell():getGridSquare(a[1], a[2], a[3])
+    -- 原版路線收下時就不在（含還沒綁的角落牆第二面），或綁的那件已經不在：輪到時回碼，不必空等一段
+    if a[5] and (type(a[6]) == "string" or (a[6] and not (sq and sq:getObjects():contains(a[6])))) then return 1 end
+    if a[5] == "h" then
+        -- 原版大鎚的時間只看角色（ISDestroyStuffAction:getDuration）
+        local ok, ticks = pcall(ISDestroyStuffAction.getDuration, { character = player })
+        return (ok and type(ticks) == "number" and ticks >= 1) and ticks or 1
+    end
+    if a[5] then
+        local obj = a[6] or (sq and Dismantle.findVanilla(sq, a[4], a[5]))
+        if not obj then return 1 end
+        local ok, ticks = pcall(function() return ISMoveablesAction:new(player, sq, "scrap", nil, obj, nil, nil, nil):getDuration() end)
+        return (ok and type(ticks) == "number" and ticks >= 1) and ticks or 1
+    end
     local obj, kind
     if sq then obj, kind = Dismantle.find(sq, a[4]) end -- 兩個回傳值都要：不寫成 sq and f()
     if not obj then
@@ -769,6 +837,112 @@ local function unbuildOne(player, x, y, z, name)
     return nil, nil, refund, kind, #plan.remove
 end
 
+-- 原版動作由伺服器查過後才做：不歸本工具拆的物件逐件把關（載入、路線相符、距離與可及性、安全屋權限、原版條件與工具），
+-- 通過後建原版動作呼叫 complete()。由 Server.dismantle 包 pcall 呼叫。
+local function vanillaNearCells(obj, x, y, z)
+    local out = {}
+    if obj.getSpriteGridObjectsIncludingSelf then
+        local grid = obj:getSpriteGridObjectsIncludingSelf(ArrayList.new())
+        for i = 0, (grid and grid:size() or 0) - 1 do
+            local o = grid:get(i)
+            local osq = (o == obj or obj:isConnectedSpriteGridObject(o)) and o:getSquare() or nil
+            if osq then out[#out + 1] = { x = osq:getX(), y = osq:getY(), z = osq:getZ() } end
+        end
+    end
+    if not out[1] then out[1] = { x = x, y = y, z = z } end
+    return out
+end
+
+-- bound：收下時綁定的那一件（dismantleIntent 的第 6 欄）；有就只認它，不在格上、圖或路線變了回 GONE／CHANGED。
+-- 收下時就找不到的是碼字串，照回；nil（沒載入）照座標與圖名找
+local function vanillaOne(player, x, y, z, name, route, bound)
+    local at = { x = x, y = y, z = z }
+    if type(bound) == "string" then return bound, at end
+    local sq = getCell():getGridSquare(x, y, z)
+    if not sq then return "NOT_LOADED", at end
+    local obj, sameName
+    if bound then
+        local spr = sq:getObjects():contains(bound) and bound:getSprite()
+        if not (spr and spr:getName() == name) then return "GONE", at end
+        if Dismantle.vanilla(bound) ~= route then return "CHANGED", at end
+        obj = bound
+    else
+        obj, sameName = Dismantle.findVanilla(sq, name, route)
+        if not obj then return sameName and "CHANGED" or "GONE", at end
+    end
+    -- 安全屋照原版動作會一起移除的每一件查（Dismantle.vanillaGroup），每件所在格與格邊另一側；
+    -- 整組查不全時不動手：原版動作在查到整組之前就會先退料或倒出容器
+    local group, failed = Dismantle.vanillaGroup(obj, route)
+    if failed then
+        print(LOG .. "dismantle vanilla group query failed e=" .. name .. ": " .. failed)
+        return "INTERNAL", at
+    end
+    local isEdge = false
+    for _, o in ipairs(group) do
+        local cells, edge = Dismantle.edgeSquares(o)
+        isEdge = isEdge or (o == obj and edge)
+        for _, c in ipairs(cells) do
+            local sh = Check.safehouse(player, c, false, "dismantle", route == "s" and "MOVE" or "BUILD")
+            if sh then return sh, { x = c.x, y = c.y, z = c.z } end
+        end
+    end
+    local nearCode, nearExtra = Check.near(player, vanillaNearCells(obj, x, y, z), isEdge, false)
+    if nearCode then return nearCode, nearExtra end
+    if route == "s" then
+        local props = ISMoveableSpriteProps and ISMoveableSpriteProps.fromObject(obj)
+        if not props then return "SCRAP", at end
+        local res = props:canScrapObject(player)
+        if not res.canScrap then
+            if res.containerFull then return "NOT_EMPTY", at end
+            if res.haveTool == false or res.haveTool2 == false then
+                return "NO_TOOL", { x = x, y = y, z = z, tools = Dismantle.missingScrapTools(player, props, res) }
+            end
+            return "SCRAP", at
+        end
+        if props.scrapThumpable then
+            if not obj:isObjectNoContainerOrEmpty() then return "NOT_EMPTY", at end
+            local movCheat = (ISMoveableDefinitions and ISMoveableDefinitions.cheat)
+                or (player.isMovablesCheat and player:isMovablesCheat())
+            if not movCheat then
+                local miss = Materials.missingTools(player, { "SAW", "SCREWDRIVER" })
+                if miss then return "NO_TOOL", { x = x, y = y, z = z, tools = miss } end
+            end
+        end
+        local act = ISMoveablesAction:new(player, sq, "scrap", nil, obj, nil, nil, nil)
+        if act:complete() == false then return "PERM_DENIED", at end
+        -- 原版拆解不回報有沒有真的拆（ISMoveablesAction:complete 一律回 true）：物件還在、圖也沒換（一樓地板換成泥土）就是沒拆
+        if sq:getObjects():contains(obj) and obj:getSprite() and obj:getSprite():getName() == name then return "SCRAP", at end
+        return nil, nil, {}, route, 1
+    end
+    if isServer() and getServerOptions and not getServerOptions():getBoolean("AllowDestructionBySledgehammer") then
+        return "SMASH_OFF", at
+    end
+    if getServerOptions and getServerOptions():getBoolean("SledgehammerOnlyInSafehouse") then
+        local role = player.getRole and player:getRole()
+        local priv = role and role:hasCapability(Capability.UseBuildCheat)
+        if not priv then
+            for _, o in ipairs(group) do
+                local safe = SafeHouse.isSafeHouse(o:getSquare(), nil, false)
+                if not (safe and safe:playerAllowed(player)) then return "SMASH_SAFEHOUSE", at end
+            end
+        end
+    end
+    -- 作弊照原版 ISDestroyStuffAction:complete 認的 isBuildCheat（單機的 ISBuildMenu.cheat 原版不認）
+    if not player:isBuildCheat() and not Dismantle.isSledge(player:getPrimaryHandItem()) then
+        return "NO_TOOL", { x = x, y = y, z = z, tools = { "SLEDGEHAMMER" } }
+    end
+    -- 角落牆先砸北面（cornerCounter 1）；地下室北面鄰虛空時改砸西面（0），同原版 ISDestroyCursor 選邊（canDestroyWall_North）。
+    -- 兩面都鄰虛空的 Dismantle.smashable 已經擋掉
+    local corner = nil
+    if obj:getSprite():getProperties():has("CornerNorthWall") then
+        corner = Dismantle.cornerSides(obj) and 1 or 0
+    end
+    local act = ISDestroyStuffAction:new(player, obj, corner)
+    if act:complete() == false then return "TOO_FAR", at end
+    if sq:getObjects():contains(obj) then return "AGAIN", at end
+    return nil, nil, {}, route, 1
+end
+
 -- 回填入口：照拆除拆這一組樓梯（Dismantle.plan 收同方向的三片與平台，平台照 keepLanding 留；removeAll 先把每片正上方的洞補成
 -- 泥土地）。能不能填 Basement.fillPre 查過，不查 Dismantle.check。退料表先讀（同 unbuildOne），每項退 1..v；查不到（建造作弊挖的）
 -- 照拆、不退。出錯往上丟（BasementLedger.fill 還沒動帳本）：同一組有不是本 MOD 的片（plan.foreign），或要拆的片不在這次要填的
@@ -816,6 +990,18 @@ fillDone = function(player, n, i, it, a, cells, plan)
     return true
 end
 
+-- 格上圖名是 name 的物件：{ [obj] = true }
+local function namedOn(x, y, z, name)
+    local sq, set = getCell():getGridSquare(x, y, z), {}
+    local objs = sq and sq:getObjects()
+    for j = 0, (objs and objs:size() or 0) - 1 do
+        local o = objs:get(j)
+        local s = o:getSprite()
+        if s and s:getName() == name then set[o] = true end
+    end
+    return set
+end
+
 -- MinidoracatBuilderDismantleAction:complete()：照這位玩家的拆除請求拆第 i 件。拆好送 dismantled（帶退了什麼）；
 -- 這一件拆不了送 dismantleSkipped、回 true（佇列照走，下一件照拆）；這個人整個不能拆時清掉請求、送 dismantleRefused、回 false。
 function Server.dismantle(player, n, i)
@@ -836,8 +1022,29 @@ function Server.dismantle(player, n, i)
     it.exp = now() + it.ttl
     if it.left <= 0 then Server.unbuilds[k] = nil end
     local a = it.list[i]
-    local x, y, z, name = a[1], a[2], a[3], a[4]
-    local code, extra, refund, kind, parts = unbuildOne(player, x, y, z, name)
+    local x, y, z, name, route, bound = a[1], a[2], a[3], a[4], a[5], a[6]
+    local code, extra, refund, kind, parts
+    if route then
+        -- 配好第二面的角落牆（dismantleIntent 的第 7 欄）：原版砸北面後換上一件西面（ISDestroyStuffAction:complete；
+        -- 同格附著物先移除、新物件的位置由引擎決定，不照 index 認）。砸好時格上新出現、而且只出現一件那張圖，才綁給第二面
+        local nx = a[7] and it.list[a[7]]
+        local before = nx and namedOn(x, y, z, nx[4])
+        local ok
+        ok, code, extra, refund, kind, parts = pcall(vanillaOne, player, x, y, z, name, route, bound)
+        if not ok then
+            print(LOG .. "dismantle vanilla failed e=" .. name .. ": " .. tostring(code))
+            code, extra = "INTERNAL", { x = x, y = y, z = z }
+        elseif not code and before then
+            local after = namedOn(x, y, z, nx[4])
+            local fresh, count = nil, 0
+            for o in pairs(after) do
+                if not before[o] then fresh, count = o, count + 1 end
+            end
+            if count == 1 then nx[6] = fresh end
+        end
+    else
+        code, extra, refund, kind, parts = unbuildOne(player, x, y, z, name)
+    end
     if code == "INTERNAL" then
         -- 移除出錯（引擎例外被吞掉，多片的可能只拆了一部分）：整批停，不再往下拆，留給玩家與管理員看
         Server.unbuilds[k] = nil
@@ -852,8 +1059,13 @@ function Server.dismantle(player, n, i)
         Server.send(player, "dismantleSkipped", args)
         return true
     end
-    print(LOG .. "UNBUILD user=" .. who(player) .. " id=" .. tostring(player:getOnlineID()) .. " e=" .. name
-        .. " kind=" .. kind .. " at=" .. x .. "," .. y .. "," .. z .. " parts=" .. parts .. " refund=" .. costLine(refund))
+    if route then
+        print(LOG .. "UNBUILD VANILLA r=" .. route .. " user=" .. who(player) .. " id=" .. tostring(player:getOnlineID())
+            .. " e=" .. name .. " at=" .. x .. "," .. y .. "," .. z)
+    else
+        print(LOG .. "UNBUILD user=" .. who(player) .. " id=" .. tostring(player:getOnlineID()) .. " e=" .. name
+            .. " kind=" .. kind .. " at=" .. x .. "," .. y .. "," .. z .. " parts=" .. parts .. " refund=" .. costLine(refund))
+    end
     Server.send(player, "dismantled", { n = n, i = i, x = x, y = y, z = z, e = name, refund = refund })
     return true
 end

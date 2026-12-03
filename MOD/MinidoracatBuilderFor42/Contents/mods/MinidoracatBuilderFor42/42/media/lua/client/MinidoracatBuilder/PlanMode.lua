@@ -10,6 +10,7 @@ require "MinidoracatBuilder/PlanFile"
 require "MinidoracatBuilder/PlanStore"
 require "MinidoracatBuilder/Messages"
 require "MinidoracatBuilder/Cursor"
+require "MinidoracatBuilder/Keys"
 require "MinidoracatBuilder/Window" -- 它的按鍵先登記，這裡的接在同一節後面
 
 MinidoracatBuilder = MinidoracatBuilder or {}
@@ -18,6 +19,7 @@ local PM = B.PlanMode or {}
 B.PlanMode = PM
 local Entry, Turn, Plan, PlanFile, PlanStore, Messages, Cursor = B.Entry, B.Turn, B.Plan, B.PlanFile, B.PlanStore,
     B.Messages, B.Cursor
+local Keys = B.Keys
 
 local LOG = "[MinidoracatBuilderFor42] "
 PM.TINT = { r = 0.75, g = 0.6, b = 1 } -- 規劃片的淡紫色（PlanGhost、游標地框共用）
@@ -323,11 +325,16 @@ function hook.layer(c) return S.level - math.floor(c.character:getZ()) end
 
 function hook.tint() return PM.TINT end
 
+-- 片的 o 欄：游標的 overlap（true＝同格放置、2＝放到檯面上）記成 1、2，關著記 0
+local function pieceO(c)
+    return c.overlap == true and 1 or c.overlap == 2 and 2 or 0
+end
+
 -- 第二行換成「規劃中」那一行，按鍵說明換成規劃的；超出上限時寫原因
 function hook.label(c, src)
     if not S.plan then return nil end
     local cells = cursorCells(c)
-    c.planWhy = PM.overflow(S.plan, cells, c.name, c.overlap and 1 or 0)
+    c.planWhy = PM.overflow(S.plan, cells, c.name, pieceO(c))
     local col = c.colors or {}
     local out = { src[1], src[2] }
     if c.planWhy then
@@ -349,7 +356,7 @@ end
 
 function hook.commit(c)
     if S.mode ~= "edit" or not S.plan then return false end
-    local n, why = record(c.name, cursorCells(c), c.overlap and 1 or 0)
+    local n, why = record(c.name, cursorCells(c), pieceO(c))
     if not n then say(whyText(why)) end
     return true
 end
@@ -1821,8 +1828,9 @@ local function buildBar(UI)
     local function newRow() row = {} rows[#rows + 1] = row end
     local function btn(key, fn, ...)
         local opts = (...) or {}
-        row[#row + 1] = UI.Button.new({ title = getText(key), theme = theme, font = font, height = btnH, style = opts.style,
-            active = opts.active, onClick = function() fn() end })
+        local label = getText(key)
+        row[#row + 1] = UI.Button.new({ title = label, theme = theme, font = font, height = btnH, style = opts.style,
+            active = opts.active, tooltip = opts.bind and Keys.tip(label, opts.bind) or nil, onClick = function() fn() end })
     end
     -- 每幀照現況畫的文字（片數、樓層、選了幾片）：寬度照 sample 量
     local function text(sample, fn, ...)
@@ -1843,11 +1851,11 @@ local function buildBar(UI)
         btn("IGUI_MBLD_PlanDraw", function() PM.setTool("draw") end, { active = S.tool == "draw" })
         btn("IGUI_MBLD_PlanSelect", function() PM.setTool("select") end, { active = S.tool == "select" })
         btn("IGUI_MBLD_PlanErase", function() PM.setTool("erase") end, { active = S.tool == "erase" })
-        btn("IGUI_MBLD_PlanUndo", PM.undo)
-        btn("IGUI_MBLD_PlanRedo", PM.redo)
-        btn("IGUI_MBLD_PlanDown", function() PM.setLevel((S.level or 0) - 1) end)
+        btn("IGUI_MBLD_PlanUndo", PM.undo, { bind = PM.BIND_UNDO })
+        btn("IGUI_MBLD_PlanRedo", PM.redo, { bind = PM.BIND_REDO })
+        btn("IGUI_MBLD_PlanDown", function() PM.setLevel((S.level or 0) - 1) end, { bind = "MinidoracatBuilder_LayerDown" })
         text(Messages.floor(-32), function() return Messages.floor(S.level or 0) end)
-        btn("IGUI_MBLD_PlanUp", function() PM.setLevel((S.level or 0) + 1) end)
+        btn("IGUI_MBLD_PlanUp", function() PM.setLevel((S.level or 0) + 1) end, { bind = "MinidoracatBuilder_LayerUp" })
         newRow()
         -- 快到單張上限變色（九成）
         text(getText("IGUI_MBLD_PlanCount", "4,096"), function()
@@ -1857,7 +1865,8 @@ local function buildBar(UI)
             local L = B.PlanLibrary
             if L and L.open then L.open(PM.playerNum or 0) end
         end)
-        btn(S.hidden and "IGUI_MBLD_PlanShow" or "IGUI_MBLD_PlanHide", function() PM.setHidden(not S.hidden) end)
+        btn(S.hidden and "IGUI_MBLD_PlanShow" or "IGUI_MBLD_PlanHide", function() PM.setHidden(not S.hidden) end,
+            { bind = PM.BIND_HIDE })
         btn("UI_Cancel", PM.askCancel)
         btn("IGUI_MBLD_PlanDone", PM.askFinish, { style = "primary" })
         if #S.sel > 0 then
@@ -1866,7 +1875,7 @@ local function buildBar(UI)
             btn("IGUI_MBLD_PlanMove", function() PM.moveSel(false) end)
             btn("IGUI_MBLD_PlanRotate", PM.rotateSel)
             btn("IGUI_MBLD_PlanCopy", function() PM.moveSel(true) end)
-            btn("IGUI_MBLD_PlanDelete", PM.deleteSel, { style = "danger" })
+            btn("IGUI_MBLD_PlanDelete", PM.deleteSel, { style = "danger", bind = PM.BIND_DELETE })
             btn("IGUI_MBLD_PlanSaveSel", PM.askSaveSel)
         end
     else

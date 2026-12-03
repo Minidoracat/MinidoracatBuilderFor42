@@ -34,12 +34,13 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [h3]Other ways to open the window[/h3]
 [list]
 [*] [b]Hotkey[/b]: none by default, so set Open or close the build window under Minidoracat Build Anything in OPTIONS > KEY BINDINGS.
-[*] [b]Placing keys[/b]: the eyedropper, toggle overlap, next recent item and undo last build are on the same page, see Quick pick bar and placing keys.
+[*] [b]Placing keys[/b]: the eyedropper, toggle same-tile placing, toggle on surface, next recent item and undo last build are on the same page, see Quick pick bar and placing keys.
 [*] [b]Hide the toolbar button[/b]: untick Show toolbar button in OPTIONS > MODS > Build Anything, then use the hotkey.
-[*] [b]Window opacity[/b]: Window opacity in OPTIONS > MODS > Build Anything has three steps, 100%, 75% and 50%. Only the background of the Build Anything window fades; text and icons stay the same, and a change applies right away while the window is open.
+[*] [b]Window opacity[/b]: Window opacity (30–100) in OPTIONS > MODS > Build Anything is a slider from 30% to 100% in steps of 5%, 100% by default. Only the background of the Build Anything window fades; text and icons stay the same, and a change applies right away while the window is open. The Build Anything window has the same Opacity slider at the top; changing either one changes both.
 [*] [b]Show roofs on your level while building[/b]: off by default in OPTIONS > MODS > Build Anything. Tick it and, while you hold a Build Anything cursor, eaves and porch roofs on your level stay solid instead of fading out; they fade again when you put the cursor away. Only your own level counts; for the floors above, see Roofs above you below. It changes only your own screen.
 [*] [b]Always show roofs on your level[/b]: off by default on the same page. Tick it and eaves and porch roofs on your level stay solid whether or not you hold a Build Anything tool, and while holding one too. You can bind Toggle: always show roofs on your level under Options, Key Bindings, "Minidoracat Build Anything" (no key by default). While you sleep and in split-screen they fade as usual; it changes only your own screen.
 [*] [b]Roofs above you[/b]: Hidden, See-through or Real roofs on the same page, See-through by default. Inside a building, in a basement or under a player-built structure, the game hides the floors above you. See-through draws their roofs as a faint outline so you can see the building's shape; only roofs are drawn, not the walls and floors upstairs. Real roofs draws them the normal way, solid and lit like the rest of the world: whatever is under them, such as zombies, gets covered, only the few roof squares in front of you stay see-through so you can still see yourself, and antennas and satellite dishes on the roof show up too. Real roofs switches to See-through by itself in a basement, under a structure that isn't enclosed as a room yet, or while you hold another tool's cursor (moving furniture, for example), and draws at most 7 floors up. It works only when one of the two roof options above is on, and follows its timing; both darken at night. Limits are under Known limitations.
+[*] [b]Roof display button[/b]: Roof display at the top of the Build Anything window and the roof helper opens a small window with the three roof options above, so you don't have to go back to the options page. It's the same setting as the options page and saves right away. In split-screen, Always show roofs on your level has no effect.
 [*] [b]First time[/b]: after you enter the game the tiles are cataloged and the window shows Cataloging tiles N%, but you can already search what is done so far.
 [/list]
 === 🧰 The build window
@@ -110,6 +111,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 {{img:03-detail-en.jpg}}
 [list]
 [*] [b]Before you pick anything[/b]: the details show Getting started in four steps: pick a kind on the left, then a tile in the middle; its materials and tools are listed there, press Build; click the ground to place it, or hold and drag to place a row (with a gamepad: move the cursor with the D-pad, A places, LB/RB turn, B cancels); for a whole building, press Plan to draw a blueprint first, then Build from blueprint. Not shown in a narrow window.
+[*] [b]FAQ[/b]: FAQ below Getting started opens a small window with four short answers; Open the full guide opens this guide in Steam, or copies its link to your clipboard when the Steam overlay can't open.
 [*] [b]Source[/b]: Source: mod name (tileset), and a long tileset name wraps instead of being cut off.
 [*] [b]Tile name[/b]: Tile: shows the full tile name, ready to copy when you report a problem or search.
 [*] [b]Footprint[/b]: how many squares it covers and how many facings it has.
@@ -164,7 +166,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]After pressing Build[/b]: the window hides and a ghost appears on the ground.
 [*] [b]Ghost colours[/b]: white can be built; red can't, with a warning on that square; yellow with a swap mark replaces what is there.
 [*] [b]Multi-tile objects[/b]: when blocked, the square causing the problem gets a red frame and the others a grey one.
-[*] [b]The box by the mouse[/b]: shows the name, facing, tile count while dragging, why it can't be built and the key hints; also the level when stacking crates, the piece number when overlapping, and the skill and level you lack.
+[*] [b]The box by the mouse[/b]: shows the name, facing, tile count while dragging, why it can't be built and the key hints; also the level when stacking crates, the piece number on this tile with Same tile on, "On surface: on" with On surface on, and the skill and level you lack.
 [*] [b]Warnings that don't block[/b]: when a window's shape doesn't match the frame on that edge (the wall will show behind it), or a wall or window goes on the exit edge at the top of a ramp (people can't walk up), the box adds a warning line and you can still build. Building walls from build recipes warns too.
 [*] [b]Rotate[/b]: press the Rotate Building key (R by default), which only cycles through the facings that object has; tiles with the same name and one tile per facing rotate too (see Finding things). Stairs switch between the west-going and north-going sets; sloped roofs switch to the mirrored piece. Items you can rotate show a rotate icon at the top left of their tile in the window.
 [*] [b]Turning to all four edges[/b]: walls, fences, door frames, window frames, doors and windows step through the North, East, South and West edge of the tile as you press the rotate key, and the box by the mouse shows the name and which edge. The game only draws walls on the north and west edges of a tile, so East and South really go on the west or north edge of the next tile over, and the ghost is drawn there; a dragged row moves as a whole. When there is no art for the other side, it only switches between this edge and the opposite one.
@@ -215,7 +217,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Building settings have changed[/b]: the admin changed a sandbox option, so reopen the window, and no materials were used.
 [*] [b]When you pay[/b]: the server checks everything before placing and takes the materials only once it is placed, so a failure costs nothing.
 [/list]
-=== 🧰 Replacing in place and overlap
+=== 🧰 Replacing in place, same tile and on surface
 [h3]Replacing in place[/h3]
 [list]
 [*] [b]How[/b]: build another style of the same kind over a floor, wall, fence, solid furniture or similar that you built with Build Anything, and it's replaced in place; no need to dismantle first. Dragging a row or area works too; those tiles turn yellow.
@@ -229,17 +231,28 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Not replaced[/b]: lights, stairs, doors, windows, curtains, floor overlays, multi-tile furniture and anything movable.
 [*] [b]Right-click Build Anything > Replace with...[/b]: opens the build window showing only styles of the same kind that use the same materials and tools; click the filter above the search box to go back to the full catalog.
 [/list]
-[h3]Overlap[/h3]
+[h3]Same tile[/h3]
 [list]
-[*] [b]What it's for[/b]: tile-pack pieces meant to share a tile with another piece, such as a cooktop on a counter, lockers drawn as bottom, middle and top, or clothes on a rack.
-[*] [b]Turning it on[/b]: select furniture, a container or a solid object, press Overlap below the details so it lights up, then press Build; while placing, Shift+O toggles it too. It stays on until you turn it off.
-[*] [b]When on[/b]: you can build on a tile that already holds something, and the box by the mouse shows "Overlap: 2 / 3 on this tile". Nothing is replaced in place.
+[*] [b]What it's for[/b]: tile-pack pieces meant to share a tile with another piece, such as a cooktop drawn at counter height, lockers drawn as bottom, middle and top, or clothes on a rack. Each piece shows at the height it's drawn at and isn't raised onto a table or cabinet; to raise it, use On surface below.
+[*] [b]Turning it on[/b]: select furniture, a container or a solid object, press Same tile below the details so it lights up, then press Build; while placing, Shift+O toggles it too. It stays on until you turn it off.
+[*] [b]When on[/b]: you can build on a tile that already holds something, and the box by the mouse shows "Same tile: 2 / 3 on this tile". Nothing is replaced in place.
 [*] [b]When off[/b]: the usual rules apply: an occupied tile blocks the build, and building over your own piece replaces it.
 [*] [b]Limit[/b]: up to 3 blocking objects and containers per tile; admins can change it (see Sandbox options).
-[*] [b]Tiles you can't overlap on[/b]: no floor, stairs or a stair landing, water, someone standing there, or the same tile already there.
-[*] [b]Still vanilla rules[/b]: small things that sit on tables and crates vanilla lets you stack (see Stacking crates) don't need Overlap; two table-like pieces can't share a tile through Overlap.
+[*] [b]Tiles you can't use[/b]: no floor, stairs or a stair landing, water, someone standing there, or the same tile already there.
+[*] [b]Still vanilla rules[/b]: small things that sit on tables and crates vanilla lets you stack (see Stacking crates) don't need Same tile; two table-like pieces can't share a tile through Same tile.
 [*] [b]Removing the middle piece[/b]: each piece is drawn at its own height, so if you remove the one in the middle, the one above stays where it was.
-[*] [b]Other kinds[/b]: walls, floors, lights and the rest have their own rules for sharing a tile, so the Overlap button is greyed out.
+[*] [b]Other kinds[/b]: walls, floors, lights and the rest have their own rules for sharing a tile, so Same tile and On surface are greyed out.
+[/list]
+[h3]On surface[/h3]
+[list]
+[*] [b]What it's for[/b]: raising furniture, a container or a solid object onto a table or counter, such as a small fridge on a counter or a crate on a table. Small things vanilla already puts on tables, such as microwaves, don't need it.
+[*] [b]Turning it on[/b]: press On surface next to Same tile below the details. Only one of the two can be on, both are off by default, and it stays on until you turn it off. The toggle key has no default; bind Build cursor: toggle on surface in key bindings.
+[*] [b]Height[/b]: worked out the way vanilla puts things on tables, raised to the top surface on that tile; when the stack gets taller than vanilla allows, it can't be placed.
+[*] [b]One piece per surface[/b]: when something is already on the surface, nothing more goes on it, and the box says "Something is already on this surface." It shares the per-tile limit with Same tile.
+[*] [b]No surface[/b]: an empty tile takes it on the floor as usual; a tile that holds something but no table or counter refuses it, and the box says "There's no surface here to put it on."
+[*] [b]When the one below goes[/b]: if the table or counter is dismantled, picked up or smashed, what was on it drops to the floor.
+[*] [b]Planning blueprints[/b]: it works while planning, and the blueprint remembers which pieces sit on a surface; when building from the blueprint, the table or counter has to be built first. Blueprint files and share codes with such pieces can't be read by older Build Anything, see Blueprints: library, sharing and import.
+[*] [b]After removing the mod[/b]: raised pieces stay at their height; if the one below is taken away later they don't drop, and picking them up and putting them down the vanilla way fixes it.
 [/list]
 === 🧰 Quick pick bar and placing keys
 {{img:17-hotbar-en.jpg}}
@@ -248,7 +261,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Where[/b]: while placing, the Quick pick bar appears at the bottom of the screen, first just above the vanilla hotbar; it goes away when the cursor closes.
 [*] [b]First row[/b]: recently used items, newest first; the row takes no space while you have none.
 [*] [b]Second row[/b]: the full set of the current item (see Full set).
-[*] [b]Switching[/b]: click a slot to switch to that item without closing the cursor; the facing, level and Overlap stay as they were.
+[*] [b]Switching[/b]: click a slot to switch to that item without closing the cursor; the facing, level, Same tile and On surface stay as they were.
 [*] [b]Build recipes[/b]: the recipe cursor has the bar too.
 [*] [b]Collapse[/b]: click the bar's title to fold it into one line, "Quick pick: current item", and click again to open it; dragging the title still moves the bar without folding it. Folded or open is saved on your own computer and stays after restarting the game.
 [*] [b]Gamepad[/b]: while placing, press the right stick (R3) to move into the bar (it opens first if folded), A to switch to that item, B to go back to the cursor; press R3 again in the bar to fold it and go back to the cursor.
@@ -259,15 +272,17 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [table]
 [tr][th]Name in key bindings[/th][th]Default[/th][th]What it does[/th][/tr]
 [tr][td]Build cursor: eyedropper (hold, then click something)[/td][td]Shift+Z[/td][td]Hold it and click something on the ground or a wall, then release the left button to switch to that item; when it matches several items, the window opens so you can pick[/td][/tr]
-[tr][td]Build cursor: toggle overlap[/td][td]Shift+O[/td][td]Turns Overlap on or off; while on, the box says "Overlap: on"[/td][/tr]
+[tr][td]Build cursor: toggle same-tile placing[/td][td]Shift+O[/td][td]Turns Same tile on or off; while on, the box says "Same tile: on"[/td][/tr]
+[tr][td]Build cursor: toggle on surface[/td][td]None[/td][td]Turns On surface on or off; while on, the box says "On surface: on"[/td][/tr]
 [tr][td]Build cursor: next recent item[/td][td]Shift+N[/td][td]Steps through Recently used, back to the start after the last[/td][/tr]
 [tr][td]Build cursor: undo last build[/td][td]Ctrl+Z[/td][td]See below[/td][/tr]
 [tr][td]Build cursor: one level up / this level[/td][td]PgUp/PgDn[/td][td]Builds floors, roofs, and walls, fences, posts, door frames, window frames, doors and windows one level up or on this level[/td][/tr]
 [/table]
 [list]
 [*] [b]Rebinding[/b]: Minidoracat Build Anything in OPTIONS > KEY BINDINGS.
+[*] [b]Shortcuts in button tooltips[/b]: hovering the eyedropper, Same tile, On surface, undo last build and Roof display in the Build Anything window, and the planning toolbar buttons that have a key, shows the key bound now; unbound ones say "(Set a shortcut in Key Bindings)". It follows your changes right away.
 [*] [b]Only while placing[/b]: they do nothing when you aren't placing.
-[*] [b]Combinations[/b]: the key hints in the box by the mouse don't show combinations with Shift or Ctrl; the key bindings page does.
+[*] [b]Combinations[/b]: in the box by the mouse, only rebound level keys show combinations with Shift or Ctrl; for the rest, see the key bindings page or the button tooltips.
 [/list]
 [h3]Undo last build[/h3]
 [list]
@@ -779,7 +794,7 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [h3]Right-click Build Anything > Dismantle[/h3]
 [list]
 [*] [b]What it removes[/b]: walls, floors, floor overlays, roofs, stairs, ramps, garage doors and double doors built with Build Anything, plus furniture and lights that can't be moved; it also fills back water you dug.
-[*] [b]What it can't remove[/b]: things built in vanilla or other ways, and what the map already had. It does not replace the vanilla sledgehammer: pick those up, disassemble them or smash them as in vanilla.
+[*] [b]What it can't remove[/b]: things built in vanilla or other ways, and what the map already had, aren't listed under Dismantle: name. Pick those up, disassemble them or smash them as in vanilla, or box them with Dismantle an area below to queue them in one go.
 [*] [b]How[/b]: right-click and choose Build Anything > Dismantle: name. The piece lights up while you hover the option; your character walks over, and a notice says what came back.
 [*] [b]Things for vanilla removal[/b]: things you built with Build Anything that vanilla picks up or disassembles still show in the menu with "(can't dismantle)" after the name, and hovering says how to remove them.
 [*] [b]Tools[/b]: the same as for building.
@@ -800,13 +815,16 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [/list]
 [h3]Dismantle an area[/h3]
 [list]
-[*] [b]How[/b]: right-click and choose Build Anything > Dismantle an area..., hold the left button and drag a rectangle, then release to get a confirmation panel; right-click cancels.
+[*] [b]How[/b]: right-click any square and choose Build Anything > Dismantle an area..., hold the left button and drag a rectangle, then release to get a confirmation panel; right-click cancels.
 [*] [b]Range[/b]: the level you stand on, plus the roof and ceilings right above it.
 [*] [b]Two levels at once[/b]: standing downstairs, box the roof and ceilings, or box a second-floor floor and the things on it that Build Anything dismantles, and it all comes down in one go. Furniture taken apart the vanilla way drops its parts on the floor, so box that floor tile again after picking them up.
-[*] [b]Confirmation panel[/b]: lists how many of each kind, with boxes you can untick, how many will be skipped and why, how many go through vanilla Disassemble and how many need vanilla Pick Up. Nothing happens until you press Dismantle (N).
-[*] [b]Vanilla Disassemble[/b]: things you built whose details say "Vanilla dismantle" are queued too, with vanilla tools and vanilla returns.
+[*] [b]Confirmation panel[/b]: two parts. The top lists what Build Anything built, how many of each kind, with boxes you can untick; the bottom covers things built in vanilla or other ways and what the map already had, with two boxes, Vanilla disassemble and Sledgehammer, both unticked by default. It also shows how many will be skipped and why, and how many need vanilla Pick Up. Nothing happens until you press Dismantle (N).
+[*] [b]Vanilla disassemble[/b]: your character walks over and disassembles each one the vanilla way, with vanilla time, tools, skills and returns; the panel lists missing tools. Things you built whose details say "Vanilla dismantle" go this way too.
+[*] [b]Sledgehammer[/b]: needs a sledgehammer, smashes as in vanilla and returns nothing. Single doors, windows and curtains you built with Build Anything are queued here too. When the server doesn't allow sledgehammers, or only inside your own safehouse, the panel says so and those are skipped.
+[*] [b]A window in a wall[/b]: when the box takes a wall and a window in it, the window is smashed first and the wall waits; the notice says part of it is left, so select the area again to continue.
+[*] [b]Vanilla things and safehouses[/b]: vanilla rules apply, so you can't disassemble or smash things in someone else's safehouse.
 [*] [b]Order[/b]: hanging things and furniture first, then walls, then roofs and floors last.
-[*] [b]At most[/b]: the same limit as building (32 by default); select again for the rest.
+[*] [b]At most[/b]: both parts together share the same limit as building (32 by default); select again for the rest.
 [*] [b]What can't be dismantled[/b]: is skipped and the next one goes ahead; the final notice says how many were dismantled, what came back and what was kept and why.
 [*] [b]Stopping[/b]: walking away, pressing Esc or being interrupted stops it, and the notice says how many were done; select the area again to continue.
 [/list]
@@ -824,8 +842,8 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [tr][td]Pick it up as usual (it can be moved)[/td][td]Pick it up as in vanilla[/td][/tr]
 [tr][td]Vanilla dismantle, returns part of the materials[/td][td]Disassemble it as in vanilla[/td][/tr]
 [tr][td]Right-click "Build Anything > Dismantle", which returns between 1 and all of each material[/td][td]Dismantle it with Build Anything[/td][/tr]
-[tr][td]Vanilla "Remove curtains", returns 1 sheet[/td][td]Take the curtain down as in vanilla[/td][/tr]
-[tr][td]Only by smashing with a sledgehammer. No materials back.[/td][td]For example doors and windows that can't be moved (not garage or double doors, see above)[/td][/tr]
+[tr][td]Vanilla "Remove curtains", returns 1 sheet[/td][td]Take the curtain down as in vanilla; with Sledgehammer ticked, Dismantle an area smashes it for nothing[/td][/tr]
+[tr][td]Only by smashing with a sledgehammer. No materials back.[/td][td]For example doors and windows that can't be moved (not garage or double doors, see above); with Sledgehammer ticked, Dismantle an area queues them too[/td][/tr]
 [tr][td]Removal: fill dug ground back in with "Fill Basement Tile". Plain dug tiles give no materials back; the entrance stairs refund like dismantling.[/td][td]Basements, see Filling back in under Basements[/td][/tr]
 [/table]
 === 🧰 Blueprints: planning
@@ -999,6 +1017,7 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [h3]Sharing[/h3]
 [list]
 [*] [b]Share code[/b]: pick one and press Share; the share code is copied to the clipboard, so just paste it to your friend.
+[*] [b]Share codes older versions can't read[/b]: when a blueprint has On surface pieces, its share code and file use a new format, and an older Build Anything says "This was saved by a newer version of Build Anything." Once your friend updates the mod, it reads fine. Blueprints without such pieces are unchanged and older versions still read them.
 [*] [b]Include the position?[/b]: blueprints with a saved position ask first; with it, a friend on the same map can put it back in the same spot.
 [*] [b]Long share codes[/b]: over 2,000 characters chat apps may cut it off, so you're told to send the file instead, with Open folder at hand.
 [*] [b]Sending the file[/b]: send the .txt file (named after the blueprint) from your blueprint folder, and your friend puts it in theirs; the .cfg is a backup and isn't needed.
@@ -1136,7 +1155,7 @@ On the Minidoracat Build Anything page of the sandbox settings, or in game with 
 [tr][td]Where players can build[/td][td]Like vanilla[/td][td]Like vanilla / Own safehouses only[/td][td]Like vanilla: unclaimed land and safehouses where the player may build. Own safehouses only: only inside safehouses where the player may build, so nothing on public roads or unclaimed land; for stricter servers[/td][/tr]
 [tr][td]Maximum build distance (tiles)[/td][td]3[/td][td]2–8[/td][td]From the player to the nearest square of the item, at most one floor above or below[/td][/tr]
 [tr][td]Most items at once[/td][td]32[/td][td]1–64[/td][td]The most items one build or dismantle request can take. Dragging more than this builds them in batches one after another, and Undo last build also removes in batches; dismantling an area still takes at most this many items at once. Also the widest garage door (2 when set lower)[/td][/tr]
-[tr][td]Most pieces per tile[/td][td]3[/td][td]1–5[/td][td]With Overlap on, how many blocking objects and containers one tile can hold. 1 turns Overlap off. Only affects new builds; pieces already built stay[/td][/tr]
+[tr][td]Most pieces per tile[/td][td]3[/td][td]1–5[/td][td]With Same tile or On surface on, how many blocking objects and containers one tile can hold. 1 turns both off. Only affects new builds; pieces already built stay[/td][/tr]
 [tr][td]Material cost multiplier[/td][td]1.0[/td][td]0–10[/td][td]Multiplies every material amount, rounded up. 0 = no ordinary materials, but tools are still needed. Tiles with dismantle materials, curtains and light bulbs never go below 1; dirt, grass, gravel, sand and clay floors still take a full bag, not given back when dismantled; doors other than garage doors always cost at least 2 Door Hinge + 1 Doorknob a piece, plus 2 Plank without dismantle materials[/td][/tr]
 [tr][td]Require vanilla skill levels[/td][td]Off[/td][td]On/off[/td][td]Each item needs the skill level of the matching vanilla recipe, for example a wooden wall needs Carpentry 2, a wooden window Carpentry 5, wooden stairs Carpentry 6, a brick wall Masonry 2 and a metal wall Welding 3. Furniture and containers have no vanilla recipe, so they need Carpentry 1, 3 or 5 by carry weight; metal ones and ones that mainly scrap into metal need Welding 3, and ones that mainly scrap into brick or stone need Masonry 1, 3 or 5 by carry weight. Plants in the ground need the Agriculture level vanilla asks to move them; potted plants need none. Wall hangings, overlays, curtains and lights need no skill. The build cheat isn't affected, and dismantling still needs no skill. See Hardcore options[/td][/tr]
 [tr][td]Vanilla recipe materials[/td][td]Off[/td][td]On/off[/td][td]Items also use up the consumables of the matching vanilla recipe: masonry uses clay cement or concrete (4 uses per bucket), metal uses Welding Torch fuel (10 uses per torch) and Welding Rods (20 uses per pack). Consumables come from your inventory, the ground next to you and nearby containers, aren't refunded when dismantled and give no extra XP. The material cost multiplier applies to uses too. See Hardcore options[/td][/tr]
@@ -1344,12 +1363,31 @@ You can add the mod mid-save. When you remove it, everything you built stays, bu
 [*] [b]Lights picked up while it was removed[/b]: are no longer wired.
 [*] [b]Basements[/b]: they all count as indoors again, the outer dirt walls block again, and you can keep digging.
 [/list]
-=== ❓ FAQ
+=== ❓ FAQ: tiles and placing
+[h3]A tile looks wrong (black holes, see-through, a missing side). Who fixes it?[/h3]
+[list]
+[*] Build Anything lets you build tiles the game has already loaded. The tile's art and properties come from vanilla or from each mod.
+[*] [b]Vanilla tiles[/b]: tell us which tile and where. If we can fix or work around it on the Build Anything side, we will.
+[*] [b]Other mods' tiles[/b]: if it also goes wrong when you place it the original way, the problem is in the tile itself; please report it to that mod's author. Build Anything doesn't modify other people's tiles or follow every mod update.
+[*] [b]It only goes wrong when placed with Build Anything[/b], or you can't tell which side it is: please report it. Include the tile name, the source mod, single or multiplayer, and screenshots from the same angle of the original placement and the Build Anything placement.
+[/list]
+[h3]Why can't R rotate to all four directions?[/h3]
+[list]
+[*] The Rotate Building key (R by default, rebindable) only cycles through the facings the object already has art for. The game can't turn one picture into another facing.
+[*] Many furniture pieces, wall hangings and stairs were only drawn facing one or two ways, so they only turn that far; stairs only come in west-going and north-going sets.
+[*] Some objects have one picture per facing, but the game doesn't treat them as one object. When a design has exactly one picture per facing, Build Anything pairs them into a set; when several designs share a name and we can't tell which picture goes with which, we don't force a pairing, so it doesn't turn into a different piece of furniture.
+[*] We don't keep a mapping for every tile pack, because it would have to follow all their updates. If vanilla moving can turn it to a side that Build Anything can't, please report it with the tile name and screenshots of both placements.
+[/list]
 [h3]I can't find what I want to build[/h3]
 [list]
 [*] Set the source back to All sources, the tab to All, and untick Only what I can build.
 [*] Search its full tile name, use the eyedropper to click it in the world, or right-click the ground and choose Build Anything > Pick tile. Tiles you can't build tell you why, for example the admin turned off their kind, source or tileset.
 [*] Some things are never in the catalog, such as tents, sleeping bags and other things that turn into a special item when picked up, metal drums, and ore veins and boulders you can mine for ore; Lifestyle: Hobbies tiles are off by default in new worlds. See For server admins: other mods' facilities. Rain collectors and other things from the vanilla build menu are the items marked Recipe.
+[/list]
+[h3]All sources is slow[/h3]
+[list]
+[*] All sources lists the tiles from vanilla and every mod, so with many tile packs installed the open window gets slower.
+[*] Pick the source you're using in the source menu (Vanilla or one mod), or narrow the list with the tabs, kinds or search; a shorter list runs smoother.
 [/list]
 [h3]An item is dimmed. Can I still build it?[/h3]
 [list]
@@ -1358,6 +1396,31 @@ You can add the mod mid-save. When you remove it, everything you built stays, bu
 [*] When the server turns on Require vanilla skill levels, a skill that's too low dims it too, and you can build it once you reach the level in the details.
 [*] When dragging a row, only the tiles you can afford are built.
 [/list]
+[h3]Where is Find frames?[/h3]
+[list]
+[*] Select a sliding glass door or a full-height window; the details have Find frames, and pressing it lists only the frames it fits.
+[*] Place the frame on that edge first, then come back for the door or window. See Rules by kind: doors, windows and curtains.
+[/list]
+[h3]Where is the Roof helper, and why is it disabled?[/h3]
+[list]
+[*] Select a sloped roof piece in Build Anything; the Full set button in the details becomes Roof helper (icon only in a narrow window). Press it to open the panel. See Blueprints: Roof Helper.
+[*] Sets that can't form a whole roof (the military tent, for example) can't use it, and the details say you can place them piece by piece.
+[/list]
+[h3]Why do stairs only go up from the level I'm on?[/h3]
+[list]
+[*] A flight of stairs is built on the level you're on and leads up to the level above. Unlike walls and floors, PgUp/PgDn don't switch its level.
+[*] To build stairs from Level 2 to Level 3, go up to Level 2 first.
+[*] Check the cursor before placing: it says "Climbs from Level 1 to Level 2", marks the bottom step "Go up from here", and marks the landing above "To Level 2".
+[/list]
+[h3]My walls and roof are up. Why isn't it indoors?[/h3]
+[list]
+[*] Once a rain-proof roof is built, the square below is no longer outdoors.
+[*] For the room to count as indoors (temperature), the level above also needs a floor. In single player an enclosed room counts as indoors once at least half of it is covered; on multiplayer servers, and for rooms attached to map buildings, every cell must be covered.
+[*] [b]Right-click Build Anything > Does this count as indoors?[/b]: shows whether the area counts as indoors and which tiles are missing; Fill Ceiling adds them to the blueprint. See Does this count as indoors? and Fill Ceiling under stairs, ramps and roofs.
+[*] Sloped roofs from the Roof Helper, 30-degree and 45-degree, get a ceiling tile under every tile (except tiles that already have a floor on the roof's level or in the blueprint). Once built from blueprint, an enclosed room counts as indoors and you stay dry inside when it rains; this holds for Gable, Hip and Shed alike.
+[*] Houses built in older versions sometimes didn't count as indoors even when enclosed and roofed. After updating, they fix themselves when you load the game and return to the house; no need to rebuild.
+[/list]
+=== ❓ FAQ: other questions
 [h3]My fireplace can't be lit[/h3]
 [list]
 [*] Fireplaces built with this mod in 0.6.1 or earlier can't be lit. Dismantle them with Build Anything > Dismantle and build them again, and then you can add fuel and light them.
@@ -1375,14 +1438,6 @@ You can add the mod mid-save. When you remove it, everything you built stays, bu
 [*] With several groups of switches in a room, lights placed later aren't wired automatically.
 [*] If it doesn't wire, right-click the switch and choose Build Anything > Wiring... to wire it by hand.
 [/list]
-[h3]Does my own house count as indoors?[/h3]
-[list]
-[*] Once a rain-proof roof is built, the square below is no longer outdoors.
-[*] For the room to count as indoors (temperature), the level above also needs a floor. In single player an enclosed room counts as indoors once at least half of it is covered; on multiplayer servers, and for rooms attached to map buildings, every cell must be covered.
-[*] [b]Right-click Build Anything > Does this count as indoors?[/b]: shows whether the area counts as indoors and which tiles are missing; Fill Ceiling adds them to the blueprint. See Does this count as indoors? and Fill Ceiling under stairs, ramps and roofs.
-[*] Sloped roofs from the Roof Helper, 30-degree and 45-degree, get a ceiling tile under every tile (except tiles that already have a floor on the roof's level or in the blueprint). Once built from blueprint, an enclosed room counts as indoors and you stay dry inside when it rains; this holds for Gable, Hip and Shed alike.
-[*] Houses built in older versions sometimes didn't count as indoors even when enclosed and roofed. After updating, they fix themselves when you load the game and return to the house; no need to rebuild.
-[/list]
 [h3]Why do I get little or no XP?[/h3]
 [list]
 [*] The higher your skill, the better your chance of getting the materials back when dismantling, so building gives less XP.
@@ -1391,7 +1446,7 @@ You can add the mod mid-save. When you remove it, everything you built stays, bu
 [/list]
 [h3]Can I dismantle things built in vanilla or other ways?[/h3]
 [list]
-[*] No. Build Anything > Dismantle and Dismantle an area only remove what Build Anything built and do not replace the vanilla sledgehammer: things built in vanilla or other ways, and what the map already had, are picked up, disassembled or smashed with a sledgehammer as in vanilla.
+[*] Yes, with Dismantle an area: box them, then tick Vanilla disassemble or Sledgehammer in the confirmation panel, and your character does the vanilla action on each one, with vanilla time, tools and returns (the sledgehammer returns nothing). The single right-click Build Anything > Dismantle still only removes what Build Anything built.
 [/list]
 [h3]How do I give a house I built to a friend?[/h3]
 [list]

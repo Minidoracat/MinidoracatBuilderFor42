@@ -29,13 +29,21 @@ Build with any tile in the game, including other mods' tile packs: walls, floors
 [*] [b]Vanilla-style costs[/b]: materials follow vanilla dismantling or building and give XP, taken from your inventory, the ground or unlocked containers right next to you, with optional hardcore skill levels and recipe consumables
 [*] [b]Drag rows and areas[/b]: walls and fences go around a rectangle, floors and roofs fill it, skipping tiles you can't afford and splitting big drags into batches; R turns walls, doors and windows to any edge of a tile
 [*] [b]Blueprints[/b]: plan a whole building on the ground as a ghost that costs nothing, then let your character build it batch by batch, fetching what's short from supply boxes you pick; the Roof Helper walks you through dragging an area, adding the whole roof to the blueprint and building it; share blueprints as a code or capture an existing building
-[*] [b]Quick pick bar and keys[/b]: while placing, recent items and the full set sit at the bottom of the screen; the eyedropper, overlap and undo last build have keys
+[*] [b]Quick pick bar and keys[/b]: while placing, recent items and the full set sit at the bottom of the screen; the eyedropper, Same tile, On surface (raise furniture onto a table or counter) and undo last build can have keys
 [*] [b]Dig basements[/b]: once the server turns it on, open an entrance on the ground floor and dig outward on the level below, then fill it back in when you no longer need it
 [*] [b]Switches and wiring[/b]: choose which lights each switch controls, or let a switch in a closed room wire itself; two switches can share lights
-[*] [b]Dismantle and swap[/b]: right-click what you built, or drag over an area, to remove it and get materials back (it doesn't replace the vanilla sledgehammer); build another style over your own floor or wall and pay only the difference
+[*] [b]Dismantle and swap[/b]: right-click what you built, or drag over an area, to remove it and get materials back; an area can also queue vanilla disassembly or the sledgehammer for things you didn't build; build another style over your own floor or wall and pay only the difference
 [*] [b]Server-checked, admin-controlled[/b]: the server checks materials, distance and safehouse permissions; admins set who can build each kind, mod, tileset or single tile (Everyone, Admins only or Off) in game, set a tile's skill and materials, and change the building rules
 [/list]
 📖 [b]How to play, materials, wiring, blueprints, sandbox options and FAQ:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3830047545]Minidoracat Build Anything Mod Guide[/url]
+
+[h2]❓ FAQ[/h2]
+[list]
+[*] [b]Broken tile art[/b]: tell us about vanilla tiles; if another mod's tile looks the same when placed the original way, please contact that mod's author.
+[*] [b]R won't turn it four ways[/b]: R only switches between facings the object already has art for; if it was drawn facing two ways, it turns two ways.
+[*] [b]All sources is slow[/b]: pick the source you're using, or narrow the list with the tabs and kinds.
+[/list]
+More answers in the FAQ chapters of the guide.
 
 [h2]🔗 Minidoracat collection[/h2]
 All my other mods are in the [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat Collection[/url]; subscribe to the ones you need.
