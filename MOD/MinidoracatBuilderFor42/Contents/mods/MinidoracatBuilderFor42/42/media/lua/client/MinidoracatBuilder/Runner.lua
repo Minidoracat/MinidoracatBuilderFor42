@@ -217,10 +217,12 @@ local function buildSummary()
             local fs, fd = PC.state(f)
             code, sk = leftCode(f, fs, fd)
         end
-        -- 樓上還沒有格子時是 WAIT（PlanCheck：等同格的地板）：同格的地板看完整張才知道，先記著
+        -- 樓上還沒有格子時是 WAIT（PlanCheck：等同格的地板；地面覆蓋、家具、掛件這些要同格地板的種類都是，Place.emptyOk）：
+        -- 同格的地板看完整張才知道，先記著
         if code == "WAIT" then
             local id = resolve(p)
-            if id and cachedKind(id) == "floorOverlay" then
+            local k = id and cachedKind(id)
+            if k and k ~= "roof" and k ~= "floor" and k ~= "dig" and not Entry.EDGE[k] then
                 waits = waits or {}
                 waits[#waits + 1] = p
                 return

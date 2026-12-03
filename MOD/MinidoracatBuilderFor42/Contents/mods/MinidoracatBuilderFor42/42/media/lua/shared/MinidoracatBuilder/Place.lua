@@ -529,12 +529,10 @@ function Place.edgeHeldAt(kind, spr, x, y, z)
 end
 -- 那一格還沒有（客戶端預覽）時，伺服器補出的空格子上 Place.check 還可能放行的種類；其餘都要這格的地板（floorUnder、
 -- 原版搬家具的 hasTileFloor、疊放的 overlapOk、牆面疊圖沒有可掛的那件就往下照獨立物件判斷），z ~= 0 一律放不下。
--- 屋頂、地板、格邊另外照座標查；挖掘的格子本來就沒有格子；樓梯、坡道只有平台片不要地板；窗簾面向 N、W 看南、東鄰格的窗框
+-- 屋頂、地板、格邊另外照座標查；挖掘的格子本來就沒有格子；樓梯、坡道只有平台片不要地板。窗簾不算：伺服器補的格子
+-- roomId −1、haveRoof false（IsoGridSquare.java:1096-1110），createNewGridSquare 重算屬性時設成 exterior（:7306-7307），curtainOk 第一關就擋
 function Place.emptyOk(kind, spr, role)
-    if kind == "roof" or kind == "floor" or kind == "dig" or Entry.EDGE[kind] or role == "platform" then return true end
-    if kind ~= "curtain" then return false end
-    local f = spr:getProperties():get("Facing")
-    return f == "N" or f == "W"
+    return kind == "roof" or kind == "floor" or kind == "dig" or Entry.EDGE[kind] ~= nil or role == "platform"
 end
 function Place.key(x, y, z) return (z * 100000 + x) * 100000 + y end
 function Place.roofAt(x, y, z, ...)

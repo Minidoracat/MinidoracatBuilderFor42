@@ -3129,18 +3129,19 @@ local function newKinds()
     square(54, 55, 0)
     square(54, 56, 0, { owner = "e2e_other" })
     check(cur("cur_01_6", 54, 55) == "SAFEHOUSE", "面向 N 的窗簾：南邊窗框那格是別人的安全屋，擋下（窗簾那格不是）")
-    -- 樓上還沒有格子：面向 W 的看東邊那格的窗框，伺服器補出空格子後可能放行，預覽照舊；面向 E 的看本格，兩邊都擋
+    -- 樓上還沒有格子：伺服器補出的空格子沒有房間、haveRoof false，重算屬性時設成 exterior（IsoGridSquare.java:7306-7307），
+    -- 窗簾第一關就擋；預覽（格子不在）照 Place.emptyOk 先擋，兩邊一致
     square(53, 57, 1, { flags = { WindowW = true } })
     -- 伺服器那次不帶 opts（同 Server.complete）；沒有 preview 時 walk 不看
     local PW = { preview = true, walk = true }
     local wP = Check.item(CP, "cur_01_5", 0, { 52, 57, 1 }, PW)
     local eP = Check.item(CP, "cur_01_4", 0, { 54, 58, 1 }, PW)
-    square(52, 57, 1)
-    square(54, 58, 1)
+    square(52, 57, 1, { flags = { exterior = true } })
+    square(54, 58, 1, { flags = { exterior = true } })
     local wS, eS = Check.item(CP, "cur_01_5", 0, { 52, 57, 1 }), Check.item(CP, "cur_01_4", 0, { 54, 58, 1 })
     squares["52,57,1"], squares["53,57,1"], squares["54,58,1"] = nil, nil, nil
-    check(wP == nil and wS == nil and eP == "BLOCKED" and eS == "BLOCKED",
-        "窗簾在還沒有格子的那一層：面向 W（東邊那格有窗框）預覽與伺服器都放行；面向 E（看本格）兩邊都 BLOCKED（"
+    check(wP == "BLOCKED" and wS == "BLOCKED" and eP == "BLOCKED" and eS == "BLOCKED",
+        "窗簾在還沒有格子的那一層：伺服器補出的空格子是室外，面向 W（東邊那格有窗框）、面向 E 都擋；預覽也先擋（"
             .. tostring(wP) .. "／" .. tostring(wS) .. "／" .. tostring(eP) .. "／" .. tostring(eS) .. "）")
     IsoCurtain = { new = function(_, sq, name, north)
         local o = { name = name, north = north, md = {} }
@@ -29055,6 +29056,14 @@ end)()
         check(R.state() == "done" and seq3w == "" and sum3w.left == 2 and sum3w.short.n == 2 and not sum3w.blocked.WAIT,
             "照圖蓋：在等同格地板的半格（WAIT），總結照那片地板沒蓋的原因說（left " .. sum3w.left .. "、缺料 " .. sum3w.short.n
             .. "、WAIT " .. tostring(sum3w.blocked.WAIT) .. "，" .. seq3w .. "）")
+        -- 家具、掛件這些要同格地板的種類也一樣（樓上缺格時同樣 WAIT；✗ 只認地面覆蓋時 WAIT=1、缺料 1）
+        ENT.pp_f = { kind = "furniture", spr = "pp_f" }
+        local seq3f = build("furnShortWait", { { "pp_a", 0, "short" }, { "pp_f", 0, { "blocked", "WAIT" } } }, 499.5)
+        local sum3f = R.summary()
+        check(R.state() == "done" and seq3f == "" and sum3f.left == 2 and sum3f.short.n == 2 and not sum3f.blocked.WAIT,
+            "照圖蓋：在等同格地板的家具（WAIT），總結照那片地板沒蓋的原因說（left " .. sum3f.left .. "、缺料 " .. sum3f.short.n
+            .. "、WAIT " .. tostring(sum3f.blocked.WAIT) .. "，" .. seq3f .. "）")
+        ENT.pp_f = nil
         -- 同格地板的種類在沙盒關掉（off）：之後不會蓋，半格照蓋（✗ 一直等）
         local seq4 = build("overlayOff", { { "pp_a", 0, "off" }, { "pp_o", 0 } }, 499.5)
         check(seq4 == "pp_o@500,500" and hung["500,500"] == "pp_o",
@@ -34891,14 +34900,26 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
             run(whole, {}, {})
             wholeMs = math.min(wholeMs, (os.clock() - t0) * 1000)
         end
+        -- 門檻看指令數（debug.sethook 每 1000 條數一次，機器忙不忙都一樣）；ms 只印。✗ 不帶 memo／whole 約退化 100 倍
+        local function ops(fn)
+            local k = 0
+            debug.sethook(function() k = k + 1 end, "", 1000)
+            fn()
+            debug.sethook()
+            return k
+        end
+        local dragK = ops(function() run(drag, nil, {}) end)
+        local wholeK = ops(function() run(whole, {}, {}) end)
         Basement.remove(tiles)
         local dragOk = true
         for _, c in ipairs(dragCodes) do dragOk = dragOk and c == "nil" end
         check(n == 408 and #mixed == 50 and same and cuts > 0,
             "回填預覽帶 memo 與不帶，同一批逐格的拒絕碼一樣（" .. n .. " 格、拖 " .. #mixed .. " 格、FILL_CUT " .. cuts .. " 格、"
             .. table.concat(a2, ",", 1, 3) .. "）")
-        check(#drag == 50 and dragOk and dragMs < 30 and wholeMs < 30,
-            string.format("回填預覽成本：塊 408 格，拖 50 格一次重算 %.1f ms、回填整座 %d 格 %.1f ms，都在 30 ms 內", dragMs, #whole, wholeMs))
+        print(string.format("  回填預覽：拖 50 格 %.1f ms、%d 千條指令；整座 %d 格 %.1f ms、%d 千條指令", dragMs, dragK, #whole, wholeMs, wholeK))
+        check(#drag == 50 and dragOk and dragK < 9400 and wholeK < 820,
+            string.format("回填預覽成本：塊 408 格，拖 50 格一次重算 %d 千條指令（上限 9400）、回填整座 %d 格 %d 千條指令（上限 820）",
+                dragK, #whole, wholeK))
     end)()
 
     -- 拖一片／回填整座的順序：遠的先、樓梯一組只留一個錨點且排最後（有頂片留頂片，agy-review-4 F-8；點在洞上的 z=0 也算
@@ -37410,6 +37431,11 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         Menu.fillAll(hasShovel, atB)
         t400 = math.min(t400, os.clock() - t0)
     end
+    -- 門檻看指令數（同回填預覽成本那項）；ms 只印
+    local k400 = 0
+    debug.sethook(function() k400 = k400 + 1 end, "", 1000)
+    Menu.fillAll(hasShovel, atB)
+    debug.sethook()
     Q.push = keep[24]
     -- 對照：同一座照 fillOrder 逐格預覽（planned 累加），帶 whole（不判切斷）與不帶（逐格查連通）每格的拒絕碼要一樣；不一樣就是
     -- fillOrder 的順序或 whole 的前提錯了。回 錨點數、不一樣的格子（x,y:帶/不帶）、不帶時各拒絕碼的格數
@@ -37430,9 +37456,9 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     end
     local nOrdB, diffB, tallyB = sameCodes(hasShovel, tilesB)
     Basement.remove(big)
-    print(string.format("  cost400: %d tiles, %d anchors, preview %.1f ms (desktop Lua)", nB, pushedB, t400 * 1000))
-    check(nB == 400 and pushedB == 397 + 1 and t400 < 0.02,
-        "右鍵回填整座 400 格：整座排進去、預覽低於 20 ms（" .. nB .. " " .. pushedB .. " " .. t400 * 1000 .. "）")
+    print(string.format("  cost400: %d tiles, %d anchors, preview %.1f ms, %d k instructions (desktop Lua)", nB, pushedB, t400 * 1000, k400))
+    check(nB == 400 and pushedB == 397 + 1 and k400 < 3100,
+        "右鍵回填整座 400 格：整座排進去、預覽 " .. k400 .. " 千條指令（上限 3100）（" .. nB .. " " .. pushedB .. "）")
     check(nOrdB == 398 and diffB == "" and tallyB == "nil=398",
         "右鍵回填整座（沒有牆、一座入口）：帶 whole 與逐格查連通每格的拒絕碼一樣、整座填得完（" .. nOrdB .. " [" .. diffB .. "] "
         .. tallyB .. "）")
