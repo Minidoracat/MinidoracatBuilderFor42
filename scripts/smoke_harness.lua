@@ -38399,6 +38399,7 @@ end)()
         function s:getZ() return z end
         function s:getBuilding() return o.bld end
         function s:getRoofHideBuilding() return nil end
+        function s:isCouldSee() return o.see == true end
         function s:getPlayerBuiltFloor() return o.floor end
         function s:HasStairs() return false end
         function s:getStairPillar() return nil end
@@ -38475,6 +38476,7 @@ end)()
             return W[key(x, y, z)]
         end,
         getChunkMap = function() return nil end,
+        IsPlayerWindowPeeking = function() return false end,
     }
     getCell = function() return cellObj end
     getWorld = function() return { getMetaGrid = function()
@@ -41473,9 +41475,10 @@ print("情境（1202 材料檢視）：礦脈巨石不列、天然地面整袋�
     scrapDefs.Plumbing = nil
 end)()
 
--- ===== 屋簷補藏（EaveHide：被收起的自建房，歸屬範圍外那一圈比玩家高的屋頂片關掉 doRender；issue #20） =====
+-- ===== 屋簷補藏（EaveHide：被收起的自建房，歸屬範圍外接著的屋頂格整格關掉 doRender；issue #20） =====
 ;(function()
-    print("屋簷補藏（EaveHide：只補被收起的自建房那一圈、比玩家高、換格當下藏、出屋還原、分割畫面不作用、樓上的屋頂畫虛影不重複）")
+    print("屋簷補藏（EaveHide：從被收起的自建房邊上往外長、整格藏、封板跟著藏、比玩家高、換格當下藏、出屋還原、分割畫面不作用、"
+        .. "樓上的屋頂畫虛影不重複、真的屋頂逐格照畫）")
     local B = MinidoracatBuilder
     require "MinidoracatBuilder/RoofShow"
     require "MinidoracatBuilder/UpperRoofs"
@@ -41484,10 +41487,11 @@ end)()
     require "MinidoracatBuilder/EaveHide"
     local RS, UR, E = B.RoofShow, B.UpperRoofs, B.EaveHide
     local real = { cell = getCell, world = getWorld, spec = getSpecificPlayer, player = getPlayer, clock = getTimestampMs,
-        opts = B.Window and B.Window.options, n = getNumActivePlayers, climate = getClimateManager, fbo = FBORenderChunk }
+        opts = B.Window and B.Window.options, n = getNumActivePlayers, climate = getClimateManager, fbo = FBORenderChunk,
+        fromAngle = IsoDirections.fromAngle }
     FBORenderChunk = { DIRTY_REDRAW = 7 }
-    local W, ASSOC, dirt, drawn = {}, {}, {}, {}
-    local sets, assocAsk, sqAsk, roomAsk = 0, 0, 0, 0
+    local W, ASSOC, dirt, drawn, asked = {}, {}, {}, {}, {}
+    local sets, assocAsk, sqAsk, roomAsk, nBld, peekV = 0, 0, 0, 0, 5, false
     local chunk = { getMaxLevel = function() return 2 end }
     local function key(x, y, z) return x .. "," .. y .. "," .. z end
     local function mk(x, y, z, o)
@@ -41498,21 +41502,31 @@ end)()
         function s:getZ() return z end
         function s:getBuilding() return o.bld end
         function s:getRoofHideBuilding() return nil end
+        function s:isCouldSee() return o.see == true end
         function s:getPlayerBuiltFloor() return o.floor end
         function s:HasStairs() return false end
         function s:getStairPillar() return nil end
         function s:HasStairsBelow() return false end
         function s:hasFloorAtTopOfStairs() return false end
-        function s:has() return false end
+        -- 格子的旗標照格上物件的 sprite（solidfloor 這類）
+        function s:has(k)
+            for _, ob in ipairs(self.objs) do
+                local spr = ob:getSprite()
+                if spr and spr:getProperties():has(k) then return true end
+            end
+            return false
+        end
         function s:invalidateRenderChunkLevel(f) dirt[#dirt + 1] = f == 7 and key(x, y, z) or "?" end
         function s:getObjects() return javaList(self.objs) end
         W[key(x, y, z)] = s
         return s
     end
     local function at(x, y, z) return W[key(x, y, z)] or mk(x, y, z) end
-    local function rp(name, id, t, flags)
+    -- fe：封板的 FasciaEdge（sprite 欄位，IsoWorld.java:815-816）
+    local function rp(name, id, t, flags, fe)
         local s = sprite(name, id, { type = t or T.normal, flags = flags })
         function s:RenderGhostTileColor(x, y, z) drawn[#drawn + 1] = key(x, y, z) end
+        function s:getFasciaEdge() return fe end
         return s
     end
     -- 物件：doRender 照引擎預設 true；getSquare／getObjectIndex 照放的那格（moved／gone 模擬 chunk 卸載後回池）
@@ -41522,7 +41536,7 @@ end)()
         local ob = { on = o.off ~= true, where = key(x, y, z) }
         function ob:getSprite() return spr end
         function ob:isFascia() return o.fascia == true end
-        function ob:getFasciaAttachedSquare() return nil end
+        function ob:getFasciaAttachedSquare() return o.att end
         function ob:getDoRender() return self.on end
         function ob:setDoRender(v) sets = sets + 1 self.on = v end
         function ob:getSquare() return self.moved or sq end
@@ -41541,60 +41555,83 @@ end)()
             getX = function() return x1 end, getY = function() return y1 end,
             getX2 = function() return x2 end, getY2 = function() return y2 end }
     end
+    local function bld(d) return { getDef = function() return d end, isEntirelyEmptyOutside = function() return false end } end
     local dU = def(true, { room(rect(600, 600), rect(604, 600)), room(rect(600, 604), rect(604, 604)) }, 600, 600, 608, 608)
     local dV = def(false, { room(rect(700, 700), rect(700, 700)) }, 700, 700, 704, 704)
     local dO = def(true, {}, 0, 0, 0, 0)
-    local bU = { getDef = function() return dU end, isEntirelyEmptyOutside = function() return false end }
-    local bV = { getDef = function() return dV end, isEntirelyEmptyOutside = function() return false end }
+    local bU, bV = bld(dU), bld(dV)
     for x = 600, 607 do for y = 600, 607 do mk(x, y, 0, { bld = bU }) end end
     for x = 599, 608 do for y = 599, 608 do ASSOC[x .. "," .. y] = dU end end
     -- 南、東邊伸出去的樓上平台（玩家蓋的地板）：樓上的屋頂據此開孤立結構旗標，南、東那一圈也判成孤立結構（去重）
     for i = 599, 608 do mk(i, 608, 1, { floor = {} }) mk(608, i, 1, { floor = {} }) end
     mk(603, 603, 1) mk(603, 603, -1) mk(650, 650, 0)
+    -- U 的屋頂：歸屬範圍邊上 z1 一圈平屋頂（種子，引擎藏）；東邊 (608,602..604) 是斜片（不是平屋頂，夾縫那欄不收），z2 一片
+    local ehe, ehs = rp("roofs_ehe_01_0", 43340, nil, { "solidfloor" }), rp("eh_slope_02_0", 43341, T.WestRoofB)
+    for i = 599, 608 do
+        put(i, 599, 1, ehe)
+        put(i, 608, 1, ehe)
+        if i > 599 and i < 608 then
+            put(599, i, 1, ehe)
+            put(608, i, 1, (i >= 602 and i <= 604) and ehs or ehe)
+        end
+    end
+    put(605, 599, 2, rp("roofs_ehe_01_1", 43342, nil, { "solidfloor" }))
     -- V：原版房（不是 isUserDefined），旁邊一片不歸屬建築的屋簷
     for x = 700, 703 do for y = 700, 703 do mk(x, y, 0, { bld = bV }) end end
     for x = 699, 704 do for y = 699, 704 do ASSOC[x .. "," .. y] = dV end end
     local vEave = put(698, 701, 1, rp("roofs_ehv_01_0", 43300))
-    -- 外圈再外一格（band）：北、西、西北角、南、東（斜片）、東南角、z2 共 7 片要藏
+    -- 接著邊上的格：北、西、西北角、南、東（斜片）、東南角、z2、再外一圈（接著北邊那格）共 8 片要藏
     local BAND = {
         put(604, 598, 1, rp("roofs_eh_01_0", 43301)), put(598, 603, 1, rp("roofs_eh_01_1", 43302, nil, { "solidfloor" })),
         put(598, 598, 1, rp("roofs_eh_01_2", 43303)), put(604, 609, 1, rp("roofs_eh_01_3", 43304)),
         put(609, 605, 1, rp("eh_slope_01_0", 43305, T.WestRoofB)), put(609, 609, 1, rp("roofs_eh_01_4", 43306)),
-        put(605, 598, 2, rp("roofs_eh_01_5", 43307)),
+        put(605, 598, 2, rp("roofs_eh_01_5", 43307)), put(603, 597, 1, rp("roofs_eh_02_3", 43313)),
     }
-    -- 不碰：高過 chunk 最高層、同層、外圈（引擎藏）、再外一圈、牆、封板、本來就不畫、歸屬另一棟（被收起這棟那一側同層沒有屋頂片）
+    -- 不碰：高過 chunk 最高層、同層、邊上（引擎藏）、牆（格上沒有屋頂構件）、封板（依附的格沒收）、
+    -- 歸屬另一棟（被收起這棟那一側是斜片，不是平屋頂）
     local KEEP = {
         put(606, 598, 3, rp("roofs_eh_02_0", 43310)), put(601, 598, 0, rp("roofs_eh_02_1", 43311)),
-        put(604, 599, 1, rp("roofs_eh_02_2", 43312)), put(603, 597, 1, rp("roofs_eh_02_3", 43313)),
-        put(602, 598, 1, rp("walls_eh_02_4", 43314)), put(600, 598, 1, rp("roofs_eh_02_5", 43315), { fascia = true }),
+        put(604, 599, 1, rp("roofs_eh_02_2", 43312)),
+        put(602, 598, 1, rp("walls_eh_02_4", 43314)), put(600, 598, 1, rp("roofs_eh_02_5", 43315, nil, nil, "N"), { fascia = true }),
         put(609, 603, 1, rp("roofs_eh_02_6", 43316)),
     }
     local off = put(598, 600, 1, rp("roofs_eh_02_7", 43317), { off = true })
     ASSOC["609,603"] = dO
-    -- 樓上的屋頂的孤立結構旗標有開的標記：外圈以外、玩家蓋的地板上的一片（只會被判成孤立結構）
+    -- 樓上的屋頂的孤立結構旗標有開的標記：邊上以外、玩家蓋的地板上的一片（只會被判成孤立結構）
     mk(612, 612, 1, { floor = {} })
     put(612, 612, 1, rp("roofs_eh_03_0", 43320))
 
-    local px, py, pz, now, nPl, veh, drag = 650, 650, 0, 9000000, 1, nil, nil
-    local p = { getX = function() return px + 0.5 end, getY = function() return py + 0.5 end, getZ = function() return pz end,
-        getVehicle = function() return veh end, isAsleep = function() return false end, getPlayerNum = function() return 0 end }
+    local px, py, pz, now, nPl, veh, drag, peekDir = 650, 650, 0, 9000000, 1, nil, nil, "N"
+    local function player(pn)
+        return { getX = function() return px + 0.5 end, getY = function() return py + 0.5 end, getZ = function() return pz end,
+            getVehicle = function() return veh end, isAsleep = function() return false end,
+            getPlayerNum = function() return pn end, getCurrentSquare = function() return W[key(px, py, pz)] end,
+            getForwardDirection = function() return peekDir end }
+    end
+    local p, p2 = player(0), player(1)
     local cellObj = { getGridSquare = function(_, x, y, z)
         sqAsk = sqAsk + 1
         return W[key(x, y, z)]
     end, getChunkMap = function() return nil end, getChunkForGridSquare = function() return chunk end,
-        getDrag = function() return drag end }
+        getDrag = function() return drag end, IsPlayerWindowPeeking = function() return peekV end }
     local mg = { getAssociatedBuildingAt = function(_, x, y)
         assocAsk = assocAsk + 1
+        asked[x .. "," .. y] = true
         return ASSOC[x .. "," .. y]
-    end }
+    end, getCellData = function() return { getBuildingCount = function() return nBld end } end }
     local pOn = true
     getCell = function() return cellObj end
     getWorld = function() return { getMetaGrid = function() return mg end } end
-    getSpecificPlayer = function(pn) return pn == 0 and pOn and p or nil end
+    getSpecificPlayer = function(pn)
+        if pn == 0 then return pOn and p or nil end
+        if pn == 1 and nPl >= 2 then return p2 end
+        return nil
+    end
     getPlayer = function() return p end
     getTimestampMs = function() return now end
     getNumActivePlayers = function() return nPl end
     getClimateManager = function() return { getAmbient = function() return 1 end } end
+    IsoDirections.fromAngle = function(v) return v end
     local function box(v) return { v = v, getValue = function(t) return t.v end } end
     local showRoofs, always, upper = box(false), box(false), box(2)
     B.Window = B.Window or {}
@@ -41610,6 +41647,8 @@ end)()
         return n, f1
     end
     local tick = select(2, from("OnTick", "EaveHide"))
+    local post = select(2, from("OnPostRender", "EaveHide"))
+    local net = select(2, from("OnTickEvenPaused", "EaveHide"))
     local function go(x, y, z, dt)
         px, py, pz = x or px, y or py, z or pz
         now = now + (dt or 0)
@@ -41636,13 +41675,14 @@ end)()
         return table.concat(t, " ")
     end
 
-    -- 23. 事件：只有 1 個 OnTick
-    local extra, other = 0, 0
+    -- 23. 事件：OnTick（掃描）、OnTickEvenPaused（真的屋頂的安全網）、OnPostRender（記畫過一幀）各 1 個
+    local extra, other = {}, 0
     for name, list in pairs(handlers) do
         local n = #list - (before[name] or 0)
-        if name == "OnTick" then extra = n else other = other + n end
+        if name == "OnTick" or name == "OnTickEvenPaused" or name == "OnPostRender" then extra[name] = n else other = other + n end
     end
-    check(tick ~= nil and extra == 1 and other == 0, "本模組只掛 1 個 OnTick，沒有其他事件（OnTick " .. extra .. "、其他 " .. other .. "）")
+    check(tick and post and net and extra.OnTick == 1 and extra.OnTickEvenPaused == 1 and extra.OnPostRender == 1 and other == 0,
+        "本模組掛 OnTick、OnTickEvenPaused、OnPostRender 各 1 個，沒有其他事件（其他 " .. other .. "）")
 
     -- 屋外：不碰
     go()
@@ -41655,25 +41695,38 @@ end)()
 
     -- 1–6、8、9. 進自建房：換格同一次 tick 就藏
     go(650, 650, 0, 600)
-    sets, dirt, assocAsk = 0, {}, 0
+    sets, dirt, assocAsk, asked = 0, {}, 0, {}
     go(603, 603, 0)
     check(allOff(BAND) and sets == #BAND and dirtSet() == where(BAND),
-        "進自建房（換格同一次 tick）：外圈再外一格四邊、四角、斜片、z2 的屋頂片全關、各標髒那格一次（" .. sets .. "、" .. dirtSet() .. "）")
+        "進自建房（換格同一次 tick）：接著邊上的四邊、四角、斜片、z2、再外一圈的屋頂格全關、各標髒那格一次（" .. sets .. "、"
+            .. dirtSet() .. "）")
     check(allOn(KEEP) and not off.on,
-        "不碰：高過 chunk 最高層、同層、外圈（引擎藏）、再外一圈、牆、封板、歸屬另一棟（這棟那一側同層沒有屋頂片）；本來就不畫的照舊不畫、不重設")
-    check(assocAsk == 44, "房間切成四塊：接縫不算外圈，只問外圈再外一格那 44 欄的歸屬（" .. assocAsk .. "）")
+        "不碰：高過 chunk 最高層、同層、邊上（引擎藏）、只有牆的格、封板（依附的格沒收）、歸屬另一棟（這棟那一側不是平屋頂）；"
+            .. "本來就不畫的照舊不畫、不重設")
+    local inner = 0
+    for k in pairs(asked) do
+        local x, y = k:match("^(%d+),(%d+)$")
+        x, y = tonumber(x), tonumber(y)
+        if x >= 600 and x <= 607 and y >= 600 and y <= 607 then inner = inner + 1 end
+    end
+    check(assocAsk > 0 and inner == 0, "房間切成四塊：接縫與房間裡的欄不問歸屬（問了 " .. assocAsk .. " 次、裡面 " .. inner .. " 欄）")
     local nP = 0
     for _ in pairs(E.pieces()) do nP = nP + 1 end
-    check(nP == #BAND and not E.pieces()[off], "E.pieces 只列這裡關掉的 7 片，不列本來就不畫的（" .. nP .. "）")
+    check(nP == #BAND and not E.pieces()[off], "E.pieces 只列這裡關掉的 8 片，不列本來就不畫的（" .. nP .. "）")
     sqAsk = 0
     go(nil, nil, nil, 100)
     check(sqAsk == 0, "同一格不到 500 ms：不重掃（" .. sqAsk .. "）")
+    -- L、M：換格重掃時被收起的房間矩形沒變，歸屬沿用（不再問）
+    assocAsk = 0
+    go(604, 603, 0, 100)
+    check(assocAsk == 0 and allOff(BAND), "換格重掃、收起的房間沒變：沿用邊上與各欄歸屬，不再問（" .. assocAsk .. "）")
     local late = put(607, 598, 1, rp("roofs_eh_01_6", 43308))
     BAND[#BAND + 1] = late
+    assocAsk = 0
     go(nil, nil, nil, 500)
-    check(sqAsk > 0 and not late.on, "站著不動滿 500 ms：重掃、新放的片也藏（建築成形、附近蓋好沒有事件）")
+    check(sqAsk > 0 and not late.on and assocAsk > 0, "站著不動滿 500 ms：重掃（歸屬重問）、新放的片也藏（附近蓋好沒有事件）")
 
-    -- 10. 上到 z1：z1 的還原、z2 的仍藏
+    -- 10. 上到 z1：z1 的還原、z2 的仍藏（從 z2 的邊上長出去）
     sets, dirt = 0, {}
     go(603, 603, 1)
     local z1, z2 = {}, {}
@@ -41727,14 +41780,18 @@ end)()
     sets = 0
     go(nil, nil, nil, 600)
     check(sets == 0, "兩位本機玩家：之後的 tick 不再 set")
-    nPl = 1
+    -- 只剩玩家 1（玩家 0 離開）：照常補藏，收起名單照玩家 1 算
+    pOn = false
+    go(nil, nil, nil, 600)
+    check(allOff(BAND), "分割畫面只剩玩家 1：照常補藏")
+    pOn, nPl = true, 1
     go()
-    check(allOff(BAND), "回一位：當下重新藏")
+    check(allOff(BAND), "回只有玩家 0：照藏")
 
     -- 16. 玩家不在：全還原
     pOn = false
     go(nil, nil, nil, 600)
-    check(allOn(BAND), "玩家 0 不在：全部還原")
+    check(allOn(BAND), "玩家都不在：全部還原")
     pOn = true
     go()
 
@@ -41782,37 +41839,53 @@ end)()
     check(not late2.on and has, "站著不動新藏一片：通知樓上的屋頂重掃，下一次重掃就畫虛影")
     BAND[#BAND + 1] = late2
 
-    -- 21. 真的屋頂一直顯示：整片屋頂照畫，外圈那一圈也照畫；只開拿工具時顯示：照藏
-    upper.v = 3
+    -- 21. 真的屋頂（E.real）：從 real 格長出去、自己不在洞裡的補藏格照畫實體；這一幀沒人叫就藏回
+    local keys = {}
+    for i = 599, 608 do
+        keys[key(i, 599, 1)], keys[key(i, 608, 1)], keys[key(599, i, 1)], keys[key(608, i, 1)] = true, true, true, true
+    end
+    keys[key(605, 599, 2)] = true
+    local hole, rest = BAND[1], {}
+    for i = 2, #BAND do rest[#rest + 1] = BAND[i] end
+    sets, dirt = 0, {}
+    E.real(0, keys, { [hole.where] = true })
+    check(allOn(rest) and not hole.on and dirtSet() == where(rest),
+        "真的屋頂換上：從 real 格長出去的補藏格照畫實體、各標髒一次；洞裡的那格照藏（" .. dirtSet() .. "）")
+    E.real(1, nil)
+    check(allOn(rest), "別的玩家編號叫 E.real：不理")
+    drawn = {}
+    draw()
+    local dset2, litDrawn = {}, false
+    for _, k in ipairs(drawn) do dset2[k] = true end
+    for _, o in ipairs(rest) do if dset2[o.where] then litDrawn = true end end
+    check(dset2[hole.where] and not litDrawn, "照畫實體的補藏格不再疊虛影；洞裡那格照畫虛影")
+    sets = 0
+    go(nil, nil, nil, 600)
+    check(allOn(rest) and not hole.on and sets == 0, "定時重掃：亮著的格沿用，不藏了又開（setDoRender " .. sets .. " 次）")
+    post()
+    net()
+    check(allOn(rest), "畫完一幀、這一幀叫過 E.real：照舊")
+    post()
+    net()
+    check(allOff(BAND), "畫完一幀、沒人叫 E.real（這一幀沒換上真的屋頂）：亮著的格全部藏回")
+    always.v = false
     RS.sync()
-    go(nil, nil, nil, 600)
-    check(allOn(BAND) and next(E.pieces()) == nil, "真的屋頂、一直顯示：外圈那一圈照畫（不藏）")
-    drag = {}
-    go(nil, nil, nil, 600)
-    check(allOff(BAND), "真的屋頂、一直顯示、手上拿著別的游標（屋頂這時不換、畫虛影）：外圈照藏")
-    drag = nil
-    always.v, showRoofs.v = false, true
-    RS.sync()
-    go(nil, nil, nil, 600)
-    check(allOff(BAND), "真的屋頂、只有拿工具時顯示：不拿工具時照藏")
 
     -- 22. 兩個屋頂選項都關：照藏，樓上的屋頂零回呼
-    showRoofs.v, upper.v = false, 2
-    RS.sync()
     go(650, 650, 0, 600)
     go(603, 603, 0)
     check(allOff(BAND) and from("OnPostRender", "UpperRoofs") == 0, "兩個屋頂選項都關：照藏、樓上的屋頂沒有回呼")
 
     -- 24. 夾在兩棟中間：U2（800..803）東邊隔 2 格是沒被收起的自建房 N2（806..809），x=805 那一欄歸屬 N2；
-    -- 南邊外圈再外一格（y=805）是 N3 的房間。接著 U2、不接著 N2 房間上屋頂片的才藏；站 N2 裡不碰 U2 的屋頂
+    -- 南邊外圈再外一格（y=805）是 N3 的房間。接著 U2 平屋頂、不正對 N2 房間上屋頂片的才藏；站 N2 裡不碰 U2 的屋頂
     do
         local dU2 = def(true, { room(rect(800, 800), rect(800, 800)) }, 800, 800, 804, 804)
         local dN2 = def(true, { room(rect(806, 800), rect(806, 800)) }, 806, 800, 810, 804)
         local dN3 = def(true, { room(rect(800, 805), rect(800, 805)) }, 800, 805, 804, 809)
-        local bU2 = { getDef = function() return dU2 end, isEntirelyEmptyOutside = function() return false end }
-        local bN2 = { getDef = function() return dN2 end, isEntirelyEmptyOutside = function() return false end }
+        local bU2, bN2, bN3 = bld(dU2), bld(dN2), bld(dN3)
         for x = 800, 803 do for y = 800, 803 do mk(x, y, 0, { bld = bU2 }) end end
         for x = 806, 809 do for y = 800, 803 do mk(x, y, 0, { bld = bN2 }) end end
+        for x = 800, 803 do for y = 805, 808 do mk(x, y, 0, { bld = bN3 }) end end
         for x = 799, 804 do for y = 799, 804 do ASSOC[x .. "," .. y] = dU2 end end
         for x = 805, 810 do for y = 799, 804 do ASSOC[x .. "," .. y] = dN2 end end
         for x = 799, 804 do ASSOC[x .. ",805"] = dN3 end
@@ -41825,17 +41898,17 @@ end)()
         put(806, 800, 1, plank) -- N2 這一段的樓板是一般地板
         put(806, 802, 1, flat)  -- N2 這一段是屋頂片
         local gap = { put(805, 800, 1, eave), put(805, 801, 1, eave) }
-        local nbr = put(805, 802, 1, eave)    -- 接著 N2 房間上的屋頂片
-        local lone = put(805, 803, 1, eave)   -- U2 那一側同層沒有屋頂片
+        local nbr = put(805, 802, 1, eave)    -- 正對 N2 房間上的屋頂片
+        local lone = put(805, 803, 1, eave)   -- U2 那一側邊上沒有屋頂
         local van = put(805, 798, 1, eave)    -- 歸屬原版房
         local inRoom = put(801, 805, 1, flat) -- 在 N3 的房間裡
-        local inRoom2 = put(802, 805, 1, eave) -- 在 N3 的房間裡（不是平屋頂：靠隔壁那側的檢查守）
-        local rev2 = put(804, 800, 1, eave)    -- U2 外圈的非平片；U2 房間上 (803,800) 是屋頂片
+        local inRoom2 = put(802, 805, 1, eave) -- 在 N3 的房間裡（不是平屋頂）
+        local rev2 = put(804, 800, 1, eave)    -- U2 邊上的非平片（同格有平屋頂）
         go(650, 650, 0, 600)
         go(801, 801, 0)
-        check(allOff(gap), "夾在兩棟中間：歸屬隔壁自建房、同層接著這棟屋頂片的屋簷也藏")
-        check(nbr.on, "夾在兩棟中間：同層也接著隔壁房間上的屋頂片（分不出是誰的）照畫")
-        check(lone.on, "夾在兩棟中間：這棟那一側同層沒有屋頂片照畫")
+        check(allOff(gap), "夾在兩棟中間：歸屬隔壁自建房、接著這棟平屋頂的屋簷也藏")
+        check(nbr.on, "夾在兩棟中間：正對隔壁房間上的屋頂片（分不出是誰的）照畫")
+        check(lone.on, "夾在兩棟中間：這棟那一側邊上沒有屋頂照畫")
         check(van.on, "夾在兩棟中間：歸屬原版房的欄不碰")
         check(inRoom.on and inRoom2.on, "外圈再外一格是隔壁自建房的房間：房間上的屋頂片（平的、不平的）照畫")
         check(allOn(body), "夾在兩棟中間：被收起這棟自己的屋頂片不碰（引擎管）")
@@ -41843,13 +41916,12 @@ end)()
         check(allOn(gap), "夾在兩棟中間：出屋還原")
         go(807, 801, 0)
         check(allOn(body) and rev2.on and next(E.pieces()) == nil,
-            "站在隔壁那棟裡：這棟邊上照畫的屋頂片不藏（不在隔壁的屋頂邊挖洞；不是平屋頂的那片靠這棟房間上的屋頂片認出）")
+            "站在隔壁那棟裡：這棟邊上照畫的屋頂片不藏（隔壁邊上是屋簷飾片，不是平屋頂：飾條接飾條不收）")
         -- 同 E2E eave-play-sp：兩棟房間上 z=1 都是一般樓板；U3（900..903）外擴一圈平屋頂在 x=904（自己的歸屬範圍），
         -- 屋簷在 x=905（歸屬 N4，906..909）。站 U3 裡屋簷藏；站 N4 裡 U3 的平屋頂那條不藏
         local dU3 = def(true, { room(rect(900, 900), rect(900, 900)) }, 900, 900, 904, 904)
         local dN4 = def(true, { room(rect(906, 900), rect(906, 900)) }, 906, 900, 910, 904)
-        local bU3 = { getDef = function() return dU3 end, isEntirelyEmptyOutside = function() return false end }
-        local bN4 = { getDef = function() return dN4 end, isEntirelyEmptyOutside = function() return false end }
+        local bU3, bN4 = bld(dU3), bld(dN4)
         for x = 900, 903 do for y = 900, 903 do mk(x, y, 0, { bld = bU3 }) end end
         for x = 906, 909 do for y = 900, 903 do mk(x, y, 0, { bld = bN4 }) end end
         for x = 899, 904 do for y = 899, 904 do ASSOC[x .. "," .. y] = dU3 end end
@@ -41869,10 +41941,125 @@ end)()
             "兩棟房間上都是一般樓板：站隔壁那棟裡，這棟外擴一圈的平屋頂照畫（✗ 3ab128e 整條藏掉，E2E adjShedIn 0/9）")
     end
 
-    go(650, 650, 0)
+    -- A、B、C、D、J：UA（1000..1003，歸屬 999..1004）東邊 z1 平屋頂往外鋪一條到 x=1010
+    do
+        local dUA = def(true, { room(rect(1000, 1000), rect(1000, 1000)) }, 1000, 1000, 1004, 1004)
+        local bUA = bld(dUA)
+        for x = 1000, 1003 do for y = 1000, 1003 do mk(x, y, 0, { bld = bUA }) end end
+        for x = 999, 1004 do for y = 999, 1004 do ASSOC[x .. "," .. y] = dUA end end
+        local flat = rp("roofs_ea_01_0", 43350, nil, { "solidfloor" })
+        for y = 1000, 1003 do put(1004, y, 1, flat) end
+        local strip = {}
+        for x = 1005, 1010 do strip[x] = put(x, 1001, 1, flat) end
+        local chair = put(1005, 1001, 1, rp("furniture_ea_01_0", 43351))
+        local pert = put(1006, 1002, 1, rp("pert_roofs_01_9", 43352))
+        local pine = put(1007, 1002, 1, rp("pineville_roofs_021_3", 43353))
+        local apart = put(1006, 1004, 1, rp("roofs_eb_01_0", 43354))
+        local fasc = put(1006, 1000, 0, rp("walls_detailing_01_30", 43355, nil, nil, "N"),
+            { fascia = true, att = W[key(1006, 1001, 1)] })
+        local fascOwn = put(1005, 1000, 0, rp("walls_detailing_01_32", 43356, nil, nil, "W"),
+            { fascia = true, att = W[key(1004, 1001, 1)] })
+        local fascOn = put(1007, 1001, 1, rp("roofs_ef_01_0", 43357, nil, nil, "E"), { fascia = true, att = W[key(1004, 1002, 1)] })
+        go(650, 650, 0, 600)
+        go(1001, 1001, 0)
+        check(not strip[1005].on and not strip[1006].on and not strip[1007].on and not strip[1008].on
+            and strip[1009].on and strip[1010].on, "往外接著的屋頂：離邊上 1～4 格都藏，第 5 格起照畫（REACH）")
+        check(not chair.on, "整格藏：補藏格上不是屋頂的東西（家具）也藏")
+        check(apart.on, "不接著被藏的屋頂（隔一格）：照畫")
+        check(not pert.on and not pine.on, "圖塊包的屋頂構件（名稱含 roofs_、沒有型別也不當地板）：接著就藏")
+        local fe = E.pieces()[fasc]
+        check(not fasc.on and fe and fe[5] == "fascia", "封板：依附在補藏格上的跟著藏，類別記 fascia（虛影調暗）")
+        check(fascOwn.on and fascOn.on, "封板：依附在沒收的格（邊上，引擎管）不藏；補藏格上的封板依附別格，不跟整格藏")
+        -- J：建築數變了（成形、加蓋）不等 500 ms 就重掃
+        local late3 = put(1008, 1002, 1, rp("roofs_ea_01_1", 43358))
+        go(nil, nil, nil, 100)
+        check(late3.on, "J 夾具：不到 500 ms、同一格、建築數沒變：不重掃")
+        nBld = nBld + 1
+        go(nil, nil, nil, 100)
+        check(not late3.on, "建築數變了（成形、加蓋）：不等 500 ms，當下重掃")
+    end
+
+    -- F：UF（1100..1103）屋頂在 z2，往外一格的屋簷在 z2、下一層 z1 有裙簷
+    do
+        local dUF = def(true, { room(rect(1100, 1100), rect(1100, 1100)) }, 1100, 1100, 1104, 1104)
+        local bUF = bld(dUF)
+        for x = 1100, 1103 do for y = 1100, 1103 do mk(x, y, 0, { bld = bUF }) end end
+        for x = 1099, 1104 do for y = 1099, 1104 do ASSOC[x .. "," .. y] = dUF end end
+        local flat = rp("roofs_ef_02_0", 43360, nil, { "solidfloor" })
+        for y = 1100, 1103 do put(1104, y, 2, flat) end
+        local skirt = put(1105, 1101, 1, rp("roofs_ef_02_1", 43361))
+        local eave2 = put(1105, 1102, 2, rp("roofs_ef_02_2", 43362))
+        go(650, 650, 0, 600)
+        go(1101, 1101, 0)
+        check(not skirt.on and not eave2.on, "z2 的屋頂：同層的屋簷、下一層的裙簷都藏（上下差一層也算接著）")
+    end
+
+    -- G：UG（1200..1203）東邊隔 1 格是 NG1（1205..1208），南邊隔 1 格是 NG2；兩條夾縫歸屬隔壁（引擎算給另一棟）。
+    -- NG1 房間上是一般樓板、NG2 房間上是屋頂片：每一格各自照正對的房間判
+    do
+        local dUG = def(true, { room(rect(1200, 1200), rect(1200, 1200)) }, 1200, 1200, 1204, 1204)
+        local dNG1 = def(true, { room(rect(1205, 1200), rect(1205, 1200)) }, 1205, 1200, 1209, 1204)
+        local dNG2 = def(true, { room(rect(1200, 1205), rect(1200, 1205)) }, 1200, 1205, 1204, 1209)
+        local bUG, bNG1, bNG2 = bld(dUG), bld(dNG1), bld(dNG2)
+        for x = 1200, 1203 do for y = 1200, 1203 do mk(x, y, 0, { bld = bUG }) end end
+        for x = 1205, 1208 do for y = 1200, 1203 do mk(x, y, 0, { bld = bNG1 }) end end
+        for x = 1200, 1203 do for y = 1205, 1208 do mk(x, y, 0, { bld = bNG2 }) end end
+        for y = 1199, 1204 do mk(1204, y, 0) end
+        for x = 1199, 1203 do mk(x, 1204, 0) end
+        for x = 1199, 1204 do for y = 1199, 1204 do ASSOC[x .. "," .. y] = dUG end end
+        for y = 1199, 1204 do ASSOC["1204," .. y] = dNG1 end
+        for x = 1199, 1203 do ASSOC[x .. ",1204"] = dNG2 end
+        local flat = rp("roofs_eg_01_0", 43370, nil, { "solidfloor" })
+        local eave = rp("roofs_eg_01_1", 43371)
+        for i = 1200, 1203 do put(1203, i, 1, flat) put(i, 1203, 1, flat) end
+        for y = 1200, 1203 do put(1205, y, 1, rp("floors_eg_01_0", 43372, nil, { "solidfloor" })) end
+        for x = 1200, 1203 do put(x, 1205, 1, rp("roofs_eg_02_0", 43373, nil, { "solidfloor" })) end
+        local east = { put(1204, 1201, 1, eave), put(1204, 1202, 1, eave) }
+        local south = { put(1201, 1204, 1, eave), put(1202, 1204, 1, eave) }
+        go(650, 650, 0, 600)
+        go(1201, 1201, 0)
+        check(allOff(east), "三棟、兩棟只隔 1 格：引擎算給隔壁的那欄不當邊上，接著這棟平屋頂的屋簷藏（東邊正對一般樓板）")
+        check(allOn(south), "三棟：南邊夾縫正對隔壁房間上的屋頂片，照畫（每一格各自判，不看哪一棟先找到）")
+    end
+
+    -- I：身邊看得到的格也是關注點（右下 10×10、斜向 4.5 格內、不在別棟裡）；每個關注點先左濾鏡，自己沒碰到才右濾鏡
+    do
+        local dI, dJ = def(true, {}, 1305, 1301, 1307, 1302), def(true, {}, 1303, 1305, 1303, 1305)
+        mk(1300, 1300, 0)
+        local vo = { see = true }
+        mk(1304, 1300, 0, vo)
+        mk(1301, 1304, 0, { see = true })
+        mk(1305, 1301, 0, { bld = bld(dI) })
+        mk(1303, 1305, 0, { bld = bld(dJ) })
+        px, py, pz = 1300, 1300, 0
+        local d = UR.collapsed(1300, 1300, 0, 0)
+        check(d[dI] and d[dJ], "看得到的格：它前面的建築收起；這一格左濾鏡沒碰到，右濾鏡碰到的也收（不看別的關注點碰到沒有）")
+        vo.see = false
+        d = UR.collapsed(1300, 1300, 0, 0)
+        check(not d[dI] and d[dJ], "看不到的格不是關注點：它前面的建築不收")
+        -- 窗邊探頭：面向的鄰格有建築，引擎說有探頭時收那一棟；兩個候選不同棟時不知道是哪一棟，不收
+        local dK, dL = def(true, {}, 1320, 1319, 1320, 1319), def(true, {}, 1319, 1320, 1319, 1320)
+        mk(1320, 1320, 0)
+        mk(1320, 1319, 0, { bld = bld(dK) })
+        mk(1319, 1320, 0, { bld = bld(dL) })
+        px, py = 1320, 1320
+        peekV, peekDir = true, "N"
+        check(UR.collapsed(1320, 1320, 0, 0)[dK], "窗邊探頭面向北：北邊那棟收起")
+        peekDir = "NW"
+        d = UR.collapsed(1320, 1320, 0, 0)
+        check(not d[dK] and not d[dL], "窗邊探頭面向西北、北邊與西邊是不同棟：都不收")
+        peekV, peekDir = false, "N"
+        check(not UR.collapsed(1320, 1320, 0, 0)[dK], "引擎沒說在探頭：不收")
+        px, py = 650, 650
+    end
+
+    go(650, 650, 0, 600)
     Events.OnTick.Remove(tick)
+    Events.OnTickEvenPaused.Remove(net)
+    Events.OnPostRender.Remove(post)
     getCell, getWorld, getSpecificPlayer, getPlayer, getTimestampMs = real.cell, real.world, real.spec, real.player, real.clock
     B.Window.options, getNumActivePlayers, getClimateManager, FBORenderChunk = real.opts, real.n, real.climate, real.fbo
+    IsoDirections.fromAngle = real.fromAngle
 end)()
 
 print("情境五十二：Dismantle.vanilla／smashable 分類（本工具／坡道／原版拆解／Thumpable 拆卸／能搬／大鎚與不可砸規則）")

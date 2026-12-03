@@ -13,10 +13,12 @@
 --   associatedBuilding 是其中一棟、z 高於玩家就藏（:805）。玩家在屋裡時自己那一棟就在第一條線的第一格。
 -- - 同一組掃描線碰到孤立結構（玩家蓋的地板、整棟空的 roofHide 建築）時全域旗標一定是開的（FBORenderCutaways.java:636），
 --   孤立結構格與它的八個鄰格、z 高於玩家就藏（:820-832、1795-1866）。
--- 漏掉的（引擎有藏、這裡不畫）：玩家以外的關注點（爬窗、看得到的同棟格、瞄準時的游標）、從窗戶探頭的那一棟。
+-- - 身邊看得到的格（玩家右下 10×10 裡）各是一個關注點，算法同玩家那格；窗邊探頭的那一棟（見 model）。
+-- 漏掉的（引擎有藏、這裡不畫）：爬牆、爬窗的目標格。瞄準時的游標不算（FBORenderCutaways.java:619 跳過 mousePointer）。
 -- 屋頂片（RS.piece，和同層屋頂同一份判定）：斜屋頂片、原版屋頂圖塊（roofs_）的平屋頂與山牆板等，加上依附在被藏格的屋簷封板
 -- （isFascia＋getFasciaAttachedSquare，引擎藏封板的判定 FBORenderCell.java:4560-4563）。
--- 另收屋簷補藏（EaveHide）關掉 doRender 的片（自建房歸屬範圍外那一圈，原因 "eave"），只畫虛影、不進「真的屋頂」。
+-- 另收屋簷補藏（EaveHide）關掉 doRender 的格（自建房歸屬範圍外接著的屋頂，原因 "eave"）：只畫虛影、不進 real；
+-- 「真的屋頂」換上時，從 real 格長出去的補藏格由 EaveHide 照畫實體（E.real），那幾片不畫虛影。
 -- 清單照 RoofShow 的節奏重掃：換層立刻、換格或有 touch 滿 500 ms、拿游標時每 500 ms；每幀只走清單。
 require "MinidoracatBuilder/PlanLibrary"
 MinidoracatBuilder = MinidoracatBuilder or {}
@@ -138,37 +140,48 @@ local function hidden(c, sq, x, y, z)
 end
 
 -- GetBuildingFloorsProjectedOnSquare（IsoGridOcclusionData.java:117-160）照抄：從 (x, y, z) 起每升一層往右下斜走 3 格，
--- 碰到的建築記進 c.defs；回這條線碰沒碰到孤立結構
+-- 碰到的建築記進 c.defs（碰到任何一棟設 c.hit）；回這條線碰沒碰到孤立結構。同一條線（起點相同）每次掃描只走一次
+-- （關注點很多、線大多重疊），走到 c.top（地圖最高層）為止
 local function project(c, x, y, z)
-    local found = false
-    local cell = c.cell
-    while z < MAXH do
-        local t = cell:getGridSquare(x, y, z)
-        if t then
-            local b = t:getBuilding()
-            if not b then
-                b = t:getRoofHideBuilding()
-                if z > 0 and b and b:isEntirelyEmptyOutside() then b, found = nil, true end
-            end
-            local d = z - 1
-            while not b and d >= 0 do
-                local u = cell:getGridSquare(x, y, d)
-                if u then b = u:getBuilding() or u:getRoofHideBuilding() end
-                d = d - 1
-            end
-            if b then
-                local def = b:getDef()
-                if def and not c.defs[def] then
-                    c.defs[def] = true
-                    c.nd = c.nd + 1
+    local k = (x * 100000 + y) * 64 + z
+    local m = c.lines[k]
+    if not m then
+        m = { false }
+        local cell = c.cell
+        while z <= c.top do
+            local t = cell:getGridSquare(x, y, z)
+            if t then
+                local b = t:getBuilding()
+                if not b then
+                    b = t:getRoofHideBuilding()
+                    if z > 0 and b and b:isEntirelyEmptyOutside() then b, m[1] = nil, true end
                 end
-            elseif z ~= 0 and t:getPlayerBuiltFloor() then
-                found = true
+                local d = z - 1
+                while not b and d >= 0 do
+                    local u = cell:getGridSquare(x, y, d)
+                    if u then b = u:getBuilding() or u:getRoofHideBuilding() end
+                    d = d - 1
+                end
+                if b then
+                    local def = b:getDef()
+                    if def then m[#m + 1] = def end
+                elseif z ~= 0 and t:getPlayerBuiltFloor() then
+                    m[1] = true
+                end
             end
+            z, x, y = z + 1, x + 3, y + 3
         end
-        z, x, y = z + 1, x + 3, y + 3
+        c.lines[k] = m
     end
-    return found
+    for i = 2, #m do
+        local def = m[i]
+        c.hit = true
+        if not c.defs[def] then
+            c.defs[def] = true
+            c.nd = c.nd + 1
+        end
+    end
+    return m[1]
 end
 
 -- 一格的遮擋資料（IsoGridOcclusionData.java:85-114）：四條共用線，加左濾鏡的左三條或右濾鏡的右三條；回碰沒碰到孤立結構
@@ -187,14 +200,14 @@ end
 
 -- GetBuildingsInFrontOfCharacterSquare（IsoCell.java:3826-3845）：格子不在就往上一層、右下 3 格再找
 local function front(c, x, y, z, right)
-    while z < MAXH do
+    while z <= c.top do
         if c.cell:getGridSquare(x, y, z) then return occl(c, x, y, z, right) end
         x, y, z = x + 3, y + 3, z + 1
     end
     return false
 end
 
--- GetBuildingsInFrontOfCharacter（IsoCell.java:3805-3824）：玩家那一格，加上一層的四格（兩格用另一邊的濾鏡）
+-- GetBuildingsInFrontOfCharacter（IsoCell.java:3805-3824）：那一格，加上一層的四格（兩格用另一邊的濾鏡）
 local function inFront(c, x, y, z, right)
     local found = front(c, x, y, z, right)
     if front(c, x + 2, y + 2, z + 1, right) then found = true end
@@ -209,20 +222,104 @@ local function inFront(c, x, y, z, right)
     return found
 end
 
--- 玩家那格這個關注點的收起名單（c.defs、c.nd）與孤立結構旗標（c.orphan）；玩家站的格子不在（例如正在掉下去）時引擎
--- 不收起建築（IsoCell.java:3808），回 false。先左濾鏡；一棟都沒碰到才再算右濾鏡（FBORenderCutaways.java:621-626），
--- 孤立結構旗標兩次的都算
-local function model(c, x, y, z)
-    if not c.cell:getGridSquare(x, y, z) then return false end
-    c.orphan = inFront(c, x, y, z, false)
-    if c.nd == 0 and inFront(c, x, y, z, true) then c.orphan = true end
+-- 一個關注點（FBORenderCutaways.java:617-633）：先左濾鏡；這個點一棟都沒碰到才再算右濾鏡，孤立結構旗標兩次的都算
+local function poi(c, x, y, z)
+    c.hit = false
+    if inFront(c, x, y, z, false) then c.orphan = true end
+    if not c.hit and inFront(c, x, y, z, true) then c.orphan = true end
+end
+
+-- 玩家 chunk map 裡最高的一層（IsoChunkMap.calculateZExtentsForChunkMap 算的 maxHeight 是欄位，Lua 讀不到，照它的算法算）：
+-- 掃描線再往上碰不到格子。換 chunk、過 5 秒、有 touch（附近蓋了東西）重算；拿不到 chunk map 時不剪
+local tops = {}
+local function ceiling(cell, pn, x, y)
+    local t = tops[pn]
+    local cx, cy, now = math.floor(x / 8), math.floor(y / 8), getTimestampMs()
+    if not t or t.cx ~= cx or t.cy ~= cy or math.abs(now - t.at) >= 5000 then
+        local v = MAXH - 1
+        local cm = cell:getChunkMap(pn)
+        if cm then
+            v = 0
+            local w = math.floor(cm:getWidthInTiles() / 8)
+            for i = 0, w - 1 do
+                for j = 0, w - 1 do
+                    local ch = cm:getChunk(i, j)
+                    if ch then v = math.max(v, ch:getMaxLevel()) end
+                end
+            end
+        end
+        t = { cx = cx, cy = cy, at = now, v = v }
+        tops[pn] = t
+    end
+    return t.v
+end
+
+-- 窗邊探頭（FBORenderCell.java:252-268、IsoCell.java:3853-3908）：玩家不在建築裡、面向的鄰格（N、W、S、E 依序，斜向兩邊都算）
+-- 有建築且視線沒被擋，那一棟也收起。Lua 讀不到視線結果與房間 ID：引擎說有探頭（IsPlayerWindowPeeking）時，朝向對得上、
+-- 鄰格有建築的候選都是同一棟才算（不同棟時不知道是哪一棟，少收不多收）
+local PEEK = {
+    { 0, -1, { NW = true, N = true, NE = true } },
+    { -1, 0, { SW = true, W = true, NW = true } },
+    { 0, 1, { SE = true, S = true, SW = true } },
+    { 1, 0, { NE = true, E = true, SE = true } },
+}
+local function peek(c, p, pn, x, y, z)
+    if not c.cell:IsPlayerWindowPeeking(pn) then return end
+    local dir = tostring(IsoDirections.fromAngle(p:getForwardDirection()))
+    local def
+    for _, d in ipairs(PEEK) do
+        if d[3][dir] then
+            local t = c.cell:getGridSquare(x + d[1], y + d[2], z)
+            local b = t and t:getBuilding()
+            local bd = b and b:getDef()
+            if bd then
+                if def and def ~= bd then return end
+                def = bd
+            end
+        end
+    end
+    if def and not c.defs[def] then
+        c.defs[def] = true
+        c.nd = c.nd + 1
+    end
+end
+
+-- 引擎這一幀的收起名單（c.defs、c.nd）與孤立結構旗標（c.orphan）的下限：玩家那格、身邊看得到的格（CalculatePointsOfInterest，
+-- FBORenderCutaways.java:864-909；GetSquaresAroundPlayerSquare，IsoCell.java:3910-3940：玩家右下 10×10 裡斜向 4.5 格內、
+-- 看得到、不在別棟裡的格）各是一個關注點，加上窗邊探頭的那一棟。玩家站的格子不在（例如正在掉下去）時引擎不收起建築
+-- （IsoCell.java:3808），回 false。漏掉的：爬牆、爬窗的目標格（ClimbData 沒開放給 Lua）
+local function model(c, x, y, z, pn)
+    local sq = c.cell:getGridSquare(x, y, z)
+    if not sq then return false end
+    c.lines, c.top = {}, ceiling(c.cell, pn, x, y)
+    poi(c, x, y, z)
+    local p = getSpecificPlayer(pn)
+    if not p then return true end
+    local px, py = p:getX(), p:getY()
+    local b0 = sq:getBuilding()
+    local sx, sy = math.floor(px - 4), math.floor(py - 4)
+    for j = sy, sy + 9 do
+        for i = sx, sx + 9 do
+            if (i >= x or j >= y) and (i ~= x or j ~= y) then
+                local d = (j - py) - (i - px)
+                if d < 4.5 and d > -4.5 then
+                    local t = c.cell:getGridSquare(i, j, z)
+                    if t and t:isCouldSee(pn) then
+                        local b = t:getBuilding()
+                        if b == nil or b == b0 then poi(c, i, j, z) end
+                    end
+                end
+            end
+        end
+    end
+    if not b0 then peek(c, p, pn, x, y, z) end
     return true
 end
 
 -- 引擎這一幀一定收起的建築（BuildingDef → true；下限，同 hidden）。屋簷補藏（EaveHide）用；z < 0 時回空表（上面每層都藏）
-function UR.collapsed(x, y, z)
+function UR.collapsed(x, y, z, pn)
     local c = { cell = getCell(), defs = {}, nd = 0 }
-    if z >= 0 then model(c, x, y, z) end
+    if z >= 0 then model(c, x, y, z, pn or 0) end
     return c.defs
 end
 
@@ -245,7 +342,7 @@ local function fascia(c, s, x, y, z)
                 local objs = sq:getObjects()
                 for k = 0, objs:size() - 1 do
                     local o = objs:get(k)
-                    local a = o:getSprite() and o:isFascia() and o:getFasciaAttachedSquare()
+                    local a = o:getSprite() and not c.eh[o] and o:isFascia() and o:getFasciaAttachedSquare()
                     local why = a and hidden(c, a, a:getX(), a:getY(), a:getZ())
                     local e = why and add(s, o:getSprite(), i, j, z, true, why, "fascia")
                     if e then c.att[e] = a end
@@ -473,9 +570,10 @@ local function pick(s, hx, hy)
     end
     s.hx, s.hy, s.repick = hx, hy, false
     s.rs, s.rg, s.rq, s.rc, s.rk, s.zs, s.rn, s.sig, s.rf, s.rsz = rs, rg, rq, rc, rk, zs, #rq, table.concat(rk, " "), rf, rsz
+    s.keys, s.h = keys, h -- 屋簷補藏（E.real）照這一份 real 格與洞決定補藏格亮不亮
 end
 
-local function scan(s, x, y, z)
+local function scan(s, x, y, z, pn)
     local old = s.cq
     s.list, s.n, s.rn, s.cq, s.stale = {}, 0, 0, {}, nil -- 每次換一份
     local RS = B.RoofShow
@@ -483,7 +581,7 @@ local function scan(s, x, y, z)
         orphan = false, memo = {}, seen = {}, col = {}, att = {}, gp = {}, cut = {}, kind = {},
         eh = B.EaveHide and B.EaveHide.pieces() or {} }
     if not c.all then
-        if not model(c, x, y, z) then return end
+        if not model(c, x, y, z, pn) then return end
         if c.nd == 0 and not c.orphan then return end -- 引擎沒藏任何一層（站屋外、旁邊沒有孤立結構）
         -- 只收起建築、旁邊沒有孤立結構時，藏起來的格都在那幾棟的關聯範圍裡：getAssociatedBuildingAt 照房間矩形往西、北
         -- 各多 1 格算（IsoMetaChunk.java:312-329），房間與 emptyoutside 的外框是 BuildingDef 的 x..x2、y..y2
@@ -521,8 +619,14 @@ local function scan(s, x, y, z)
         -- 地上這一層附近一格都沒有，再上面也不會有（地下室上面那層可能整片沒有格子，照樣往上看）
         if not any and zz >= 0 then break end
     end
-    -- 屋簷補藏藏起來的片（自建房歸屬範圍外那一圈，引擎照畫、EaveHide 關掉 doRender）也畫虛影；不進 real（realize 只收 "building"）
-    for _, e in pairs(c.eh) do add(s, e[1], e[2], e[3], e[4], false, "eave", e[5]) end
+    -- 屋簷補藏藏起來的格（自建房歸屬範圍外接著的屋頂，引擎照畫、EaveHide 關掉 doRender）上屋頂片與封板也畫虛影；不進 real
+    -- （realize 只收 "building"）。第 10 欄記補藏格：「真的屋頂」換上時那格亮著（引擎照畫實體）就不畫虛影
+    for _, e in pairs(c.eh) do
+        if e[5] then
+            local le = add(s, e[1], e[2], e[3], e[4], e[5] == "fascia", "eave", e[5])
+            if le then le[10] = e[7] end
+        end
+    end
     -- 由下往上、由後往前畫，前面的蓋住後面的（家族規則不用 table.sort：Kahlua 的是遞迴快排）
     B.PlanLibrary.sort(s.list, order)
     if mode == "real" then
@@ -620,6 +724,7 @@ function UR.on(pn, idle, restart)
     end
     if ghost then
         s.swapped, s.redo = false, nil
+        if B.EaveHide then B.EaveHide.real(pn, nil, nil) end
         if s.hn then
             dirty(s.hn) -- 剛進洞的格烤過整格照畫的屋頂：重畫一次
             s.hn = nil
@@ -686,6 +791,7 @@ function UR.on(pn, idle, restart)
         end
     end
     s.was, s.swapped = true, true
+    if B.EaveHide then B.EaveHide.real(pn, s.keys, s.h) end
     return s.zs
 end
 
@@ -747,9 +853,12 @@ function UR.draw()
     -- idle 窗口因為拿著游標延後、這一幀游標那條也沒換上（別的游標）：快取裡烤著屋頂，重畫一次
     if s.pend then
         s.pend = false
-        if not s.swapped and s.was then
-            dirty(s.dq)
-            s.was, s.dq, s.dsig = false, nil, nil
+        if not s.swapped then
+            if B.EaveHide then B.EaveHide.real(pn, nil, nil) end
+            if s.was then
+                dirty(s.dq)
+                s.was, s.dq, s.dsig = false, nil, nil
+            end
         end
     end
     -- 這一幀「真的屋頂」換了：引擎已經照畫 real 片，不再疊虛影。
@@ -760,14 +869,14 @@ function UR.draw()
     -- stale：停過再開（UR.on 收到 restart），上次掃描的格子可能已經隨 chunk 卸載回收，不等 EVERY 立刻重掃
     if s.stale or s.z ~= z or (math.abs(now - s.at) >= EVERY and (not idle or fresh or s.x ~= x or s.y ~= y)) then
         s.at, s.x, s.y, s.z, fresh = now, x, y, z, false
-        scan(s, x, y, z)
+        scan(s, x, y, z, pn)
     end
     if s.n == 0 then return end
     local v = light()
     local f = v * FASCIA
     for i = 1, s.n do
         local e = s.list[i]
-        if not (skip and e[8]) then
+        if not (skip and e[8]) and not (e[10] and e[10].lit) then
             local c = e[5] and f or v
             e[1]:RenderGhostTileColor(e[2], e[3], e[4], c, c, c, ALPHA)
         end
@@ -780,7 +889,7 @@ local function draw() UR.draw() end
 -- （OnObjectAdded）、載入了格子（RoofShow 的 LoadGridsquare 回呼叫 RS.touch）。重掃要等 EVERY 到期；洞格的排除名單在下一次
 -- 換上前就重挑（s.repick）
 function UR.touch()
-    fresh = true
+    fresh, tops = true, {}
     for _, s in pairs(per) do s.repick = true end
 end
 
@@ -793,6 +902,7 @@ function UR.sync()
     -- 離開「真的屋頂」：換著的當下就換回（UR.draw 不再跳過這一幀換上的片），繪製快取裡烤著屋頂的格子重畫一次
     if was == "real" and (mode ~= "real" or not on) then
         UR.off()
+        if B.EaveHide then B.EaveHide.real(nil, nil, nil) end
         for _, s in pairs(per) do
             if s.was then dirty(s.dq) end
             dirty(s.hn)

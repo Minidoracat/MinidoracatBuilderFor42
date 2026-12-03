@@ -1,10 +1,10 @@
 -- 屋簷補藏（常駐、沒有選項；issue #20）：站在自建房裡時，引擎只藏歸屬被收起建築的格（房間矩形四邊各多 1 格，
 -- FBORenderCutaways.java:801-837、IsoMetaChunk.java:312-329）。地圖房子另有 emptyoutside 房間把範圍推到屋簷外
--- （IsoMetaGrid.java:2308），自建房（WorldRegionToMetaGrid.java:238,258）沒有，外圈再外一格的屋簷飾件就懸在半空照畫。
--- 這裡替被收起的自建房補上那一圈：比玩家高、不歸屬任何建築的欄（歸屬隔壁沒被收起的自建房的欄另看 reaches）上的屋頂片
--- （RS.piece，同樓上的屋頂）setDoRender(false)
--- 並標髒那格（FBORenderCell.java:1696-1697 不畫 doRender 為 false 的物件；doRender 不存檔，IsoObject.java:2161 reset 設回 true），
--- 不收起就還原。收起名單用樓上的屋頂的下限模型（UR.collapsed）：引擎因其他關注點收起、這裡沒認出時照畫（等於原版）。
+-- （IsoMetaGrid.java:2308），自建房（WorldRegionToMetaGrid.java:238,258）沒有，伸出去的屋簷就懸在半空照畫。
+-- 這裡替被收起的自建房補上：從引擎已藏的歸屬範圍邊上、比玩家高的格出發，往外一格一格找接著的屋頂格（上下差一層也算），
+-- 整格 setDoRender(false) 並標髒（FBORenderCell.java:1696-1697 不畫 doRender 為 false 的物件；doRender 不存檔，
+-- IsoObject.java:2161 reset 設回 true），依附在這些格上的封板也藏；不收起就還原。收起名單用樓上的屋頂的下限模型
+-- （UR.collapsed）：引擎因其他關注點收起、這裡沒認出時照畫（等於原版）。
 -- OnTick 在世界更新之後、繪製之前，換格那一幀就藏；檔案載入時註冊，排在 RoofShow 換替身的 frame 前面，讀到的是原型別。
 -- 不在載入時 require RoofShow／UpperRoofs：檔名排在前面，會把它們的事件註冊提前。
 MinidoracatBuilder = MinidoracatBuilder or {}
@@ -12,18 +12,33 @@ local B = MinidoracatBuilder
 local E = B.EaveHide or {}
 B.EaveHide = E
 
-local EVERY = 500 -- 站著不動、在車上時多久重掃一次（ms）：建築成形沒有事件（WorldRegionToMetaGrid 不 triggerEvent），只能輪詢
+local EVERY = 500 -- 站著不動、在車上時多久重掃一次（ms）：加蓋併進同一棟這類變化沒有事件，只能輪詢
+local REACH = 4 -- shortcut: 從歸屬範圍邊上往外最多 4 格，更深的外擴照畫；有人回報再加
+local CAP = 256 -- shortcut: 一次最多補藏 256 格（接著屋頂的大露台），超過的照畫；有人回報卡或缺再調
+local CELL = 256 -- metacell 邊長（IsoCell.CELL_SIZE_IN_SQUARES）
 
--- want：這裡關掉 doRender、還關著的片 obj → { sprite, x, y, z, RS.piece 的類別, 格子 }（樓上的屋頂據此畫虛影）；
--- hid：這裡關掉的 obj → 格子
-local want, hid = {}, {}
-local at, lx, ly, lz = 0, nil, nil, nil
+-- want：這裡管的物件 obj → { sprite, x, y, z, 類別（RS.piece 回的、封板 "fascia"、其他 nil）, 物件所在格, 補藏格 }
+-- （樓上的屋頂據此畫虛影；補藏格 lit 時引擎照畫、不畫虛影）。hid：現在由這裡關著的 obj → 格子。
+-- cells：補藏格 "x,y,z" → { key, src（從哪一格種子長出來）, lit, objs, sq, x, y, z }
+local want, hid, cells = {}, {}, {}
+local at, lx, ly, lz, lpn = 0, nil, nil, nil, nil
+-- 換了就當下重掃（建築成形不發事件，WorldRegionToMetaGrid 沒有 triggerEvent）：玩家那格的建築、那個 metacell 的建築數、
+-- 窗邊探頭（收起名單會多那一棟）
+local lb, lnb, lpk = nil, nil, nil
+-- 被收起各棟房間矩形的簽章 → 歸屬範圍 own 與邊上的欄 edge（換格重掃時簽章一樣就沿用）；欄的歸屬、是不是房間欄（跨掃描記著，
+-- 簽章變、建築變、定時重掃才清）
+local gsig, gown, gedge = nil, {}, {}
+local memo, roomm = {}, {}
+-- 「真的屋頂」：called＝上次繪製以來有人叫過 E.real；drew＝畫過一幀了；anyLit＝有亮著的補藏格；
+-- rk、rh、rgen＝上次 E.real 用的 real 格、洞、掃描代數
+local called, drew, anyLit, rk, rh, rgen, gen = false, false, false, nil, nil, nil, 0
 
--- 被收起的自建房，每個房間矩形歸屬範圍外那一圈（含四角）裡不歸屬地圖房子的欄：x, y, 歸屬的自建房（沒有是 false）三個一組；
--- 另回 own（被收起的歸屬範圍）。歸屬自建房的那棟一定沒被收起：被收起的自建房歸屬範圍都在 own
--- 自建房的房間照 8×8 chunk 切成好幾塊，接縫兩邊互為歸屬範圍：先把每塊的歸屬範圍記進 own，在裡面的不問引擎
-local function ring(defs, mg)
-    local q, own, seen, cols = {}, {}, {}, {}
+local function K(x, y) return x * 100000 + y end
+
+-- 被收起的自建房：每個房間矩形的歸屬範圍（x-1..x2、y-1..y2）聯集 own，與 own 裡 8 鄰有 own 外的格 edge（x, y 兩個一組）。
+-- 自建房的房間照 8×8 chunk 切成好幾塊，接縫兩邊互為歸屬範圍，都在 own 裡；邊上的格只會在某塊矩形的外框上
+local function geom(defs)
+    local q, s1, s2, n = {}, 0, 0, 0
     for d in pairs(defs) do
         if d:isUserDefined() then
             local rooms = d:getRooms()
@@ -33,153 +48,421 @@ local function ring(defs, mg)
                     local r = rects:get(j)
                     local x1, y1, x2, y2 = r:getX() - 1, r:getY() - 1, r:getX2(), r:getY2()
                     q[#q + 1], q[#q + 2], q[#q + 3], q[#q + 4] = x1, y1, x2, y2
-                    for x = x1, x2 do
-                        for y = y1, y2 do own[x * 100000 + y] = true end
+                    s1, s2, n = s1 + K(x1, y1), s2 + K(x2, y2), n + 1
+                end
+            end
+        end
+    end
+    local sig = s1 .. ":" .. s2 .. ":" .. n
+    if sig == gsig then return false end
+    local own, edge, seen = {}, {}, {}
+    for i = 1, #q, 4 do
+        for x = q[i], q[i + 2] do
+            for y = q[i + 1], q[i + 3] do own[K(x, y)] = true end
+        end
+    end
+    local function look(x, y)
+        local k = K(x, y)
+        if seen[k] then return end
+        seen[k] = true
+        for dx = -1, 1 do
+            for dy = -1, 1 do
+                if not own[K(x + dx, y + dy)] then
+                    edge[#edge + 1], edge[#edge + 2] = x, y
+                    return
+                end
+            end
+        end
+    end
+    for i = 1, #q, 4 do
+        local x1, y1, x2, y2 = q[i], q[i + 1], q[i + 2], q[i + 3]
+        for x = x1, x2 do
+            look(x, y1)
+            look(x, y2)
+        end
+        for y = y1 + 1, y2 - 1 do
+            look(x1, y)
+            look(x2, y)
+        end
+    end
+    gsig, gown, gedge = sig, own, edge
+    return true
+end
+
+-- 照 w（這次管的物件）與 nc（這次的補藏格）藏或還原：亮著的格（真的屋頂照畫）不藏；以物件現在的 doRender 為準，
+-- 本來就不畫的不碰、不記；還原前確認物件還在那格（chunk 卸載後物件回池再用，IsoChunk.java:3352-3381）
+local function restore(o, sq)
+    if o:getSquare() == sq and o:getObjectIndex() >= 0 and not o:getDoRender() then
+        o:setDoRender(true)
+        sq:invalidateRenderChunkLevel(FBORenderChunk.DIRTY_REDRAW)
+    end
+end
+
+local function apply(w, nc)
+    local changed = false
+    for o, sq in pairs(hid) do
+        if not w[o] then
+            restore(o, sq)
+            hid[o] = nil
+            changed = true
+        end
+    end
+    local cur = {}
+    for o, e in pairs(w) do
+        if e[7].lit then
+            if hid[o] then
+                restore(o, hid[o])
+                hid[o] = nil
+                changed = true
+                cur[o] = e
+            elseif o:getDoRender() then
+                cur[o] = e
+            end
+        else
+            if o:getDoRender() then
+                hid[o] = e[6]
+                o:setDoRender(false)
+                e[6]:invalidateRenderChunkLevel(FBORenderChunk.DIRTY_REDRAW)
+                changed = true
+            end
+            if hid[o] then cur[o] = e end
+        end
+    end
+    want, cells = cur, nc
+    for _, c in pairs(nc) do c.objs = {} end
+    for o, e in pairs(cur) do
+        local objs = e[7].objs
+        objs[#objs + 1] = o
+    end
+    if changed then B.UpperRoofs.touch() end
+end
+
+local function clear()
+    gsig, memo, roomm = nil, {}, {}
+    apply({}, {})
+end
+
+local D4 = { 1, 0, -1, 0, 0, 1, 0, -1 }
+local D8 = { 1, 1, 1, -1, -1, 1, -1, -1 }
+
+local function scan(pn, x, y, z)
+    local UR, RS = B.UpperRoofs, B.RoofShow
+    local cell, mg = getCell(), getWorld():getMetaGrid()
+    local defs = UR.collapsed(x, y, z, pn)
+    if geom(defs) then memo, roomm = {}, {} end
+    local own, edge = gown, gedge
+    gen = gen + 1
+    local w, nc = {}, {}
+    if #edge == 0 then
+        apply(w, nc)
+        return
+    end
+    -- 每次掃描的記憶：chunk 最高層、欄上各層的格子、格子像不像屋頂、圖塊是不是屋頂構件、是不是封板；
+    -- foreign：own 邊上歸屬別棟的欄 → 那一棟（BuildingDef 或 "map"）
+    local tops, cols, rf, kinds, fes, foreign = {}, {}, {}, {}, {}, {}
+    local function top(cx, cy)
+        local k = K(math.floor(cx / 8), math.floor(cy / 8))
+        local t = tops[k]
+        if t == nil then
+            -- 屋簷可能懸空（下面幾層沒有格子），所以照這欄所在 chunk 的最高層往上找（IsoChunk.java:3109；chunk 沒載入回 nil）
+            local ch = cell:getChunkForGridSquare(cx, cy, 0)
+            t = ch and ch:getMaxLevel() or z
+            tops[k] = t
+        end
+        return t
+    end
+    local function sqAt(cx, cy, zz)
+        local k = K(cx, cy)
+        local t = cols[k]
+        if not t then
+            t = {}
+            for z2 = z + 1, top(cx, cy) do t[z2] = cell:getGridSquare(cx, cy, z2) or false end
+            cols[k] = t
+        end
+        return t[zz] or nil
+    end
+    -- 屋頂構件：RS.piece 認得的，加上圖塊組名含 roofs_ 的（圖塊包的平片、沒型別的飾片；原版另有 walls_exterior_roofs_* 山牆牆面）
+    local function roofy(spr)
+        local v = kinds[spr]
+        if v == nil then
+            v = RS.piece(spr) ~= nil
+            if not v then
+                local n = spr:getName()
+                v = n ~= nil and n:find("roofs_", 1, true) ~= nil
+            end
+            kinds[spr] = v
+        end
+        return v
+    end
+    -- 封板（FasciaEdge 在 sprite 欄位，IsoWorld.java:815-816；isFascia 另看那格邊上有沒有牆，IsoObject.java:6587-6630）
+    local function fascia(o, spr)
+        local v = fes[spr]
+        if v == nil then
+            v = spr:getFasciaEdge() ~= nil
+            fes[spr] = v
+        end
+        return v and o:isFascia()
+    end
+    -- 格上有沒有屋頂構件（不算封板）
+    local function piece(sq)
+        local objs = sq:getObjects()
+        for i = 0, objs:size() - 1 do
+            local o = objs:get(i)
+            local spr = o:getSprite()
+            if spr and roofy(spr) and not fascia(o, spr) then return true end
+        end
+        return false
+    end
+    -- 像屋頂的格：有地板（solidfloor：平屋頂、外擴的樓板）或屋頂構件
+    local function roofish(sq)
+        local v = rf[sq]
+        if v == nil then
+            v = sq:has(IsoFlagType.solidfloor) or piece(sq)
+            rf[sq] = v
+        end
+        return v
+    end
+    -- 欄的歸屬：false＝沒有（自由欄）、true＝被收起那棟、BuildingDef＝隔壁沒被收起的自建房（夾縫欄）、"map"＝地圖房子
+    local function kind(cx, cy)
+        local k = K(cx, cy)
+        local v = memo[k]
+        if v == nil then
+            local b = mg:getAssociatedBuildingAt(cx, cy)
+            if not b then v = false
+            elseif defs[b] then v = true
+            elseif b:isUserDefined() then v = b
+            else v = "map" end
+            memo[k] = v
+        end
+        return v
+    end
+    -- 別棟的房間欄（哪一層有格子歸屬建築）
+    local function room(cx, cy)
+        local k = K(cx, cy)
+        local v = roomm[k]
+        if v == nil then
+            v = false
+            for z2 = 0, top(cx, cy) do
+                local sq = cell:getGridSquare(cx, cy, z2)
+                if sq and sq:getBuilding() then
+                    v = true
+                    break
+                end
+            end
+            roomm[k] = v
+        end
+        return v
+    end
+    -- 夾縫欄的格正對著別棟房間欄（先看 4 鄰，沒有房間欄才看 4 個對角），那幾欄上下一層內有屋頂構件：算隔壁的屋頂邊，不藏
+    local function faced(cx, cy, zz)
+        for pass = 1, 2 do
+            local d, any = pass == 1 and D4 or D8, false
+            for i = 1, #d, 2 do
+                local nx, ny = cx + d[i], cy + d[i + 1]
+                local k = K(nx, ny)
+                if (not own[k] or foreign[k]) and room(nx, ny) then
+                    any = true
+                    for z2 = math.max(0, zz - 1), zz + 1 do
+                        local sq = cell:getGridSquare(nx, ny, z2)
+                        if sq and piece(sq) then return true end
+                    end
+                end
+            end
+            if any then return false end
+        end
+        return false
+    end
+
+    -- 種子：own 邊上的欄（歸屬被收起那棟或沒有歸屬：引擎已藏）比玩家高、有物件的格。邊上歸屬別棟的欄（兩棟只隔 1 格、
+    -- 引擎算給另一棟；地圖房子）不算 own：自建房的當夾縫欄，往內一格的欄改當邊上
+    local qx, qy, qz, qd, qs, qb = {}, {}, {}, {}, {}, {}
+    local got, seeded, n = {}, {}, 0
+    local function push(cx, cy, zz, d, src, body)
+        n = n + 1
+        qx[n], qy[n], qz[n], qd[n], qs[n], qb[n] = cx, cy, zz, d, src, body
+    end
+    local function seed(ex, ey)
+        local kd = kind(ex, ey)
+        if kd ~= true and kd ~= false then
+            foreign[K(ex, ey)] = kd
+            return
+        end
+        seeded[K(ex, ey)] = true
+        for zz = z + 1, top(ex, ey) do
+            local sq = sqAt(ex, ey, zz)
+            if sq and sq:getObjects():size() > 0 then
+                local key = ex .. "," .. ey .. "," .. zz
+                got[key] = true
+                push(ex, ey, zz, 0, key, sq:has(IsoFlagType.solidfloor))
+            end
+        end
+    end
+    for i = 1, #edge, 2 do seed(edge[i], edge[i + 1]) end
+    for i = 1, #edge, 2 do
+        local ex, ey = edge[i], edge[i + 1]
+        if foreign[K(ex, ey)] ~= nil then
+            for dx = -1, 1 do
+                for dy = -1, 1 do
+                    local k = K(ex + dx, ey + dy)
+                    if own[k] and foreign[k] == nil and not seeded[k] then seed(ex + dx, ey + dy) end
+                end
+            end
+        end
+    end
+    local taken, bySq = 0, {}
+    local function take(cx, cy, zz, sq, key, src)
+        taken = taken + 1
+        local c = cells[key]
+        if not c or c.sq ~= sq then c = { key = key, lit = false } end
+        c.src, c.sq, c.x, c.y, c.z = src, sq, cx, cy, zz
+        nc[key], got[key], bySq[sq] = c, true, c
+        local objs = sq:getObjects()
+        for i = 0, objs:size() - 1 do
+            local o = objs:get(i)
+            local spr = o:getSprite()
+            if not (spr and fascia(o, spr)) then w[o] = { spr, cx, cy, zz, spr and RS.piece(spr), sq, c } end
+        end
+    end
+    -- 往外長：自由欄的格像屋頂、上下一層內 8 鄰有種子或已收的格、離邊上不超過 REACH 就收，再往外長；夾縫欄的格另要
+    -- 來源有地板（被收起那棟的屋頂面，不是飾條接飾條）、不是別棟的房間欄、不正對別棟房間上的屋頂構件，收了不再往外長
+    local head = 1
+    while head <= n and taken < CAP do
+        local ax, ay, az, ad, as, ab = qx[head], qy[head], qz[head], qd[head], qs[head], qb[head]
+        head = head + 1
+        for dx = -1, 1 do
+            for dy = -1, 1 do
+                local cx, cy = ax + dx, ay + dy
+                local k = K(cx, cy)
+                local kd
+                if dx == 0 and dy == 0 then kd = nil elseif own[k] then kd = foreign[k] else kd = kind(cx, cy) end
+                if kd ~= nil and kd ~= true and kd ~= "map" then
+                    for zz = az - 1, az + 1 do
+                        local sq = zz > z and sqAt(cx, cy, zz)
+                        local key = sq and cx .. "," .. cy .. "," .. zz
+                        if sq and not got[key] and roofish(sq) then
+                            if kd == false then
+                                take(cx, cy, zz, sq, key, as)
+                                if ad + 1 < REACH then push(cx, cy, zz, ad + 1, as, sq:has(IsoFlagType.solidfloor)) end
+                            elseif ab and not room(cx, cy) and not faced(cx, cy, zz) then
+                                take(cx, cy, zz, sq, key, as)
+                            end
+                        end
                     end
                 end
             end
         end
     end
-    local function put(x, y)
-        local k = x * 100000 + y
-        if own[k] or seen[k] then return end
-        seen[k] = true
-        local b = mg:getAssociatedBuildingAt(x, y)
-        if not b or b:isUserDefined() then cols[#cols + 1], cols[#cols + 2], cols[#cols + 3] = x, y, b or false end
-    end
-    -- shortcut: 只補 1 格，外擴 2 格以上的回報出現再定圈數
-    for i = 1, #q, 4 do
-        local x1, y1, x2, y2 = q[i] - 1, q[i + 1] - 1, q[i + 2] + 1, q[i + 3] + 1
-        for x = x1, x2 do
-            put(x, y1)
-            put(x, y2)
-        end
-        for y = y1 + 1, y2 - 1 do
-            put(x1, y)
-            put(x2, y)
-        end
-    end
-    return cols, own
-end
-
--- 這格有沒有屋頂片（RS.piece 認得、不是封板）
-local function roofed(sq, RS)
-    if not sq then return false end
-    local objs = sq:getObjects()
-    for k = 0, objs:size() - 1 do
-        local o = objs:get(k)
-        local spr = o:getSprite()
-        if spr and RS.piece(spr) and not o:isFascia() then return true end
-    end
-    return false
-end
-
--- 夾在兩棟中間的欄（歸屬隔壁沒被收起的自建房 b）：同一層接著被收起那棟歸屬範圍邊上的屋頂片、又不接著 b 房間上的屋頂片
--- 才藏。分不出是誰的（兩邊都接著）照畫，不在隔壁照畫的屋頂邊挖洞；欄在 b 的房間裡時最近的那欄就是自己，一定照畫。
--- 這種欄上的平屋頂片（"flat"）一律照畫（scan）：隔壁房間上是一般樓板時 b 那側認不出，平屋頂多半是隔壁外擴的屋頂邊
--- shortcut: 隔壁頂是一般樓板、房間外 1 格同層放斜片或飾條時，站被收起那棟裡照樣會藏；有回報再照隔壁房間格有沒有地板分
-local function reaches(cell, RS, own, b, x, y, z)
-    local rooms = b:getRooms()
-    for i = 0, rooms:size() - 1 do
-        local rects = rooms:get(i):getRects()
-        for j = 0, rects:size() - 1 do
-            local r = rects:get(j)
-            local x1, y1, x2, y2 = r:getX(), r:getY(), r:getX2() - 1, r:getY2() - 1
-            if x >= x1 - 1 and x <= x2 + 1 and y >= y1 - 1 and y <= y2 + 1 then
-                local cx, cy = math.max(x1, math.min(x, x2)), math.max(y1, math.min(y, y2))
-                if roofed(cell:getGridSquare(cx, cy, z), RS) then return false end
-            end
-        end
-    end
-    for dx = -1, 1 do
-        for dy = -1, 1 do
-            if own[(x + dx) * 100000 + y + dy] and roofed(cell:getGridSquare(x + dx, y + dy, z), RS) then return true end
-        end
-    end
-    return false
-end
-
--- 照 w（這次該藏的片）藏或還原：以物件現在的 doRender 為準。本來就不畫的不碰、不記；
--- 還原前確認物件還在那格（chunk 卸載後物件回池再用，IsoChunk.java:3352-3381）
-local function apply(w)
-    local keep, changed = {}, false
-    for o, sq in pairs(hid) do
-        if w[o] then
-            keep[o] = sq
-        else
-            if o:getSquare() == sq and o:getObjectIndex() >= 0 and not o:getDoRender() then
-                o:setDoRender(true)
-                sq:invalidateRenderChunkLevel(FBORenderChunk.DIRTY_REDRAW)
-            end
-            changed = true
-        end
-    end
-    hid = keep
-    local cur = {}
-    for o, e in pairs(w) do
-        if o:getDoRender() then
-            hid[o] = e[6]
-            o:setDoRender(false)
-            e[6]:invalidateRenderChunkLevel(FBORenderChunk.DIRTY_REDRAW)
-            changed = true
-        end
-        if hid[o] then cur[o] = e end
-    end
-    want = cur
-    if changed then B.UpperRoofs.touch() end
-end
-
-local function scan(x, y, z)
-    local UR, RS, w = B.UpperRoofs, B.RoofShow, {}
-    -- 「真的屋頂」一直顯示時，被收起的屋頂整片照畫，外圈那一圈也照畫才一致；手上拿著別的游標時屋頂不換（畫虛影，
-    -- UpperRoofs 的 idle 窗口遇到 getDrag 不換上），這一圈照藏
-    if UR.mode() == "real" and RS.wanted(0, true) and getCell():getDrag(0) == nil then
-        apply(w)
-        return
-    end
-    local cell = getCell()
-    local cols, own = ring(UR.collapsed(x, y, z), getWorld():getMetaGrid())
-    for i = 1, #cols, 3 do
-        local bx, by, b = cols[i], cols[i + 1], cols[i + 2]
-        local ch = cell:getChunkForGridSquare(bx, by, 0)
-        -- 屋簷可能懸空（下面幾層沒有格子），所以照這欄所在 chunk 的最高層往上找（IsoChunk.java:3109；chunk 沒載入回 nil）
-        for zz = z + 1, ch and ch:getMaxLevel() or z do
-            local sq = cell:getGridSquare(bx, by, zz)
-            if sq and (not b or (roofed(sq, RS) and reaches(cell, RS, own, b, bx, by, zz))) then
-                local objs = sq:getObjects()
-                for k = 0, objs:size() - 1 do
-                    local o = objs:get(k)
-                    local spr = o:getSprite()
-                    local kind = spr and RS.piece(spr)
-                    if kind and not o:isFascia() and not (b and kind == "flat") then w[o] = { spr, bx, by, zz, kind, sq } end
+    -- 封板：在依附格的下一層、旁邊一格（IsoObject.java:6633-6700）；依附在補藏格上的，引擎看依附格決定畫不畫
+    -- （FBORenderCell.java:2036-2038,4560-4563），照畫，跟著那格藏
+    local seen = {}
+    for _, c in pairs(nc) do
+        for i = c.x - 1, c.x + 1 do
+            for j = c.y - 1, c.y + 1 do
+                local fsq = cell:getGridSquare(i, j, c.z - 1)
+                if fsq and not seen[fsq] then
+                    seen[fsq] = true
+                    local objs = fsq:getObjects()
+                    for k = 0, objs:size() - 1 do
+                        local o = objs:get(k)
+                        local spr = o:getSprite()
+                        local a = spr and fascia(o, spr) and o:getFasciaAttachedSquare()
+                        local ac = a and bySq[a]
+                        if ac then w[o] = { spr, i, j, c.z - 1, "fascia", fsq, ac } end
+                    end
                 end
             end
         end
     end
-    apply(w)
+    apply(w, nc)
 end
 
--- 換格、換層當下就掃；站著不動或在車上每 EVERY 掃一次。分割畫面不作用（doRender 是物件層級，幾位玩家共用），
--- 全部還原（shortcut: 只剩玩家 1 時也不作用）
+-- 分割畫面（兩位以上本機玩家）不作用：doRender 是物件層級，藏了每個視窗都看不到（FBORenderCell.java:1695-1697）。
+-- 只剩一位時（不一定是玩家 1）照常；回那位玩家與編號
+local function solo()
+    local p, pn
+    for i = 0, 3 do
+        local q = getSpecificPlayer(i)
+        if q then
+            if p then return nil end
+            p, pn = q, i
+        end
+    end
+    return p, pn
+end
+
+-- 換格、換層、換人當下就掃；玩家那格的建築、metacell 建築數、窗邊探頭變了也當下掃（清記憶）；
+-- 站著不動或在車上每 EVERY 掃一次（清記憶）
 function E.tick()
-    local p = getNumActivePlayers() == 1 and getSpecificPlayer(0) or nil
+    local p, pn = solo()
     if not p then
         if lx then
             lx = nil
-            apply({})
+            clear()
         end
         return
     end
     local x, y, z = math.floor(p:getX()), math.floor(p:getY()), math.floor(p:getZ())
+    local sq = p:getCurrentSquare()
+    local bld = sq and sq:getBuilding()
+    local mc = getWorld():getMetaGrid():getCellData(math.floor(x / CELL), math.floor(y / CELL))
+    local nb = mc and mc:getBuildingCount() or 0
+    local pk = getCell():IsPlayerWindowPeeking(pn)
     local now = getTimestampMs()
-    if math.abs(now - at) < EVERY and ((x == lx and y == ly and z == lz) or p:getVehicle() ~= nil) then return end
-    at, lx, ly, lz = now, x, y, z
-    scan(x, y, z)
+    local due = math.abs(now - at) >= EVERY
+    local moved = x ~= lx or y ~= ly or z ~= lz or pn ~= lpn
+    local hint = bld ~= lb or nb ~= lnb or pk ~= lpk
+    if not due and not hint and (not moved or p:getVehicle() ~= nil) then return end
+    if due or hint then gsig, memo, roomm = nil, {}, {} end
+    at, lx, ly, lz, lpn, lb, lnb, lpk = now, x, y, z, pn, bld, nb, pk
+    scan(pn, x, y, z)
 end
 
--- 現在由這裡關著的片（唯讀；樓上的屋頂畫虛影用）
+-- 「真的屋頂」換上時（UR.on）告訴這裡哪些格引擎照畫：keys＝這一份 real 格（"x,y,z" → true），h＝玩家的洞。
+-- 補藏格的種子是 real 格、自己不在洞裡就亮（doRender 還原，引擎照畫，跟屋頂一樣是實體）；其餘藏、畫虛影。
+-- keys 是 nil＝這一幀沒換上（改畫虛影、離開 real）：全部藏
+function E.real(pn, keys, h)
+    if pn ~= nil and pn ~= lpn then return end
+    called = true
+    if keys == rk and h == rh and gen == rgen then return end
+    rk, rh, rgen = keys, h, gen
+    local any = false
+    for _, c in pairs(cells) do
+        local v = keys ~= nil and keys[c.src] == true and not (h and h[c.key])
+        if v ~= c.lit then
+            c.lit = v
+            for _, o in ipairs(c.objs) do
+                local sq = want[o][6]
+                if v then
+                    if hid[o] then
+                        restore(o, sq)
+                        hid[o] = nil
+                    end
+                elseif o:getDoRender() then
+                    hid[o] = sq
+                    o:setDoRender(false)
+                    sq:invalidateRenderChunkLevel(FBORenderChunk.DIRTY_REDRAW)
+                end
+            end
+        end
+        if v then any = true end
+    end
+    anyLit = any
+end
+
+-- 上一幀畫完之後沒人叫 E.real（「真的屋頂」這一幀沒換上：選項關了、不在屋裡、游標延後）：亮著的格全部藏回。
+-- 換上的時機在 OnTick（RoofShow 不拿游標時）或繪製前（拿游標），這個事件每幀在它們前面
+local function net()
+    if not drew then return end
+    drew = false
+    if anyLit and not called then E.real(nil, nil, nil) end
+    called = false
+end
+
+-- 現在由這裡管的物件（唯讀；樓上的屋頂畫虛影用，條目第 7 欄的補藏格 lit 時跳過）
 function E.pieces() return want end
 
 Events.OnTick.Add(E.tick)
+Events.OnTickEvenPaused.Add(net)
+Events.OnPostRender.Add(function() drew = true end)
 
 return E
