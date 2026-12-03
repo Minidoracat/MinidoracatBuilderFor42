@@ -38257,7 +38257,7 @@ end)()
     mk(303, 303, 1, { slope = true, objs = { obj(hB) } })
     W[key(302, 302, 0)].objs, W[key(302, 302, 0)].slope = { obj(same) }, true
     local fasc = roof("urf_01_0", 42103, T.normal)
-    function fasc:getName() return "roofs_urf_01_0" end -- 原版封板也是 roofs_ 圖塊：被藏格上的封板只走封板那條（調暗、不重複收）
+    function fasc:getName() return "roofs_urf_01_0" end -- 假設 roofs_ 圖塊也帶封板旗標（原版 108 張 FasciaEdge 都不是 roofs_）：被藏格上的封板只走封板那條（調暗、不重複收）
     W[key(301, 302, 0)].objs = { { getSprite = function() return fasc end, isFascia = function() return true end,
         getFasciaAttachedSquare = function() return roofH1 end } }
     -- 平屋頂（roofs_、當地板）與山牆板（roofs_、不當地板）各一片；同層判定只認斜片，這兩片只有樓上的屋頂收；牆不收
@@ -41402,13 +41402,14 @@ end)()
     mk(612, 612, 1, { floor = {} })
     put(612, 612, 1, rp("roofs_eh_03_0", 43320))
 
-    local px, py, pz, now, nPl, veh = 650, 650, 0, 9000000, 1, nil
+    local px, py, pz, now, nPl, veh, drag = 650, 650, 0, 9000000, 1, nil, nil
     local p = { getX = function() return px + 0.5 end, getY = function() return py + 0.5 end, getZ = function() return pz end,
         getVehicle = function() return veh end, isAsleep = function() return false end, getPlayerNum = function() return 0 end }
     local cellObj = { getGridSquare = function(_, x, y, z)
         sqAsk = sqAsk + 1
         return W[key(x, y, z)]
-    end, getChunkMap = function() return nil end, getChunkForGridSquare = function() return chunk end }
+    end, getChunkMap = function() return nil end, getChunkForGridSquare = function() return chunk end,
+        getDrag = function() return drag end }
     local mg = { getAssociatedBuildingAt = function(_, x, y)
         assocAsk = assocAsk + 1
         return ASSOC[x .. "," .. y]
@@ -41595,11 +41596,28 @@ end)()
     check(ghosted, "半透明：補藏的片都畫虛影")
     check(orph == 1, "夾具：孤立結構旗標開著（南、東那一圈也會被判成孤立結構，去重才有意義）（" .. orph .. "）")
 
+    -- 審核補：站著不動時新藏一片，要叫 UR.touch，樓上的屋頂下一次重掃（滿 500 ms）才會收成虛影
+    local late2 = put(606, 609, 1, rp("roofs_eh_01_7", 43309))
+    go(nil, nil, nil, 0)
+    now = now + 600
+    draw()
+    list, n = UR.list(0)
+    local has = false
+    for i = 1, n do
+        if list[i][2] == 606 and list[i][3] == 609 and list[i][6] == "eave" then has = true end
+    end
+    check(not late2.on and has, "站著不動新藏一片：通知樓上的屋頂重掃，下一次重掃就畫虛影")
+    BAND[#BAND + 1] = late2
+
     -- 21. 真的屋頂一直顯示：整片屋頂照畫，外圈那一圈也照畫；只開拿工具時顯示：照藏
     upper.v = 3
     RS.sync()
     go(nil, nil, nil, 600)
     check(allOn(BAND) and next(E.pieces()) == nil, "真的屋頂、一直顯示：外圈那一圈照畫（不藏）")
+    drag = {}
+    go(nil, nil, nil, 600)
+    check(allOff(BAND), "真的屋頂、一直顯示、手上拿著別的游標（屋頂這時不換、畫虛影）：外圈照藏")
+    drag = nil
     always.v, showRoofs.v = false, true
     RS.sync()
     go(nil, nil, nil, 600)

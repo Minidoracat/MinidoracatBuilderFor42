@@ -91,8 +91,9 @@ end
 
 local function scan(x, y, z)
     local UR, RS, w = B.UpperRoofs, B.RoofShow, {}
-    -- 「真的屋頂」一直顯示時，被收起的屋頂整片照畫，外圈那一圈也照畫才一致
-    if UR.mode() == "real" and RS.wanted(0, true) then
+    -- 「真的屋頂」一直顯示時，被收起的屋頂整片照畫，外圈那一圈也照畫才一致；手上拿著別的游標時屋頂不換（畫虛影，
+    -- UpperRoofs 的 idle 窗口遇到 getDrag 不換上），這一圈照藏
+    if UR.mode() == "real" and RS.wanted(0, true) and getCell():getDrag(0) == nil then
         apply(w)
         return
     end
