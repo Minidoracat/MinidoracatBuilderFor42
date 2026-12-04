@@ -38792,6 +38792,10 @@ end)()
     for _ = 1, 3 do now = now + 600 step() end
     check(gridSets == 0 and sqSets == 0 and names() == HSET,
         "半透明：setSpriteGrid、sq:set 0 次，照畫虛影（" .. gridSets .. "/" .. sqSets .. "）")
+    -- 換上時把這份 real 的屋頂格（"x,y,z"，和屋簷補藏記的種子同格式）與洞交給屋簷補藏（B.EaveHide.real）。
+    -- 這個函式的 local 已到 200 上限：spy 的狀態放在 spy 表自己身上
+    B.EaveHide = { prev = B.EaveHide, got = {}, pieces = function() return {} end,
+        real = function(pn, keys, h) local g = B.EaveHide.got g[#g + 1] = { pn, keys, h } end }
     upper.v = 3
     RS.sync()
     now = now + 600 step() -- 這一幀才照「真的屋頂」重掃
@@ -38808,6 +38812,15 @@ end)()
     check(clean(), "OnPostRender 之後：grid 全回 nil、SpriteGridPos 全清")
     table.sort(dirt)
     check(table.concat(dirt, " ") == REAL4, "換上第一幀：四個 real 格各標髒一次（" .. table.concat(dirt, " ") .. "）")
+    do
+        local spy = B.EaveHide
+        local last, ks = spy.got[#spy.got], {}
+        for k in pairs(last and last[2] or {}) do ks[#ks + 1] = k end
+        table.sort(ks)
+        check(last and last[1] == 0 and type(last[3]) == "table" and table.concat(ks, " ") == REAL4,
+            "換上：把四個 real 格（x,y,z）與洞交給屋簷補藏（" .. table.concat(ks, " ") .. "）")
+        B.EaveHide = spy.prev
+    end
     dirt, gridSets = {}, 0
     for _ = 1, 5 do step() end
     check(#dirt == 0 and gridSets == 20, "站著 5 幀：每幀照換（" .. gridSets .. "）、不再標髒（" .. #dirt .. "）")
@@ -42050,6 +42063,27 @@ end)()
         check(not d[dK] and not d[dL], "窗邊探頭面向西北、北邊與西邊是不同棟：都不收")
         peekV, peekDir = false, "N"
         check(not UR.collapsed(1320, 1320, 0, 0)[dK], "引擎沒說在探頭：不收")
+        -- 剪層：掃描線往上只走到 chunk map 的最高層；載入格子、補藏換了（touch）沿用，蓋了東西（grew）或過 5 秒才重算
+        local L = 0
+        local cm = { getWidthInTiles = function() return 16 end,
+            getChunk = function() return { getMaxLevel = function() return L end } end }
+        cellObj.getChunkMap = function() return cm end
+        local dM = def(true, {}, 1343, 1343, 1343, 1343)
+        mk(1340, 1340, 0)
+        mk(1343, 1343, 1, { bld = bld(dM) })
+        px, py = 1340, 1340
+        UR.grew()
+        check(not UR.collapsed(1340, 1340, 0, 0)[dM], "剪層：chunk map 最高層 0，掃描線不往上走，z1 那棟不收")
+        L = 1
+        UR.touch()
+        check(not UR.collapsed(1340, 1340, 0, 0)[dM], "剪層：只 touch（載入格子、補藏換了）沿用最高層，不重問 chunk map")
+        UR.grew()
+        check(UR.collapsed(1340, 1340, 0, 0)[dM], "剪層：蓋了東西（grew）重算最高層，碰得到 z1 那棟")
+        L = 0
+        now = now + 5000
+        check(not UR.collapsed(1340, 1340, 0, 0)[dM], "剪層：過 5 秒照 chunk map 重算")
+        cellObj.getChunkMap = function() return nil end
+        UR.grew()
         px, py = 650, 650
     end
 

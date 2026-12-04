@@ -230,7 +230,8 @@ local function poi(c, x, y, z)
 end
 
 -- 玩家 chunk map 裡最高的一層（IsoChunkMap.calculateZExtentsForChunkMap 算的 maxHeight 是欄位，Lua 讀不到，照它的算法算）：
--- 掃描線再往上碰不到格子。換 chunk、過 5 秒、有 touch（附近蓋了東西）重算；拿不到 chunk map 時不剪
+-- 掃描線再往上碰不到格子。換 chunk、過 5 秒、蓋了東西（UR.grew）重算；載入格子、補藏換了（UR.touch）不重算：
+-- 走進新區域時每載入一格都 touch，一次要問整個 chunk map（最多 19×19 塊）。拿不到 chunk map 時不剪
 local tops = {}
 local function ceiling(cell, pn, x, y)
     local t = tops[pn]
@@ -287,7 +288,8 @@ end
 -- 引擎這一幀的收起名單（c.defs、c.nd）與孤立結構旗標（c.orphan）的下限：玩家那格、身邊看得到的格（CalculatePointsOfInterest，
 -- FBORenderCutaways.java:864-909；GetSquaresAroundPlayerSquare，IsoCell.java:3910-3940：玩家右下 10×10 裡斜向 4.5 格內、
 -- 看得到、不在別棟裡的格）各是一個關注點，加上窗邊探頭的那一棟。玩家站的格子不在（例如正在掉下去）時引擎不收起建築
--- （IsoCell.java:3808），回 false。漏掉的：爬牆、爬窗的目標格（ClimbData 沒開放給 Lua）
+-- （IsoCell.java:3808），回 false。漏掉的：爬繩、爬梯時的目標格（FBORenderCutaways.java:870-874；ClimbData 沒開放給 Lua，
+-- 引擎只在進場那一刻算一次，Lua 事後重算可能不同格，多收比少收糟，不加）
 local function model(c, x, y, z, pn)
     local sq = c.cell:getGridSquare(x, y, z)
     if not sq then return false end
@@ -886,11 +888,17 @@ end
 local function draw() UR.draw() end
 
 -- 附近的屋頂可能變了：自己蓋好（RS.touch ← Queue.onResult）、拆掉（OnTileRemoved，IsoGridSquare.java:5770）、多人別人蓋好
--- （OnObjectAdded）、載入了格子（RoofShow 的 LoadGridsquare 回呼叫 RS.touch）。重掃要等 EVERY 到期；洞格的排除名單在下一次
--- 換上前就重挑（s.repick）
+-- （OnObjectAdded）、載入了格子（RoofShow 的 LoadGridsquare 回呼叫 RS.touch）、屋簷補藏換了。重掃要等 EVERY 到期；洞格的
+-- 排除名單在下一次換上前就重挑（s.repick）
 function UR.touch()
-    fresh, tops = true, {}
+    fresh = true
     for _, s in pairs(per) do s.repick = true end
+end
+
+-- 蓋了東西（Queue.onResult、OnObjectAdded）：可能多出更高的一層，chunk map 的最高層下次重算
+function UR.grew()
+    tops = {}
+    UR.touch()
 end
 
 -- 讀選項時（RS.sync：進遊戲、套用選項、按切換鍵）叫
@@ -923,7 +931,7 @@ function UR.sync()
         local f = on and "Add" or "Remove"
         Events.OnPostRender[f](draw)
         Events.OnTileRemoved[f](UR.touch)
-        Events.OnObjectAdded[f](UR.touch)
+        Events.OnObjectAdded[f](UR.grew)
     end
     if not on then per = {} end
 end

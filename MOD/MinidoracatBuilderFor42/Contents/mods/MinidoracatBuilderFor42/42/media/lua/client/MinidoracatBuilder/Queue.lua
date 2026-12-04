@@ -420,6 +420,7 @@ function Queue.onResult(cmd, args)
     elseif cmd == "placed" then
         j.placed, g.placed = j.placed + 1, g.placed + 1
         local R = B.RoofShow if R then R.touch() end -- 站著不動也重掃一次，新蓋的屋頂款式收進來
+        local U = B.UpperRoofs if U then U.grew() end -- 可能多一層：樓上的屋頂與屋簷補藏的掃描線上限重算
         local a = args.i and j.anchors[args.i]
         if args.i and j.parts then j.parts[args.i] = nil end
         local dig = g.owner == "drag" and B.Rules.DIG[g.name] and g.name ~= Entry.DIG_FILL or nil
