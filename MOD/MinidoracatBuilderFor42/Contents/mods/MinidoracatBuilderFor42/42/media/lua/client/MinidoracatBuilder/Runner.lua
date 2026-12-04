@@ -272,9 +272,11 @@ function Runner.summary()
     return summary
 end
 
-local function summaryLines(s)
+-- heavy：這一輪是背不動收尾。缺料那句照身上與腳邊的料算、不算材料箱，背不動的片也算進去，會和第一句「背不動」矛盾，
+-- 不寫；真的缺料的片放下東西再按一次就會照常列出（2026-12-04 導覽試跑 tour-build：寫成「20 片缺料，還差木板 ×68」）
+local function summaryLines(s, heavy)
     local lines = {}
-    if s.short.n > 0 then
+    if s.short.n > 0 and not heavy then
         local what = Messages.missing(s.short.need, s.short.tools)
         lines[#lines + 1] = getText("IGUI_MBLD_Run_Short", tostring(s.short.n), what)
     end
@@ -331,18 +333,19 @@ local function halt(state, code, ...)
     if plan or not summary then summary = buildSummary() end
     summaryAt = getTimestampMs()
     if not quiet and st.player then
-        local lines = {}
+        local lines, heavy = {}, false
         -- 有片因為背不動先放著（st.later）才收尾：通知第一句直接說，不埋在材料箱那行（使用者 2026-12-03 裁定；導覽試跑
         -- tour-build 背不動時只看得到材料頁一行小字）
         if code == "LEFT" then
             for _ in pairs(st.later) do -- Kahlua 沒有 next
+                heavy = true
                 lines[1] = getText("IGUI_MBLD_Run_Heavy")
                 break
             end
         end
         lines[#lines + 1] = reasonText(code, detail, extra)
         if code == "LEFT" then
-            for _, l in ipairs(summaryLines(summary)) do lines[#lines + 1] = l end
+            for _, l in ipairs(summaryLines(summary, heavy)) do lines[#lines + 1] = l end
         end
         -- 片數照這一份總結（伺服器回蓋好、PlanCheck 還沒重查的也算；PlanCheck.counts 在藍圖收起或改過還沒同步時是 0）。
         -- 藍圖不在了、也沒有收起前的那一份（PLAN_GONE）：只寫「照圖蓋」，不寫 0／0
