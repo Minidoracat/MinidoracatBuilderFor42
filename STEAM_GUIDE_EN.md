@@ -359,11 +359,12 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Unbreakable windows[/b]: not in the catalog, and neither are window frames, posts and wall overlays that make a window unbreakable (walls such as mall shutters are listed).
 [*] [b]Permanently locked windows[/b]: listed, and the details say Permanently locked.
 [*] [b]What permanently locked means[/b]: it can't be opened but can be smashed, so it works as a fixed window.
-[*] [b]Windows drawn together with their frame[/b]: such as the large glass windows of shops and diners, go straight on an empty wall edge, with no window frame first.
+[*] [b]Windows that need no frame[/b]: windows drawn together with their frame, and the full-glass windows of shops and diners, are a whole wall by themselves and go straight on an empty wall edge, with no window frame first; the details say No window frame needed.
 [*] [b]When the edge is taken[/b]: they can't go where there is already a window frame, wall or window.
 [*] [b]Locking[/b]: they are all permanently locked, so they can't be opened but can be smashed.
 [*] [b]Their cost[/b]: a window frame plus a window, see Materials.
 [*] [b]Removing and replacing[/b]: like windows, they can only be smashed, and they can't be replaced in place.
+[*] [b]Building above them[/b]: on the second floor, a wall on the same edge and the floor or roof right above hold up on these windows, just like on a wall.
 [*] [b]Ordinary windows[/b]: still go into a window frame.
 [*] [b]Full-height windows[/b]: vanilla has no window frame wall for them. With a full-height window selected, press Find frames in the details and the list shows only the frames with the right shape (wall overlays with a full-height opening, or double-door frame walls). Place the frame on that edge first, then come back and install the window.
 [*] [b]The two wider than a door[/b]: go into a double-door frame wall; Find frames lists the ones that fit.
@@ -585,7 +586,7 @@ Tiles without dismantle materials cost this, by material (multiplier 1):
 [tr][td]Fence[/td][td]2 Plank + 2 Nails[/td][td]2 Brick[/td][td]2 Steel Rod[/td][/tr]
 [tr][td]Post[/td][td]1 Plank + 1 Nails[/td][td]2 Brick[/td][td]2 Steel Rod[/td][/tr]
 [tr][td]Door[/td][td]4 Plank + 4 Nails + 2 Door Hinge + 1 Doorknob[/td][td]As wood[/td][td]3 Steel Sheet - Small + 2 Door Hinge + 1 Doorknob[/td][/tr]
-[tr][td]Window[/td][td]4 Glass Pane + 2 Plank + 4 Nails. A window drawn together with its frame costs the frame plus the window: 4 Glass Pane + 6 Plank + 10 Nails in wood[/td][td]As wood[/td][td]As wood[/td][/tr]
+[tr][td]Window[/td][td]4 Glass Pane + 2 Plank + 4 Nails. A window that needs no frame (drawn together with its frame, or full glass) costs the frame plus the window: 4 Glass Pane + 6 Plank + 10 Nails in wood[/td][td]As wood[/td][td]As wood[/td][/tr]
 [tr][td]Stairs (whole set)[/td][td]13 Plank + 8 Nails[/td][td]As wood[/td][td]4 Steel Rod + 6 Steel Sheet - Small[/td][/tr]
 [tr][td]Roof[/td][td]1 Plank + 2 Nails per tile, eaves 1 + 1[/td][td]As wood[/td][td]As wood[/td][/tr]
 [tr][td]Furniture, containers[/td][td]By vanilla carry weight: up to 2 kg 1 Plank + 1 Nails, up to 5 kg 2 + 2, heavier 4 + 4[/td][td]As wood[/td][td]2 Steel Sheet - Small[/td][/tr]
@@ -1197,7 +1198,7 @@ The other page, Minidoracat Build Anything: what can be built, has 26 checkboxes
 [tr][td]Post[/td][td]Corner posts and fence posts[/td][/tr]
 [tr][td]Wall overlay[/td][td]Decorative pieces laid over a wall[/td][/tr]
 [tr][td]Door[/td][td]Doors. They go into a door frame; garage doors and double doors count here too (no frame needed)[/td][/tr]
-[tr][td]Window[/td][td]Windows. They go into a window frame; windows drawn together with their frame go straight on a wall edge[/td][/tr]
+[tr][td]Window[/td][td]Windows. They go into a window frame; windows that need no frame (drawn together with their frame, or full glass) go straight on a wall edge[/td][/tr]
 [tr][td]Door frame[/td][td]Door frames[/td][/tr]
 [tr][td]Window frame[/td][td]Window frames[/td][/tr]
 [tr][td]Window fitting[/td][td]Blinds, shutters and other fittings hung on a window[/td][/tr]

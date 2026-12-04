@@ -592,11 +592,17 @@ function Rules.wallSide(kind, spr)
     return n and "N" or "W"
 end
 
--- 牆型窗：窗和窗框畫在同一張（tiledef 寫 wall 型別、也自己寫 WindowN/W，例 walls_commercial_01_96）。地圖照 IsoWindow
--- 建、不另放窗框（CellLoader.java:128-137），所以不用先有窗框，成本照窗框＋窗收。一般的窗型別是 MAX（引擎替帶
--- windowN/W 的補 WindowN/W 旗標，IsoWorld.java:919-926，不能看旗標分）。t＝getType()
-function Rules.framedWindow(t)
-    return t == T.wall
+-- 牆型窗：窗本身就是一整面牆、不用另放窗框（地圖照 IsoWindow 建、不另放窗框，CellLoader.java:128-137），成本照窗框＋窗收。
+-- 兩種來源：一、tiledef 寫 wall 型別（例 walls_commercial_01_96，窗和窗框畫在同一張），一律算（使用者裁定）；二、型別不是
+-- wall、只寫 windowN/W 的整面玻璃（例 walls_commercial_02_48..55，issue #22），認 GrimeType（引擎不讀，IsoPropertyType.java:82；
+-- 原版只寫在這類窗上）。也帶配件記號的（attachedN/W 旗標、WindowShape、MoveType＝Window）是要窗框的一般窗。一般的窗型別是
+-- MAX（引擎替帶 windowN/W 的補 WindowN/W 旗標，IsoWorld.java:919-926，不能看旗標分）。只看 tiledef 屬性：伺服器沒有貼圖。
+-- 沒寫 GrimeType 的第三方整面玻璃會漏，靠 catalog-sp 的 windowAudit 抓
+function Rules.framedWindow(spr)
+    if spr:getType() == T.wall then return true end
+    local p = spr:getProperties()
+    return p:get("GrimeType") ~= nil and p:get("WindowShape") == nil and p:get("MoveType") ~= "Window"
+        and not (p:has(attachedN) or p:has(attachedW))
 end
 
 -- 沒有窗框牆（帶 WindowN/W 的牆）可配的 WindowShape → 它的框是哪一種（詳情指路、預覽提醒用；放置規則不靠這張表）。

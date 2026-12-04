@@ -1735,10 +1735,15 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
     if e.kind == "window" and e.spr:getProperties():has("WindowLocked") then
         y = warnLines(v, ops, getText("IGUI_MBLD_Detail_WindowLocked"), y, dw)
     end
-    -- 原版沒有窗框牆可配的全高窗：指出它的框是哪一種（Rules.TALL_WINDOW）。牆型窗自己帶框，不寫（同 Place.caution）
-    local frame = e.kind == "window" and not B.Rules.framedWindow(e.spr:getType())
-        and B.Rules.TALL_WINDOW[p:get("WindowShape") or ""]
-    if frame then y = warnLines(v, ops, getText("IGUI_MBLD_Detail_WindowFrame_" .. frame), y, dw) end
+    -- 牆型窗寫「不用窗框」，直接放在空邊；原版沒有窗框牆可配的全高窗指出它的框是哪一種（Rules.TALL_WINDOW，同 Place.caution）
+    if e.kind == "window" then
+        if B.Rules.framedWindow(e.spr) then
+            y = warnLines(v, ops, getText("IGUI_MBLD_Detail_WindowNoFrame"), y, dw)
+        else
+            local frame = B.Rules.TALL_WINDOW[p:get("WindowShape") or ""]
+            if frame then y = warnLines(v, ops, getText("IGUI_MBLD_Detail_WindowFrame_" .. frame), y, dw) end
+        end
+    end
     -- 滑門：除了門框也能裝在牆頂橫條底下（Rules.slidingDoor；Place.check 門分支）
     if e.kind == "door" and B.Rules.slidingDoor(p) and not B.Rules.grouped(p) then
         for _, line in ipairs(Text.wrap(getText("IGUI_MBLD_Detail_SlidingDoorFrame"), dw, v.font)) do
@@ -2679,7 +2684,7 @@ function W.framesOf(name)
     local e = Entry.resolve(name)
     if not e then return nil end
     local R, p, shape = B.Rules, e.spr:getProperties(), nil
-    if e.kind == "window" and not R.framedWindow(e.spr:getType()) then
+    if e.kind == "window" and not R.framedWindow(e.spr) then
         shape = p:get("WindowShape")
         if not R.TALL_WINDOW[shape or ""] then shape = nil end
     elseif e.kind == "door" and R.slidingDoor(p) and not R.grouped(p) then

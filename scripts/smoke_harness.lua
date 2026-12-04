@@ -2969,6 +2969,16 @@ local function newKinds()
     check(c1 == "BLOCKED" and x1 == 42 and c2 == "BLOCKED" and x2 == 41 and c3 == "BLOCKED" and x3 == 40 and z3 == 1
         and c4 == "BLOCKED" and x4 == 42 and c5 == "BLOCKED" and x5 == 42,
         "樓梯擋下：片的正上方有地板、頂片上一層朝平台那邊有牆、平台實心、片在水上、片在同向樓梯的平台上")
+    -- issue #22：頂片上一層朝平台那邊只有單獨佔邊的牆型窗（整面玻璃：getWall 回 nil、getWindow 回窗）也擋
+    square(40, 51, 1)
+    square(41, 51, 1, { windows = { [GridSquareEdgeFacingDirection.EAST_WEST] = {} } })
+    square(40, 50, 1)
+    square(41, 50, 1)
+    local c6, x6 = stairsCode(51)
+    local c7, x7 = stairsCode(50)
+    check(c6 == "BLOCKED" and x6 == 41 and not (c7 == "BLOCKED" and x7 == 41),
+        "樓梯擋下：頂片上一層朝平台那邊只有整面玻璃的牆型窗；✗ 那條邊空著不擋（" .. tostring(c6) .. " " .. tostring(x6)
+            .. " / " .. tostring(c7) .. " " .. tostring(x7) .. "）")
 
     -- 燈：IsoLightSwitch；可搬又帶 lightR 的另收燈泡（拿得下來），燈泡不給經驗
     local made = {}
@@ -9518,8 +9528,27 @@ print("情境三十八：2026-11-07 Workshop 回饋：牆型窗（窗和窗框�
     local plain = sprite("fbwin_plain_01_0", 9203, { type = T.MAX, flags = { "windowW", "cutW", "WindowW" } }) -- 一般的窗
     local frameS = sprite("walls_fbwin_01_8", 9204, { flags = { "WindowW", "cutW", "collideW" }, keys = { WindowW = "" } })
     local wallS = sprite("walls_fbwin_01_0", 9205, { flags = { "WallW", "cutW", "collideW" }, keys = { WallW = "" } })
+    -- issue #22：型別不是 wall、只寫 windowW 但帶 GrimeType 的整面玻璃（照原版 walls_commercial_02_55）也是牆型窗；
+    -- 帶配件記號（attachedN/W 旗標、WindowShape、MoveType＝Window）的照舊要窗框；型別 wall 的一律是（使用者裁定）
+    local function glassOf(name, id, flags, keys)
+        local f = { "windowW", "transparentW", "WindowW" }
+        local k = { GrimeType = "FullWindow", WindowLocked = "", WindowW = "WindowW" }
+        for _, x in ipairs(flags or {}) do f[#f + 1] = x end
+        for a, b in pairs(keys or {}) do k[a] = b end
+        return sprite(name, id, { type = T.MAX, flags = f, keys = k })
+    end
+    local glass = glassOf("walls_fbglass_02_55", 9207)
+    local glassAtt = glassOf("walls_fbglass_02_56", 9208, { "attachedW" })
+    local glassShape = glassOf("walls_fbglass_02_57", 9209, nil, { WindowShape = "8" })
+    local glassMove = glassOf("walls_fbglass_02_58", 9210, nil, { MoveType = "Window" })
+    local wallAtt = sprite("walls_fbwin_01_99", 9211, { type = T.wall, flags = { "windowW", "WindowW", "attachedW" },
+        keys = { WindowW = "WindowW" } })
     check(kind({ type = T.wall, flags = { "windowW", "WindowW" }, keys = { WindowW = "" } }) == "window"
-        and Rules.framedWindow(framed:getType()) and not Rules.framedWindow(plain:getType()), "牆型窗歸窗；只有型別 wall 的算牆型窗")
+        and kind({ type = T.MAX, flags = { "windowW", "WindowW" }, keys = { GrimeType = "FullWindow" } }) == "window"
+        and Rules.framedWindow(framed) and Rules.framedWindow(glass) and Rules.framedWindow(wallAtt)
+        and not Rules.framedWindow(plain) and not Rules.framedWindow(glassAtt) and not Rules.framedWindow(glassShape)
+        and not Rules.framedWindow(glassMove),
+        "牆型窗歸窗；型別 wall 的，或型別不是 wall 但帶 GrimeType、沒有 attached／WindowShape／MoveType＝Window 的算牆型窗")
 
     local empty = square(210, 210, 0)
     local frameO = { flags = { WindowW = true, cutW = true, collideW = true } }
@@ -9531,6 +9560,12 @@ print("情境三十八：2026-11-07 Workshop 回饋：牆型窗（窗和窗框�
     check(not Place.check("window", framed, square(212, 210, 0, { flags = { WallW = true } }))
         and not Place.check("window", framed, square(213, 210, 1)),
         "牆型窗照一般格邊：那條邊有牆、樓上腳下沒有地板都擋")
+    check(Place.check("window", glass, empty) == true and not Place.check("window", glass, withFrame)
+        and not Place.check("window", glass, square(218, 210, 0, { flags = { WallW = true } }))
+        and not Place.check("window", glass, square(219, 210, 1)),
+        "issue #22 整面玻璃：空邊可蓋；那條邊有窗框、有牆、樓上腳下沒有地板都擋")
+    check(not Place.check("window", glassAtt, empty) and Place.check("window", glassAtt, withFrame),
+        "帶 GrimeType 但也帶 attachedW 的窗照一般窗：沒有窗框不能放、放得進窗框")
     -- issue #11：樓梯格只擋自己行進方向那條邊（照原版 stairIsBlockingPlacement 不帶隔壁格），側邊、柱子照一般格子。
     -- 西邊的窗：往西爬（dir=false）是行進邊要擋，往北爬（dir=true）是側邊可蓋
     local realStair = buildUtil.stairIsBlockingPlacement
@@ -9573,10 +9608,15 @@ print("情境三十八：2026-11-07 Workshop 回饋：牆型窗（窗和窗框�
     local onFloor = square(217, 210, 0, { flags = {} })
     onFloor.objects = { FL, CHR }
     Place.build("window", { { sq = onFloor, spr = framed, cost = { items = {} } } }, {})
+    local onFloor2 = square(220, 210, 0, { flags = {} })
+    onFloor2.objects = { FL, CHR }
+    Place.build("window", { { sq = onFloor2, spr = glass, cost = { items = {} } } }, {})
     IsoWindow = realWindow
     local win = made[1]
-    check(#made == 2 and win.north == false and win.spr == framed and win.set.locked == false and placed[1] == win
+    check(#made == 3 and win.north == false and win.spr == framed and win.set.locked == false and placed[1] == win
         and fresh.objects[2] == win, "蓋牆型窗：建 IsoWindow（西邊 north＝false）、不另建窗框；格上沒有地板時加在最後")
+    check(made[3].spr == glass and made[3].north == false and #onFloor2.objects == 3 and onFloor2.objects[2] == made[3],
+        "issue #22 蓋整面玻璃：同牆型窗，建 IsoWindow、不另建窗框、插在地板後面")
     check(onFloor.objects[1] == FL and onFloor.objects[2] == made[2] and onFloor.objects[3] == CHR,
         "蓋牆型窗：格上有地板和別的東西時照牆插在地板後面、不排到最後（審查 1110）")
 
@@ -9585,8 +9625,15 @@ print("情境三十八：2026-11-07 Workshop 回饋：牆型窗（窗和窗框�
     local built = square(216, 210, 0, builtO)
     built.objects[1] = win
     check(not Place.check("wall", wallS, built) and not Place.check("windowFrame", frameS, built)
-        and not Place.check("window", framed2, built) and not Place.check("window", plain, built),
-        "牆型窗蓋好後，同一條邊再蓋牆、窗框、另一款牆型窗、一般窗都擋下")
+        and not Place.check("window", framed2, built) and not Place.check("window", plain, built)
+        and not Place.check("window", glass, built),
+        "牆型窗蓋好後，同一條邊再蓋牆、窗框、另一款牆型窗、整面玻璃、一般窗都擋下")
+    local builtG = square(221, 210, 0, { flags = { WindowW = true, windowW = true, cutW = true, collideW = true },
+        windows = { [EW] = made[3] } })
+    builtG.objects[1] = made[3]
+    check(not Place.check("wall", wallS, builtG) and not Place.check("windowFrame", frameS, builtG)
+        and not Place.check("window", plain, builtG) and not Place.check("window", glass, builtG),
+        "issue #22 整面玻璃蓋好後，同一條邊再蓋牆、窗框、一般窗、同一款都擋下")
 
     -- 原地替換照現有裁定：窗不在可換的組（NO_REPLACE），不能拿牆型窗換掉本工具蓋的牆或窗框，也不能把它換成別的
     check(not Dismantle.swappable("wall", wallS, "window", framed) and not Dismantle.swappable("windowFrame", frameS, "window", framed)
@@ -9596,7 +9643,7 @@ print("情境三十八：2026-11-07 Workshop 回饋：牆型窗（窗和窗框�
     local old = IsoSpriteManager.instance:getNamedMap():values()._raw
     local list = {}
     for i, s in ipairs(old) do list[i] = s end
-    for _, s in ipairs({ framed, plain }) do list[#list + 1] = s end
+    for _, s in ipairs({ framed, plain, glass }) do list[#list + 1] = s end
     world(list)
     local K = player({ id = 380, x = 210.5, y = 211.5, here = square(210, 211, 0) })
     local function both(name, x)
@@ -9605,8 +9652,9 @@ print("情境三十八：2026-11-07 Workshop 回饋：牆型窗（窗和窗框�
         return a == b and (a or "ok")
     end
     check(both("walls_fbwin_01_96", 210) == "ok" and both("walls_fbwin_01_96", 211) == "BLOCKED"
-        and both("fbwin_plain_01_0", 210) == "BLOCKED" and both("fbwin_plain_01_0", 211) == "ok",
-        "Check.item：預覽與伺服器同一個結果（牆型窗空邊可蓋、有窗框擋；一般窗反過來）")
+        and both("fbwin_plain_01_0", 210) == "BLOCKED" and both("fbwin_plain_01_0", 211) == "ok"
+        and both("walls_fbglass_02_55", 210) == "ok" and both("walls_fbglass_02_55", 211) == "BLOCKED",
+        "Check.item：預覽與伺服器同一個結果（牆型窗、整面玻璃空邊可蓋、有窗框擋；一般窗反過來）")
     world(old)
 end)()
 
@@ -9721,7 +9769,7 @@ print("情境三十八之二：2026-11-21 回饋：全高窗放進同形狀的�
     IsoWindow = realWindow
     check(made and bq.objects[1] == o1 and bq.objects[2] == o2 and bq.objects[3] == made and bq.objects[4] == o3,
         "蓋全高窗：插在同形狀的牆飾後面")
-    check(B.Entry.digest():sub(1, 4) == "r34:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
+    check(B.Entry.digest():sub(1, 4) == "r35:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
 
     -- 預覽提醒 RAMP_EXIT：坡道頂的出口那條邊（這一層與上一層）要放會擋路的牆、門、窗框、柵欄時提醒；門框、柱子不擋路不提醒
     local function top(dir, id)
@@ -10116,6 +10164,13 @@ print("情境四十一：2026-11-07 Workshop 回饋：五個 tileset 的價錢�
         "牆型窗：木窗框（木板 4＋釘子 6）＋木窗（玻璃板 4＋木板 2＋釘子 4）、鐵鎚、木工 5")
     check(only(c("window", "fixtures_windows_01_40", { flags = { "windowW" }, keys = { MaterialType = "Glass" } }).items,
         { [PANEL] = 4, [PLANK] = 2, [NAILS] = 4 }), "一般的窗（型別不是 wall）照舊只收窗")
+    -- issue #22：型別不是 wall、帶 GrimeType 的整面玻璃一樣收窗框＋窗；也帶 attachedW 的照一般窗只收窗
+    local GW = { flags = { "windowW" }, keys = { GrimeType = "FullWindow", MaterialType = "Glass" } }
+    check(only(c("window", "walls_commercial_02_55", GW).items, { [PANEL] = 4, [PLANK] = 6, [NAILS] = 10 })
+        and skill("window", "walls_commercial_02_55", GW) == "Woodwork5"
+        and only(c("window", "walls_commercial_02_56", { flags = { "windowW", "attachedW" },
+            keys = { GrimeType = "FullWindow", MaterialType = "Glass" } }).items, { [PANEL] = 4, [PLANK] = 2, [NAILS] = 4 }),
+        "整面玻璃（帶 GrimeType）：窗框＋窗、木工 5；也帶 attachedW 的只收窗")
 
     -- 拆燈：帳本有燈泡、燈泡還在才退；0.5.0 以前的帳本沒有燈泡不退；預覽估的一樣
     local realInst = instanceof
@@ -26987,15 +27042,31 @@ end)()
             and not fits("window", winW, 3950, 3000, 1),
             "屋頂（Place）上一層還沒有格子的柵欄、門框照座標查：旁邊同層有地板可以；✗ 只有正下方的牆、旁邊的屋頂片、"
                 .. "都沒有：擋；✗ 一般的門、窗（要框）：擋；一樓不查。補出空格子後 Place.check 同樣擋")
-        -- 不要框的特例不能被一般門窗那兩句擋掉：柵欄門、車庫門、牆型窗、柱子（看西鄰）照樣只看鄰格地板
+        -- 不要框的特例不能被一般門窗那兩句擋掉：柵欄門、車庫門、牆型窗（型別 wall 或帶 GrimeType 的整面玻璃）、柱子（看西鄰）
+        -- 照樣只看鄰格地板
         local gateW = add("p2_gate_0", { flags = { "doorW", "HoppableW" } })
         local garageW = add("p2_garage_0", { flags = { "doorW" }, keys = { GarageDoor = "" } })
         local fwinW = add("p2_fwin_0", { type = T.wall, flags = { "windowW" } })
+        local gwinW = add("p2_gwin_0", { flags = { "windowW" }, keys = { GrimeType = "FullWindow" } })
         local postS = add("p2_post_0", { flags = { "WallSE" } })
         check(e("door", gateW, 3947, 3000, 1) and e("door", garageW, 3947, 3000, 1) and e("window", fwinW, 3947, 3000, 1)
-            and e("post", postS, 3947, 3000, 1) and not e("door", gateW, 3949, 3000, 1) and not e("door", garageW, 3949, 3000, 1)
-            and not e("window", fwinW, 3949, 3000, 1) and not e("post", postS, 3949, 3000, 1),
-            "屋頂（Place）上一層還沒有格子的柵欄門、車庫門、牆型窗、柱子：旁邊同層有地板可以（✗ 當成一般門窗要框而擋）；✗ 都沒有：擋")
+            and e("window", gwinW, 3947, 3000, 1) and e("post", postS, 3947, 3000, 1) and not e("door", gateW, 3949, 3000, 1)
+            and not e("door", garageW, 3949, 3000, 1) and not e("window", fwinW, 3949, 3000, 1)
+            and not e("window", gwinW, 3949, 3000, 1) and not e("post", postS, 3949, 3000, 1),
+            "屋頂（Place）上一層還沒有格子的柵欄門、車庫門、牆型窗、整面玻璃、柱子：旁邊同層有地板可以（✗ 當成一般門窗要框而擋）；"
+                .. "✗ 都沒有：擋")
+        -- issue #22：下層那條邊只有單獨佔邊的整面玻璃（getWall 回 nil、getWindow 回窗）也算有牆撐：上層同一條邊的牆、
+        -- 正上方的屋頂與地板撐得住；✗ 窗在另一條邊：牆不算有撐；✗ 下層什麼都沒有：照舊擋
+        local EWd = GridSquareEdgeFacingDirection.EAST_WEST
+        local plainN2 = add("p2_plain_wall_2", { type = T.wall, flags = { "collideN", "cutN", "WallN" }, keys = { WallN = "" } })
+        select(2, cellAt(3990, 3000, 0)).windows = { [EWd] = obj(gwinW) }
+        select(2, cellAt(3994, 3000, 0)).windows = { [EWd] = obj(gwinW) }
+        cellAt(3998, 3000, 0)
+        local roofG, floorG = Place.roofAt(3994, 3000, 1), Place.floorAt(3994, 3000, 1)
+        check(fits("wall", plain, 3990, 3000, 1) and not fits("wall", plainN2, 3990, 3000, 1) and roofG and floorG
+            and not Place.roofAt(3998, 3000, 1) and not Place.floorAt(3998, 3000, 1),
+            "屋頂（Place）下層只有整面玻璃的牆型窗：上層同一條邊的牆、正上方的屋頂與地板撐得住；✗ 窗在另一條邊的牆、"
+                .. "✗ 下層什麼都沒有：擋")
 
         -- 照圖蓋：一樓四面牆圍好，助手排的片反覆照「現在蓋得起來的先蓋」，最後要一片不剩（同照圖蓋等旁邊先蓋好）
         local plainN = add("p2_plain_wall_1", { type = T.wall, flags = { "collideN", "cutN", "WallN" }, keys = { WallN = "" } })
@@ -30280,6 +30351,11 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         local wallWin = sprite("walls_dt_01_11", 9909, { type = T.wall, flags = { "windowW", "cutW", "WindowW" },
             keys = { WindowShape = "11" } })
         wl[#wl + 1] = wallWin
+        -- issue #22：帶 GrimeType 的整面玻璃（型別不是 wall）；同時寫 WindowShape 8 的照全高窗
+        wl[#wl + 1] = sprite("walls_dt_02_55", 9942, { type = T.MAX, flags = { "windowW", "cutW", "WindowW" },
+            keys = { GrimeType = "FullWindow" } })
+        wl[#wl + 1] = sprite("walls_dt_02_56", 9943, { type = T.MAX, flags = { "windowW", "cutW", "WindowW" },
+            keys = { GrimeType = "FullWindow", WindowShape = "8" } })
         wl[#wl + 1] = sprite("fixtures_dt_01_20", 9914, { flags = { "doorW" }, keys = { DoorSound = "SlidingGlassDoor" } })
         wl[#wl + 1] = sprite("fixtures_dt_01_22", 9915, { flags = { "doorW", "open" } })
         wl[#wl + 1] = sprite("fixtures_dt_01_24", 9916, { flags = { "doorW" } })
@@ -30312,6 +30388,13 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         check(okAll and has(win11T, "IGUI_MBLD_Detail_WindowFrame_doorFrame") and B.Rules.classify(wallWin) == "window"
             and wallWinT ~= "" and not wallWinT:find("Detail_WindowFrame", 1, true),
             "詳情：11 號全高窗指出它要配雙開門框牆；牆型窗（窗框畫在同一張）形狀寫 11 也不指路（審查 #16）")
+        W.turnHint = function() return nil end
+        local glassT, glass8T = detail("walls_dt_02_55"), detail("walls_dt_02_56")
+        W.turnHint = realTurn
+        check(okAll and has(glassT, "IGUI_MBLD_Detail_WindowNoFrame") and has(wallWinT, "IGUI_MBLD_Detail_WindowNoFrame")
+            and not glassT:find("Detail_WindowFrame", 1, true) and not has(winT, "IGUI_MBLD_Detail_WindowNoFrame")
+            and has(glass8T, "IGUI_MBLD_Detail_WindowFrame_wallOverlay") and not has(glass8T, "IGUI_MBLD_Detail_WindowNoFrame"),
+            "詳情：牆型窗（型別 wall、帶 GrimeType 的整面玻璃）寫「不用窗框」；全高窗、帶 WindowShape 的整面玻璃照舊指路")
         -- 2026-11-23 回饋：滑門（DoorSound＝SlidingGlassDoor）詳情多一句「也能裝在牆頂橫條底下」
         W.turnHint = function() return nil end
         local slideT, doorT = detail("fixtures_dt_01_20"), detail("fixtures_dt_01_24")
@@ -30511,8 +30594,10 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
                 Entry.doorSet = realDS
                 check(W.framesOf(PLAIN) == nil and W.framesOf("walls_dt_01_11") == nil and W.framesOf("walls_dt_01_0") == nil
                     and v.frames["1"] ~= nil and W.framesOf("fixtures_dt_01_1") == nil and dbl
-                    and W.framesOf("recipe:Base.Nope") == nil and W.setOf(SLIDE) == nil,
-                    "✗ 一般的門、牆型窗、牆、形狀 1 的一般窗（目錄有形狀 1 的框也一樣）、雙開的滑門、配方項目沒有「找可用的框」；W.setOf 對滑門照舊回 nil（快選列不跟著列框）")
+                    and W.framesOf("recipe:Base.Nope") == nil and W.setOf(SLIDE) == nil
+                    and W.framesOf("walls_dt_02_55") == nil and two(W.framesOf("walls_dt_02_56")),
+                    "✗ 一般的門、牆型窗、整面玻璃、牆、形狀 1 的一般窗（目錄有形狀 1 的框也一樣）、雙開的滑門、配方項目沒有「找可用的框」；"
+                        .. "整面玻璃寫了形狀 8 照全高窗列；W.setOf 對滑門照舊回 nil（快選列不跟著列框）")
                 -- 快取：第一次掃兩個種類的桶（7 張），之後查表；目錄、沙盒變了（W.refreshCatalog）清掉
                 local looked = 0
                 Entry.sprite = function(name)
@@ -39772,7 +39857,8 @@ end)()
     getCell = function()
         return { getGridSquare = function(_, x, y, z)
             local o = walls[x .. "," .. y .. "," .. z]
-            return o and { getWall = function(_, north) if north then return o.n end return o.w end } or nil
+            return o and { getWall = function(_, north) if north then return o.n end return o.w end,
+                getWindow = function() return nil end } or nil
         end }
     end
     local function ring(x1, y1, x2, y2, z, sides)

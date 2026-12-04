@@ -186,7 +186,7 @@ end
 local floorText = Messages.floor
 
 -- 拖的範圍外緣在 z 那一層有沒有一圈牆（屋頂排在牆的那一層會蓋進牆裡，通常要往上一層）：北、西兩邊看範圍內那排格子的
--- 北、西牆，南、東兩邊看範圍外那排（y2+1、x2+1）的北、西牆（牆只掛在格子的北、西邊；門框、窗框也算，IsoGridSquare.getWall）。
+-- 北、西牆，南、東兩邊看範圍外那排（y2+1、x2+1）的北、西牆（牆只掛在格子的北、西邊；門框、窗框、單獨佔邊的牆型窗也算，Place.wallOn）。
 -- 至少一半的邊有牆才算一圈：中庭隔牆、旁邊一面高牆、沒載入的格子都湊不到一半（只提示，不自動改樓層，使用者 11-30 裁定）
 function RP.walled(x1, y1, x2, y2, z)
     local cell = getCell()
@@ -195,7 +195,7 @@ function RP.walled(x1, y1, x2, y2, z)
     local function at(x, y, north)
         n = n + 1
         local s = cell:getGridSquare(x, y, z)
-        if s and s:getWall(north) then hit = hit + 1 end
+        if s and B.Place.wallOn(s, north) then hit = hit + 1 end
     end
     for x = x1, x2 do
         at(x, y1, true)

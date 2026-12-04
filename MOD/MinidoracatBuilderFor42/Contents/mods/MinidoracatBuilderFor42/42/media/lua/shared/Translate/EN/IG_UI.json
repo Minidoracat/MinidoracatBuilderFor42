@@ -480,6 +480,7 @@
   "IGUI_MBLD_Detail_WindowLocked": "Permanently locked: this window can't be opened, but it can be smashed.",
   "IGUI_MBLD_Detail_WindowFrame_wallOverlay": "Full-height window: regular window frames don't fit it, and the wall behind would show. Its frame is a wall overlay with a full-height opening. Press Find frames to list the ones with the same shape, place one on the same edge first, then install this window.",
   "IGUI_MBLD_Detail_WindowFrame_doorFrame": "This window fits a double-door frame wall, not a window frame. Press Find frames to list the ones that fit, build that door frame first, then install this window.",
+  "IGUI_MBLD_Detail_WindowNoFrame": "No window frame needed: this window is a whole wall by itself. Place it straight on an empty edge; it won't fit on an edge that already has a window frame.",
   "IGUI_MBLD_Detail_SlidingDoorFrame": "Sliding door: besides a door frame, it also fits under a wall-top trim piece. No frame wall shows behind the glass, and the room still counts as indoors. Press Find frames to list the trims that fit, place one on the same edge first, then install this door.",
   "IGUI_MBLD_Detail_Stackable": "Max stack: %1",
   "IGUI_MBLD_Detail_Health": "Durability: %1",

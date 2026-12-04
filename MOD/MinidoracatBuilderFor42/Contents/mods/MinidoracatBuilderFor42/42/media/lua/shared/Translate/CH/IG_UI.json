@@ -480,6 +480,7 @@
   "IGUI_MBLD_Detail_WindowLocked": "永久鎖住：這扇窗戶打不開，但可以打破",
   "IGUI_MBLD_Detail_WindowFrame_wallOverlay": "全高窗：一般窗框配不上，會露出後面的牆。它的框是整片開口的牆面疊圖。按「找可用的框」列出同形狀的，先把框放在同一條邊，再裝這扇窗。",
   "IGUI_MBLD_Detail_WindowFrame_doorFrame": "這扇窗配的是雙開門的門框牆，不是窗框。按「找可用的框」列出能用的門框牆，先蓋那面門框，再裝這扇窗。",
+  "IGUI_MBLD_Detail_WindowNoFrame": "不用窗框：這扇窗本身就是一整面牆，直接放在空的邊上；那條邊已經有窗框時放不上。",
   "IGUI_MBLD_Detail_SlidingDoorFrame": "滑門：除了門框，也能裝在牆頂橫條底下，不會露出門框牆，房間照樣算室內。按「找可用的框」列出能用的橫條，先把橫條放在同一條邊，再裝這扇門。",
   "IGUI_MBLD_Detail_Stackable": "疊箱子上限：%1 層",
   "IGUI_MBLD_Detail_Health": "耐久：%1",

@@ -392,7 +392,7 @@ function Cost.skillOf(kind, spr)
     end
     if byMain and (SKILL[fam0][kind] or WEIGHED[kind]) then fam = fam0 end
     local lv = SKILL[fam] and SKILL[fam][kind]
-    if lv and kind == "window" and MinidoracatBuilder.Rules.framedWindow(spr:getType()) then
+    if lv and kind == "window" and MinidoracatBuilder.Rules.framedWindow(spr) then
         lv = math.max(lv, SKILL[fam].windowFrame or 0)
     end
     if lv then return PERK[fam], lv end
@@ -562,8 +562,8 @@ function Cost.of(kind, spr, multiplier)
         if kind == "door" and p:has("DoubleDoor") then
             for ft, n in pairs(items) do items[ft] = n / 2 end
         end
-        -- 牆型窗（窗和窗框畫在同一張，Rules.framedWindow）：同一族的窗框＋窗
-        framed = kind == "window" and MinidoracatBuilder.Rules.framedWindow(spr:getType())
+        -- 牆型窗（窗本身就是一整面牆，Rules.framedWindow）：同一族的窗框＋窗
+        framed = kind == "window" and MinidoracatBuilder.Rules.framedWindow(spr)
         if framed then
             for ft, n in pairs((basePrice("windowFrame", p, fam, mt))) do items[ft] = (items[ft] or 0) + n end
         end

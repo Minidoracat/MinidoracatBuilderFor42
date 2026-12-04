@@ -480,6 +480,7 @@
   "IGUI_MBLD_Detail_WindowLocked": "Kalıcı olarak kilitli: bu pencere açılamaz ama kırılabilir.",
   "IGUI_MBLD_Detail_WindowFrame_wallOverlay": "Tam boy pencere: normal pencere çerçeveleri ona uymaz, arkadaki duvar görünür. Çerçevesi, tam boy açıklığı olan bir duvar katmanıdır. Aynı şekildekileri listelemek için Çerçeve bul'a bas, önce birini aynı kenara koy, sonra bu pencereyi tak.",
   "IGUI_MBLD_Detail_WindowFrame_doorFrame": "Bu pencere, pencere çerçevesine değil çift kanatlı kapının kapı çerçevesi duvarına uyar. Uygun olanları listelemek için Çerçeve bul'a bas, önce o kapı çerçevesini inşa et, sonra bu pencereyi tak.",
+  "IGUI_MBLD_Detail_WindowNoFrame": "Pencere çerçevesi gerekmez: bu pencere tek başına bütün bir duvardır. Doğrudan boş bir kenara koy; zaten pencere çerçevesi olan kenara konmaz.",
   "IGUI_MBLD_Detail_SlidingDoorFrame": "Sürgülü kapı: kapı çerçevesinin yanı sıra duvarın üstündeki şeridin altına da takılır. Camın arkasında çerçeve duvarı görünmez ve oda yine iç mekân sayılır. Uygun şeritleri listelemek için Çerçeve bul'a bas, önce birini aynı kenara koy, sonra bu kapıyı tak.",
   "IGUI_MBLD_Detail_Stackable": "En fazla üst üste: %1",
   "IGUI_MBLD_Detail_Health": "Dayanıklılık: %1",

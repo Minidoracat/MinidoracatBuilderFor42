@@ -122,6 +122,11 @@ function Place.wallAt(sq, edge)
     if o and not (p and p:has(north and F.WindowN or F.WindowW)) then o = nil end
     return o or sq:getGarageDoor(north)
 end
+-- 這條邊有沒有牆擋著（支撐、樓梯出口用）：getWall 只認 sprite 的 cutN／cutW 欄位（IsoGridSquare.java:4590-4599），tiledef
+-- 只寫 windowN/W 的牆型窗（整面玻璃）沒有（IsoWindow.java:83-104 只設屬性旗標），單獨佔邊時改看那條邊的窗
+function Place.wallOn(sq, north)
+    return sq:getWall(north) or sq:getWindow(north and NS or EW)
+end
 Place.EDGES = { "N", "W", "SE" }
 
 -- spr（種類 kind；省略時照 Rules.classify）掛上去的那一件與邊：地面覆蓋（Rules.onFloor）掛在那格的地板、邊是 nil；
@@ -360,7 +365,7 @@ local function stairsOk(spr, sq, role)
     if sq:hasModData() and sq:getModData()["ConnectedToStairs" .. tostring(not west)] then return false end
     local above = getCell():getGridSquare(x, y, z + 1)
     if above and above:getFloor() then return false end
-    if role == "top" and above and above:getWall(not west) then return false end
+    if role == "top" and above and Place.wallOn(above, not west) then return false end
     if not floorUnder(sq) or vegetation(sq) or sq:has(F.water) or sq:has(F.taintedWater) then return false end
     if sq:isSolid() or sq:isSolidTrans() or (sq:has("BlocksPlacement") and not sq:has(F.canBeRemoved)) then return false end
     if not sq:getMovingObjects():isEmpty() then return false, "OCCUPIED" end
@@ -462,7 +467,7 @@ function Place.caution(kind, spr, sq)
     if not Entry.EDGE[kind] then return nil end
     local p = spr:getProperties()
     local n, w = Entry.edges(kind, spr)
-    local shape = kind == "window" and not Rules.framedWindow(spr:getType()) and p:get("WindowShape")
+    local shape = kind == "window" and not Rules.framedWindow(spr) and p:get("WindowShape")
     if shape then
         local same, any = shapedFrame(sq, n == true, shape)
         if not same and (any or Rules.TALL_WINDOW[shape]) then return "WINDOW_SHAPE" end
@@ -503,14 +508,15 @@ end
 
 -- 樓上的牆沒有地板時另外兩種撐法（只認牆，kind＝wall；柱子不算）。山牆片和一般牆的屬性一樣（WallN／WallW＋wall），
 -- 伺服器分不出，所以照兩端都查得到的事實放行，兩種都沒有的照舊要地板（不浮空）：
--- 一、正下方那格同一條邊有牆（getWall：牆、門框、窗框）：屋頂下的山牆疊在一樓的牆上，那一格在屋頂層沒有地板（地圖房子同樣）。
+-- 一、正下方那格同一條邊有牆（Place.wallOn：牆、門框、窗框，單獨佔邊的牆型窗也算）：屋頂下的山牆疊在一樓的牆上，那一格在
+-- 屋頂層沒有地板（地圖房子同樣）。
 -- 二、這條邊兩側的格子同一層有屋頂片：牆是那片屋頂的端牆。單斜往上一層接的山牆片正下方那層是空的（建築編輯器在那裡放整面
 -- 的別款牆），靠旁邊的屋頂片撐。照座標查（那一格不必存在）
 local function wallHeld(x, y, z, kind, n, w)
     if kind ~= "wall" or not (n or w) or z <= 0 then return false end
     local cell = getCell()
     local below = cell:getGridSquare(x, y, z - 1)
-    if below and (not n or below:getWall(true) ~= nil) and (not w or below:getWall(false) ~= nil) then return true end
+    if below and (not n or Place.wallOn(below, true) ~= nil) and (not w or Place.wallOn(below, false) ~= nil) then return true end
     return roofPiece(cell:getGridSquare(x, y, z)) or (n and roofPiece(cell:getGridSquare(x, y - 1, z)))
         or (w and roofPiece(cell:getGridSquare(x - 1, y, z))) or false
 end
@@ -522,7 +528,7 @@ function Place.edgeHeldAt(kind, spr, x, y, z)
     if z <= 0 then return true end
     local p = spr:getProperties()
     if kind == "door" and not Rules.grouped(p) and not Rules.gate(p) then return false end
-    if kind == "window" and not Rules.framedWindow(spr:getType()) then return false end
+    if kind == "window" and not Rules.framedWindow(spr) then return false end
     local n, w = Entry.edges(kind, spr)
     local side = getCell():getGridSquare(n and x or x - 1, n and y - 1 or y, z)
     return (side ~= nil and side:has(F.solidfloor)) or wallHeld(x, y, z, kind, n, w)
@@ -542,7 +548,7 @@ function Place.roofAt(x, y, z, ...)
     local below = cell:getGridSquare(x, y, z - 1)
     if below and below:HasStairs() then return false end -- 一樓也查：地下室的樓梯口上面不蓋
     if z == 0 then return true end
-    if below and (below:getWall(true) or below:getWall(false) or below:getWallSE()) then return true end
+    if below and (Place.wallOn(below, true) or Place.wallOn(below, false) or below:getWallSE()) then return true end
     if roofPiece(below) or roofPiece(cell:getGridSquare(x - 1, y, z - 1)) or roofPiece(cell:getGridSquare(x + 1, y, z - 1))
         or roofPiece(cell:getGridSquare(x, y - 1, z - 1)) or roofPiece(cell:getGridSquare(x, y + 1, z - 1)) then
         return true
@@ -568,7 +574,7 @@ function Place.floorAt(x, y, z, ...)
     local below = cell:getGridSquare(x, y, z - 1)
     if below and below:HasStairs() then return false end
     if z == 0 then return true end
-    if z > 0 and below and (below:getWall(true) or below:getWall(false) or below:getWallSE()) then return true end
+    if z > 0 and below and (Place.wallOn(below, true) or Place.wallOn(below, false) or below:getWallSE()) then return true end
     for _, d in ipairs(SIDES) do
         local nx, ny = x + d[1], y + d[2]
         local n = cell:getGridSquare(nx, ny, z)
@@ -1059,9 +1065,9 @@ function Place.check(kind, spr, sq, ...)
             if not Rules.gate(p) then return false end
         end
         -- 一般的窗要放進同方向、還沒有窗的窗框；沒有窗框時同形狀的牆飾或雙開門框牆也行（tallFrame，全高窗原版沒有窗框牆）。
-        -- 牆型窗（Rules.framedWindow：窗和窗框同一張，地圖也不另放窗框）照下面一般格邊判斷：那條邊已經有窗框（地圖的或
+        -- 牆型窗（Rules.framedWindow：窗本身就是一整面牆，地圖也不另放窗框）照下面一般格邊判斷：那條邊已經有窗框（地圖的或
         -- 本工具蓋的）、牆、窗時 edgeTaken 擋下，不疊兩層框（BLOCKED）。雙開門框牆上有窗時門放不進（上面門分支）
-        if kind == "window" and not Rules.framedWindow(spr:getType()) then
+        if kind == "window" and not Rules.framedWindow(spr) then
             local shape = p:get("WindowShape")
             return (n and sq:getWindow(NS) == nil and (sq:has(F.WindowN) or tallFrame(sq, true, shape)))
                 or (w and sq:getWindow(EW) == nil and (sq:has(F.WindowW) or tallFrame(sq, false, shape)))

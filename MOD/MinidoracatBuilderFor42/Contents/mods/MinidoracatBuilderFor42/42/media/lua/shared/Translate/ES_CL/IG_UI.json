@@ -480,6 +480,7 @@
   "IGUI_MBLD_Detail_WindowLocked": "Bloqueada para siempre: esta ventana no se puede abrir, pero sí romper.",
   "IGUI_MBLD_Detail_WindowFrame_wallOverlay": "Ventana de altura completa: los marcos de ventana normales no le sirven y se vería la pared detrás. Su marco es una capa de pared con abertura de altura completa. Pulsa Buscar marcos para ver las de la misma forma, pon primero una en el mismo borde y luego instala esta ventana.",
   "IGUI_MBLD_Detail_WindowFrame_doorFrame": "Esta ventana va en una pared con bastidor de puerta doble, no en un marco de ventana. Pulsa Buscar marcos para ver las que sirven, construye primero ese bastidor de puerta y luego instala esta ventana.",
+  "IGUI_MBLD_Detail_WindowNoFrame": "No necesita marco de ventana: esta ventana ya es una pared entera. Ponla directamente en un borde vacío; no cabe en un borde que ya tiene un marco de ventana.",
   "IGUI_MBLD_Detail_SlidingDoorFrame": "Puerta corrediza: además de un bastidor de puerta, también se instala bajo una franja superior de pared. No se ve la pared del bastidor detrás del vidrio y la habitación sigue contando como interior. Pulsa Buscar marcos para ver las franjas que sirven, pon primero una en el mismo borde y luego instala esta puerta.",
   "IGUI_MBLD_Detail_Stackable": "Pila máxima: %1",
   "IGUI_MBLD_Detail_Health": "Durabilidad: %1",

@@ -480,6 +480,7 @@
   "IGUI_MBLD_Detail_WindowLocked": "Verrouillée définitivement : cette fenêtre ne peut pas être ouverte, mais vous pouvez la casser.",
   "IGUI_MBLD_Detail_WindowFrame_wallOverlay": "Fenêtre pleine hauteur : les cadres de fenêtre ordinaires ne lui conviennent pas, le mur resterait visible derrière. Son cadre est un calque de mur à ouverture pleine hauteur. Cliquez sur Trouver un cadre pour lister ceux de même forme, placez-en d'abord un sur le même bord, puis posez cette fenêtre.",
   "IGUI_MBLD_Detail_WindowFrame_doorFrame": "Cette fenêtre va dans un mur-cadre de double porte, pas dans un cadre de fenêtre. Cliquez sur Trouver un cadre pour lister ceux qui conviennent, construisez d'abord ce cadre de porte, puis posez cette fenêtre.",
+  "IGUI_MBLD_Detail_WindowNoFrame": "Pas besoin de cadre de fenêtre : cette fenêtre forme à elle seule un mur entier. Placez-la directement sur un bord vide ; elle ne va pas sur un bord qui a déjà un cadre de fenêtre.",
   "IGUI_MBLD_Detail_SlidingDoorFrame": "Porte coulissante : en plus d'un cadre de porte, elle se pose aussi sous une bande de haut de mur. Aucun mur de cadre n'apparaît derrière la vitre et la pièce compte toujours comme intérieur. Cliquez sur Trouver un cadre pour lister les bandes qui conviennent, placez-en d'abord une sur le même bord, puis posez cette porte.",
   "IGUI_MBLD_Detail_Stackable": "Pile max. : %1",
   "IGUI_MBLD_Detail_Health": "Durabilité : %1",

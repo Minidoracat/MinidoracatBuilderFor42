@@ -273,7 +273,7 @@ function Gaps.kindOf(cell, x, y, z, side, inner)
     end
     if movedDoor(cell, x, y, z, side) then return 2, false end
     if sq:has(IsoFlagType.WallSE) then
-        if side == 2 and sq:getWall(false) ~= nil then return 4, false end
+        if side == 2 and B.Place.wallOn(sq, false) ~= nil then return 4, false end
         return 5, false
     end
     if inner then return 7, false end
