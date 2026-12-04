@@ -9552,6 +9552,11 @@ print("情境三十八：2026-11-07 Workshop 回饋：牆型窗（窗和窗框�
         and not Rules.framedWindow(plain) and not Rules.framedWindow(glassAtt) and not Rules.framedWindow(glassShape)
         and not Rules.framedWindow(glassMove),
         "牆型窗歸窗；型別 wall 的，或型別不是 wall 但帶 GrimeType、沒有 attached／WindowShape／MoveType＝Window 的算牆型窗")
+    local glassAttN = sprite("walls_fbglass_02_59", 9212, { type = T.MAX, flags = { "windowN", "transparentN", "WindowN", "attachedN" },
+        keys = { GrimeType = "FullWindow", WindowLocked = "", WindowN = "WindowN" } })
+    local northGlass = square(7210, 7210, 0, { windows = { [GridSquareEdgeFacingDirection.NORTH_SOUTH] = {} } })
+    check(not Rules.framedWindow(glassAttN) and Place.wallOn(northGlass, true) ~= nil and Place.wallOn(northGlass, false) == nil,
+        "北向：帶 GrimeType 也帶 attachedN 的照一般窗；北邊只有整面玻璃時 Place.wallOn 北邊有、西邊沒有")
 
     local empty = square(210, 210, 0)
     local frameO = { flags = { WindowW = true, cutW = true, collideW = true } }
