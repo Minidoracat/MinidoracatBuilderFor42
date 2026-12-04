@@ -38418,7 +38418,7 @@ end)()
     -- BuildingDef 外框：getAssociatedBuildingAt 的範圍是 x-1..x2、y-1..y2（IsoMetaChunk.java:312-329）
     local function bdef(name, x, y, x2, y2)
         return { name = name, getX = function() return x end, getY = function() return y end,
-            getX2 = function() return x2 end, getY2 = function() return y2 end }
+            getX2 = function() return x2 end, getY2 = function() return y2 end, isUserDefined = function() return false end }
     end
     local defH, defG = bdef("H", 300, 300, 306, 306), bdef("G", 321, 301, 322, 302)
     local H = { getDef = function() return defH end, isEntirelyEmptyOutside = function() return false end }
@@ -41690,17 +41690,17 @@ end)()
     end
 
     -- 23. 事件：OnTick（掃描）、OnTickEvenPaused（真的屋頂的安全網）、OnPostRender（記畫過一幀）各 1 個；
-    -- 世界可能變了（E.touch）：OnObjectAdded、OnTileRemoved、LoadGridsquare 各 1 個
+    -- 世界可能變了：OnObjectAdded、OnTileRemoved（也叫 UR.reshape）、LoadChunk 各 1 個
     local extra, other = {}, 0
     local mine = { OnTick = true, OnTickEvenPaused = true, OnPostRender = true, OnObjectAdded = true, OnTileRemoved = true,
-        LoadGridsquare = true }
+        LoadChunk = true }
     for name, list in pairs(handlers) do
         local n = #list - (before[name] or 0)
         if mine[name] then extra[name] = n else other = other + n end
     end
     check(tick and post and net and extra.OnTick == 1 and extra.OnTickEvenPaused == 1 and extra.OnPostRender == 1
-        and extra.OnObjectAdded == 1 and extra.OnTileRemoved == 1 and extra.LoadGridsquare == 1 and other == 0,
-        "本模組掛 OnTick、OnTickEvenPaused、OnPostRender、OnObjectAdded、OnTileRemoved、LoadGridsquare 各 1 個，沒有其他事件（其他 "
+        and extra.OnObjectAdded == 1 and extra.OnTileRemoved == 1 and extra.LoadChunk == 1 and other == 0,
+        "本模組掛 OnTick、OnTickEvenPaused、OnPostRender、OnObjectAdded、OnTileRemoved、LoadChunk 各 1 個，沒有其他事件（其他 "
             .. other .. "）")
 
     -- 屋外：不碰
@@ -42106,8 +42106,9 @@ end)()
             getChunk = function() return { getMaxLevel = function() return L end } end }
         cellObj.getChunkMap = function() return cm end
         local dM = def(true, {}, 1343, 1343, 1343, 1343)
+        local oM = { bld = bld(dM) }
         mk(1340, 1340, 0)
-        mk(1343, 1343, 1, { bld = bld(dM) })
+        mk(1343, 1343, 1, oM)
         px, py = 1340, 1340
         UR.reshape()
         check(not UR.collapsed(1340, 1340, 0, 0)[dM], "剪層：chunk map 最高層 0，掃描線不往上走，z1 那棟不收")
@@ -42133,12 +42134,29 @@ end)()
         check(not UR.collapsed(1340, 1340, 0, 0)[dN], "記憶：世界變了、還沒 reshape：5 秒內照舊")
         UR.reshape()
         check(UR.collapsed(1340, 1340, 0, 0)[dN], "記憶：reshape 之後重走，看得到新的那棟")
+        -- 建築數變了：先讓 1344 那條線走過、沒有建築（沒有見證格），再放新的那棟
         local nb0 = nBld
-        mk(1344, 1344, 1, { bld = bld(dM) })
+        mk(1344, 1344, 1)
+        UR.reshape()
+        UR.collapsed(1340, 1340, 0, 0)
+        local dQ = def(true, {}, 1344, 1344, 1344, 1344)
+        mk(1344, 1344, 1, { bld = bld(dQ) })
         nBld = nBld + 1
         go(1340, 1340, 0)
-        check(UR.collapsed(1340, 1340, 0, 0)[dM] and not UR.collapsed(1340, 1340, 0, 0)[dN],
-            "記憶：屋簷補藏看到建築數變了（成形沒有事件）就 reshape，換成新的那棟")
+        check(UR.collapsed(1340, 1340, 0, 0)[dQ], "記憶：屋簷補藏看到建築數變了（成形沒有事件）就 reshape，看得到新的那棟")
+        -- 物件增減：屋簷補藏自己的 OnObjectAdded 也叫 reshape（「樓上的屋頂」關著時它沒掛這個事件）
+        mk(1344, 1344, 1)
+        UR.reshape()
+        UR.collapsed(1340, 1340, 0, 0)
+        local dR = def(true, {}, 1344, 1344, 1344, 1344)
+        mk(1344, 1344, 1, { bld = bld(dR) })
+        select(2, from("OnObjectAdded", "EaveHide"))()
+        check(UR.collapsed(1340, 1340, 0, 0)[dR], "記憶：屋簷補藏收到 OnObjectAdded 就 reshape，看得到新的那棟")
+        -- 見證：自建房重建（區域一變，引擎把同一批格子換成新的建築物件，沒有事件也沒有 reshape）：當下整筆重來
+        local dP = def(true, {}, 1343, 1343, 1343, 1343)
+        oM.bld = bld(dP)
+        local rP = UR.collapsed(1340, 1340, 0, 0)
+        check(rP[dP] and not rP[dM], "見證：自建房重建（同一格換成新的建築物件，沒有事件也沒有 reshape）：當下重來，回新的那個")
         nBld = nb0
         go(650, 650, 0, 600)
         L = 0

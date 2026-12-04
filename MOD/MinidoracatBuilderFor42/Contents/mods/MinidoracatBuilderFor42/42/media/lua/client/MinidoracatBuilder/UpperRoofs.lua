@@ -151,7 +151,7 @@ local function project(c, x, y, z)
         while z <= c.top do
             local t = cell:getGridSquare(x, y, z)
             if t then
-                local b = t:getBuilding()
+                local b, w = t:getBuilding(), t
                 if not b then
                     b = t:getRoofHideBuilding()
                     if z > 0 and b and b:isEntirelyEmptyOutside() then b, m[1] = nil, true end
@@ -159,12 +159,16 @@ local function project(c, x, y, z)
                 local d = z - 1
                 while not b and d >= 0 do
                     local u = cell:getGridSquare(x, y, d)
-                    if u then b = u:getBuilding() or u:getRoofHideBuilding() end
+                    if u then b, w = u:getBuilding() or u:getRoofHideBuilding(), u end
                     d = d - 1
                 end
                 if b then
                     local def = b:getDef()
-                    if def then m[#m + 1] = def end
+                    if def then
+                        m[#m + 1] = def
+                        -- 自建房的建築物件會被引擎重配（model 驗）：記一格見證，給出這棟的那一格
+                        if c.wit[def] == nil and def:isUserDefined() then c.wit[def] = w end
+                    end
                 elseif z ~= 0 and t:getPlayerBuiltFloor() then
                     m[1] = true
                 end
@@ -265,7 +269,7 @@ local function ceiling(cell, pn, x, y)
                 end
             end
         end
-        t = { cx = cx, cy = cy, at = now, v = v, lines = {}, pois = {} }
+        t = { cx = cx, cy = cy, at = now, v = v, lines = {}, pois = {}, wit = {} }
         tops[pn] = t
     end
     return t
@@ -310,7 +314,17 @@ local function model(c, x, y, z, pn)
     local sq = c.cell:getGridSquare(x, y, z)
     if not sq then return false end
     local t = ceiling(c.cell, pn, x, y)
-    c.lines, c.pois, c.top = t.lines, t.pois, t.v
+    -- 區域一變（地板、牆、門窗、樓梯增減，IsoRegions.java:206-214,309-349），那個 metacell 和周圍 8 個的自建房全丟掉重建，
+    -- BuildingDef 走物件池（WorldRegionToMetaGrid.java:58-92,205-232,237,550），沒有事件：記著的建築物件可能變成另一棟或空殼。
+    -- 見證格的建築對不上就整筆重來
+    for def, w in pairs(t.wit) do
+        local b = w:getBuilding() or w:getRoofHideBuilding()
+        if not b or b:getDef() ~= def then
+            t.lines, t.pois, t.wit = {}, {}, {}
+            break
+        end
+    end
+    c.lines, c.pois, c.wit, c.top = t.lines, t.pois, t.wit, t.v
     poi(c, x, y, z)
     local p = getSpecificPlayer(pn)
     if not p then return true end

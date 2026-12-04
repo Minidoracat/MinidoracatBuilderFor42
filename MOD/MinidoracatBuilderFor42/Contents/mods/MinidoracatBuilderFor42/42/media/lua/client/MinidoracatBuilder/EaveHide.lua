@@ -440,9 +440,14 @@ function E.tick()
     scan(pn, x, y, z, now)
 end
 
--- 世界可能變了（OnObjectAdded：多人收到別人放的；OnTileRemoved：拆掉；LoadGridsquare：格子載入；Queue.onResult：自己蓋好）：
--- 下次掃描清記憶整個重來
+-- 世界可能變了（LoadChunk：一塊載入完；Queue.onResult：自己蓋好）：下次掃描清記憶整個重來
 function E.touch() dirty = true end
+
+-- 物件增減（OnObjectAdded：多人收到別人放的；OnTileRemoved：拆掉）：收起模型的記憶也重來（「樓上的屋頂」關著時它沒掛這兩個事件）
+local function changed()
+    dirty = true
+    B.UpperRoofs.reshape()
+end
 
 -- 「真的屋頂」換上時（UR.on）告訴這裡哪些格引擎照畫：keys＝這一份 real 格（"x,y,z" → true），h＝玩家的洞。
 -- 補藏格的種子是 real 格、自己不在洞裡就亮（doRender 還原，引擎照畫，跟屋頂一樣是實體）；其餘藏、畫虛影。
@@ -489,9 +494,9 @@ end
 function E.pieces() return want end
 
 Events.OnTick.Add(E.tick)
-Events.OnObjectAdded.Add(E.touch)
-Events.OnTileRemoved.Add(E.touch)
-Events.LoadGridsquare.Add(E.touch)
+Events.OnObjectAdded.Add(changed)
+Events.OnTileRemoved.Add(changed)
+Events.LoadChunk.Add(E.touch)
 Events.OnTickEvenPaused.Add(net)
 Events.OnPostRender.Add(function() drew = true end)
 
