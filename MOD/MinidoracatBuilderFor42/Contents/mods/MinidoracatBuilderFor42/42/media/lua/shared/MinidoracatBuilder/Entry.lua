@@ -9,7 +9,7 @@ MinidoracatBuilder.Entry = Entry
 local Rules, Sources = MinidoracatBuilder.Rules, MinidoracatBuilder.Sources
 
 -- 規則版本：伺服器怎麼判斷種類、成本、可放置有變就加一。客戶端版本不同時請求會被拒（STALE），提示重開視窗。
-Entry.VERSION = 35
+Entry.VERSION = 36
 local NO_TILE_ID = 20000000 -- 非 tiledef sprite 的預設 id（IsoSprite.java:129-130）
 local MAX_NAME = 128
 
@@ -17,7 +17,7 @@ local MAX_NAME = 128
 -- 水井與手壓水泵、植物、水面（使用者 2026-11-13 選新增）；坡道（1.0.0）；挖地下室（使用者 2026-11-25）
 Entry.KINDS = { "floor", "floorOverlay", "water", "wall", "fence", "post", "wallOverlay", "door", "window", "doorFrame",
     "windowFrame", "windowObject", "curtain", "roof", "stairs", "ramp", "dig", "furniture", "container", "solid", "well",
-    "light", "wallObject", "attached", "overlay", "plant" }
+    "light", "wallObject", "attached", "overlay", "plant", "tree" }
 Entry.BUILDABLE = {}
 -- 種類開關（沙盒每種一個勾選框，使用者 2026-10-31 選）：鍵＝Kind＋種類 ID 字首大寫，例 KindFloorOverlay。鍵名上線後不能改
 Entry.KIND_KEY = {}
@@ -74,9 +74,9 @@ function Entry.settings()
 end
 
 -- 預設關的種類：沙盒沒有這個鍵、或值不是 true 都當關（使用者 2026-11-13 選預設關：水井與手壓水泵蓋一格就有永遠用不完的
--- 乾淨水；水面會改地形、擋路。挖地下室 2026-11-25 先照建議預設關：改地形、新的多人路徑）。中途加入本版、伺服器的沙盒檔
+-- 乾淨水；水面會改地形、擋路。挖地下室 2026-11-25 先照建議預設關：改地形、新的多人路徑。樹預設關：佔格擋路且需付木料）。中途加入本版、伺服器的沙盒檔
 -- 還沒有這個鍵時也是關
-Entry.KIND_OFF = { well = true, water = true, dig = true }
+Entry.KIND_OFF = { well = true, water = true, dig = true, tree = true }
 
 -- 沙盒把這個種類開著（沙盒沒有這個鍵時當開著，KIND_OFF 的當關）。管理面板畫開關用這支：顯示的是沙盒值
 function Entry.kindSet(kind, s)

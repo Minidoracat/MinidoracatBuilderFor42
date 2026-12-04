@@ -197,6 +197,19 @@ local PLANT_PRICE = {
         { items = { [BRANCH] = 2, [TWIG] = 2, [DIRT] = 1 }, tools = {} },
     },
 }
+-- 樹（issue #21）：照圖塊 tree 屬性（1..8）給固定價，逐品不低於原版砍倒最大產出（IsoTree.dropWood，IsoTree.java:769-836）
+-- 且每個尺寸至少一品多 1，倍率低於 1 照 1 收（floor = true）。要挖土工具 DIG_PLOW，不給經驗、不要技能。認不出尺寸照最貴（8）算
+local TREE_SMALL = { items = { [BRANCH] = 3, [TWIG] = 1, ["Base.Splinters"] = 1 }, tools = { "DIG_PLOW" }, floor = true }
+local TREE_PRICE = {
+    [1] = TREE_SMALL,
+    [2] = TREE_SMALL,
+    [3] = { items = { ["Base.Log"] = 2, ["Base.Sapling"] = 1, [BRANCH] = 2, [TWIG] = 2, ["Base.Splinters"] = 1 }, tools = { "DIG_PLOW" }, floor = true },
+    [4] = { items = { ["Base.Log"] = 3, [BRANCH] = 3, [TWIG] = 3, ["Base.Splinters"] = 1 }, tools = { "DIG_PLOW" }, floor = true },
+    [5] = { items = { ["Base.Log"] = 4, [BRANCH] = 4, [TWIG] = 4, ["Base.Splinters"] = 1 }, tools = { "DIG_PLOW" }, floor = true },
+    [6] = { items = { ["Base.Log"] = 5, ["Base.LargeBranch"] = 1, ["Base.Sapling"] = 1, [BRANCH] = 5, [TWIG] = 5, ["Base.Splinters"] = 1 }, tools = { "DIG_PLOW" }, floor = true },
+    [7] = { items = { ["Base.Log"] = 6, ["Base.LargeBranch"] = 2, ["Base.Sapling"] = 2, [BRANCH] = 6, [TWIG] = 6, ["Base.Splinters"] = 1 }, tools = { "DIG_PLOW" }, floor = true },
+    [8] = { items = { ["Base.Log"] = 8, ["Base.LargeBranch"] = 4, ["Base.Sapling"] = 4, [BRANCH] = 8, [TWIG] = 8, ["Base.Splinters"] = 1 }, tools = { "DIG_PLOW" }, floor = true },
+}
 -- 粗圓木柵欄（crafted_04_114、_117、_118；issue #7）：屬性寫木頭＋螺絲（Material=Wood、Material2=Screws），照拆解價會收
 --   木板、螺絲。照原版同款 LogFence（entities/fences_low/entity_logfence.txt：圓木 2＋綁料 2、BuildWallNoTool、沒有
 --   SkillRequired）收圓木 2；綁料同圓木牆（LOG）不收。同一套的轉角柱 crafted_04_119 照原版 LogFence 的柱子收圓木 1
@@ -214,6 +227,7 @@ local function fixedPrice(kind, spr)
     if kind == "well" then return spr:getName() == "camping_01_16" and WELL_PRICE or PUMP_PRICE end
     if kind == "water" then return WATER_PRICE end
     if kind == "dig" then return DIG_PRICE end
+    if kind == "tree" then return TREE_PRICE[MinidoracatBuilder.Rules.treeSize(spr:getName(), spr:getProperties()) or 8] end
     local name = spr:getName()
     if LOG_FENCE[name] then return LOG_FENCE_PRICE end
     if name == "crafted_04_119" then return LOG_POST_PRICE end
@@ -826,10 +840,12 @@ end
 --   "sheet"：不能搬的窗簾。任何 IsoCurtain 都能用原版「移除窗簾」拿回 1 張床單（IsoCurtain.removeSheet）。
 --   "none"：其他門、窗（不是 IsoThumpable，Place.build 用 IsoDoor／IsoWindow）只能砸，不退料。車庫門、雙開門例外（"builder"）：
 --     整組一起拆，退料記在伺服器帳本（Place.build、Dismantle.plan）。原版拆解只拆一片，拆了那組的帳本跟著清（Place.onAboutToBeRemoved）。
+--   "chop"：真的樹，用原版斧頭砍，本工具不拆、不退料。
 -- 只看這一片的 sprite 屬性與拆解定義，不碰世界。
 function Cost.refund(kind, spr)
     if kind == "water" or kind == "ramp" then return "builder" end -- 坡道整組拆、退料記在帳本（Place.build）
     if kind == "dig" then return "none" end -- 挖掉的地不能填回；入口的樓梯蓋好後照樓梯拆
+    if kind == "tree" then return "chop" end
     local p = spr:getProperties()
     local R = MinidoracatBuilder.Rules
     if kind == "door" and R.grouped(p) then return "builder" end

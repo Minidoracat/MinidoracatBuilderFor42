@@ -802,11 +802,11 @@
   "IGUI_MBLD_Why_Title": "「%1」是游戏里的图块，但自由建造没有列出它",
   "IGUI_MBLD_Why_LUA": "游戏或其他模组会按名称改写这个图块或为它加上功能，放下后会变成别的东西或失效，所以不列出。",
   "IGUI_MBLD_Why_WINDOW_STATE": "这是窗户打开、破损或拆掉玻璃时的样子。请改找关着的那扇窗。",
-  "IGUI_MBLD_Why_PREFIX": "农作物、树、灌木丛、积雪贴图和开灯时叠加的亮光贴图不列出。农作物请用原版耕种。",
+  "IGUI_MBLD_Why_PREFIX": "农作物、灌木丛、雪景／树顶／树干树图、积雪贴图和开灯时叠加的亮光贴图不列出。能种的树在「树」类别。农作物请用原版耕种。",
   "IGUI_MBLD_Why_ENTITY": "它属于建造配方「%1」，你现在的配方列表里没有它：还没学会、技能等级不在这一档（例：木墙按木工等级换款式），或管理员关闭了它的种类。",
   "IGUI_MBLD_Why_ENTITY_HIDDEN": "它属于建造配方「%1」。%2 把这个配方从建造菜单隐藏了，原版建造窗口和自由建造都不列出；%2 有自己的建造界面的话，请到那里建造。",
   "IGUI_MBLD_Why_ENTITY_NONE": "有特殊功能、又没有建造配方的物体不列出（例：咖啡机）。",
-  "IGUI_MBLD_Why_TREE": "树不能建造。",
+  "IGUI_MBLD_Why_TREE": "这张树图不能种：只收原版的树。",
   "IGUI_MBLD_Why_PLANT": "树、灌木丛和有特殊功能的物体（加油机、发电机、家电）不列出。",
   "IGUI_MBLD_Why_DOOR_OPEN": "这是门打开时的样子。请改找关着的那扇门。",
   "IGUI_MBLD_Why_INVINCIBLE": "打不破的窗、会让窗打不破的图块不列出。",
@@ -1126,5 +1126,11 @@
   "IGUI_MBLD_Indoor_Marks_On": "地上标示：开",
   "IGUI_MBLD_Indoor_Marks_Off": "地上标示：关",
   "IGUI_MBLD_Key_Bound": "（快捷键：%1）",
-  "IGUI_MBLD_Key_Unbound": "（可在按键设置指定快捷键）"
+  "IGUI_MBLD_Key_Unbound": "（可在按键设置指定快捷键）",
+  "IGUI_MBLD_Kind_tree": "树",
+  "IGUI_MBLD_Note_tree": "放下的是真的树：用斧头砍倒，按原版掉木头；自由建造不拆、不退材料。只能种在一楼户外的草地或泥土上。叶子固定在选的那一季，不随季节变。越大的树收越多材料，一定不比砍倒拿回来的少。",
+  "IGUI_MBLD_Refund_chop": "拆除：用斧头砍倒（原版砍树），不退材料。",
+  "IGUI_MBLD_RefundShort_chop": "砍倒，不退材料",
+  "IGUI_MBLD_Refuse_TREE_OUTDOOR": "树只能种在一楼的户外。换一格没有屋顶的地面。",
+  "IGUI_MBLD_Refuse_TREE_CHEAT": "开着建造作弊时不能种树：种树一定要付材料。先关掉建造作弊。"
 }

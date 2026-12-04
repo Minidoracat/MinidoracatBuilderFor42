@@ -107,5 +107,7 @@
     "Sandbox_MinidoracatBuilder_NewTilesets_option1": "Everyone",
     "Sandbox_MinidoracatBuilder_NewTilesets_option2": "Admins only",
     "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit": "Most lights per circuit",
-    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "16 to 64. The most lights one circuit can control; a two-tile light counts as two. The higher it is, the more lights each switch press updates at once, which means more work for the server and nearby players.\nLowering it doesn't break existing circuits: they still switch and can be unwired, but take no new lights until they're under the limit."
+    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "16 to 64. The most lights one circuit can control; a two-tile light counts as two. The higher it is, the more lights each switch press updates at once, which means more work for the server and nearby players.\nLowering it doesn't break existing circuits: they still switch and can be unwired, but take no new lights until they're under the limit.",
+    "Sandbox_MinidoracatBuilder_KindTree": "Trees",
+    "Sandbox_MinidoracatBuilder_KindTree_tooltip": "When on, players can plant vanilla trees on outdoor grass or dirt at ground level using a digging tool and wood materials; they cost at least as much as chopping gives, even with a lower cost multiplier. Placed trees are real trees chopped with an axe. Off by default.\nOff: players can't see or plant them; trees already planted stay."
 }

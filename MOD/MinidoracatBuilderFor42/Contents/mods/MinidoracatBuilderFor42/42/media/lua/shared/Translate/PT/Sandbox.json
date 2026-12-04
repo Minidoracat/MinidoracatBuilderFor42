@@ -107,5 +107,7 @@
     "Sandbox_MinidoracatBuilder_NewTilesets_option1": "Todos",
     "Sandbox_MinidoracatBuilder_NewTilesets_option2": "Só admins",
     "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit": "Máximo de luzes por circuito",
-    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "De 16 a 64. O máximo de luzes que um circuito pode controlar; uma luz de dois quadrados conta como duas. Com um valor maior, cada toque num interruptor atualiza mais luzes de uma vez, o que pesa mais no servidor e nos jogadores próximos.\nDiminuir não quebra os circuitos existentes: eles continuam acendendo e podem ser desconectados, mas não aceitam luzes novas até ficarem abaixo do limite."
+    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "De 16 a 64. O máximo de luzes que um circuito pode controlar; uma luz de dois quadrados conta como duas. Com um valor maior, cada toque num interruptor atualiza mais luzes de uma vez, o que pesa mais no servidor e nos jogadores próximos.\nDiminuir não quebra os circuitos existentes: eles continuam acendendo e podem ser desconectados, mas não aceitam luzes novas até ficarem abaixo do limite.",
+    "Sandbox_MinidoracatBuilder_KindTree": "Árvores",
+    "Sandbox_MinidoracatBuilder_KindTree_tooltip": "Quando ativado, os jogadores podem plantar árvores do vanilla ao ar livre no rés-do-chão, em relva ou terra, usando uma ferramenta de escavação e madeira. O custo nunca fica abaixo do que cortar dá, mesmo com multiplicador menor. São árvores verdadeiras cortadas com machado. Desativado por padrão.\nDesativado: os jogadores não veem nem podem plantar; árvores já plantadas permanecem."
 }

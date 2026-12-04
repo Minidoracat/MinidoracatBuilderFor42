@@ -107,5 +107,7 @@
     "Sandbox_MinidoracatBuilder_NewTilesets_option1": "Herkes",
     "Sandbox_MinidoracatBuilder_NewTilesets_option2": "Yalnızca adminler",
     "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit": "Devre başına en fazla lamba",
-    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "16 ila 64. Bir devrenin kontrol edebileceği en fazla lamba; iki karelik bir lamba iki sayılır. Değer yükseldikçe her düğmeye basışta aynı anda daha çok lamba güncellenir, bu da sunucuya ve yakındaki oyunculara daha çok yük bindirir.\nDüşürmek mevcut devreleri bozmaz: açılıp kapanmaya ve sökülmeye devam eder, ama sınırın altına inene kadar yeni lamba almaz."
+    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "16 ila 64. Bir devrenin kontrol edebileceği en fazla lamba; iki karelik bir lamba iki sayılır. Değer yükseldikçe her düğmeye basışta aynı anda daha çok lamba güncellenir, bu da sunucuya ve yakındaki oyunculara daha çok yük bindirir.\nDüşürmek mevcut devreleri bozmaz: açılıp kapanmaya ve sökülmeye devam eder, ama sınırın altına inene kadar yeni lamba almaz.",
+    "Sandbox_MinidoracatBuilder_KindTree": "Ağaçlar",
+    "Sandbox_MinidoracatBuilder_KindTree_tooltip": "Açıkken oyuncular zemin katta açık havadaki çim veya toprağa oyunun kendi ağaçlarını dikebilir. Kazma aracı ve odun malzemeleri gerekir; bedeli kesince gelen miktardan az değildir ve maliyet çarpanı düşürülse bile azalmaz. Dikilen ağaçlar baltayla kesilen gerçek ağaçlardır. Varsayılan olarak kapalı.\nKapalıyken oyuncular göremez ve dikemez; önceden dikilenler kalır."
 }

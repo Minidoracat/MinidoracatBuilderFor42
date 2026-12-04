@@ -107,5 +107,7 @@
     "Sandbox_MinidoracatBuilder_NewTilesets_option1": "모두",
     "Sandbox_MinidoracatBuilder_NewTilesets_option2": "관리자만",
     "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit": "회로당 최대 조명 수",
-    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "16~64. 회로 하나가 제어할 수 있는 최대 조명 수입니다. 두 칸짜리 조명은 2개로 셉니다. 값을 올리면 스위치를 한 번 누를 때마다 한꺼번에 갱신하는 조명이 늘어나 서버와 근처 플레이어의 부담도 커집니다.\n값을 내려도 기존 회로는 망가지지 않습니다. 그대로 켜고 끄고 배선을 뺄 수 있지만, 상한 아래로 내려가기 전에는 새 조명을 연결할 수 없습니다."
+    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "16~64. 회로 하나가 제어할 수 있는 최대 조명 수입니다. 두 칸짜리 조명은 2개로 셉니다. 값을 올리면 스위치를 한 번 누를 때마다 한꺼번에 갱신하는 조명이 늘어나 서버와 근처 플레이어의 부담도 커집니다.\n값을 내려도 기존 회로는 망가지지 않습니다. 그대로 켜고 끄고 배선을 뺄 수 있지만, 상한 아래로 내려가기 전에는 새 조명을 연결할 수 없습니다.",
+    "Sandbox_MinidoracatBuilder_KindTree": "나무",
+    "Sandbox_MinidoracatBuilder_KindTree_tooltip": "켜면 플레이어가 1층 야외의 풀밭이나 흙에 바닐라 나무를 심을 수 있습니다. 땅 파는 도구와 목재가 필요하며, 베어 내서 얻는 양보다 적지 않은 재료를 받고 비용 배율을 낮춰도 줄어들지 않습니다. 심은 나무는 도끼로 베는 진짜 나무입니다. 기본값은 꺼짐입니다.\n끄면 플레이어가 볼 수도 심을 수도 없습니다. 이미 심은 나무는 그대로 남습니다."
 }

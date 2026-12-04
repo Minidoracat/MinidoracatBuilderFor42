@@ -48,7 +48,7 @@ Runner.SEGMENT = {
     door = 4, window = 4, curtain = 4, windowObject = 4,
     roof = 5,
     furniture = 6, container = 6, solid = 6, well = 6, light = 6, wallObject = 6, wallOverlay = 6, attached = 6,
-    overlay = 6, plant = 6,
+    overlay = 6, plant = 6, tree = 6,
 }
 local LAST_SEGMENT = 6
 

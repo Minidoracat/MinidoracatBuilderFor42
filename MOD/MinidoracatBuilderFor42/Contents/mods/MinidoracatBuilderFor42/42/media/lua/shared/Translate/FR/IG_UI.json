@@ -802,11 +802,11 @@
   "IGUI_MBLD_Why_Title": "\"%1\" est une tile du jeu, mais Build Anything ne la liste pas",
   "IGUI_MBLD_Why_LUA": "Le jeu ou un autre mod modifie cette tile ou lui donne une fonction d'après son nom : une fois posée, elle deviendrait autre chose ou ne marcherait plus.",
   "IGUI_MBLD_Why_WINDOW_STATE": "C'est une fenêtre ouverte, cassée ou sans vitre. Cherchez plutôt la fenêtre fermée.",
-  "IGUI_MBLD_Why_PREFIX": "Les cultures, les arbres, les buissons, les calques de neige et les calques de lueur des lampes allumées ne sont pas listés. Faites pousser les cultures avec l'agriculture vanilla.",
+  "IGUI_MBLD_Why_PREFIX": "Les cultures, buissons, tuiles enneigées ou tuiles de cime/tronc seul, calques de neige et calques de lueur des lampes ne sont pas listés. Les arbres plantables sont dans la catégorie Arbres. Faites pousser les cultures avec l'agriculture vanilla.",
   "IGUI_MBLD_Why_ENTITY": "Elle fait partie de la recette de construction %1, absente de votre liste de recettes pour l'instant : pas encore apprise, pas votre palier de compétence (par exemple, les murs en bois changent avec le niveau de Menuiserie), ou un administrateur a désactivé son type.",
   "IGUI_MBLD_Why_ENTITY_HIDDEN": "Elle fait partie de la recette de construction %1. %2 masque cette recette du menu de construction : ni la fenêtre de construction vanilla ni Build Anything ne la listent. Si %2 a son propre menu de construction, construisez-la depuis celui-ci.",
   "IGUI_MBLD_Why_ENTITY_NONE": "Les objets à fonction spéciale sans recette de construction ne sont pas listés (par exemple, les cafetières).",
-  "IGUI_MBLD_Why_TREE": "Les arbres ne peuvent pas être construits.",
+  "IGUI_MBLD_Why_TREE": "Cette tuile d'arbre ne peut pas être plantée : seuls les arbres vanilla sont listés.",
   "IGUI_MBLD_Why_PLANT": "Les arbres, les buissons et les objets à fonction spéciale (pompes à essence, générateurs, électroménager) ne sont pas listés.",
   "IGUI_MBLD_Why_DOOR_OPEN": "C'est une porte ouverte. Cherchez plutôt la porte fermée.",
   "IGUI_MBLD_Why_INVINCIBLE": "Les fenêtres incassables et les pièces qui rendent une fenêtre incassable ne sont pas listées.",
@@ -1126,5 +1126,11 @@
   "IGUI_MBLD_Indoor_Marks_On": "Marques au sol : Oui",
   "IGUI_MBLD_Indoor_Marks_Off": "Marques au sol : Non",
   "IGUI_MBLD_Key_Bound": "(Raccourci : %1)",
-  "IGUI_MBLD_Key_Unbound": "(Définissez un raccourci dans Configuration des touches)"
+  "IGUI_MBLD_Key_Unbound": "(Définissez un raccourci dans Configuration des touches)",
+  "IGUI_MBLD_Kind_tree": "Arbres",
+  "IGUI_MBLD_Note_tree": "Place un véritable arbre : abattez-le à la hache pour obtenir le bois vanilla ; Build Anything ne le démonte pas et ne rembourse rien. Uniquement en extérieur au rez-de-chaussée, sur de l'herbe ou de la terre. Le feuillage reste figé dans la saison choisie et ne change pas au fil des saisons. Plus l'arbre est grand, plus il coûte cher, au moins autant que ce que donne l'abattage.",
+  "IGUI_MBLD_Refund_chop": "Retrait : abattre à la hache (abattage vanilla), aucun matériau rendu.",
+  "IGUI_MBLD_RefundShort_chop": "abattre, sans remboursement",
+  "IGUI_MBLD_Refuse_TREE_OUTDOOR": "Les arbres ne se plantent qu'en extérieur au rez-de-chaussée. Choisissez une case sans toit.",
+  "IGUI_MBLD_Refuse_TREE_CHEAT": "Impossible de planter un arbre avec le cheat de construction activé : planter coûte toujours des matériaux. Désactivez d'abord le cheat de construction."
 }

@@ -251,7 +251,7 @@ end
 local FOR_GOOD = { GONE = true, NOT_OURS = true } -- 逐件跳過的碼裡再按也一樣的
 -- 整筆被拒的碼裡再按也一樣的（關閉、只限管理員、死了或在車上、請求有誤、引擎出錯）
 local REFUSED_FOR_GOOD = { OFF = true, NOT_ALLOWED = true, STATE = true, BAD_REQUEST = true, INTERNAL = true }
-local MANUAL = { pickup = true, none = true, sheet = true }
+local MANUAL = { pickup = true, none = true, sheet = true, chop = true }
 
 -- 復原輪完（或停下、被拒）：跳一則總結。紀錄只留送了、沒拆掉、現在還站著（或格子沒載入看不出來）的，再按一次接著拆；
 -- 拆好的、伺服器說已經不在或不是本 MOD 蓋的拿掉
@@ -572,6 +572,7 @@ function Queue.drawParts(parts)
     for _, ps in pairs(parts) do
         for _, g in ipairs(ps) do
             local k = g[6] or 1
+            -- shortcut: 掛葉落葉樹的排隊中虛影只畫葉圖（目錄、快選列與游標已疊畫樹幹），不在每幀多查一次 treeSize
             g[4]:RenderGhostTileColor(g[1], g[2], g[3], 0, g[5], k, k, k, 0.35)
             floor:RenderGhostTileColor(g[1], g[2], g[3], QR, QG, QB, 0.8)
         end

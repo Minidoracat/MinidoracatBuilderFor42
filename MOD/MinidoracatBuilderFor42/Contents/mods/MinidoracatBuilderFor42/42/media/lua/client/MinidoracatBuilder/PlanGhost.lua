@@ -184,6 +184,7 @@ local function drawPiece(plan, p, x, y, z, col, a, floorSpr, warn, liftCache)
         local c = parts[i]
         local cx, cy, cz = x + c[1], y + c[2], z + c[3]
         local spr = (cx + cy) % 2 == 0 and c[4] or c[5]
+        -- shortcut: 掛葉落葉樹的藍圖幽靈只畫葉圖（目錄、快選列與游標已疊畫樹幹），藍圖預覽不另查樹幹圖
         if spr then spr:RenderGhostTileColor(cx, cy, cz, 0, lift, tr, tg, tb, a) end
         floorSpr:RenderGhostTileColor(cx, cy, cz, r, g, b, whole and a * 0.6 or a)
     end

@@ -107,5 +107,7 @@
     "Sandbox_MinidoracatBuilder_NewTilesets_option1": "所有人",
     "Sandbox_MinidoracatBuilder_NewTilesets_option2": "仅管理员",
     "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit": "一条线路最多几盏灯",
-    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "16 到 64。一条线路最多接几盏灯，两格的灯算两盏。调高后，每按一次开关要一起更新的灯变多，服务器与附近玩家的负担也跟着变大。\n调低不会弄坏已经接好的线路：照样能按、能拔，只是灯数降到上限以下之前接不了新的灯。"
+    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "16 到 64。一条线路最多接几盏灯，两格的灯算两盏。调高后，每按一次开关要一起更新的灯变多，服务器与附近玩家的负担也跟着变大。\n调低不会弄坏已经接好的线路：照样能按、能拔，只是灯数降到上限以下之前接不了新的灯。",
+    "Sandbox_MinidoracatBuilder_KindTree": "树",
+    "Sandbox_MinidoracatBuilder_KindTree_tooltip": "开启后玩家能在一楼户外的草地、泥土上种原版的树，要挖土工具与木料，收的不比砍倒掉的少，成本倍率调低也不会少收。种下的是真的树，用斧头砍。默认关闭。\n关闭后玩家看不到也建不了；已经种好的照常保留。"
 }

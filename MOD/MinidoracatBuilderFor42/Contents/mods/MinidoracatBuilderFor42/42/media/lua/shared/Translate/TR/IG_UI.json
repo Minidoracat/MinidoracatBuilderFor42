@@ -802,11 +802,11 @@
   "IGUI_MBLD_Why_Title": "\"%1\" bir oyun tile'ı ama Build Anything onu listelemiyor",
   "IGUI_MBLD_Why_LUA": "Oyun veya başka bir mod bu tile'ı adına göre değiştiriyor ya da ona bir işlev veriyor; yerleştirince başka bir şeye dönüşür veya çalışmaz.",
   "IGUI_MBLD_Why_WINDOW_STATE": "Bu, açık, kırık veya camsız hâliyle bir pencere. Bunun yerine kapalı pencereyi ara.",
-  "IGUI_MBLD_Why_PREFIX": "Ekinler, ağaçlar, çalılar, kar katmanları ve yanan lambaların ışık katmanları listelenmez. Ekinleri oyunun kendi tarımıyla yetiştir.",
+  "IGUI_MBLD_Why_PREFIX": "Ekinler, çalılar, karlı karolar ya da yalnızca tepe/gövde içeren ağaç karoları, kar katmanları ve yanan lambaların ışık katmanları listelenmez. Dikilebilen ağaçlar Ağaçlar türündedir. Ekinleri oyunun kendi tarımıyla yetiştir.",
   "IGUI_MBLD_Why_ENTITY": "%1 inşa tarifine ait ama şu an tarif listende yok: henüz öğrenilmedi, beceri seviyen bu aşamada değil (örneğin ahşap duvarlar Marangozluk seviyesine göre değişir) ya da bir yönetici türünü kapattı.",
   "IGUI_MBLD_Why_ENTITY_HIDDEN": "%1 inşa tarifine ait. %2 bu tarifi inşa menüsünden gizliyor, bu yüzden ne vanilla inşa penceresi ne de Build Anything onu listeler. %2 modunun kendi inşa menüsü varsa oradan inşa et.",
   "IGUI_MBLD_Why_ENTITY_NONE": "Özel işlevi olan ve inşa tarifi bulunmayan nesneler listelenmez (örneğin kahve makineleri).",
-  "IGUI_MBLD_Why_TREE": "Ağaçlar inşa edilemez.",
+  "IGUI_MBLD_Why_TREE": "Bu ağaç karosu dikilemez: yalnızca oyunun kendi ağaçları listelenir.",
   "IGUI_MBLD_Why_PLANT": "Ağaçlar, çalılar ve özel işlevli nesneler (yakıt pompaları, jeneratörler, ev aletleri) listelenmez.",
   "IGUI_MBLD_Why_DOOR_OPEN": "Bu, açık hâliyle bir kapı. Bunun yerine kapalı kapıyı ara.",
   "IGUI_MBLD_Why_INVINCIBLE": "Kırılmaz pencereler ve bir pencereyi kırılmaz yapan parçalar listelenmez.",
@@ -1126,5 +1126,11 @@
   "IGUI_MBLD_Indoor_Marks_On": "Yer işaretleri: Açık",
   "IGUI_MBLD_Indoor_Marks_Off": "Yer işaretleri: Kapalı",
   "IGUI_MBLD_Key_Bound": "(Kısayol: %1)",
-  "IGUI_MBLD_Key_Unbound": "(Tuş ayarlarından kısayol atayabilirsiniz)"
+  "IGUI_MBLD_Key_Unbound": "(Tuş ayarlarından kısayol atayabilirsiniz)",
+  "IGUI_MBLD_Kind_tree": "Ağaçlar",
+  "IGUI_MBLD_Note_tree": "Gerçek bir ağaç diker: baltayla kesip oyunun normal odununu alırsın; mod ağacı sökmez ve malzeme iade etmez. Yalnızca zemin katta açık havadaki çim veya toprağa dikilir. Yapraklar seçtiğin mevsimde kalır ve mevsim değiştikçe değişmez. Büyük ağaçlar daha fazla malzeme ister; kesince gelen miktardan asla az tutmaz.",
+  "IGUI_MBLD_Refund_chop": "Kaldırma: baltayla kes (normal ağaç kesimi), malzeme geri gelmez.",
+  "IGUI_MBLD_RefundShort_chop": "kes, iade yok",
+  "IGUI_MBLD_Refuse_TREE_OUTDOOR": "Ağaçlar yalnızca zemin katta açık havaya dikilebilir. Üstünde çatı olmayan bir kare seç.",
+  "IGUI_MBLD_Refuse_TREE_CHEAT": "Hileli İnşa Modu açıkken ağaç dikilemez: ağaç dikmek her zaman malzeme gerektirir. Önce Hileli İnşa Modu'nu kapat."
 }

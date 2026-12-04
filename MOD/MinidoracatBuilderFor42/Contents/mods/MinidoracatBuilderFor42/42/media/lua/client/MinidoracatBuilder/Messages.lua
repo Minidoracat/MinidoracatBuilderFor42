@@ -24,6 +24,7 @@ local Entry, USE = MinidoracatBuilder.Entry, MinidoracatBuilder.Materials.USE
 -- 回填（Basement.fillPre）的 FILL_NONE（不是本 MOD 挖的）、FILL_CLEAR（格上或會拆掉的土牆上有東西）、FILL_CUT（填了有
 -- 地方走不到入口）、LAST_STAIR（填的是那一帶最後一座入口、下面有人；和拆同一座同一碼，字用拆除那句）、PART_UNLOADED
 -- （這座有一部分沒載入）、伺服器的 FILL_DENIED（沙盒 WhoCanFill 不給），客戶端的 FILL_STAND（找不到不會一起填掉的站位）。
+-- 樹（Check.item／Place.check 的 treeOk）：TREE_OUTDOOR（不在一樓戶外）、TREE_CHEAT（開著建造作弊）。
 -- 不在表裡的碼退回 IGUI_MBLD_Refuse_Other 並附上碼，玩家回報時看得到。
 Messages.CODES = { OFF = true, NOT_ALLOWED = true, STATE = true, STALE = true, RATE_LIMITED = true,
     BAD_REQUEST = true, NO_INTENT = true, UNKNOWN = true, UNSUPPORTED = true, DISABLED = true, BAD_FACE = true,
@@ -34,7 +35,8 @@ Messages.CODES = { OFF = true, NOT_ALLOWED = true, STATE = true, STALE = true, R
     NO_UPPER = true, STAND_OUTSIDE = true, DOOR_WIDE = true, COVER = true, DARK = true, DIG_BD = true, DIG_LEVEL = true,
     DIG_ROOM = true, DIG_EDGE = true, DIG_FULL = true, DIG_CLEAR = true, DIG_DONE = true, DIG_ENTRY = true, DIG_STAND = true,
     DIG_PATCH = true, DIG_HUNG = true, DIG_SHUT = true, FILL_NONE = true, FILL_CLEAR = true, FILL_CUT = true, PART_UNLOADED = true,
-    FILL_DENIED = true, FILL_STAND = true, ADMIN_ONLY = true, SURFACE_TAKEN = true, NO_SURFACE = true }
+    FILL_DENIED = true, FILL_STAND = true, ADMIN_ONLY = true, SURFACE_TAKEN = true, NO_SURFACE = true,
+    TREE_OUTDOOR = true, TREE_CHEAT = true }
 
 -- 耗材鍵（Cost 的 uses）→ 名稱：tag:base:concrete 照標籤收（黏土漿、混凝土的桶子都算），寫通稱；其他是 fullType
 function Messages.useName(key)

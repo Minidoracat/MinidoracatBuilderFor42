@@ -283,7 +283,7 @@ end
 -- 地框色與不透明度、記號、格上的字（t，樓梯的「從這裡上」「到 N 樓」；tw 是畫第一次時量的寬）
 local GHOST_A, FRAME_A = 0.6, 0.8
 local function newGhosts()
-    return { n = 0, x = {}, y = {}, z = {}, spr = {}, yoff = {}, tr = {}, tg = {}, tb = {}, ta = {}, fr = {}, fg = {}, fb = {},
+    return { n = 0, x = {}, y = {}, z = {}, spr = {}, base = {}, yoff = {}, tr = {}, tg = {}, tb = {}, ta = {}, fr = {}, fg = {}, fb = {},
         fa = {}, m = {}, t = {}, tw = {} }
 end
 
@@ -837,6 +837,11 @@ function Cursor:refresh(ax, ay, az, ex, ey)
     end
     -- 樓梯：最下一階標「從這裡上」；樓上平台只畫外框、標到幾樓（實心的一格站在樓上看像樓梯接到了自己這層）
     local stairs = self.entry ~= nil and self.entry.kind == "stairs"
+    local treeBase
+    if self.entry ~= nil and self.entry.kind == "tree" and self.spr then
+        local _, bn = B.Rules.treeSize(self.sprName, self.spr:getProperties())
+        treeBase = bn and Entry.sprite(bn) or nil
+    end
     for _, r in ipairs(self.res) do
         local a, code, e = r.a, r.code, r.extra
         local at = code and AT_CELL[code] and e and e.x
@@ -869,6 +874,7 @@ function Cursor:refresh(ax, ay, az, ex, ey)
                     ghost(g, x, y, gz, spr, yoff, RED, NEUTRAL)
                 end
                 local i = g.n
+                if spr and treeBase then g.base[i] = treeBase end
                 if stairs and role == "bottom" then
                     g.t[i] = getText("IGUI_MBLD_StairsFoot")
                 elseif stairs and role == "platform" then
@@ -1394,8 +1400,10 @@ function Cursor:render(x, y, z, square)
     if self.overUI or self.picking then return end
     local floor = self:getFloorCursorSprite()
     local g = self.g
-    local gx, gy, gz, gspr, gyoff, ta, fa = g.x, g.y, g.z, g.spr, g.yoff, g.ta, g.fa
+    local gx, gy, gz, gspr, gbase, gyoff, ta, fa = g.x, g.y, g.z, g.spr, g.base, g.yoff, g.ta, g.fa
     for i = 1, g.n do
+        local base = gbase[i]
+        if base then base:RenderGhostTileColor(gx[i], gy[i], gz[i], 0, gyoff[i], g.tr[i], g.tg[i], g.tb[i], ta[i]) end
         local spr = gspr[i]
         if spr then spr:RenderGhostTileColor(gx[i], gy[i], gz[i], 0, gyoff[i], g.tr[i], g.tg[i], g.tb[i], ta[i]) end
         if fa[i] > 0 then floor:RenderGhostTileColor(gx[i], gy[i], gz[i], g.fr[i], g.fg[i], g.fb[i], fa[i]) end

@@ -2657,7 +2657,7 @@ do
             for _, k in ipairs(kinds) do want["IGUI_MBLD_Kind_" .. k] = true end
         end
         for _, t in ipairs(W.TABS) do want["IGUI_MBLD_Tab_" .. t] = true end
-        for _, r in ipairs({ "pickup", "scrap", "builder", "sheet", "none" }) do want["IGUI_MBLD_Refund_" .. r] = true end
+        for _, r in ipairs({ "pickup", "scrap", "builder", "sheet", "none", "chop" }) do want["IGUI_MBLD_Refund_" .. r] = true end
         for code in pairs(Messages.UNBUILD_CODES) do
             want["IGUI_MBLD_UnbuildRefuse_" .. code], want["IGUI_MBLD_UnbuildShort_" .. code] = true, true
         end
@@ -2666,7 +2666,7 @@ do
         for _, t in ipairs({ "HAMMER", "MASONS_TROWEL", "BLOW_TORCH", "WELDING_MASK", "SCREWDRIVER", "DIG_GRAVE" }) do
             want["IGUI_MBLD_Tool_" .. t] = true
         end
-        for _, k in ipairs({ "stairs", "roof", "light", "curtain", "well", "plant", "plantGrass", "water" }) do
+        for _, k in ipairs({ "stairs", "roof", "light", "curtain", "well", "plant", "plantGrass", "water", "tree" }) do
             want["IGUI_MBLD_Note_" .. k] = true
         end
         want["IGUI_MBLD_Why_OFF_DEFAULT"] = true -- 預設關的種類（水井）的說明
@@ -9777,7 +9777,7 @@ print("情境三十八之二：2026-11-21 回饋：全高窗放進同形狀的�
     IsoWindow = realWindow
     check(made and bq.objects[1] == o1 and bq.objects[2] == o2 and bq.objects[3] == made and bq.objects[4] == o3,
         "蓋全高窗：插在同形狀的牆飾後面")
-    check(B.Entry.digest():sub(1, 4) == "r35:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
+    check(B.Entry.digest():sub(1, 4) == "r36:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
 
     -- 預覽提醒 RAMP_EXIT：坡道頂的出口那條邊（這一層與上一層）要放會擋路的牆、門、窗框、柵欄時提醒；門框、柱子不擋路不提醒
     local function top(dir, id)
@@ -45844,6 +45844,497 @@ print("情境六十：藍圖模式 2（放到檯面上）：Place.topApplies、P
     SandboxVars.MinidoracatBuilder.MaxPerSquare = real.maxPerSq
     SandboxVars.MinidoracatBuilder.DisabledTilesets = real.disabledTilesets
     spriteMap, spriteOrder = real.map, real.order
+end)()
+
+print("情境：種樹（issue #21）：分類、種類開關")
+;(function()
+    local function tcode(o, name) return select(2, Rules.classify(sprite(name, 21001, o))) end
+    local function tspr(name, size, tp)
+        return sprite(name, 21002, { type = tp or T.tree, flags = { "vegitation" }, keys = size and { tree = tostring(size) } or {} })
+    end
+    -- 1. 分類收的：本體（一般 _0.._3、JUMBO _0.._1、XL/XXL _0 與 _2.._5，base == nil）與季節葉圖（一般 _8.._23、JUMBO _4.._11，回 base 尺寸與 base 名稱）
+    local ok1 = true
+    local baseSprites = {}
+    for i = 0, 3 do
+        local s = tspr("e_americanholly_1_" .. i, i + 1)
+        local sz, bs = Rules.treeSize(s:getName(), s:getProperties())
+        ok1 = ok1 and Rules.classify(s) == "tree" and sz == i + 1 and bs == nil
+        baseSprites[#baseSprites + 1] = tspr("e_redmaple_1_" .. i, i + 1)
+    end
+    for i = 0, 1 do
+        local s = tspr("e_redmapleJUMBO_1_" .. i, 5 + i)
+        local sz, bs = Rules.treeSize(s:getName(), s:getProperties())
+        ok1 = ok1 and Rules.classify(s) == "tree" and sz == 5 + i and bs == nil
+        baseSprites[#baseSprites + 1] = s
+    end
+    for _, fam in ipairs({ "JUMBOXL", "JUMBOXXL" }) do
+        for _, i in ipairs({ 0, 2, 3, 4, 5 }) do
+            local s = tspr("e_redmaple" .. fam .. "_1_" .. i, 8)
+            local sz, bs = Rules.treeSize(s:getName(), s:getProperties())
+            ok1 = ok1 and Rules.classify(s) == "tree" and sz == 8 and bs == nil
+        end
+    end
+    local grassBaseS = sprite("e_newgrass_1_0", 21003, { type = T.MAX, flags = { "canBeRemoved" }, keys = { MoveWithWind = "" } })
+    baseSprites[#baseSprites + 1] = grassBaseS
+    local keepMap, keepOrder = spriteMap, spriteOrder
+    world(baseSprites)
+    for i = 8, 23 do
+        local leaf = sprite("e_redmaple_1_" .. i, 21004, { type = T.MAX })
+        local sz, bs = Rules.treeSize(leaf:getName(), leaf:getProperties())
+        local wantSz, wantBase = (i % 4) + 1, "e_redmaple_1_" .. (i % 4)
+        ok1 = ok1 and Rules.classify(leaf) == "tree" and sz == wantSz and bs == wantBase
+    end
+    for i = 4, 11 do
+        local leaf = tspr("e_redmapleJUMBO_1_" .. i, 6)
+        local sz, bs = Rules.treeSize(leaf:getName(), leaf:getProperties())
+        local wantSz, wantBase = 5 + (i % 2), "e_redmapleJUMBO_1_" .. (i % 2)
+        ok1 = ok1 and Rules.classify(leaf) == "tree" and sz == wantSz and bs == wantBase
+    end
+    check(ok1, "種樹(1)：本體與季節葉圖（一般 _8.._23 type=MAX、JUMBO _4.._11）都是 tree，treeSize 回 base 尺寸與 base 名稱")
+
+    -- 2. 分類不收且有原因碼；e_newgrass_1_8 有 e_newgrass_1_0（非 tree）仍照舊歸 plant
+    check(tcode({ type = T.tree, keys = { tree = "2" } }, "e_redmaple_1_5") == "PREFIX"
+        and tcode({ type = T.tree, keys = { tree = "6" } }, "e_redmapleJUMBO_1_2") == "PREFIX"
+        and tcode({ type = T.tree, keys = { tree = "6" } }, "e_redmapleJUMBO_1_3") == "PREFIX"
+        and tcode({ type = T.tree, keys = { tree = "8" } }, "e_redmapleJUMBOXL_1_1") == "PREFIX"
+        and tcode({ type = T.tree, keys = { tree = "8" } }, "e_redmapleJUMBOXL_1_6") == "PREFIX"
+        and tcode({ type = T.tree, keys = { tree = "8" } }, "e_redmapleJUMBOXL_1_12") == "PREFIX"
+        and tcode({ type = T.tree, keys = { tree = "8" } }, "e_redmapleJUMBOXL_1_15") == "PREFIX"
+        and tcode({ type = T.tree, keys = { tree = "8" } }, "e_redmapleJUMBOXL_1_17") == "PREFIX"
+        and tcode({ type = T.MAX }, "e_ghosttree_1_15") == "PREFIX"
+        and tcode({ type = T.tree, keys = { tree = "4" } }, "jumbo_tree_01_0") == "PREFIX"
+        and tcode({ type = T.tree, keys = { tree = "4" } }, "vegetation_trees_01_8") == "PREFIX"
+        and tcode({ type = T.tree }, "e_americanholly_1_3") == "PREFIX"
+        and tcode({ type = T.tree, keys = { tree = "4" } }, "custom_tree_01_0") == "TREE"
+        and kind({ flags = { "canBeRemoved" }, keys = { MoveWithWind = "" } }, "e_newgrass_1_0") == "plant"
+        and kind({ flags = { "canBeRemoved" }, keys = { MoveWithWind = "" } }, "e_newgrass_1_8") == "plant",
+        "種樹(2)：雪景、XL 樹頂/樹幹/燒焦、無 base 葉圖、jumbo_tree_01、vegetation_trees_01、缺 tree 屬性與自訂樹都不收；e_newgrass_1_0/_8 照舊是草")
+
+    -- 3. 種類表
+    local ki = {}
+    for i, k in ipairs(Entry.KINDS) do ki[k] = i end
+    local inDecor = false
+    for _, k in ipairs(MinidoracatBuilder.Window.TAB_KINDS.decor) do inDecor = inDecor or k == "tree" end
+    check(ki.tree == ki.plant + 1 and Entry.KIND_KEY.tree == "KindTree" and Entry.KIND_OFF.tree == true
+        and Entry.kindOn("tree", {}) == false and Entry.kindOn("tree", { KindTree = false }) == false
+        and Entry.kindOn("tree", { KindTree = 1 }) == false and Entry.kindOn("tree", { KindTree = true }) == true
+        and inDecor and MinidoracatBuilder.Runner.SEGMENT.tree == 6 and Entry.VERSION == 36,
+        "種樹(3)：tree 接在 plant 後、KindTree 預設關（缺鍵/非 true 當關）、在裝飾頁籤、SEGMENT.tree == 6、Entry.VERSION == 36")
+
+    -- 4. 價格：每個尺寸每一品 ≥ 最大產出表，且至少一品多 1；倍率 0/0.5 等於基價，倍率 2 加倍；工具 DIG_PLOW；無經驗、無技能；refund 回 chop
+    local MAX_YIELD = {
+        [1] = { ["Base.TreeBranch2"] = 2, ["Base.Twigs"] = 1, ["Base.Splinters"] = 1 },
+        [2] = { ["Base.TreeBranch2"] = 2, ["Base.Twigs"] = 1, ["Base.Splinters"] = 1 },
+        [3] = { ["Base.Log"] = 1, ["Base.Sapling"] = 1, ["Base.TreeBranch2"] = 2, ["Base.Twigs"] = 2, ["Base.Splinters"] = 1 },
+        [4] = { ["Base.Log"] = 2, ["Base.TreeBranch2"] = 3, ["Base.Twigs"] = 3, ["Base.Splinters"] = 1 },
+        [5] = { ["Base.Log"] = 3, ["Base.TreeBranch2"] = 4, ["Base.Twigs"] = 4, ["Base.Splinters"] = 1 },
+        [6] = { ["Base.Log"] = 4, ["Base.LargeBranch"] = 1, ["Base.Sapling"] = 1, ["Base.TreeBranch2"] = 5, ["Base.Twigs"] = 5, ["Base.Splinters"] = 1 },
+        [7] = { ["Base.Log"] = 5, ["Base.LargeBranch"] = 2, ["Base.Sapling"] = 2, ["Base.TreeBranch2"] = 6, ["Base.Twigs"] = 6, ["Base.Splinters"] = 1 },
+        [8] = { ["Base.Log"] = 7, ["Base.LargeBranch"] = 4, ["Base.Sapling"] = 4, ["Base.TreeBranch2"] = 8, ["Base.Twigs"] = 8, ["Base.Splinters"] = 1 },
+    }
+    local keepSkill, keepRM, keepKT = sb.RequireSkill, sb.RecipeMaterials, sb.KindTree
+    local ok4 = true
+    local treeSprites = {}
+    for sz = 1, 8 do
+        local name = sz <= 4 and ("e_americanholly_1_" .. (sz - 1)) or ("e_redmapleJUMBOXXL_1_" .. (sz == 5 and 0 or sz - 4))
+        local s = tspr(name, sz)
+        treeSprites[sz] = s
+        local c1 = Cost.of("tree", s, 1)
+        local c0 = Cost.of("tree", s, 0)
+        local c05 = Cost.of("tree", s, 0.5)
+        local c2 = Cost.of("tree", s, 2)
+        local more = false
+        for ft, ym in pairs(MAX_YIELD[sz]) do
+            local v = c1.items[ft] or 0
+            if v < ym then ok4 = false end
+            if v > ym then more = true end
+        end
+        for ft, v in pairs(c1.items) do
+            if (c0.items[ft] or 0) ~= v or (c05.items[ft] or 0) ~= v or (c2.items[ft] or 0) ~= v * 2 then
+                ok4 = false
+            end
+        end
+        sb.RequireSkill, sb.RecipeMaterials = true, true
+        local cr = Cost.of("tree", s, 1)
+        local sk = Check.skill(player(), "tree", s)
+        sb.RequireSkill, sb.RecipeMaterials = nil, nil
+        if not more or table.concat(c1.tools, ",") ~= "DIG_PLOW" or next(Cost.xp({ c1 }, player())) ~= nil
+            or Cost.skillOf("tree", s) ~= nil or sk ~= nil or next(cr.uses) ~= nil
+            or Cost.refund("tree", s) ~= "chop" then
+            ok4 = false
+        end
+    end
+    check(ok4, "種樹(4)：1..8 逐品不低於最大產出且至少一品多 1；倍率 0/0.5 等於基價、倍率 2 加倍；工具 DIG_PLOW；無經驗無技能；refund 回 chop")
+
+    -- 5. 管理員覆寫低於硬底回 FLOOR
+    world(treeSprites)
+    sb.KindTree = true
+    local Policy, keepSM = MinidoracatBuilder.Policy, getScriptManager
+    getScriptManager = function() return { FindItem = function() return {} end } end
+    local recLow = Policy.read("e_americanholly_1_3|Base.Log:2+Base.TreeBranch2:3+Base.Twigs:3+Base.Splinters:1")
+    local okLow, whyLow, detLow = Policy.validate(recLow)
+    local recOk = Policy.read("e_americanholly_1_3|Base.Log:3+Base.TreeBranch2:3+Base.Twigs:3+Base.Splinters:1")
+    local okGood = Policy.validate(recOk)
+    getScriptManager = keepSM
+    check(not okLow and whyLow == "FLOOR" and detLow == "Base.Log" and okGood == true,
+        "種樹(5)：管理員覆寫低於硬底回 FLOOR（" .. tostring(whyLow) .. " " .. tostring(detLow) .. "）")
+
+    -- 6–8. Check.item / Place.check / Place.build / PlaceAction
+    local realInst, realTree, realServerCmd, realBH, realIsS = instanceof, IsoTree, sendServerCommand, BuildingHelper, isServer
+    isServer = function() return true end
+    BuildingHelper = { getShovelAnim = function(s) return s and "Shovel" or "Dig" end }
+    local sentErosion = {}
+    sendServerCommand = function(a, b, c, d)
+        if a == "erosion" then sentErosion[#sentErosion + 1] = { cmd = b, args = c } end
+        if realServerCmd then realServerCmd(a, b, c, d) end
+    end
+    instanceof = function(o, cls) return type(o) == "table" and o.class == cls end
+    IsoTree = {
+        new = function(sq, spr)
+            local o = { sq = sq, spr = spr, md = {}, attached = {}, added = false, class = "IsoTree" }
+            function o:getSquare() return self.sq end
+            function o:getSprite() return self.spr end
+            function o:getProperties() return self.spr:getProperties() end
+            function o:getType() return self.spr:getType() end
+            function o:getTextureName() return self.spr:getName() end
+            function o:getModData() return self.md end
+            function o:hasModData() return next(self.md) ~= nil end
+            function o:isFloor() return false end
+            function o:addAttachedAnimSprite(s) self.attached[#self.attached + 1] = { spr = s, beforeAdd = not self.added } end
+            function o:transmitCompleteItemToClients() self.sent = true end
+            return o
+        end
+    }
+    local function mkObj(spr, class, md)
+        local o = { spr = spr, md = md or {}, class = class }
+        function o:getSprite() return self.spr end
+        function o:getProperties() return self.spr:getProperties() end
+        function o:getTextureName() return self.spr:getName() end
+        function o:getType() return self.spr:getType() end
+        function o:getModData() return self.md end
+        function o:hasModData() return next(self.md) ~= nil end
+        function o:getSquare() return self.sq end
+        function o:isFloor() return self.spr:getProperties():has(F.solidfloor) end
+        function o:getContainerCount() return 0 end
+        return o
+    end
+    local function tsq(x, y, z, objs, o)
+        o = o or {}
+        local sq = square(x, y, z, o)
+        local rm = sq.transmitRemoveItemFromSquare
+        function sq:transmitRemoveItemFromSquare(obj, safely)
+            fire("OnObjectAboutToBeRemoved", obj)
+            return rm(self, obj, safely)
+        end
+        function sq:AddTileObject(obj)
+            obj.sq = self
+            obj.added = true
+            self.objects[#self.objects + 1] = obj
+        end
+        function sq:isOutside() return o.outside ~= false end
+        function sq:disableErosion() self.noErosion = true end
+        function sq:getFloor()
+            for _, ob in ipairs(self.objects) do
+                local p = ob.getProperties and ob:getProperties()
+                if p and p:has(F.solidfloor) then return ob end
+            end
+            return nil
+        end
+        function sq:hasFloor() return self:getFloor() ~= nil end
+        for _, ob in ipairs(objs or {}) do
+            ob.sq = sq
+            sq.objects[#sq.objects + 1] = ob
+        end
+        return sq
+    end
+
+    local grassFloorS = sprite("blends_natural_01_16", 21010, { flags = { "solidfloor" }, keys = { FootstepMaterial = "Grass" } })
+    local dirtFloorS = sprite("blends_natural_01_64", 21011, { flags = { "solidfloor" }, keys = { FootstepMaterial = "Dirt" } })
+    local sandFloorS = sprite("blends_natural_01_0", 21012, { flags = { "solidfloor" }, keys = { FootstepMaterial = "Sand" } })
+    local clayFloorS = sprite("blends_natural_01_70", 21013, { flags = { "solidfloor" }, keys = { FootstepMaterial = "Dirt", FloorMaterial = "Clay" } })
+    local streetFloorS = sprite("floors_exterior_street_01_0", 21014, { flags = { "solidfloor" } })
+    local grassObjS = sprite("e_newgrass_1_8", 21015, { flags = { "canBeRemoved" }, keys = { MoveWithWind = "" } })
+    local overlayObjS = sprite("blends_grassoverlays_01_3", 21016, { flags = { "attachedFloor" } })
+    local bushObjS = sprite("vegetation_foliage_01_0", 21017, { flags = { "vegitation" } })
+    local cutBushS = sprite("f_bushes_1_0", 21018, { flags = { "vegitation", "canBeCut" } })
+    local crateObjS = sprite("crate_t_01_0", 21019, { keys = { container = "crate" } })
+    local hollyS = treeSprites[4]
+
+    for x = 510, 516 do
+        for y = 510, 516 do
+            tsq(x, y, 0, { mkObj(grassFloorS) })
+        end
+    end
+    local pCenter = squares["512,512,0"]
+    local cheater = player({ id = 21101, x = 512.5, y = 512.5, here = pCenter, cheat = true })
+    local normalP = player({ id = 21102, x = 512.5, y = 512.5, here = pCenter })
+    -- 6. Check.item：作弊回 TREE_CHEAT 且世界沒變；z=1 回 TREE_OUTDOOR 且沒補格子
+    local createdBefore = created
+    local cCheat, _, _ = Check.item(cheater, "e_americanholly_1_3", 0, { 513, 512, 0 })
+    local cZ1 = Check.item(normalP, "e_americanholly_1_3", 0, { 513, 512, 1 })
+    check(cCheat == "TREE_CHEAT" and #squares["513,512,0"].objects == 1 and cZ1 == "TREE_OUTDOOR" and created == createdBefore,
+        "種樹(6)：Check.item 作弊回 TREE_CHEAT 且世界不變；z=1 回 TREE_OUTDOOR 且不補格子（"
+            .. tostring(cCheat) .. "/" .. tostring(cZ1) .. "）")
+
+    -- 7. Place.check：室內、沙地/黏土/街道/本工具鋪草地、有人、樹/灌木/家具/本工具植物、草或疊圖、坡道
+    local Place = MinidoracatBuilder.Place
+    local function pcheck(sq) return Place.check("tree", hollyS, sq, nil, nil, nil, nil, nil) end
+    local indoorSq = tsq(520, 510, 0, { mkObj(grassFloorS) }, { outside = false })
+    local sandSq = tsq(521, 510, 0, { mkObj(sandFloorS) })
+    local claySq = tsq(522, 510, 0, { mkObj(clayFloorS) })
+    local streetSq = tsq(523, 510, 0, { mkObj(streetFloorS) })
+    local builtGrassSq = tsq(524, 510, 0, { mkObj(grassFloorS, "IsoThumpable") })
+    local busySq = tsq(525, 510, 0, { mkObj(grassFloorS) }, { moving = { {} } })
+    local hasTreeSq = tsq(520, 511, 0, { mkObj(grassFloorS), mkObj(hollyS, "IsoTree") })
+    local bushSq = tsq(521, 511, 0, { mkObj(grassFloorS), mkObj(bushObjS) })
+    local cutBushSq = tsq(522, 511, 0, { mkObj(grassFloorS), mkObj(cutBushS) })
+    local furnSq = tsq(523, 511, 0, { mkObj(grassFloorS), mkObj(crateObjS) })
+    local ownPlantSq = tsq(524, 511, 0, { mkObj(grassFloorS), mkObj(grassObjS, "IsoThumpable", { builderEntry = "e_newgrass_1_8" }) })
+    local dirtSq = tsq(525, 511, 0, { mkObj(dirtFloorS) })
+    local softSq = tsq(526, 511, 0, { mkObj(grassFloorS), mkObj(grassObjS), mkObj(overlayObjS) })
+    local rampSq = tsq(527, 511, 0, { mkObj(grassFloorS) }, { slope = true })
+    local okIn, whyIn = pcheck(indoorSq)
+    local okSand, whySand = pcheck(sandSq)
+    local okClay, whyClay = pcheck(claySq)
+    local okStr, whyStr = pcheck(streetSq)
+    local okBG, whyBG = pcheck(builtGrassSq)
+    local okBusy, whyBusy = pcheck(busySq)
+    check(not okIn and whyIn == "TREE_OUTDOOR" and not okSand and whySand == "NOT_NATURAL"
+        and not okClay and whyClay == "NOT_NATURAL" and not okStr and whyStr == "NOT_NATURAL"
+        and not okBG and whyBG == "NOT_NATURAL" and not okBusy and whyBusy == "OCCUPIED"
+        and not (pcheck(hasTreeSq)) and not (pcheck(bushSq)) and not (pcheck(cutBushSq))
+        and not (pcheck(furnSq)) and not (pcheck(ownPlantSq)) and not (pcheck(rampSq))
+        and pcheck(dirtSq) == true and pcheck(softSq) == true,
+        "種樹(7)：Place.check 室內 TREE_OUTDOOR、沙/黏土/街道/自建草地 NOT_NATURAL、有人 OCCUPIED、有樹/灌木/家具/自建植物/坡道拒；泥土/野生草/草地疊圖可")
+
+    -- 8. Place.build 與 Place.undo
+    local targetSq = squares["513,512,0"]
+    local placed = {}
+    local cCost = Cost.of("tree", hollyS, 1)
+    Place.build("tree", { { sq = targetSq, spr = hollyS, cost = cCost } }, placed)
+    local treeObj = placed[1]
+    check(#placed == 1 and instanceof(treeObj, "IsoTree") and treeObj:getSprite() == hollyS
+        and treeObj.md.builderEntry == nil and targetSq.noErosion == true and #sentErosion >= 1
+        and sentErosion[#sentErosion].cmd == "disableForSquare" and treeObj.sent == true,
+        "種樹(8a)：Place.build 放 IsoTree、無 builderEntry、格子 disableErosion 與同步、有 transmit（n="
+            .. tostring(#placed) .. ", inst=" .. tostring(instanceof(treeObj, "IsoTree"))
+            .. ", spr=" .. tostring(treeObj and treeObj:getSprite() == hollyS)
+            .. ", md=" .. tostring(treeObj and treeObj.md.builderEntry)
+            .. ", ero=" .. tostring(targetSq.noErosion)
+            .. ", se=" .. tostring(#sentErosion)
+            .. ", sent=" .. tostring(treeObj and treeObj.sent) .. "）")
+    Place.undo(placed)
+    local hasTreeAfterUndo = false
+    for _, o in ipairs(targetSq.objects) do if instanceof(o, "IsoTree") then hasTreeAfterUndo = true end end
+    check(not hasTreeAfterUndo and #targetSq.world == 0, "種樹(8b)：Place.undo 後樹不在、地上無物品")
+
+    -- 動作動畫：MinidoracatBuilderPlaceAction 使用 DIG_PLOW 鏟土動作
+    local realC = MinidoracatBuilder.Client
+    local realMatTool = MinidoracatBuilder.Materials.tool
+    MinidoracatBuilder.Client = { pending = { n = 999, kind = "tree", entry = Entry.resolve("e_americanholly_1_3"), cells = { { 513, 512, 0 } } } }
+    local shovelUsed
+    MinidoracatBuilder.Materials.tool = function(_, tag) shovelUsed = tag; return "ShovelItem" end
+    local act = MinidoracatBuilderPlaceAction:new(normalP, 999, 1)
+    local animSet, soundPlayed
+    function act:setOverrideHandModels() end
+    function act:setActionAnim(a) animSet = a end
+    normalP.playSound = function(_, s) soundPlayed = s; return 1 end
+    act:start()
+    MinidoracatBuilder.Client = realC
+    MinidoracatBuilder.Materials.tool = realMatTool
+    check(shovelUsed == "DIG_PLOW" and soundPlayed == "Shoveling" and animSet ~= nil,
+        "種樹(8c)：PlaceAction 對 tree 用 DIG_PLOW 與 Shoveling 動作")
+
+    -- 9. 拆除：Dismantle.kindOf / smashable / Area.route 對樹都回 nil/false；Queue.undoLast 提示 IGUI_MBLD_Refund_chop
+    Place.build("tree", { { sq = targetSq, spr = hollyS, cost = cCost } }, {})
+    local placedTree
+    for _, o in ipairs(targetSq.objects) do if instanceof(o, "IsoTree") then placedTree = o end end
+    local Dismantle, Area, Queue, Capture = MinidoracatBuilder.Dismantle, MinidoracatBuilder.Area, MinidoracatBuilder.Queue, MinidoracatBuilder.Capture
+    local Messages = MinidoracatBuilder.Messages
+    local rKind = Dismantle.kindOf(placedTree, nil)
+    local rSmash = Dismantle.smashable(placedTree)
+    local rArea1 = Area.route(placedTree, nil, nil, nil, nil)
+    local rArea2 = Area.route(placedTree, nil, normalP, nil, nil)
+    local realToast, realCB, realGT, realCursorGet = Messages.toast, MinidoracatBuilder.Client.build, getText, MinidoracatBuilder.Cursor.get
+    local undoToasts = {}
+    Messages.toast = function(_, msg) undoToasts[#undoToasts + 1] = msg end
+    MinidoracatBuilder.Client.build = function() return true end
+    MinidoracatBuilder.Cursor.get = function() return nil end
+    getText = function(k, ...)
+        local a = { ... }
+        if #a == 0 then return k end
+        return k .. "(" .. table.concat(a, ",") .. ")"
+    end
+    local _, qn = Queue.push(normalP, "e_americanholly_1_3", { { 513, 512, 0, 0 } })
+    Queue.onResult("accepted", { n = qn })
+    Queue.onResult("placed", { n = qn, i = 1 })
+    local handled = Queue.undoLast(normalP)
+    Messages.toast, MinidoracatBuilder.Client.build, getText, MinidoracatBuilder.Cursor.get = realToast, realCB, realGT, realCursorGet
+    check(rKind == nil and rSmash == false and rArea1 == nil and rArea2 == nil
+        and handled == 1 and undoToasts[1] and undoToasts[1]:find("IGUI_MBLD_Refund_chop", 1, true) ~= nil,
+        "種樹(9)：Dismantle.kindOf/smashable/Area.route 對樹回 nil/false；Queue.undoLast 提示 IGUI_MBLD_Refund_chop（"
+            .. tostring(handled) .. ", " .. tostring(undoToasts[1]) .. "）")
+
+    -- 10. Capture.tile：對樹記略過（碼 TREE），不加進藍圖
+    local capJob = Capture.scan(513, 512, 513, 512, 0)
+    Capture.tile(capJob.res, "e_americanholly_1_3", 513, 512, 0, 0)
+    check(capJob.res.n == 0 and capJob.res.skipZ[0] and capJob.res.skipZ[0].TREE == 1,
+        "種樹(10)：Capture.tile 對樹記略過 TREE，不加進藍圖")
+
+    -- 11. 伺服器整條：料夠扣價格表與 log kind=tree；缺一根圓木 NO_MATERIAL 不變；KindTree 關 DISABLED
+    local keepTag = ItemTag.DIG_PLOW
+    ItemTag.DIG_PLOW = "DIG_PLOW"
+    local srvP = player({ id = 21103, x = 514.5, y = 513.5, here = squares["514,513,0"] })
+    srvP.inv:add(item("Base.Shovel", { DIG_PLOW = true }))
+    local function giveTree4(p, logs)
+        for _ = 1, logs do p.inv:add(item("Base.Log")) end
+        for _ = 1, 3 do p.inv:add(item("Base.TreeBranch2")) end
+        for _ = 1, 3 do p.inv:add(item("Base.Twigs")) end
+        p.inv:add(item("Base.Splinters"))
+    end
+    giveTree4(srvP, 3)
+    local realPrint, logsOut = print, {}
+    print = function(...)
+        local s = {}
+        for i = 1, select("#", ...) do s[i] = tostring(select(i, ...)) end
+        local line = table.concat(s, "\t")
+        logsOut[#logsOut + 1] = line
+        realPrint(...)
+    end
+    sent = {}
+    Server.intent(srvP, { n = 211, e = "e_americanholly_1_3", c = { 514, 512, 0, 0 }, v = Entry.digest() })
+    sent = {}
+    local srvOk = Server.complete(srvP, 211, 1)
+    print = realPrint
+    local hasKindLog = false
+    for _, l in ipairs(logsOut) do
+        if l:find("BUILD ", 1, true) and l:find("kind=tree", 1, true) then hasKindLog = true end
+    end
+    local sq14 = squares["514,512,0"]
+    local builtTree = false
+    for _, o in ipairs(sq14.objects) do if instanceof(o, "IsoTree") then builtTree = true end end
+    check(srvOk == true and builtTree and hasKindLog
+        and srvP.inv:count("Base.Log") == 0 and srvP.inv:count("Base.TreeBranch2") == 0
+        and srvP.inv:count("Base.Twigs") == 0 and srvP.inv:count("Base.Splinters") == 0
+        and srvP.inv:count("Base.Shovel") == 1,
+        "種樹(11a)：伺服器料夠成功放 IsoTree、扣齊價格表、鏟子留著、log 印 kind=tree")
+
+    giveTree4(srvP, 2) -- 缺 1 根圓木
+    local sq15 = squares["515,512,0"]
+    sent = {}
+    Server.intent(srvP, { n = 212, e = "e_americanholly_1_3", c = { 515, 512, 0, 0 }, v = Entry.digest() })
+    sent = {}
+    local shortOk = Server.complete(srvP, 212, 1)
+    local shortA = sent[1] and sent[1].args or {}
+    check(not shortOk and shortA.code == "NO_MATERIAL" and shortA.need and shortA.need["Base.Log"] == 1
+        and #sq15.objects == 1 and srvP.inv:count("Base.Log") == 2,
+        "種樹(11b)：缺一根圓木回 NO_MATERIAL、世界不變、背包不變")
+
+    sb.KindTree = nil
+    sent = {}
+    Server.intent(srvP, { n = 213, e = "e_americanholly_1_3", c = { 515, 512, 0, 0 }, v = Entry.digest() })
+    local offA = sent[1] and sent[1].args or {}
+    check(sent[1] and sent[1].cmd == "refused" and offA.code == "DISABLED" and #sq15.objects == 1,
+        "種樹(11c)：KindTree 關時伺服器回 DISABLED、世界不變")
+
+    -- 12. B 增量：葉圖價格照 base、Place.build / Server 掛葉、Cursor:render 先畫 base 再畫葉圖
+    sb.KindTree = true
+    local baseMap3 = sprite("e_redmaple_1_3", 21020, { type = T.tree, flags = { "vegitation" }, keys = { tree = "4" } })
+    local leafMap15 = sprite("e_redmaple_1_15", 21021, { type = T.MAX })
+    local baseJumbo1 = sprite("e_redmapleJUMBO_1_1", 21022, { type = T.tree, flags = { "vegitation" }, keys = { tree = "6" } })
+    local leafJumbo7 = sprite("e_redmapleJUMBO_1_7", 21023, { type = T.tree, flags = { "vegitation" }, keys = { tree = "6" } })
+    local bWorld = { baseMap3, leafMap15, baseJumbo1, leafJumbo7 }
+    for _, ts in ipairs(treeSprites) do bWorld[#bWorld + 1] = ts end
+    world(bWorld)
+
+    local function sameCost(a, b)
+        for ft, v in pairs(a.items) do if b.items[ft] ~= v then return false end end
+        for ft, v in pairs(b.items) do if a.items[ft] ~= v then return false end end
+        return table.concat(a.tools, ",") == table.concat(b.tools, ",")
+    end
+    local ok12a = true
+    for _, mult in ipairs({ 0, 0.5, 1, 2 }) do
+        if not sameCost(Cost.of("tree", leafMap15, mult), Cost.of("tree", baseMap3, mult))
+            or not sameCost(Cost.of("tree", leafJumbo7, mult), Cost.of("tree", baseJumbo1, mult)) then
+            ok12a = false
+        end
+    end
+    getScriptManager = function() return { FindItem = function() return {} end } end
+    local leafLow = Policy.read("e_redmaple_1_15|Base.Log:2+Base.TreeBranch2:3+Base.Twigs:3+Base.Splinters:1")
+    local okLeafLow, whyLeafLow = Policy.validate(leafLow)
+    local leafGood = Policy.read("e_redmaple_1_15|Base.Log:3+Base.TreeBranch2:3+Base.Twigs:3+Base.Splinters:1")
+    local okLeafGood = Policy.validate(leafGood)
+    getScriptManager = keepSM
+    check(ok12a and not okLeafLow and whyLeafLow == "FLOOR" and okLeafGood == true,
+        "種樹(12a)：一般葉圖（type=MAX）與 JUMBO 葉圖價格與 Policy 硬底皆照 base 尺寸")
+
+    local leafSq = tsq(516, 513, 0, { mkObj(grassFloorS) })
+    local leafPlaced = {}
+    local leafCost = Cost.of("tree", leafMap15, 1)
+    Place.build("tree", { { sq = leafSq, spr = leafMap15, cost = leafCost } }, leafPlaced)
+    local bTree = leafPlaced[1]
+    local bodyPlaced = {}
+    Place.build("tree", { { sq = tsq(516, 514, 0, { mkObj(grassFloorS) }), spr = baseMap3, cost = Cost.of("tree", baseMap3, 1) } }, bodyPlaced)
+    local pTree = bodyPlaced[1]
+    giveTree4(srvP, 3)
+    local leafSrvSq = tsq(515, 513, 0, { mkObj(grassFloorS) })
+    sent = {}
+    Server.intent(srvP, { n = 214, e = "e_redmaple_1_15", c = { 515, 513, 0, 0 }, v = Entry.digest() })
+    sent = {}
+    local leafSrvOk = Server.complete(srvP, 214, 1)
+    local srvTree
+    for _, o in ipairs(leafSrvSq.objects) do if instanceof(o, "IsoTree") then srvTree = o end end
+    check(#leafPlaced == 1 and instanceof(bTree, "IsoTree") and bTree:getSprite() == baseMap3
+        and #bTree.attached == 1 and bTree.attached[1].spr == leafMap15 and bTree.attached[1].beforeAdd == true
+        and #pTree.attached == 0
+        and leafSrvOk == true and srvTree ~= nil and srvTree:getSprite() == baseMap3
+        and #srvTree.attached == 1 and srvTree.attached[1].spr == leafMap15
+        and srvP.inv:count("Base.Log") == 2,
+        "種樹(12b)：Place.build 與 Server 對葉圖以 base 建 IsoTree 並於 AddTileObject 前 addAttachedAnimSprite(葉圖)，本體圖不掛葉（"
+            .. "lp=" .. tostring(#leafPlaced)
+            .. ", bs=" .. tostring(bTree and bTree:getSprite() == baseMap3)
+            .. ", ba=" .. tostring(bTree and #bTree.attached)
+            .. ", pre=" .. tostring(bTree and bTree.attached[1] and bTree.attached[1].beforeAdd)
+            .. ", pa=" .. tostring(pTree and #pTree.attached)
+            .. ", so=" .. tostring(leafSrvOk)
+            .. ", st=" .. tostring(srvTree ~= nil)
+            .. ", ss=" .. tostring(srvTree and srvTree:getSprite() == baseMap3)
+            .. ", sa=" .. tostring(srvTree and #srvTree.attached)
+            .. ", log=" .. tostring(srvP.inv:count("Base.Log")) .. "）")
+
+    local Cursor = MinidoracatBuilder.Cursor
+    local eLeaf = Entry.resolve("e_redmaple_1_15")
+    local leafCur = setmetatable({ character = normalP, player = 0, name = eLeaf.name, entry = eLeaf, d = 0, spr = eLeaf.spr,
+        sprName = eLeaf.name, canDrag = false, offsBy = {}, colors = { warning = { r = 1, g = 1, b = 0 } },
+        texts = function() end }, { __index = Cursor })
+    local keepHookValid = Cursor.hook.valid
+    Cursor.hook.valid = nil
+    local keepCore, keepCoreObj = getCore, Core
+    local goodC = { getR = function() return 0.1 end, getG = function() return 0.9 end, getB = function() return 0.1 end }
+    local badC = { getR = function() return 0.9 end, getG = function() return 0.1 end, getB = function() return 0.2 end }
+    getCore = function() return { getGoodHighlitedColor = function() return goodC end,
+        getBadHighlitedColor = function() return badC end } end
+    Core = { getTileScale = function() return 1 end }
+    leafCur:refresh(516, 515, 0, 516, 515)
+    local orderDraw = {}
+    baseMap3.RenderGhostTileColor = function() orderDraw[#orderDraw + 1] = "base" end
+    leafMap15.RenderGhostTileColor = function() orderDraw[#orderDraw + 1] = "leaf" end
+    local keepCell = getCell
+    leafCur.overUI, leafCur.showUI = false, function() end
+    leafCur.tooltip = { getIsVisible = function() return true end, setVisible = function() end }
+    leafCur.getFloorCursorSprite = function() return { RenderGhostTileColor = function() orderDraw[#orderDraw + 1] = "floor" end } end
+    getCell = function() return { getDrag = function() return leafCur end } end
+    local okCurR, errCurR = pcall(leafCur.render, leafCur, 516, 515, 0)
+    getCell, getCore, Core, Cursor.hook.valid = keepCell, keepCore, keepCoreObj, keepHookValid
+    baseMap3.RenderGhostTileColor, leafMap15.RenderGhostTileColor = nil, nil
+    check(okCurR and leafCur.g.n == 1 and leafCur.g.base[1] == baseMap3 and leafCur.g.spr[1] == leafMap15
+        and orderDraw[1] == "base" and orderDraw[2] == "leaf" and orderDraw[3] == "floor",
+        "種樹(12c)：Cursor 對葉圖先畫 base 再畫葉圖（" .. table.concat(orderDraw, ",") .. ", " .. tostring(errCurR) .. "）")
+
+    ItemTag.DIG_PLOW = keepTag
+    instanceof, IsoTree, sendServerCommand, BuildingHelper, isServer = realInst, realTree, realServerCmd, realBH, realIsS
+    sb.RequireSkill, sb.RecipeMaterials, sb.KindTree = keepSkill, keepRM, keepKT
+    spriteMap, spriteOrder = keepMap, keepOrder
 end)()
 print()
 if failures > 0 then

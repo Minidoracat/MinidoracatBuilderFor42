@@ -491,8 +491,8 @@ local function kindOfProps(name, p, t)
 end
 
 -- 回種類字串；不列時回 nil 與原因碼（建造視窗說明為什麼搜不到，Entry.why；翻譯 IGUI_MBLD_Why_<碼>）：
---   LUA 依名稱不列、WINDOW_STATE 窗的狀態圖、PREFIX 名稱前綴（農作物、樹、積雪圖這類；前綴裡的觀賞植物與草照收）、
---   ENTITY 建造配方的圖、TREE 樹、PLANT 不收的植物（樹、canBeCut、農作物這類不能搬又不是草的、有容器的樹叢）與有功能的
+--   LUA 依名稱不列、WINDOW_STATE 窗的狀態圖、PREFIX 名稱前綴（農作物、非原版白名單或雪景／樹頂／樹幹／燒焦的樹圖、積雪圖這類；前綴裡的觀賞植物、草與白名單原版樹照收）、
+--   ENTITY 建造配方的圖、TREE 不列進樹白名單的樹、PLANT 不收的植物（不符白名單的樹、canBeCut、農作物這類不能搬又不是草的、有容器的樹叢）與有功能的
 --   物件、COLLECTOR 蓋了裝不了水的集水桶、DOOR_OPEN 開著的門、INVINCIBLE 打不破、WATER 無限水
 --   （水井與手壓水泵、水面地板以外）、STACK 疊放圖、STAIRS_PART 能搬或能拆的樓梯片、LIGHT 不會亮或顏色不全的燈、CURTAIN_CLOSED
 --   拉上的窗簾、BLOCKS_EDGE 擋一條格邊卻不是牆、NO_KIND 沒有能判斷種類的屬性。
@@ -506,6 +506,39 @@ end
 local function solidRug(kind, p, spr) -- spr 必填：漏傳時目錄和伺服器會分得不一樣
     return kind == "floorOverlay" and p:has(solidfloor) and not (p:has(FloorOverlay) and spr:getSpriteGrid() == nil)
 end
+-- 原版可種的樹白名單：照名稱＋編號認（NatureTrees.java:219-241）。本體圖：一般表 0–3、JUMBO 0–1、XL／XXL 0 與 2–5；
+-- 季節葉圖：一般表 8–23（base＝num % 4）、JUMBO 4–11（base＝num % 2），一般葉圖 type＝MAX 且無 tree 屬性，改查 base 圖的 tree 屬性
+-- （同時確認 base 是 TYPE=tree，避免 e_newgrass_1_8 這類草圖誤認）。擋掉雪景、XL／XXL 樹頂樹幹燒焦與無貼圖 vegetation_trees_01。
+-- 回 1..8 整數大小, base 名稱（葉圖才有），不合回 nil
+local TREE_LAST = { [""] = 3, JUMBO = 1, JUMBOXL = 5, JUMBOXXL = 5 }
+local TREE_LEAF_MIN = { [""] = 8, JUMBO = 4 }
+local TREE_LEAF_MAX = { [""] = 23, JUMBO = 11 }
+local TREE_LEAF_MOD = { [""] = 4, JUMBO = 2 }
+function Rules.treeSize(name, p)
+    local pre, fam, num = name:match("^(e_%l+(%u*)_1_)(%d+)$")
+    local last = fam and TREE_LAST[fam]
+    num = tonumber(num)
+    if not last or not num then return nil end
+    local base, props
+    if num <= last then
+        if last == 5 and num == 1 then return nil end
+        props = p
+    else
+        local lo = TREE_LEAF_MIN[fam]
+        if not lo or num < lo or num > TREE_LEAF_MAX[fam] then return nil end
+        base = pre .. (num % TREE_LEAF_MOD[fam])
+        local mgr = IsoSpriteManager and IsoSpriteManager.instance
+        local named = mgr and mgr:getNamedMap()
+        if not (named and named:containsKey(base)) then return nil end
+        local bspr = named:get(base)
+        if not bspr or TYPE[bspr:getType()] ~= "tree" then return nil end
+        props = bspr:getProperties()
+    end
+    local v = props and props:get("tree")
+    local size = v and tonumber(v)
+    if size and size >= 1 and size <= 8 and size % 1 == 0 then return size, base end
+    return nil
+end
 function Rules.kindOf(name, p, t, spr)
     if not name then return nil, "NO_KIND" end
     if Rules.DIG[name] then return "dig" end
@@ -515,9 +548,13 @@ function Rules.kindOf(name, p, t, spr)
     local kind, why
     local pre = namePrefix(name)
     if pre then
-        -- 只收植物的前綴（namePrefix）：e_ 只收草；f_bushes 只收能搬的觀賞植物；vegetation_ 的觀賞植物組照兩種植物收，
+        -- 只收植物與原版白名單樹的前綴（namePrefix）：e_ 只收草與合白名單的樹；f_bushes 只收能搬的觀賞植物；vegetation_ 的觀賞植物組照兩種植物收，
         -- 能搬卻不是植物的（火鶴、地精、鳥浴盆）往下照一般屬性分。其他一律 PREFIX
         if pre == true then return nil, "PREFIX" end
+        if pre == "e" then
+            local sz, base = Rules.treeSize(name, p)
+            if sz and (base or TYPE[t] == "tree") then return "tree" end
+        end
         local set = pre ~= "e" and pre ~= "bush" and pre
         if p:has("IsMoveAble") then
             if pre ~= "e" and ornamental(p, set) then

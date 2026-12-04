@@ -66,7 +66,7 @@ W.TAB_KINDS = {
     stairs = { "stairs", "ramp", "dig" },
     furniture = { "furniture", "container", "solid", "well" },
     light = { "light" },
-    decor = { "wallObject", "attached", "overlay", "plant" },
+    decor = { "wallObject", "attached", "overlay", "plant", "tree" },
 }
 do
     local all = {}
@@ -891,21 +891,29 @@ local function texOf(v, name)
     local t = v.tex[name]
     if t == nil then
         local r = Recipes.byId[name]
-        local tex
+        local tex, baseTex
         if r then
             tex = Recipes.icon(r) -- 原版建造視窗的圖示
         elseif B.Rules.DIG[name] then -- 挖地下室：ID 是原版的隱形地板、地圖的地下土塊，看不出用途（Names.digTex）
             tex = Names.digTex(name)
         else
-            tex = getTexture(name) -- 世界圖塊的貼圖；splitIcon 裁掉透明邊，引擎自己快取（Texture.java:1193-1215）
-            if tex then tex = tex:splitIcon() end
+            local _, base = B.Rules.treeSize(name, nil)
+            if base then
+                -- 掛葉落葉樹：樹幹與葉圖各自 splitIcon 會裁掉不同透明邊而錯位，保留原畫布疊畫
+                tex = getTexture(name)
+                baseTex = getTexture(base)
+            else
+                tex = getTexture(name) -- 世界圖塊的貼圖；splitIcon 裁掉透明邊，引擎自己快取（Texture.java:1193-1215）
+                if tex then tex = tex:splitIcon() end
+            end
         end
         t = tex or false
-        if v.texN >= CACHE_MAX then v.tex, v.texN = {}, 0 end
+        if v.texN >= CACHE_MAX then v.tex, v.texBase, v.texN = {}, {}, 0 end
         v.tex[name] = t
+        v.texBase[name] = baseTex or false
         v.texN = v.texN + 1
     end
-    return t or nil
+    return t or nil, v.texBase[name] or nil
 end
 
 local itemTex = {}
@@ -1658,12 +1666,14 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
         local def, dir = roofPick(v)
         demo = B.RoofPanel.sample(v.roofSet, def.id, dir)
     end
-    local tex = not demo and texOf(v, e.name)
+    local tex, base
+    if not demo then tex, base = texOf(v, e.name) end
     if demo then
         local bw, bh = dw - 12, boxH - 12
         local sc = math.min(bw / demo.w, bh / demo.h)
         add(ops, { t = "iso", demo = demo, s = sc, x = 6 + (bw - demo.w * sc) / 2, y = 6 + (bh - demo.h * sc) / 2 })
     elseif tex then
+        if base then add(ops, { t = "tex", tex = base, x = 6, y = 6, w = dw - 12, h = boxH - 12 }) end
         add(ops, { t = "tex", tex = tex, x = 6, y = 6, w = dw - 12, h = boxH - 12 })
     end
     local fw, fd, mask = footprint(e.spr, e.kind)
@@ -1753,9 +1763,9 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
     end
     -- 拆除方式放在材料前面：只能砸、不退料的照樣能蓋，不捲動就要看得到（設計稿）
     local refund = Cost.refund and Cost.refund(e.kind, e.spr)
-    if refund == "none" then -- 挖掉的地要用回填填回，另寫一句（砸也砸不回去）；回填本身不寫拆除方式
+    if refund == "none" or refund == "chop" then -- 挖掉的地要用回填填回，另寫一句（砸也砸不回去）；回填本身不寫拆除方式；樹用斧頭砍
         if e.name ~= Entry.DIG_FILL then
-            y = warnLines(v, ops, getText(e.kind == "dig" and "IGUI_MBLD_Refund_dig" or "IGUI_MBLD_Refund_none"), y, dw)
+            y = warnLines(v, ops, getText(e.kind == "dig" and "IGUI_MBLD_Refund_dig" or "IGUI_MBLD_Refund_" .. refund), y, dw)
         end
         -- 裝了 Basement Building 時兩邊都挖不了（Basement.pre 回 DIG_BD）：放之前就在詳情說；回填不受影響，不寫
         if e.kind == "dig" and e.name ~= Entry.DIG_FILL and B.Basement and B.Basement.bd() then
@@ -1901,15 +1911,19 @@ local function detailRow(v, ops, e, total, missing, tools)
     local c, fh = v.colors, v.fh
     local dw, dh = v.detail.width, v.detailBox.height
     local thumb = dh - 8
-    local tex = texOf(v, e.name)
-    if tex then add(ops, { t = "tex", tex = tex, x = 0, y = 4, w = thumb, h = thumb }) end
+    local tex, base = texOf(v, e.name)
+    if tex then
+        if base then add(ops, { t = "tex", tex = base, x = 0, y = 4, w = thumb, h = thumb }) end
+        add(ops, { t = "tex", tex = tex, x = 0, y = 4, w = thumb, h = thumb })
+    end
     local x = thumb + GAP
     local Text = v.UI.Text
     local y = math.floor((dh - 2 * fh - 4) / 2)
-    -- 只能砸、不退料的在名稱那行右邊標出來（窄版沒有完整詳情）
+    -- 只能砸、不退料或用斧頭砍的在名稱那行右邊標出來（窄版沒有完整詳情）
     local nameW = dw - x
-    if Cost.refund and Cost.refund(e.kind, e.spr) == "none" and e.name ~= Entry.DIG_FILL then
-        local s = getText(e.kind == "dig" and "IGUI_MBLD_RefundShort_dig" or "IGUI_MBLD_RefundShort_none")
+    local refund = Cost.refund and Cost.refund(e.kind, e.spr)
+    if (refund == "none" or refund == "chop") and e.name ~= Entry.DIG_FILL then
+        local s = getText(e.kind == "dig" and "IGUI_MBLD_RefundShort_dig" or "IGUI_MBLD_RefundShort_" .. refund)
         add(ops, { t = "textR", s = s, x = dw, y = y, c = c.warning, f = v.font })
         nameW = nameW - getTextManager():MeasureStringX(v.font, s) - GAP
     end
@@ -2417,10 +2431,13 @@ function W.drawTile(v, el, name, x, y, w, h, state)
     local c = v.colors
     local d = v.dim[name]
     local dim = d == true or d == "admin" or d == "off"
+    local base = v.texBase[name]
     local tex = v.tex[name]
     -- 缺料的格子照樣能選、能按建造，不是停用：縮圖只淡一點、名稱用次要字色（原本 0.45 與
     -- textDisabled 量到 1.83:1、3.45:1）。缺料靠右上的警告圖示標（設計稿）
-    if tex then el:drawTextureScaledAspect(tex, x + 4, y + 4, w - 8, v.iconH, dim and 0.8 or 1, 1, 1, 1) end
+    local a = dim and 0.8 or 1
+    if base and tex then el:drawTextureScaledAspect(base, x + 4, y + 4, w - 8, v.iconH, a, 1, 1, 1) end
+    if tex then el:drawTextureScaledAspect(tex, x + 4, y + 4, w - 8, v.iconH, a, 1, 1, 1) end
     -- 建造配方項目：縮圖左下角標「配方」（accent 底；左上留給手把的已選取勾、右上是缺料）
     if Recipes.byId[name] then
         local ac, on = c.accent, c.onAccent or c.text
@@ -3683,7 +3700,7 @@ function W.create(UI)
     local h = math.max(math.floor(320 * s), math.min(sh - 80, math.max(math.floor(420 * s), math.floor(sh * 0.7))))
     h = math.min(h, sh) -- 字級大、畫面矮時 320×縮放就超過畫面（W.layout 再看放不放得下）
     local v = { UI = UI, theme = theme, colors = theme.colors, font = font, fh = fh, s = s,
-        tex = {}, texN = 0, text = {}, textN = 0, dim = {}, dimN = 0, rot = {}, rotN = 0, mat = {}, subs = {}, ops = EMPTY,
+        tex = {}, texBase = {}, texN = 0, text = {}, textN = 0, dim = {}, dimN = 0, rot = {}, rotN = 0, mat = {}, subs = {}, ops = EMPTY,
         sumAt = 0 }
     v.iconH = math.floor(56 * s)
     v.tileH = 4 + v.iconH + 4 + 2 * fh + 2 + 6 -- 縮圖＋兩行名稱（W.drawTile）

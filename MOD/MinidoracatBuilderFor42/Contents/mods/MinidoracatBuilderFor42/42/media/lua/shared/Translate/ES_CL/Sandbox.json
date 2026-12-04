@@ -107,5 +107,7 @@
     "Sandbox_MinidoracatBuilder_NewTilesets_option1": "Todos",
     "Sandbox_MinidoracatBuilder_NewTilesets_option2": "Solo admins",
     "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit": "Máximo de luces por circuito",
-    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "De 16 a 64. Máximo de luces que puede controlar un circuito; una luz de dos casillas cuenta como dos. Con un valor más alto, cada vez que se pulsa un interruptor se actualizan más luces a la vez, lo que pesa más en el servidor y en los jugadores cercanos.\nBajarlo no rompe los circuitos existentes: siguen encendiéndose y se pueden desconectar, pero no aceptan luces nuevas hasta quedar por debajo del límite."
+    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "De 16 a 64. Máximo de luces que puede controlar un circuito; una luz de dos casillas cuenta como dos. Con un valor más alto, cada vez que se pulsa un interruptor se actualizan más luces a la vez, lo que pesa más en el servidor y en los jugadores cercanos.\nBajarlo no rompe los circuitos existentes: siguen encendiéndose y se pueden desconectar, pero no aceptan luces nuevas hasta quedar por debajo del límite.",
+    "Sandbox_MinidoracatBuilder_KindTree": "Árboles",
+    "Sandbox_MinidoracatBuilder_KindTree_tooltip": "Activado: los jugadores pueden plantar árboles del juego original al aire libre en el primer piso, sobre pasto o tierra, con una herramienta para cavar y madera. Cuestan al menos lo mismo que dan al talarlos, incluso al bajar el multiplicador de costo. Son árboles reales que se talan con hacha. Desactivado por defecto.\nDesactivado: los jugadores no los ven ni pueden plantarlos; los ya plantados permanecen."
 }

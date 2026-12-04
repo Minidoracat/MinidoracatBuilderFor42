@@ -107,5 +107,7 @@
     "Sandbox_MinidoracatBuilder_NewTilesets_option1": "Alle",
     "Sandbox_MinidoracatBuilder_NewTilesets_option2": "Nur Admins",
     "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit": "Max. Lampen pro Stromkreis",
-    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "16 bis 64. Höchstzahl an Lampen, die ein Stromkreis steuern kann; eine Lampe über zwei Kacheln zählt doppelt. Bei einem höheren Wert werden bei jedem Schalterdruck mehr Lampen auf einmal aktualisiert, was den Server und Spieler in der Nähe stärker belastet.\nSenken macht bestehende Stromkreise nicht kaputt: Sie schalten weiter und lassen sich abklemmen, nehmen aber keine neuen Lampen auf, bis sie unter dem Limit liegen."
+    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "16 bis 64. Höchstzahl an Lampen, die ein Stromkreis steuern kann; eine Lampe über zwei Kacheln zählt doppelt. Bei einem höheren Wert werden bei jedem Schalterdruck mehr Lampen auf einmal aktualisiert, was den Server und Spieler in der Nähe stärker belastet.\nSenken macht bestehende Stromkreise nicht kaputt: Sie schalten weiter und lassen sich abklemmen, nehmen aber keine neuen Lampen auf, bis sie unter dem Limit liegen.",
+    "Sandbox_MinidoracatBuilder_KindTree": "Bäume",
+    "Sandbox_MinidoracatBuilder_KindTree_tooltip": "Wenn an, können Spieler im Erdgeschoss im Freien auf Gras oder Erde Vanilla-Bäume pflanzen. Erfordert ein Grabwerkzeug und Holzmaterialien; die Kosten liegen mindestens bei der maximalen Fällbeute und sinken auch bei niedrigem Kostenmultiplikator nicht darunter. Gepflanzte Bäume sind echte Bäume für die Axt. Standardmäßig aus.\nAus: Spieler sehen sie nicht und können keine pflanzen; bereits gepflanzte Bäume bleiben."
 }

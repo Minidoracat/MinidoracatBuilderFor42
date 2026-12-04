@@ -537,6 +537,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Furniture, signs and floor lights with a built-in light[/b]: like lights, they only glow with power, but they have no switch.
 [*] [b]Switches[/b]: a switch in a closed room tries to wire itself to the lights in that room, see Switches and wiring.
 [/list]
+=== 🧰 Rules for each kind: plants, trees and water
 [h3]Plants[/h3]
 [list]
 [*] [b]Where[/b]: the Plants kind in the Decor tab, split into Ornamental Plants and Grass and Wildflowers. All of it is decoration only: nothing grows and nothing can be harvested.
@@ -546,8 +547,17 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Grass and wildflowers[/b]: 3 Grass Cuttings per square, no tools, no XP. They don't block the square and zombies ignore them.
 [*] [b]Clearing grass[/b]: Build Anything > Dismantle gives materials back; anyone can also use the vanilla right-click Remove Grass, which does not refund what you paid and gives Grass Cuttings the vanilla way.
 [*] [b]Floors clear them[/b]: building a floor on a square with grass, a hedge or a bush removes them, as in vanilla, with no refund.
-[*] [b]Not listed[/b]: crops, trees, and bushes that can be cut down.
+[*] [b]Not listed[/b]: crops, and bushes that can be cut down; for planting trees, see Trees below.
 [*] [b]Gravestones, road signs, mailboxes and the like[/b]: 0.9.0 and earlier treated them as plants and refused them; they are now listed as ordinary furniture or containers.
+[/list]
+[h3]Trees[/h3]
+[list]
+[*] [b]Where[/b]: the Trees kind in the Decor tab. Off by default; it shows up once an admin turns it on in the sandbox page "what can be built" or in the Manage panel.
+[*] [b]Where you can plant[/b]: only on natural outdoor grass or dirt at ground level; paved floors, grass placed with Build Anything, clay, sand, upper levels and indoors are refused.
+[*] [b]What it costs[/b]: a digging tool and wood materials by tree size (1–8): size 1–2 costs 3 Tree Branch + 1 Twigs + 1 Splinters; size 3 costs 2 Log + 1 Sapling + 2 Tree Branch + 2 Twigs + 1 Splinters; size 4 costs 3 Log + 3 Tree Branch + 3 Twigs + 1 Splinters; size 5 costs 4 Log + 4 Tree Branch + 4 Twigs + 1 Splinters; size 6 costs 5 Log + 1 Large Branch + 1 Sapling + 5 Tree Branch + 5 Twigs + 1 Splinters; size 7 costs 6 Log + 2 Large Branch + 2 Sapling + 6 Tree Branch + 6 Twigs + 1 Splinters; size 8 costs 8 Log + 4 Large Branch + 4 Sapling + 8 Tree Branch + 8 Twigs + 1 Splinters. No XP, no skill, and a material multiplier below 1 still charges 1×.
+[*] [b]Chopping[/b]: places a real tree that blocks movement and sight; chop it down with a vanilla axe for vanilla wood drops. Build Anything doesn't dismantle or refund it.
+[*] [b]Build cheat and blueprints[/b]: planting trees is disabled while Build Cheat is on; capturing a building into a blueprint skips trees.
+[*] [b]Seasonal leaves[/b]: small and medium deciduous trees also offer seasonal leaf options; once planted, the leaves stay in the season you picked and do not change with the seasons.
 [/list]
 [h3]Water[/h3]
 [list]
@@ -604,6 +614,7 @@ Tiles without dismantle materials cost this, by material (multiplier 1):
 [*] [b]Metal grate floors[/b] (floors with metal footsteps): cost like a metal floor, 1 Steel Sheet - Small, and need a Welding Torch + Welder Mask.
 [*] [b]Grass, wildflowers and wall vines[/b]: 3 Grass Cuttings, no tools; still 3 when the material multiplier is below 1.
 [*] [b]Ornamental plants you can move[/b]: by vanilla carry weight, up to 2 kg 3 Grass Cuttings, up to 5 kg 1 Tree Branch + 1 Twigs, heavier 2 Tree Branch + 2 Twigs; potted plants over 2 kg also take 1 Sack of Dirt. Plants in the ground need a digging tool, potted plants don't. No XP. Plants whose tile has dismantle materials that vanilla can scrap cost their dismantle output instead.
+[*] [b]Trees[/b]: wood materials by tree size (from 3 Tree Branch + 1 Twigs + 1 Splinters up to 8 Log + 4 Large Branch + 4 Sapling + 8 Tree Branch + 8 Twigs + 1 Splinters), never less than chopping gives; needs a digging tool, no XP, and stays at least 1× when the multiplier is below 1, see Trees.
 [*] [b]Well[/b]: 40 Stone + 8 Large Smooth Flat Stone + 1 Rope + 1 Bucket (empty; a bucket with water in it doesn't count). [b]Hand pump[/b]: 6 Iron Pipe + 4 Steel Sheet - Small + 6 Screws.
 [*] [b]Water[/b]: no materials, whatever the material multiplier.
 [*] [b]Thin wall-detail posts[/b] (walls_detailing_02_0–7): 1 Plank + 1 Nails; they stand on the floor and don't block.
@@ -1187,7 +1198,7 @@ Also on the Minidoracat Build Anything page; you can change them on the Sources,
 [tr][td]Per-item settings[/td][td]Empty[/td][td]One entry per tile, separated by semicolons[/td][td]Who can build, skill and materials for single tiles, for example fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2; easiest to edit on the admin panel's Per item page. A bad entry is skipped (only its materials if they just have unloaded items or wrong amounts) and logged in the server's console.txt; up to 32,000 bytes[/td][/tr]
 [/table]
 === ⚙️ Sandbox options: what can be built
-The other page, Minidoracat Build Anything: what can be built, has 26 checkboxes, all on by default except Wells and Hand Pumps, Water and Basements. A kind that is off can't be seen or built by players, and things already built stay and can still be dismantled.
+The other page, Minidoracat Build Anything: what can be built, has 27 checkboxes, all on by default except Wells and Hand Pumps, Water, Basements and Trees. A kind that is off can't be seen or built by players, and things already built stay and can still be dismantled.
 [table]
 [tr][th]Option[/th][th]Covers[/th][/tr]
 [tr][td]Floor[/td][td]Floors, including flat roof floors[/td][/tr]
@@ -1216,6 +1227,7 @@ The other page, Minidoracat Build Anything: what can be built, has 26 checkboxes
 [tr][td]Attached object[/td][td]Objects attached to the side of a wall or to a ceiling[/td][/tr]
 [tr][td]Overlay[/td][td]Other overlay pieces[/td][/tr]
 [tr][td]Plants[/td][td]Ornamental plants you can move, grass and wildflowers. Decoration only[/td][/tr]
+[tr][td]Trees[/td][td]Real vanilla trees planted on outdoor ground-level grass or dirt, chopped with an axe, off by default[/td][/tr]
 [/table]
 === ⚙️ For server admins: other mods' facilities
 Some mods give a tile its function by name (an ATM or a propane refill station, for example), so building one with Build Anything would hand out that facility. Those facilities are meant to be obtained the way their mod intends, so they are kept out of the catalog.

@@ -236,6 +236,10 @@ function Check.item(player, name, d, anchor, ...)
     local needTop = overlap == 2 and opts.needTop == true
     info.entry = entry
     if Policy.locked(entry, player) then return "ADMIN_ONLY", nil, info end
+    if entry.kind == "tree" then -- 種樹一定要付料（作弊時伺服器不扣料）、只在一樓：補格子之前就擋
+        if Materials.cheat(player) then return "TREE_CHEAT", nil, info end
+        if anchor[3] ~= 0 then return "TREE_OUTDOOR", nil, info end
+    end
     local spr = once(memo, "face", d, Entry.face, entry, d, nil)
     if not spr then return "BAD_FACE", nil, info end
     spr = Entry.alternate(spr, anchor[1], anchor[2]) -- 交替柵欄：這一格放的那張（成本、放置、記號都照它）

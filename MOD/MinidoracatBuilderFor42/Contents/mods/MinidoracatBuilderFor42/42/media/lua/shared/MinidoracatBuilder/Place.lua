@@ -787,12 +787,13 @@ Place.NATURAL = "blends_natural_01" -- 天然地面（草地、泥土、沙）�
 Place.DIRT = "blends_natural_01_64" -- 原版拆掉 z ≤ 0 的地板換成泥土（ISDismantleAction.lua:82-88）
 
 -- 挖水面時這一件可以跟著消失：草、草地疊圖、不是樹的植被（原版 addFloor 自己拆的那幾種，IsoGridSquare.java:4730-4747；
--- 只帶 canBeRemoved 的草 addFloor 不拆，Place.dig 先拆）。本工具蓋的植物不算：不替玩家清，退料會跟著不見
-local function soft(o)
+-- 只帶 canBeRemoved 的草 addFloor 不拆，Place.dig 先拆）。本工具蓋的植物不算：不替玩家清，退料會跟著不見。
+-- allowVeg＝true 時放行帶 vegitation 的野生灌木（水面會清掉）；種樹傳 false，不把灌木清掉。
+local function soft(o, allowVeg)
     local p = o:getProperties()
     if not p or o:getType() == T.tree then return false end
     if o:hasModData() and o:getModData().builderEntry then return false end
-    if p:has(F.canBeRemoved) or p:has(F.vegitation) then return true end
+    if (p:has(F.canBeRemoved) and not p:has(F.canBeCut)) or (allowVeg and p:has(F.vegitation)) then return true end
     local spr = o:getSprite()
     local name = spr and spr:getName()
     return name ~= nil and name:sub(1, 20) == "blends_grassoverlays"
@@ -820,7 +821,31 @@ local function waterOk(sq)
     local objects = sq:getObjects()
     for i = 0, objects:size() - 1 do
         local o = objects:get(i)
-        if o ~= floor and not soft(o) then return false end
+        if o ~= floor and not soft(o, true) then return false end
+    end
+    return true
+end
+
+-- 能不能在 sq 種樹：只在一樓戶外（TREE_OUTDOOR）；天然草地或泥土、不是本工具鋪的地板、不是黏土（NOT_NATURAL）；
+-- 沒有人、殭屍或動物（OCCUPIED）；不擋樓梯出入口；格上除地板外只有野生的草與草地疊圖（不放行灌木、樹、家具或本工具植物）。
+-- 坡道與車輛在 Place.check 開頭已擋
+local function treeOk(sq)
+    if sq:getZ() ~= 0 or not sq:isOutside() then return false, "TREE_OUTDOOR" end
+    local floor = sq:getFloor()
+    local fs = floor and floor:getSprite()
+    local fname = fs and fs:getName()
+    local fp = fs and fs:getProperties()
+    local foot = fp and fp:get("FootstepMaterial")
+    if not fname or fname:sub(1, #Place.NATURAL) ~= Place.NATURAL or instanceof(floor, "IsoThumpable")
+        or (foot ~= "Grass" and foot ~= "Dirt") or fp:get("FloorMaterial") == "Clay" then
+        return false, "NOT_NATURAL"
+    end
+    if not sq:getMovingObjects():isEmpty() then return false, "OCCUPIED" end
+    if buildUtil.stairIsBlockingPlacement(sq, true, nil) then return false end
+    local objects = sq:getObjects()
+    for i = 0, objects:size() - 1 do
+        local o = objects:get(i)
+        if o ~= floor and not soft(o, false) then return false end
     end
     return true
 end
@@ -1019,6 +1044,7 @@ function Place.check(kind, spr, sq, ...)
     if kind == "ramp" then return rampOk(spr, sq, role) end
     if sq:isVehicleIntersecting() then return false, "VEHICLE" end
     if kind == "water" then return waterOk(sq) end
+    if kind == "tree" then return treeOk(sq) end
     if overlap ~= true and overlap ~= 2 then overlap = false end -- Kahlua 少傳的參數不保證是 nil（家族 pitfalls）：只認 true 或 2
     local p = spr:getProperties()
     -- 可疊的（IsStackable：軍用箱、紙箱這類）同一張也能疊，高度交給下面原版搬家具的判斷
@@ -2043,6 +2069,16 @@ function Place.build(kind, cells, placed)
             if facing == "S" or facing == "E" then placeWindow(sq, obj, north) else finish(sq, obj) end
         elseif Rules.onFloor(kind, spr) or Place.host(sq, spr, kind) then -- 牆面疊圖那條邊沒有牆時往下照舊建物件
             Place.attach(sq, spr, refundable(c.cost), placed)
+        elseif kind == "tree" then -- 真的樹：不寫 builderEntry、不進帳本（本工具不拆、不退料）；葉圖本體用 base、AddTileObject 前掛葉
+            local _, base = Rules.treeSize(spr:getName(), spr:getProperties())
+            local baseSpr = base and Entry.sprite(base)
+            obj = IsoTree.new(sq, baseSpr or spr)
+            if baseSpr then obj:addAttachedAnimSprite(spr) end
+            placed[#placed + 1] = obj
+            sq:AddTileObject(obj)
+            obj:transmitCompleteItemToClients()
+            sq:disableErosion() -- 同 Place.dig：侵蝕排定的草木時間到會長在這棵樹上
+            if isServer() then sendServerCommand("erosion", "disableForSquare", { x = sq:getX(), y = sq:getY(), z = sq:getZ() }) end
         else
             obj = thumpable(c, kind, north)
             -- 屋頂不擋整格；AddSpecialObject 不會重算下面幾層「有屋頂」（客戶端收到 AddItemToMap 才算，

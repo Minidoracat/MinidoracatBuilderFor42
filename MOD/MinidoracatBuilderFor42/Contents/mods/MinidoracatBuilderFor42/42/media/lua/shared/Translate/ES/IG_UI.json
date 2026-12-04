@@ -802,11 +802,11 @@
   "IGUI_MBLD_Why_Title": "\"%1\" es un tile del juego, pero Build Anything no lo muestra",
   "IGUI_MBLD_Why_LUA": "El juego u otro mod cambia este tile o le da una función según su nombre, así que al colocarlo se convertiría en otra cosa o dejaría de funcionar.",
   "IGUI_MBLD_Why_WINDOW_STATE": "Es una ventana abierta, rota o sin vidrio. Busca la ventana cerrada.",
-  "IGUI_MBLD_Why_PREFIX": "No se muestran cultivos, árboles, arbustos, capas de nieve ni las capas de brillo de las luces encendidas. Para tener cultivos, usa la agricultura del juego original.",
+  "IGUI_MBLD_Why_PREFIX": "No se muestran cultivos, arbustos, casillas con nieve ni copas o troncos sueltos, capas de nieve ni capas de brillo de luces encendidas. Los árboles plantables están en Árboles. Para tener cultivos, usa la agricultura del juego original.",
   "IGUI_MBLD_Why_ENTITY": "Pertenece a la receta de construcción %1, que ahora no está en tu lista de recetas: todavía no se ha aprendido, no corresponde a tu nivel de habilidad (por ejemplo, las paredes de madera cambian con el nivel de Carpintería) o un administrador desactivó su tipo.",
   "IGUI_MBLD_Why_ENTITY_HIDDEN": "Pertenece a la receta de construcción %1. %2 oculta esta receta del menú de construcción, así que no aparece ni en la ventana de construcción del juego original ni en Build Anything. Si %2 tiene su propio menú de construcción, constrúyela desde allí.",
   "IGUI_MBLD_Why_ENTITY_NONE": "No se muestran objetos con funciones especiales que no tienen receta de construcción (por ejemplo, cafeteras).",
-  "IGUI_MBLD_Why_TREE": "Los árboles no se pueden construir.",
+  "IGUI_MBLD_Why_TREE": "Esta casilla de árbol no se puede plantar: solo se muestran árboles del juego original.",
   "IGUI_MBLD_Why_PLANT": "No se muestran árboles, arbustos ni objetos con funciones especiales (surtidores de combustible, generadores, electrodomésticos).",
   "IGUI_MBLD_Why_DOOR_OPEN": "Es una puerta abierta. Busca la puerta cerrada.",
   "IGUI_MBLD_Why_INVINCIBLE": "No se muestran ventanas irrompibles ni piezas que vuelven irrompible una ventana.",
@@ -1126,5 +1126,11 @@
   "IGUI_MBLD_Indoor_Marks_On": "Marcas en el suelo: Sí",
   "IGUI_MBLD_Indoor_Marks_Off": "Marcas en el suelo: No",
   "IGUI_MBLD_Key_Bound": "(Atajo: %1)",
-  "IGUI_MBLD_Key_Unbound": "(Puedes asignar un atajo en Configuración de teclas)"
+  "IGUI_MBLD_Key_Unbound": "(Puedes asignar un atajo en Configuración de teclas)",
+  "IGUI_MBLD_Kind_tree": "Árboles",
+  "IGUI_MBLD_Note_tree": "Coloca un árbol real: tálalo con un hacha para obtener madera como en el juego original; este mod no lo desarma ni devuelve materiales. Solo en la planta baja al aire libre, sobre hierba o tierra. Las hojas se quedan en la estación que elijas y no cambian con las estaciones. Los árboles más grandes cuestan más materiales, nunca menos de lo que dan al talarlos.",
+  "IGUI_MBLD_Refund_chop": "Para quitarlo: tálalo con un hacha (tala original), no devuelve materiales.",
+  "IGUI_MBLD_RefundShort_chop": "talar, sin devolución",
+  "IGUI_MBLD_Refuse_TREE_OUTDOOR": "Los árboles solo se pueden plantar al aire libre en la planta baja. Elige una casilla sin techo.",
+  "IGUI_MBLD_Refuse_TREE_CHEAT": "No puedes plantar árboles con el modo trucos de construcción activado: plantar siempre cuesta materiales. Desactívalo primero."
 }

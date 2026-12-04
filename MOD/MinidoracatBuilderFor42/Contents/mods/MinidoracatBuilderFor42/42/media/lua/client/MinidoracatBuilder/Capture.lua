@@ -92,6 +92,7 @@ function Capture.tile(res, name, x, y, z, z0)
     local entry = Entry.resolve(name)
     if entry then
         local k = entry.kind
+        if k == "tree" then return skip(res, "TREE", z) end
         if z == z0 and (k == "floor" or k == "water" or k == "floorOverlay") and name:find("^blends_natural_") then
             return skip(res, "TERRAIN", z)
         end

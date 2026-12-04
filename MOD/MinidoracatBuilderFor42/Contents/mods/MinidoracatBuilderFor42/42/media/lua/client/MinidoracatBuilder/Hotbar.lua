@@ -68,18 +68,26 @@ local function texOf(name)
     if t == nil then
         local R = B.Recipes
         local r = R and R.byId[name]
+        local baseTex
         if r then
             t = R.icon(r)
         elseif B.Rules.DIG[name] then
             t = B.Names.digTex(name) -- 和建造視窗同一張（借來的原版圖看不出用途）
         else
-            t = getTexture(name)
-            if t then t = t:splitIcon() end
+            local _, base = B.Rules.treeSize(name, nil)
+            if base then
+                t = getTexture(name)
+                baseTex = getTexture(base)
+            else
+                t = getTexture(name)
+                if t then t = t:splitIcon() end
+            end
         end
         t = t or false
         hb.tex[name] = t
+        hb.base[name] = baseTex or false
     end
-    return t or nil
+    return t or nil, hb.base[name] or nil
 end
 
 local function nameOf(name)
@@ -92,9 +100,12 @@ end
 local function drawTile(_, el, name, x, y, w, h)
     if not hb then return end -- 這一幀在 prerender 收掉（pump）之後，格子還會畫完這一幀
     local c = hb.colors
-    local tex = texOf(name)
+    local tex, base = texOf(name)
     local iconH = h - hb.fh - 10
-    if tex then el:drawTextureScaledAspect(tex, x + 3, y + 3, w - 6, iconH, 1, 1, 1, 1) end
+    if tex then
+        if base then el:drawTextureScaledAspect(base, x + 3, y + 3, w - 6, iconH, 1, 1, 1, 1) end
+        el:drawTextureScaledAspect(tex, x + 3, y + 3, w - 6, iconH, 1, 1, 1, 1)
+    end
     local s = hb.label[name]
     if s == nil then
         s = hb.UI.Text.fit(nameOf(name), w - 4, UIFont.Small)
@@ -293,7 +304,7 @@ function Hotbar.show(playerNum)
         end
         if joy then return joy(self, button, joypadData) end
     end
-    hb = { win = win, pn = pn, UI = UI, fh = fh, theme = theme, colors = theme.colors, tex = {}, label = {}, rowY = {},
+    hb = { win = win, pn = pn, UI = UI, fh = fh, theme = theme, colors = theme.colors, tex = {}, base = {}, label = {}, rowY = {},
         rowOn = {}, nRecent = 0, title = title, titleText = title, recentText = getText("IGUI_MBLD_Cat_Recent") }
     -- 標題列以下：畫兩排的標題，prerender 是每幀的檢查（pump）。從 contentTop 起，不蓋住標題列（拖曳移動）
     local under = ISPanel:new(0, win:contentTop(), w, 10)

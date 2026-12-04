@@ -107,5 +107,7 @@
     "Sandbox_MinidoracatBuilder_NewTilesets_option1": "Wszyscy",
     "Sandbox_MinidoracatBuilder_NewTilesets_option2": "Tylko admini",
     "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit": "Maks. lamp na obwód",
-    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "Od 16 do 64. Najwięcej lamp, którymi steruje jeden obwód; lampa na dwóch polach liczy się jako dwie. Wyższa wartość oznacza, że każde naciśnięcie przełącznika aktualizuje naraz więcej lamp, co bardziej obciąża serwer i pobliskich graczy.\nObniżenie nie psuje istniejących obwodów: nadal się przełączają i można je odłączać, ale nie przyjmą nowych lamp, dopóki nie zejdą poniżej limitu."
+    "Sandbox_MinidoracatBuilder_MaxLightsPerCircuit_tooltip": "Od 16 do 64. Najwięcej lamp, którymi steruje jeden obwód; lampa na dwóch polach liczy się jako dwie. Wyższa wartość oznacza, że każde naciśnięcie przełącznika aktualizuje naraz więcej lamp, co bardziej obciąża serwer i pobliskich graczy.\nObniżenie nie psuje istniejących obwodów: nadal się przełączają i można je odłączać, ale nie przyjmą nowych lamp, dopóki nie zejdą poniżej limitu.",
+    "Sandbox_MinidoracatBuilder_KindTree": "Drzewa",
+    "Sandbox_MinidoracatBuilder_KindTree_tooltip": "Gdy włączone, gracze mogą sadzić zwykłe drzewa z gry na zewnątrz na parterze, na trawie lub ziemi. Wymaga narzędzia do kopania i drewna; koszt jest co najmniej równy łupom ze ścinki i nie spada przy niższym mnożniku kosztów. Posadzone drzewa są prawdziwe i ścina się je siekierą. Domyślnie wyłączone.\nWyłączone: gracze ich nie widzą i nie mogą sadzić; już posadzone drzewa zostają."
 }
