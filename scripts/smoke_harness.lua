@@ -2979,8 +2979,8 @@ local function newKinds()
     local c6, x6 = stairsCode(51)
     local c7, x7 = stairsCode(50)
     local c8, x8 = stairsCode(48)
-    check(c6 == "BLOCKED" and x6 == 41 and not (c7 == "BLOCKED" and x7 == 41) and not (c8 == "BLOCKED" and x8 == 41),
-        "樓梯擋下：頂片上一層朝平台那邊只有整面玻璃的牆型窗；✗ 那條邊空著、玻璃在另一條邊（北邊）不擋（" .. tostring(c6)
+    check(c6 == "BLOCKED" and x6 == 41 and c7 == nil and c8 == nil,
+        "樓梯擋下：頂片上一層朝平台那邊只有整面玻璃的牆型窗；✓ 那條邊空著、玻璃在另一條邊（北邊）放得上（" .. tostring(c6)
             .. " " .. tostring(x6) .. " / " .. tostring(c7) .. " " .. tostring(x7) .. " / " .. tostring(c8) .. " " .. tostring(x8) .. "）")
 
     -- 燈：IsoLightSwitch；可搬又帶 lightR 的另收燈泡（拿得下來），燈泡不給經驗
