@@ -331,7 +331,16 @@ local function halt(state, code, ...)
     if plan or not summary then summary = buildSummary() end
     summaryAt = getTimestampMs()
     if not quiet and st.player then
-        local lines = { reasonText(code, detail, extra) }
+        local lines = {}
+        -- 有片因為背不動先放著（st.later）才收尾：通知第一句直接說，不埋在材料箱那行（使用者 2026-12-03 裁定；導覽試跑
+        -- tour-build 背不動時只看得到材料頁一行小字）
+        if code == "LEFT" then
+            for _ in pairs(st.later) do -- Kahlua 沒有 next
+                lines[1] = getText("IGUI_MBLD_Run_Heavy")
+                break
+            end
+        end
+        lines[#lines + 1] = reasonText(code, detail, extra)
         if code == "LEFT" then
             for _, l in ipairs(summaryLines(summary)) do lines[#lines + 1] = l end
         end

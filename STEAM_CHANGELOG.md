@@ -1,75 +1,57 @@
-[h1]Minidoracat Build Anything for B42 42.22.2-1.8.0[/h1]
-[i]2026-12-02[/i]
+[h1]Minidoracat Build Anything for B42 42.22.2-1.9.0[/h1]
+[i]2026-12-04[/i]
 
 [b]English summary[/b]
 [list]
-[*] "Does this count as indoors?" now lists each gap that keeps an area from being enclosed and marks those edges on the ground. The server works the gaps out, so update the server too.
-[*] Many tiles now cost more fitting materials: plants take twigs and branches, dirt and sand floors take a full bag, rugs and cloth take sheets, stone things take stone, and posts cost like a matching fence.
-[*] Tiles from other mods now say in the details that their materials are estimated from the tile, since each mod's own recipes can't be read automatically.
-[*] Ore veins and boulders that drop ore are no longer in the catalog. The TableSaw mod's table saw is off by default in new worlds; admins can turn it on and set its materials.
-[*] Fixed: the Roof Helper panel can be closed and dragged again, and turning off an unwired wall switch no longer leaves desk lamps in the same room lit.
-[*] The details panel now says its experience number is before XP Boost; a skill with no XP Boost gets a quarter of it.
+[*] New "On surface": furniture, containers and solid objects can sit raised on a table or counter, also in blueprints. Blueprints holding such pieces need this version to load.
+[*] Remove area can also take down things Build Anything didn't build: tick "Vanilla disassemble" or "Sledgehammer" and the character works through them the vanilla way. The server's sledgehammer rules apply.
+[*] "Overlap" is now "Same tile". Window opacity is a slider (30–100%), a "Roof display" button opens the three roof options, a small FAQ sits under "Getting started", and grass can be dragged as a patch.
+[*] Fixed: inside a house you built, roof eaves that stick out past the walls now hide with the roof instead of floating, and the upper-floor roof setting also works when the game hides a neighbouring roof.
+[*] Fixed: dragging a row or placing multi-tile furniture over upper-floor tiles with no floor now shows those tiles as blocked in the cursor instead of failing after the click.
+[*] "Does this count as indoors?" now opens its panel at the right edge, and when "Build from blueprint" stops because you carry too much, the notification says so first.
 [/list]
 
 [h3]✨ 新增[/h3]
 [list]
-[*] [b]「這裡算室內嗎？」沒圍起來時，列出缺口並在地上標出來[/b]（#13）：每段缺口寫出位置和怎麼補：缺牆、門開著、關著也不算牆的門、柱子讓同一格的牆不算、只有柱子的圖塊、通到隔壁另一區。地上用紅色和橘色的牆影標出那幾條邊，可以關掉；補好後按「重新檢查」
+[*] [b]放到檯面上[/b]：家具、容器和實心物件可以墊高放在桌子或櫃台上，例如櫃台上的小冰箱、桌上的箱子。在詳情下方「同格放置」旁按「放到檯面上」打開，兩顆一次只能開一顆
 [list]
-[*] 缺口由伺服器算，單機也一樣；房間要在點的那一格 20 格內，開口超過 8 格或附近沒有圍牆時寫找不到
-[*] 牆有蓋、遊戲卻還沒算進去的邊，會請遊戲重算，稍後自動再查
-[*] 伺服器還沒更新到這一版時，面板寫伺服器沒有回應
+[*] 一個檯面放一件；底下的桌子或櫃台被拆、搬走或砸掉時，上面的會落到地上
+[*] 規劃藍圖時也能用；照圖蓋時會等底下的桌子或櫃台先蓋好才放上去
+[*] 含這種片的藍圖檔與分享碼，舊版的自由建造讀不了，對方要先更新；沒有這種片的藍圖照舊，舊版也讀得了
+[*] 放置中切換的按鍵預設沒有綁，可以在按鍵設定綁「建造游標：切換放到檯面上」
 [/list]
-[*] [b]其他 MOD 的圖塊，詳情寫明材料是估的[/b]：自由建造只讀得到圖塊，各 MOD 自己選單裡的配方格式不同、沒辦法自動讀取，所以材料照圖塊估算，可能和原 MOD 不同；管理員可以在「管理」面板的「逐項」頁改
+[*] [b]拆除一區也能拆不是自由建造蓋的東西[/b]：確認面板下面多一區，勾「用原版拆解」或「用大鎚砸」，角色會一件一件照原版做，照原版的時間、工具和退料，大鎚不退料
+[list]
+[*] 兩個都預設不勾；缺工具時面板寫缺什麼
+[*] 伺服器不准用大鎚、或只准在自己的安全屋用時，那幾件跳過並寫出原因
+[*] 同一次框到牆和牆上的窗時先砸窗，再框一次接著拆牆
+[*] 右鍵任何格子都能選「自由建造 > 拆除一區...」，不用先點到自己蓋的東西
+[/list]
+[*] [b]「屋頂顯示」按鈕[/b]：自由建造視窗和屋頂助手上方都有，打開小視窗就能改三個屋頂顯示選項，不用回選項頁；和選項頁是同一份設定
+[*] [b]「常見問題」小視窗[/b]：還沒選項目時，「怎麼開始」下面的「常見問題」列四題短答，按「開啟完整指南」用 Steam 打開指南
+[*] [b]按鈕提示寫出快捷鍵[/b]：吸管、同格放置、放到檯面上、拆掉剛蓋的、屋頂顯示，以及規劃工具列有快捷鍵的按鈕，提示寫目前綁的鍵；沒綁的寫可以去按鍵設定指定
+[*] [b]草和野花可以拖一片[/b]：和地板一樣按住拖，整片鋪滿
 [/list]
 
 [h3]🔄 變更[/h3]
 [list]
-[*] [b]能搬的觀賞植物不再收木板和釘子[/b]：盆栽、樹籬、花圃改收原版移除植物會拿到的東西，照搬運重量：輕的 3 草屑、中的 1 樹枝＋1 嫩枝、重的 2 樹枝＋2 嫩枝；盆栽超過 2 公斤另收 1 泥土袋
-[list]
-[*] 種在地上的（樹籬、花圃、樹叢）要帶挖土工具（鏟子、小鏟、園藝鋤、十字鎬這類），蓋的時候是挖土的動作；盆栽不用工具
-[*] 蓋植物不再給木工經驗
-[*] 硬核「需要原版技能等級」：種在地上的改看耕作，照原版搬它要的等級；盆栽不要求
-[*] 圖塊有拆解材質、原版拆得出東西的植物（少數圖塊包）照舊照拆解產出收
-[/list]
-[*] [b]礦脈和能敲出礦石的巨石不再列在目錄[/b]：蓋出來會被原版當成礦來採。更新前蓋的不能再用自由建造拆，不退材料
-[*] [b]TableSaw 的台鋸在新開的世界預設關閉[/b]：那個 MOD 照圖塊給台鋸功能，原本要圓鋸片、馬達、金屬板等一整套材料和焊接 5 才做得出來，自由建造照圖塊估只收木板和釘子
-[list]
-[*] 新世界的「關閉的來源」預設多了 TableSaw；已經開的世界照存檔裡的設定
-[*] 管理員可以在「管理」面板的「來源」頁開啟或關閉，或在「逐項」頁改台鋸的材料
-[/list]
-[*] [b]硬核選項改看主材料[/b]：拆解時主要拆出金屬、磚、石的東西（馬桶、洗手台、浴缸、淋浴間、部分冰箱、金屬櫃、石雕、部分金屬門與鐵絲網），「需要原版技能等級」改看金工或石工；收的材料不變
-[list]
-[*] 「照原版配方的材料」：本來就收耗材的種類（門、柵欄、牆這類）跟著改收那一族的耗材，金屬的收噴槍燃料和焊條；家具、容器、實心物件不會因此多收耗材
-[*] 電器照舊算家具，照重量看木工
-[/list]
-[*] [b]金屬格柵地板改照金屬地板收[/b]：1 小金屬片，要瓦斯噴槍＋焊接面罩，不要求技能
-[list]
-[*] 更新前蓋的拆除也要瓦斯噴槍＋焊接面罩，退的照當時付的
-[/list]
-[*] [b]柱子改照同材質的柵欄收[/b]：木柱照原版收 1 木板＋1 釘子，磚石柱 2 磚塊，金屬柱 2 鐵棒；「照原版配方的材料」磚石柱 1 次、金屬柱噴槍 2＋焊條 2。欄杆柱、商場玻璃柱也照木柱；圓木柵欄的轉角柱收 1 原木。「需要技能」的等級都不變
-[*] [b]布料改收床單[/b]：地毯、不能搬的地毯地板、布幕與簾頭收 1 床單；原版拆不出東西的布家具照重量收 1～2 床單，重的收 2 木板＋2 釘子＋2 床單。只收床單的不用工具，這些床單不給經驗；能撿起的地毯地磚、垃圾堆和帳篷牆照舊
-[*] [b]牆藤改收 3 草屑[/b]：不用工具，材料倍率調到 1 以下也照 3 個收
-[*] [b]石頭做的改收石頭[/b]：石牆不管「照原版配方的材料」開不開都收石磚（牆 6、窗框 5、門框 4）；石雕、石座、岩石地板與不能搬的水泥地板收 4 石塊；不能搬的磁磚地板收 4 黏土瓦。都要石工抹刀
-[list]
-[*] 拆除工具跟著改：不能搬的磁磚、水泥地板拆除也要石工抹刀（以前是鎚子），更新前蓋的也一樣；不能搬的地毯地板與牆藤拆除不用工具
-[/list]
-[*] [b]石塊不再給力量經驗[/b]：原版拆解時給力量、體能這類被動技能的材料，蓋的時候不給經驗
-[*] [b]只拆得出門把、鉸鏈、螺絲的東西另收主料[/b]：玻璃門 4 玻璃板、其他門 4 木板＋4 釘子（雙開門每片減半）、鐵梯 2 鐵棒、只拆得出螺絲的家具照重量收木板和釘子、拆不出電料的發光招牌 1 電子零件＋1 電線。補的這份拆了不退，照材料倍率收，給經驗
-[*] 上面這幾項更新前蓋的，拆掉照當時付的退
-[*] [b]建造視窗詳情的經驗寫明是經驗加成前的點數[/b]：實得的還要乘職業、特質的經驗加成，沒有經驗加成的技能只拿四分之一（例如寫木工 +40，實得 +10）
+[*] [b]「疊放」改名「同格放置」[/b]：提示寫明東西照圖原本畫的高度出現、不會墊高；要墊高改用新的「放到檯面上」。按鍵設定的名稱跟著改，原本綁的鍵照舊
+[*] [b]視窗不透明度改成滑桿[/b]：30% 到 100%，每格 5%，原本選的 75%、50% 照舊；自由建造視窗上方也有同一個滑桿，改哪邊都一樣
+[*] [b]屋頂助手的山牆加上說明[/b]：寫出山牆補哪裡、哪些形狀不用
+[*] [b]「這裡算室內嗎？」的結果框改開在畫面右邊[/b]：原本開在正中間，會蓋住要檢查的房子和地上標的缺口，補牆時也容易點到框上
+[*] [b]照圖蓋因為背不動停下時，通知第一句直接寫「背不動，先放下一些東西」[/b]：原本通知先寫缺料，材料箱拿不動那句排在最後，看起來像材料不夠
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]土、草、碎石、沙地板一直收木板和釘子[/b]（從第一版就有，說明寫的是收袋子）：現在收一整袋泥土、碎石或沙，黏土地板收一袋袋裝黏土；不用工具、不給經驗
+[*] [b]自己蓋的房子，屋頂比牆多伸出去時，站在屋裡看得到伸出去的屋簷[/b]（#20）：遊戲只把牆外一格算成這棟房子，再往外接著的屋頂、屋簷飾條、封簷板沒跟著屋頂一起藏，懸在半空。現在站在屋裡時，從牆外那一圈往外接著的屋頂（最多再伸出 4 格，高低差一層也算接著）整格一起藏，走出屋外、上到那一層或換到別棟就照常顯示
 [list]
-[*] 拆掉不退袋子，材料倍率調到 1 以下也照收 1 袋
-[*] 更新前蓋的拆掉照當時付的退；直接換成別款地板時游標可能說缺料，先拆再蓋，或身上帶著那些料（照當時付的抵，不會多扣）
+[*] 封簷板和其他 MOD 圖塊包的屋頂也一起藏；跟屋簷沒接著、中間空了一格以上的屋頂或平台照常顯示
+[*] 「樓上的屋頂」選半透明時，藏起來的這些都畫成虛影；選「真的屋頂」時，接在換上的屋頂邊上的屋簷照常顯示，接在樓板或平台邊上的照樣藏，不會懸空
+[*] 兩棟自己蓋的房子靠得很近時，夾在中間、接著這棟屋頂的屋簷會藏；正對隔壁房間、接著隔壁屋頂的照常顯示，夾在三棟之間也一樣
+[*] 蓋好最後一面牆後，遊戲一認出這棟房子就藏，不用先走一步
+[*] 分割畫面只剩一位玩家時照常作用；兩位以上同時在畫面上時不作用。原版地圖的房子不受影響
 [/list]
-[*] [b]「逐項」設定的材料寫了沒載入的物品、或少於最低量時，那一筆的「誰能蓋」與技能也一起失效[/b]（1.7.0 起）：例如設成只給管理員，結果變成所有人都能蓋。現在只有那一筆的材料不生效、照自動價收，誰能蓋與技能照舊；管理頁照樣標出要改
-[*] [b]屋頂助手面板關不掉、拖不動[/b]：右上角的關閉鈕和標題列被面板內容蓋住了；現在可以按關閉、拖著標題列移動（#15）
-[*] [b]關掉牆上開關後，同一間的檯燈還亮著，要再切一次檯燈才熄[/b]：發生在沒接線的牆上開關，房間是自己蓋的房子或傳送 MOD 的避難所。現在切牆上開關不會改到同一間各自開關的燈；接了線的開關照舊只切線路上的燈（#12）
-[*] [b]裝了 ShowRoof 這類 MOD 時，屋頂頁籤沒有原版的斜屋頂，屋頂助手也認不出[/b]：那些 MOD 拿掉了原版 15 組斜屋頂的屋頂屬性。屋頂頁籤現在寫出原因，並建議改開本 MOD 的選項「不拿建造工具也顯示同層屋頂」（#14）
-[*] [b]「回填整座地下室」遇到缺了一階的樓梯會卡住[/b]：同一區還有別座完整的樓梯時，可能一開始就說會切斷、整座不能開始。現在缺階的樓梯照一整組，排在要經過它的格子後面填
-[*] [b]藍圖的材料頁有時把釘子和耗材算多[/b]：同時要整盒釘子和散釘時，同一盒算了兩次；同一種東西又當材料又當耗材時（例如噴槍），被當材料拿走的那幾件的用量也算進耗材，頁面寫備齊、照圖蓋卻缺料。現在不會重複算；同時要整盒和散釘時照「整盒先拿」估，寧可多報缺釘，不會報備齊卻缺料
+[*] [b]「樓上的屋頂」在窗邊探頭看隔壁，或站在屋外、旁邊的房子擋住你身邊的地面時沒作用[/b]：遊戲因此收起的那棟屋頂原本照原版整片消失，現在也照你選的半透明或真的屋頂畫出來
+[*] [b]一次拖一排，或放佔好幾格的家具時，伸到上一層還沒有地面的那幾格，游標顯示可以蓋，按下去才說放不下[/b]：掛件、牆上裝飾、窗簾、家具這類要地板的東西，現在游標直接把那幾格標成放不下；照藍圖蓋時，這些東西會等那一格的地板蓋好再蓋，停下來時的總結也照地板沒蓋的原因（例如缺料）把它們算進去
 [/list]

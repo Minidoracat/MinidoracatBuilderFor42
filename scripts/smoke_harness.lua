@@ -24578,7 +24578,8 @@ end)()
         and sum.short.need["Base.Plank"] == 3 and cleared == 0 and touched > 0,
         "缺料的片跳過；這一輪結束 LEFT，總結列 1 片缺料、還差 3 塊木板；沒全蓋好不收藍圖")
     check(toasts[#toasts] and toasts[#toasts]:find("IGUI_MBLD_Run_LEFT", 1, true)
-        and toasts[#toasts]:find("IGUI_MBLD_Run_Short", 1, true), "結束時跳一則總結通知")
+        and toasts[#toasts]:find("IGUI_MBLD_Run_Short", 1, true) and not toasts[#toasts]:find("IGUI_MBLD_Run_Heavy", 1, true),
+        "結束時跳一則總結通知；只是缺料、不是背不動時不寫「背不動」")
     -- 補齊後再按：只蓋剩下那片，全部蓋好就收起藍圖
     S[shortWall] = "ok"
     local before = #pushes
@@ -25153,8 +25154,13 @@ end)()
     local first2 = laterCase(false)
     local sL = R.summary()
     check(first1 and again and first2 and R.state() == "done" and (R.reason()) == "LEFT" and #actions == 0
-        and sL.boxes[1] == "HEAVY" and sL.short.n == 1 and looked == 0,
-        "材料箱：開工時背不動的片先放著，前一片蓋好、背包輕了再回去拿；反面：還是背不動就收尾並寫背包太重；無關的東西不檢查")
+        and sL.boxes[1] == "HEAVY" and sL.short.n == 1 and looked == 0
+        and (function(t) -- 函式已到 200 個 local 的上限，用參數接
+            local h, l = t and t:find("IGUI_MBLD_Run_Heavy", 1, true), t and t:find("IGUI_MBLD_Run_LEFT", 1, true)
+            return h and l and h < l
+        end)(toasts[#toasts]),
+        "材料箱：開工時背不動的片先放著，前一片蓋好、背包輕了再回去拿；反面：還是背不動就收尾，通知第一句寫背不動；"
+        .. "無關的東西不檢查")
     R.stop()
 
     -- 旁邊沒地方站的箱子：整輪跳過、改去下一個；每個箱子這一趟只掃一遍（不因前面的箱子走不到而重掃）

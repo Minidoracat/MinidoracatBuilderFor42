@@ -612,7 +612,9 @@ function Panel:fill(res, lines, old)
         win:setX(math.max(sx, math.min(old.x, sx + sw - w)))
         win:setY(math.max(sy, math.min(old.y, sy + sh - h)))
     else
-        win:setX(sx + math.floor((sw - w) / 2))
+        -- 開在右邊、上下置中：玩家站在畫面正中間，檢查的房子和地上標的缺口在他附近，開在正中間會蓋住，補牆時也點到框上
+        -- （2026-12-03 導覽試跑 tour-indoor；使用者裁定改開在側邊）。右邊留 40 同導覽錄影原本拖過去的位置
+        win:setX(math.max(sx, sx + sw - w - 40))
         win:setY(sy + math.floor((sh - h) / 2))
     end
     box:setY(top)
