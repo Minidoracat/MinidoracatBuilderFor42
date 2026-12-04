@@ -41689,14 +41689,19 @@ end)()
         return table.concat(t, " ")
     end
 
-    -- 23. 事件：OnTick（掃描）、OnTickEvenPaused（真的屋頂的安全網）、OnPostRender（記畫過一幀）各 1 個
+    -- 23. 事件：OnTick（掃描）、OnTickEvenPaused（真的屋頂的安全網）、OnPostRender（記畫過一幀）各 1 個；
+    -- 世界可能變了（E.touch）：OnObjectAdded、OnTileRemoved、LoadGridsquare 各 1 個
     local extra, other = {}, 0
+    local mine = { OnTick = true, OnTickEvenPaused = true, OnPostRender = true, OnObjectAdded = true, OnTileRemoved = true,
+        LoadGridsquare = true }
     for name, list in pairs(handlers) do
         local n = #list - (before[name] or 0)
-        if name == "OnTick" or name == "OnTickEvenPaused" or name == "OnPostRender" then extra[name] = n else other = other + n end
+        if mine[name] then extra[name] = n else other = other + n end
     end
-    check(tick and post and net and extra.OnTick == 1 and extra.OnTickEvenPaused == 1 and extra.OnPostRender == 1 and other == 0,
-        "本模組掛 OnTick、OnTickEvenPaused、OnPostRender 各 1 個，沒有其他事件（其他 " .. other .. "）")
+    check(tick and post and net and extra.OnTick == 1 and extra.OnTickEvenPaused == 1 and extra.OnPostRender == 1
+        and extra.OnObjectAdded == 1 and extra.OnTileRemoved == 1 and extra.LoadGridsquare == 1 and other == 0,
+        "本模組掛 OnTick、OnTickEvenPaused、OnPostRender、OnObjectAdded、OnTileRemoved、LoadGridsquare 各 1 個，沒有其他事件（其他 "
+            .. other .. "）")
 
     -- 屋外：不碰
     go()
@@ -41738,7 +41743,17 @@ end)()
     BAND[#BAND + 1] = late
     assocAsk = 0
     go(nil, nil, nil, 500)
-    check(sqAsk > 0 and not late.on and assocAsk > 0, "站著不動滿 500 ms：重掃（歸屬重問）、新放的片也藏（附近蓋好沒有事件）")
+    check(late.on and assocAsk == 0,
+        "站著不動滿 500 ms、收起名單沒變、世界沒有事件：不重長（歸屬不問，沒有事件的新片先照畫）（" .. assocAsk .. "）")
+    go(nil, nil, nil, 4500)
+    check(not late.on and assocAsk > 0, "離上次整個重長滿 5 秒：清記憶重長（歸屬重問），沒有事件的新片（單機原版建造）也藏")
+    assocAsk = 0
+    nBld = nBld + 1
+    go(nil, nil, nil, 0)
+    local nbAsk = assocAsk
+    nBld = nBld - 1
+    go(nil, nil, nil, 0)
+    check(nbAsk > 0, "站著不動、建築數變了（成形、加蓋，沒有事件）：當下清記憶整個重長（歸屬重問 " .. nbAsk .. " 次）")
 
     -- 10. 上到 z1：z1 的還原、z2 的仍藏（從 z2 的邊上長出去）
     sets, dirt = 0, {}
@@ -41750,6 +41765,23 @@ end)()
     check(allOn(z1) and allOff(z2) and dirtSet() == where(z1), "上到 z1（換層當下）：z1 那幾片還原、標髒，z2 的仍藏")
     go(603, 603, 0)
     check(allOff(BAND), "回 z0：再藏")
+    -- 換層、收起名單一樣、玩家那格的建築一樣（同一棟的樓上，hint 不觸發）：照樣重長
+    local uc = UR.collapsed
+    local d0 = uc(603, 603, 0, 0)
+    UR.collapsed = function()
+        local t = {}
+        for d in pairs(d0) do t[d] = true end
+        return t
+    end
+    local up = W[key(603, 603, 1)]
+    mk(603, 603, 1, { bld = W[key(603, 603, 0)]:getBuilding() })
+    sets, dirt = 0, {}
+    go(603, 603, 1)
+    check(allOn(z1) and allOff(z2), "上到 z1、收起名單跟 z0 一樣：照樣重長，z1 那幾片還原")
+    go(603, 603, 0)
+    UR.collapsed = uc
+    W[key(603, 603, 1)] = up
+    check(allOff(BAND), "回 z0（收起名單一樣）：再藏")
 
     -- 11. 車上：換格不立刻，滿 500 ms 才掃
     veh = {}
@@ -41780,12 +41812,14 @@ end)()
         and not dirtSet():find(gone.where, 1, true), "還原前物件已不在那格或已移除：不設、不標髒那格（" .. sets .. "）")
     moved.moved, gone.gone, moved.on, gone.on = nil, nil, true, true
 
-    -- 14、18. 藏著的片被設回 true（回池 reset、外力）：下次重掃再藏
+    -- 14、18. 藏著的片被設回 true（回池 reset、外力）：下次整個重長（最多 5 秒）再藏
     go(603, 603, 0)
     BAND[3].on = true
     sets = 0
     go(nil, nil, nil, 600)
-    check(not BAND[3].on and sets == 1, "藏著的片被設回 true：下次重掃再藏（" .. sets .. "）")
+    check(BAND[3].on and sets == 0, "藏著的片被設回 true、5 秒內：不重長、不碰（" .. sets .. "）")
+    go(nil, nil, nil, 5000)
+    check(not BAND[3].on and sets == 1, "藏著的片被設回 true：滿 5 秒整個重長時再藏（" .. sets .. "）")
 
     -- 15. 分割畫面：全還原、不掃；回一位重新藏
     nPl, sqAsk, sets = 2, 0, 0
@@ -41840,8 +41874,10 @@ end)()
     check(ghosted, "半透明：補藏的片都畫虛影")
     check(orph == 1, "夾具：孤立結構旗標開著（南、東那一圈也會被判成孤立結構，去重才有意義）（" .. orph .. "）")
 
-    -- 審核補：站著不動時新藏一片，要叫 UR.touch，樓上的屋頂下一次重掃（滿 500 ms）才會收成虛影
+    -- 審核補：站著不動時新藏一片，要叫 UR.touch，樓上的屋頂下一次重掃（滿 500 ms）才會收成虛影。
+    -- 多人別人蓋的走 OnObjectAdded（E.touch），下一次掃描就重長
     local late2 = put(606, 609, 1, rp("roofs_eh_01_7", 43309))
+    select(2, from("OnObjectAdded", "EaveHide"))(late2)
     go(nil, nil, nil, 0)
     now = now + 600
     draw()

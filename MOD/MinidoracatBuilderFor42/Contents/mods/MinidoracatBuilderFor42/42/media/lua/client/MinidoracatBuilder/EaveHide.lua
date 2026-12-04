@@ -32,6 +32,10 @@ local memo, roomm = {}, {}
 -- 「真的屋頂」：called＝上次繪製以來有人叫過 E.real；drew＝畫過一幀了；anyLit＝有亮著的補藏格；
 -- rk、rh、rgen＝上次 E.real 用的 real 格、洞、掃描代數
 local called, drew, anyLit, rk, rh, rgen, gen = false, false, false, nil, nil, nil, 0
+-- 補藏的結果只看收起名單、玩家那層與世界（跟玩家站哪格無關）：ldefs、lz2＝上次往外長用的名單與層；full＝上次清記憶整個重來的時間；
+-- dirty＝之後世界可能變了（E.touch：OnObjectAdded、OnTileRemoved、LoadGridsquare、自己蓋好、建築變了）
+local ldefs, lz2, full, dirty = nil, nil, 0, true
+local FULL = 5000 -- shortcut: 沒有事件的變化（單機原版建造只改格子、不發事件）最多晚 5 秒補藏；有人回報再縮
 
 local function K(x, y) return x * 100000 + y end
 
@@ -138,17 +142,34 @@ local function apply(w, nc)
 end
 
 local function clear()
-    gsig, memo, roomm = nil, {}, {}
+    gsig, memo, roomm, ldefs = nil, {}, {}, nil
     apply({}, {})
 end
 
 local D4 = { 1, 0, -1, 0, 0, 1, 0, -1 }
 local D8 = { 1, 1, 1, -1, -1, 1, -1, -1 }
 
-local function scan(pn, x, y, z)
+-- 兩個收起名單是不是同一組建築
+local function same(a, b)
+    if not b then return false end
+    local n = 0
+    for d in pairs(a) do
+        if not b[d] then return false end
+        n = n + 1
+    end
+    for _ in pairs(b) do n = n - 1 end
+    return n == 0
+end
+
+local function scan(pn, x, y, z, now)
     local UR, RS = B.UpperRoofs, B.RoofShow
     local cell, mg = getCell(), getWorld():getMetaGrid()
     local defs = UR.collapsed(x, y, z, pn)
+    -- 名單、層都沒變、世界沒動、5 秒內：結果一樣，不重長（站著不動、在屋裡走動都只問收起模型）
+    local stale = dirty or math.abs(now - full) >= FULL
+    if not stale and z == lz2 and same(defs, ldefs) then return end
+    if stale then gsig, memo, roomm, full = nil, {}, {}, now end
+    dirty, ldefs, lz2 = false, defs, z
     if geom(defs) then memo, roomm = {}, {} end
     local own, edge = gown, gedge
     gen = gen + 1
@@ -390,8 +411,8 @@ local function solo()
     return p, pn
 end
 
--- 換格、換層、換人當下就掃；玩家那格的建築、metacell 建築數、窗邊探頭變了也當下掃（清記憶）；
--- 站著不動或在車上每 EVERY 掃一次（清記憶）
+-- 換格、換層、換人當下就掃（收起名單沒變就不重長）；玩家那格的建築、metacell 建築數、窗邊探頭變了也當下掃（清記憶）；
+-- 站著不動或在車上每 EVERY 掃一次
 function E.tick()
     local p, pn = solo()
     if not p then
@@ -414,10 +435,14 @@ function E.tick()
     if not due and not hint and (not moved or p:getVehicle() ~= nil) then return end
     -- 建築數變了（成形、加蓋，沒有事件）：收起模型記著的掃描線碰到的建築跟著變
     if nb ~= lnb then B.UpperRoofs.reshape() end
-    if due or hint then gsig, memo, roomm = nil, {}, {} end
+    if hint then dirty = true end
     at, lx, ly, lz, lpn, lb, lnb, lpk = now, x, y, z, pn, bld, nb, pk
-    scan(pn, x, y, z)
+    scan(pn, x, y, z, now)
 end
+
+-- 世界可能變了（OnObjectAdded：多人收到別人放的；OnTileRemoved：拆掉；LoadGridsquare：格子載入；Queue.onResult：自己蓋好）：
+-- 下次掃描清記憶整個重來
+function E.touch() dirty = true end
 
 -- 「真的屋頂」換上時（UR.on）告訴這裡哪些格引擎照畫：keys＝這一份 real 格（"x,y,z" → true），h＝玩家的洞。
 -- 補藏格的種子是 real 格、自己不在洞裡就亮（doRender 還原，引擎照畫，跟屋頂一樣是實體）；其餘藏、畫虛影。
@@ -464,6 +489,9 @@ end
 function E.pieces() return want end
 
 Events.OnTick.Add(E.tick)
+Events.OnObjectAdded.Add(E.touch)
+Events.OnTileRemoved.Add(E.touch)
+Events.LoadGridsquare.Add(E.touch)
 Events.OnTickEvenPaused.Add(net)
 Events.OnPostRender.Add(function() drew = true end)
 

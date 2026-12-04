@@ -421,6 +421,7 @@ function Queue.onResult(cmd, args)
         j.placed, g.placed = j.placed + 1, g.placed + 1
         local R = B.RoofShow if R then R.touch() end -- 站著不動也重掃一次，新蓋的屋頂款式收進來
         local U = B.UpperRoofs if U then U.reshape() end -- 可能多一層：樓上的屋頂與屋簷補藏的收起模型記憶重來
+        local E = B.EaveHide if E then E.touch() end -- 屋簷補藏也重長
         local a = args.i and j.anchors[args.i]
         if args.i and j.parts then j.parts[args.i] = nil end
         local dig = g.owner == "drag" and B.Rules.DIG[g.name] and g.name ~= Entry.DIG_FILL or nil
