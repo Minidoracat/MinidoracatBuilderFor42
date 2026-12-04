@@ -412,6 +412,8 @@ function E.tick()
     local moved = x ~= lx or y ~= ly or z ~= lz or pn ~= lpn
     local hint = bld ~= lb or nb ~= lnb or pk ~= lpk
     if not due and not hint and (not moved or p:getVehicle() ~= nil) then return end
+    -- 建築數變了（成形、加蓋，沒有事件）：收起模型記著的掃描線碰到的建築跟著變
+    if nb ~= lnb then B.UpperRoofs.reshape() end
     if due or hint then gsig, memo, roomm = nil, {}, {} end
     at, lx, ly, lz, lpn, lb, lnb, lpk = now, x, y, z, pn, bld, nb, pk
     scan(pn, x, y, z)

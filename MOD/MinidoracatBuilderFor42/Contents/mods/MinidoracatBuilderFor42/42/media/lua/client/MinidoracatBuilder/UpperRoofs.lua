@@ -140,8 +140,8 @@ local function hidden(c, sq, x, y, z)
 end
 
 -- GetBuildingFloorsProjectedOnSquare（IsoGridOcclusionData.java:117-160）照抄：從 (x, y, z) 起每升一層往右下斜走 3 格，
--- 碰到的建築記進 c.defs（碰到任何一棟設 c.hit）；回這條線碰沒碰到孤立結構。同一條線（起點相同）每次掃描只走一次
--- （關注點很多、線大多重疊），走到 c.top（地圖最高層）為止
+-- 碰到的建築記進 c.defs 與這個關注點的 c.cur（碰到任何一棟設 c.hit）；回這條線碰沒碰到孤立結構。同一條線（起點相同）
+-- 只走一次（關注點很多、線大多重疊），記在 ceiling 那一筆、跨掃描沿用，走到 c.top（地圖最高層）為止
 local function project(c, x, y, z)
     local k = (x * 100000 + y) * 64 + z
     local m = c.lines[k]
@@ -176,6 +176,7 @@ local function project(c, x, y, z)
     for i = 2, #m do
         local def = m[i]
         c.hit = true
+        c.cur[def] = true
         if not c.defs[def] then
             c.defs[def] = true
             c.nd = c.nd + 1
@@ -222,16 +223,31 @@ local function inFront(c, x, y, z, right)
     return found
 end
 
--- 一個關注點（FBORenderCutaways.java:617-633）：先左濾鏡；這個點一棟都沒碰到才再算右濾鏡，孤立結構旗標兩次的都算
+-- 一個關注點（FBORenderCutaways.java:617-633）：先左濾鏡；這個點一棟都沒碰到才再算右濾鏡，孤立結構旗標兩次的都算。
+-- 結果（碰到的建築、旗標）跟掃描線一起記在 ceiling 那一筆、跨掃描沿用；看不看得到（isCouldSee）每次照問
 local function poi(c, x, y, z)
-    c.hit = false
-    if inFront(c, x, y, z, false) then c.orphan = true end
-    if not c.hit and inFront(c, x, y, z, true) then c.orphan = true end
+    local k = (x * 100000 + y) * 64 + z
+    local r = c.pois[k]
+    if not r then
+        c.hit, c.cur = false, {}
+        local o = inFront(c, x, y, z, false)
+        if not c.hit and inFront(c, x, y, z, true) then o = true end
+        r = { c.cur, o }
+        c.pois[k] = r
+    end
+    for def in pairs(r[1]) do
+        if not c.defs[def] then
+            c.defs[def] = true
+            c.nd = c.nd + 1
+        end
+    end
+    if r[2] then c.orphan = true end
 end
 
 -- 玩家 chunk map 裡最高的一層（IsoChunkMap.calculateZExtentsForChunkMap 算的 maxHeight 是欄位，Lua 讀不到，照它的算法算）：
--- 掃描線再往上碰不到格子。換 chunk、過 5 秒、蓋了東西（UR.grew）重算；載入格子、補藏換了（UR.touch）不重算：
--- 走進新區域時每載入一格都 touch，一次要問整個 chunk map（最多 19×19 塊）。拿不到 chunk map 時不剪
+-- 掃描線再往上碰不到格子。這一筆也記著掃描線（lines）與關注點（pois）的結果：換 chunk、過 5 秒、世界的形狀變了（UR.reshape：
+-- 蓋了、拆了、建築成形）整筆重來；載入格子、補藏換了（UR.touch）不重來：走進新區域時每載入一格都 touch，一次要問整個
+-- chunk map（最多 19×19 塊），而且載入的格子在 chunk map 邊上、碰不到掃描線。拿不到 chunk map 時不剪
 local tops = {}
 local function ceiling(cell, pn, x, y)
     local t = tops[pn]
@@ -249,10 +265,10 @@ local function ceiling(cell, pn, x, y)
                 end
             end
         end
-        t = { cx = cx, cy = cy, at = now, v = v }
+        t = { cx = cx, cy = cy, at = now, v = v, lines = {}, pois = {} }
         tops[pn] = t
     end
-    return t.v
+    return t
 end
 
 -- 窗邊探頭（FBORenderCell.java:252-268、IsoCell.java:3853-3908）：玩家不在建築裡、面向的鄰格（N、W、S、E 依序，斜向兩邊都算）
@@ -293,7 +309,8 @@ end
 local function model(c, x, y, z, pn)
     local sq = c.cell:getGridSquare(x, y, z)
     if not sq then return false end
-    c.lines, c.top = {}, ceiling(c.cell, pn, x, y)
+    local t = ceiling(c.cell, pn, x, y)
+    c.lines, c.pois, c.top = t.lines, t.pois, t.v
     poi(c, x, y, z)
     local p = getSpecificPlayer(pn)
     if not p then return true end
@@ -895,8 +912,9 @@ function UR.touch()
     for _, s in pairs(per) do s.repick = true end
 end
 
--- 蓋了東西（Queue.onResult、OnObjectAdded）：可能多出更高的一層，chunk map 的最高層下次重算
-function UR.grew()
+-- 世界的形狀變了（Queue.onResult、OnObjectAdded、OnTileRemoved、屋簷補藏看到建築數變了）：可能多一層、掃描線碰到的建築
+-- 不一樣，chunk map 的最高層與掃描線、關注點的記憶下次重來
+function UR.reshape()
     tops = {}
     UR.touch()
 end
@@ -930,8 +948,8 @@ function UR.sync()
         live = on
         local f = on and "Add" or "Remove"
         Events.OnPostRender[f](draw)
-        Events.OnTileRemoved[f](UR.touch)
-        Events.OnObjectAdded[f](UR.grew)
+        Events.OnTileRemoved[f](UR.reshape)
+        Events.OnObjectAdded[f](UR.reshape)
     end
     if not on then per = {} end
 end

@@ -38705,7 +38705,7 @@ end)()
     mk(520, 521, 0, { bld = Lb })
     ASSOC["520,521"] = defL
     mk(520, 521, 1, { slope = true, objs = { obj(roof("url_01_0", 42132)) } })
-    UR.touch()
+    UR.reshape() -- 蓋了東西（Queue.onResult、OnObjectAdded）：收起模型的記憶重來
     now = now + 600 render()
     check(names() == "url_01_0", "左濾鏡碰到建築：只畫左邊那棟，右濾鏡那棟引擎不一定收、不畫（" .. names() .. "）")
     -- 10. 觸發跟同層屋頂共用：只開「建造時顯示」時，拿游標那一幀才畫
@@ -39298,6 +39298,7 @@ end)()
         mk(308, 308, 1, { floor = {} })
         corner = 0
         RS.touch()
+        UR.reshape() -- 自己蓋好（Queue.onResult）兩個都叫
         now = now + 600 step()
         step(function() orOn = on() end)
         local orList, orCorner = snap(), corner
@@ -42063,7 +42064,7 @@ end)()
         check(not d[dK] and not d[dL], "窗邊探頭面向西北、北邊與西邊是不同棟：都不收")
         peekV, peekDir = false, "N"
         check(not UR.collapsed(1320, 1320, 0, 0)[dK], "引擎沒說在探頭：不收")
-        -- 剪層：掃描線往上只走到 chunk map 的最高層；載入格子、補藏換了（touch）沿用，蓋了東西（grew）或過 5 秒才重算
+        -- 剪層：掃描線往上只走到 chunk map 的最高層；載入格子、補藏換了（touch）沿用，世界的形狀變了（reshape）或過 5 秒才重算
         local L = 0
         local cm = { getWidthInTiles = function() return 16 end,
             getChunk = function() return { getMaxLevel = function() return L end } end }
@@ -42072,18 +42073,41 @@ end)()
         mk(1340, 1340, 0)
         mk(1343, 1343, 1, { bld = bld(dM) })
         px, py = 1340, 1340
-        UR.grew()
+        UR.reshape()
         check(not UR.collapsed(1340, 1340, 0, 0)[dM], "剪層：chunk map 最高層 0，掃描線不往上走，z1 那棟不收")
         L = 1
         UR.touch()
         check(not UR.collapsed(1340, 1340, 0, 0)[dM], "剪層：只 touch（載入格子、補藏換了）沿用最高層，不重問 chunk map")
-        UR.grew()
-        check(UR.collapsed(1340, 1340, 0, 0)[dM], "剪層：蓋了東西（grew）重算最高層，碰得到 z1 那棟")
+        UR.reshape()
+        check(UR.collapsed(1340, 1340, 0, 0)[dM], "剪層：世界的形狀變了（reshape）重算最高層，碰得到 z1 那棟")
         L = 0
         now = now + 5000
         check(not UR.collapsed(1340, 1340, 0, 0)[dM], "剪層：過 5 秒照 chunk map 重算")
+        -- 記憶：掃描線與關注點跨掃描沿用，世界沒變不重走；世界變了（reshape：蓋了、拆了、建築數變了）才看得到新的
+        L = 1
+        UR.reshape()
+        sqAsk = 0
+        UR.collapsed(1340, 1340, 0, 0)
+        local first = sqAsk
+        sqAsk = 0
+        UR.collapsed(1340, 1340, 0, 0)
+        check(sqAsk < first, "記憶：同一格再算一次，掃描線不重走（問格子 " .. first .. " → " .. sqAsk .. " 次）")
+        local dN = def(true, {}, 1344, 1344, 1344, 1344)
+        mk(1344, 1344, 1, { bld = bld(dN) })
+        check(not UR.collapsed(1340, 1340, 0, 0)[dN], "記憶：世界變了、還沒 reshape：5 秒內照舊")
+        UR.reshape()
+        check(UR.collapsed(1340, 1340, 0, 0)[dN], "記憶：reshape 之後重走，看得到新的那棟")
+        local nb0 = nBld
+        mk(1344, 1344, 1, { bld = bld(dM) })
+        nBld = nBld + 1
+        go(1340, 1340, 0)
+        check(UR.collapsed(1340, 1340, 0, 0)[dM] and not UR.collapsed(1340, 1340, 0, 0)[dN],
+            "記憶：屋簷補藏看到建築數變了（成形沒有事件）就 reshape，換成新的那棟")
+        nBld = nb0
+        go(650, 650, 0, 600)
+        L = 0
         cellObj.getChunkMap = function() return nil end
-        UR.grew()
+        UR.reshape()
         px, py = 650, 650
     end
 
