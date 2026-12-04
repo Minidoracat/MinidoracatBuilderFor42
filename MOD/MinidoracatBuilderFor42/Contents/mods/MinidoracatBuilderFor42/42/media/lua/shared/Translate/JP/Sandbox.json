@@ -52,7 +52,7 @@
     "Sandbox_MinidoracatBuilder_KindDoor": "ドア",
     "Sandbox_MinidoracatBuilder_KindDoor_tooltip": "ドア。ドア枠に取り付けます。フェンスゲートはドア枠なしで設置できます。\nオフにすると、プレイヤーには表示されず建築もできません。建築済みのものは残り、取り壊すこともできます。",
     "Sandbox_MinidoracatBuilder_KindWindow": "窓",
-    "Sandbox_MinidoracatBuilder_KindWindow_tooltip": "窓。窓枠に取り付けます。\nオフにすると、プレイヤーには表示されず建築もできません。建築済みのものは残り、取り壊すこともできます。",
+    "Sandbox_MinidoracatBuilder_KindWindow_tooltip": "窓。通常の窓は窓枠に取り付けます。それだけで壁一面になる窓（店舗の全面ガラスなど）は窓枠不要で、空いている辺にそのまま置きます。\nオフにすると、プレイヤーには表示されず建築もできません。建築済みのものは残り、取り壊すこともできます。",
     "Sandbox_MinidoracatBuilder_KindDoorFrame": "ドア枠",
     "Sandbox_MinidoracatBuilder_KindDoorFrame_tooltip": "ドア枠。\nオフにすると、プレイヤーには表示されず建築もできません。建築済みのものは残り、取り壊すこともできます。",
     "Sandbox_MinidoracatBuilder_KindWindowFrame": "窓枠",

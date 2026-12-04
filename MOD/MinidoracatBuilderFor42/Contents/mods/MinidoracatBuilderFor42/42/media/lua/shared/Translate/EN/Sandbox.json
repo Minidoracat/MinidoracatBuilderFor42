@@ -52,7 +52,7 @@
     "Sandbox_MinidoracatBuilder_KindDoor": "Door",
     "Sandbox_MinidoracatBuilder_KindDoor_tooltip": "Doors. They go into a door frame; fence gates don't need one.\nOff: players can't see or build it. Things already built stay and can still be dismantled.",
     "Sandbox_MinidoracatBuilder_KindWindow": "Window",
-    "Sandbox_MinidoracatBuilder_KindWindow_tooltip": "Windows. They go into a window frame.\nOff: players can't see or build it. Things already built stay and can still be dismantled.",
+    "Sandbox_MinidoracatBuilder_KindWindow_tooltip": "Windows. Regular windows go into a window frame; windows that are a whole wall by themselves (like full-glass shop windows) need no frame and go straight on an empty edge.\nOff: players can't see or build it. Things already built stay and can still be dismantled.",
     "Sandbox_MinidoracatBuilder_KindDoorFrame": "Door frame",
     "Sandbox_MinidoracatBuilder_KindDoorFrame_tooltip": "Door frames.\nOff: players can't see or build it. Things already built stay and can still be dismantled.",
     "Sandbox_MinidoracatBuilder_KindWindowFrame": "Window frame",

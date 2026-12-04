@@ -52,7 +52,7 @@
     "Sandbox_MinidoracatBuilder_KindDoor": "Porta",
     "Sandbox_MinidoracatBuilder_KindDoor_tooltip": "Portas. Vão em um batente de porta; portões de cerca não precisam de um.\nDesativado: os jogadores não veem nem podem construir. O que já foi construído permanece e ainda pode ser desmontado.",
     "Sandbox_MinidoracatBuilder_KindWindow": "Janela",
-    "Sandbox_MinidoracatBuilder_KindWindow_tooltip": "Janelas. Vão em um batente de janela.\nDesativado: os jogadores não veem nem podem construir. O que já foi construído permanece e ainda pode ser desmontado.",
+    "Sandbox_MinidoracatBuilder_KindWindow_tooltip": "Janelas. As comuns vão em um batente de janela; as que já são uma parede inteira (como as vitrines de vidro das lojas) não precisam de batente e vão direto numa borda vazia.\nDesativado: os jogadores não veem nem podem construir. O que já foi construído permanece e ainda pode ser desmontado.",
     "Sandbox_MinidoracatBuilder_KindDoorFrame": "Batente de porta",
     "Sandbox_MinidoracatBuilder_KindDoorFrame_tooltip": "Batentes de porta.\nDesativado: os jogadores não veem nem podem construir. O que já foi construído permanece e ainda pode ser desmontado.",
     "Sandbox_MinidoracatBuilder_KindWindowFrame": "Batente de janela",

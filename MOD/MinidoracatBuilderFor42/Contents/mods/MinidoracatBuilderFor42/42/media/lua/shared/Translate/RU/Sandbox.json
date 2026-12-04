@@ -52,7 +52,7 @@
     "Sandbox_MinidoracatBuilder_KindDoor": "Дверь",
     "Sandbox_MinidoracatBuilder_KindDoor_tooltip": "Двери. Ставятся в дверной проём; калиткам в заборе он не нужен.\nЕсли выключено, игроки не видят это и не могут строить. Уже построенное остаётся, и его можно разобрать.",
     "Sandbox_MinidoracatBuilder_KindWindow": "Окно",
-    "Sandbox_MinidoracatBuilder_KindWindow_tooltip": "Окна. Ставятся в оконную раму.\nЕсли выключено, игроки не видят это и не могут строить. Уже построенное остаётся, и его можно разобрать.",
+    "Sandbox_MinidoracatBuilder_KindWindow_tooltip": "Окна. Обычные окна ставятся в оконную раму; окна, которые сами по себе целая стена (например, стеклянные витрины магазинов), рамы не требуют и ставятся прямо на пустой край.\nЕсли выключено, игроки не видят это и не могут строить. Уже построенное остаётся, и его можно разобрать.",
     "Sandbox_MinidoracatBuilder_KindDoorFrame": "Дверной проём",
     "Sandbox_MinidoracatBuilder_KindDoorFrame_tooltip": "Дверные проёмы.\nЕсли выключено, игроки не видят это и не могут строить. Уже построенное остаётся, и его можно разобрать.",
     "Sandbox_MinidoracatBuilder_KindWindowFrame": "Оконная рама",

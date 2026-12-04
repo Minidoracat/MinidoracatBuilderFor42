@@ -202,7 +202,8 @@ local PLANT_PRICE = {
 --   SkillRequired）收圓木 2；綁料同圓木牆（LOG）不收。同一套的轉角柱 crafted_04_119 照原版 LogFence 的柱子收圓木 1
 --   （entity_logfence.txt:30；使用者 2026-12-02 選柱子價時一起改，技能照木柱）。柵欄不要工具、不要技能，經驗照本工具拆除的規則給木工
 -- 金屬框的窗（fixtures_windows_metal_*，分類是窗的；issue #7）：屬性只寫 MaterialType=Glass，照木窗會收木板、釘子。原版
---   沒有配方：玻璃板 4（同木窗）＋鐵條 2、工具、技能、硬核耗材照金屬柵欄（METAL.fence）
+--   沒有配方：玻璃板 4（同木窗）＋鐵條 2、工具、技能、硬核耗材照金屬柵欄（METAL.fence）。不用窗框的窗不走這裡，照樣收窗框＋窗
+--   （圖塊包在這一族加整面玻璃時才碰得到；審查 1205）
 local LOG_FENCE = { crafted_04_114 = true, crafted_04_117 = true, crafted_04_118 = true }
 local LOG_FENCE_PRICE = { items = { ["Base.Log"] = 2 }, tools = {}, perk = PERK.log }
 local LOG_POST_PRICE = { items = { ["Base.Log"] = 1 }, tools = {}, perk = PERK.log, level = SKILL.wood.post }
@@ -216,7 +217,10 @@ local function fixedPrice(kind, spr)
     local name = spr:getName()
     if LOG_FENCE[name] then return LOG_FENCE_PRICE end
     if name == "crafted_04_119" then return LOG_POST_PRICE end
-    if kind == "window" and name and name:sub(1, 23) == "fixtures_windows_metal_" then return METAL_WINDOW_PRICE end
+    if kind == "window" and name and name:sub(1, 23) == "fixtures_windows_metal_"
+        and not MinidoracatBuilder.Rules.framedWindow(spr) then
+        return METAL_WINDOW_PRICE
+    end
     local p = spr:getProperties()
     if MinidoracatBuilder.Rules.isGrass(kind, p)
         or (kind == "wallObject" and p:has(IsoFlagType.canBeRemoved) and not scrapInto(kind, p, {}, {})) then

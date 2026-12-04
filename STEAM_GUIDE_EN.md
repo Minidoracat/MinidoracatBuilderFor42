@@ -361,7 +361,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]What permanently locked means[/b]: it can't be opened but can be smashed, so it works as a fixed window.
 [*] [b]Windows that need no frame[/b]: windows drawn together with their frame, and the full-glass windows of shops and diners, are a whole wall by themselves and go straight on an empty wall edge, with no window frame first; the details say No window frame needed.
 [*] [b]When the edge is taken[/b]: they can't go where there is already a window frame, wall or window.
-[*] [b]Locking[/b]: they are all permanently locked, so they can't be opened but can be smashed.
+[*] [b]Locking[/b]: the vanilla ones are all permanently locked, so they can't be opened but can be smashed; for windows from tile packs, check whether the details say Permanently locked.
 [*] [b]Their cost[/b]: a window frame plus a window, see Materials.
 [*] [b]Removing and replacing[/b]: like windows, they can only be smashed, and they can't be replaced in place.
 [*] [b]Building above them[/b]: on the second floor, a wall on the same edge and the floor or roof right above hold up on these windows, just like on a wall.

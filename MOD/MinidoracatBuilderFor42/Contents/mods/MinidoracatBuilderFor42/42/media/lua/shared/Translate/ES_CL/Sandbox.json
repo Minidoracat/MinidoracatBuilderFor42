@@ -52,7 +52,7 @@
     "Sandbox_MinidoracatBuilder_KindDoor": "Puerta",
     "Sandbox_MinidoracatBuilder_KindDoor_tooltip": "Puertas. Van en un bastidor de puerta; las puertas de valla no lo necesitan.\nDesactivado: los jugadores no lo ven ni lo pueden construir. Lo ya construido se queda y aún se puede desarmar.",
     "Sandbox_MinidoracatBuilder_KindWindow": "Ventana",
-    "Sandbox_MinidoracatBuilder_KindWindow_tooltip": "Ventanas. Van en un marco de ventana.\nDesactivado: los jugadores no lo ven ni lo pueden construir. Lo ya construido se queda y aún se puede desarmar.",
+    "Sandbox_MinidoracatBuilder_KindWindow_tooltip": "Ventanas. Las comunes van en un marco de ventana; las que ya son una pared entera (como las vitrinas de vidrio de las tiendas) no necesitan marco y van directamente en un borde vacío.\nDesactivado: los jugadores no lo ven ni lo pueden construir. Lo ya construido se queda y aún se puede desarmar.",
     "Sandbox_MinidoracatBuilder_KindDoorFrame": "Bastidor de puerta",
     "Sandbox_MinidoracatBuilder_KindDoorFrame_tooltip": "Bastidores de puerta.\nDesactivado: los jugadores no lo ven ni lo pueden construir. Lo ya construido se queda y aún se puede desarmar.",
     "Sandbox_MinidoracatBuilder_KindWindowFrame": "Marco de ventana",

@@ -52,7 +52,7 @@
     "Sandbox_MinidoracatBuilder_KindDoor": "門",
     "Sandbox_MinidoracatBuilder_KindDoor_tooltip": "門，裝在門框上；柵欄門不用門框。\n關掉後玩家看不到也蓋不了；已經蓋好的照舊，也還能拆。",
     "Sandbox_MinidoracatBuilder_KindWindow": "窗",
-    "Sandbox_MinidoracatBuilder_KindWindow_tooltip": "窗，裝在窗框上。\n關掉後玩家看不到也蓋不了；已經蓋好的照舊，也還能拆。",
+    "Sandbox_MinidoracatBuilder_KindWindow_tooltip": "窗。一般的窗裝在窗框上；本身就是一整面牆的窗（例如店面的整面落地玻璃）不用窗框，直接放在空的邊上。\n關掉後玩家看不到也蓋不了；已經蓋好的照舊，也還能拆。",
     "Sandbox_MinidoracatBuilder_KindDoorFrame": "門框",
     "Sandbox_MinidoracatBuilder_KindDoorFrame_tooltip": "門框。\n關掉後玩家看不到也蓋不了；已經蓋好的照舊，也還能拆。",
     "Sandbox_MinidoracatBuilder_KindWindowFrame": "窗框",

@@ -2974,11 +2974,14 @@ local function newKinds()
     square(41, 51, 1, { windows = { [GridSquareEdgeFacingDirection.EAST_WEST] = {} } })
     square(40, 50, 1)
     square(41, 50, 1)
+    square(40, 48, 1)
+    square(41, 48, 1, { windows = { [GridSquareEdgeFacingDirection.NORTH_SOUTH] = {} } })
     local c6, x6 = stairsCode(51)
     local c7, x7 = stairsCode(50)
-    check(c6 == "BLOCKED" and x6 == 41 and not (c7 == "BLOCKED" and x7 == 41),
-        "樓梯擋下：頂片上一層朝平台那邊只有整面玻璃的牆型窗；✗ 那條邊空著不擋（" .. tostring(c6) .. " " .. tostring(x6)
-            .. " / " .. tostring(c7) .. " " .. tostring(x7) .. "）")
+    local c8, x8 = stairsCode(48)
+    check(c6 == "BLOCKED" and x6 == 41 and not (c7 == "BLOCKED" and x7 == 41) and not (c8 == "BLOCKED" and x8 == 41),
+        "樓梯擋下：頂片上一層朝平台那邊只有整面玻璃的牆型窗；✗ 那條邊空著、玻璃在另一條邊（北邊）不擋（" .. tostring(c6)
+            .. " " .. tostring(x6) .. " / " .. tostring(c7) .. " " .. tostring(x7) .. " / " .. tostring(c8) .. " " .. tostring(x8) .. "）")
 
     -- 燈：IsoLightSwitch；可搬又帶 lightR 的另收燈泡（拿得下來），燈泡不給經驗
     local made = {}
@@ -10171,6 +10174,9 @@ print("情境四十一：2026-11-07 Workshop 回饋：五個 tileset 的價錢�
         and only(c("window", "walls_commercial_02_56", { flags = { "windowW", "attachedW" },
             keys = { GrimeType = "FullWindow", MaterialType = "Glass" } }).items, { [PANEL] = 4, [PLANK] = 2, [NAILS] = 4 }),
         "整面玻璃（帶 GrimeType）：窗框＋窗、木工 5；也帶 attachedW 的只收窗")
+    check(only(c("window", "fixtures_windows_metal_99", GW).items, { [PANEL] = 4, [PLANK] = 6, [NAILS] = 10 })
+        and skill("window", "fixtures_windows_metal_99", GW) == "Woodwork5",
+        "名稱在金屬框窗那一族的整面玻璃：照牆型窗收窗框＋窗、木工 5，不走金屬框窗的固定價（審查 1205）")
 
     -- 拆燈：帳本有燈泡、燈泡還在才退；0.5.0 以前的帳本沒有燈泡不退；預覽估的一樣
     local realInst = instanceof
@@ -36024,6 +36030,12 @@ print("室內缺口查詢（issue #13）：Gaps.find / segments / answer / Serve
     check(dk[1] == 2 and dk[2] == 2 and dk[3] == 2 and dk[4] == 2 and dk[5] == 1 and dk[6] == 1 and dk[7] == 1,
         "Gaps.kindOf：雙開門打開後搬到斜對角的第 2、3 片（北、西向）算門開著；片號不對、關著、單開門照缺牆（"
         .. table.concat({ dk[1], dk[2], dk[3], dk[4], dk[5], dk[6], dk[7] }, ",") .. "）")
+    -- issue #22：柱子＋西邊只有整面玻璃（getWall 回 nil、getWindow 回窗）也算柱子靠牆（類 4）；玻璃在北邊時照只有柱子（類 5）
+    mkSq(370, 300, 0, { floor = {}, flags = { WallSE = true }, windows = { [GridSquareEdgeFacingDirection.EAST_WEST] = {} } })
+    mkSq(380, 300, 0, { floor = {}, flags = { WallSE = true }, windows = { [GridSquareEdgeFacingDirection.NORTH_SOUTH] = {} } })
+    local gk4, gk5 = Gaps.kindOf(dc, 370, 300, 0, 2, false), Gaps.kindOf(dc, 380, 300, 0, 2, false)
+    check(gk4 == 4 and gk5 == 5, "Gaps.kindOf：柱子＋西邊只有整面玻璃算柱子靠牆；玻璃在北邊照只有柱子（" .. tostring(gk4) .. ","
+        .. tostring(gk5) .. "）")
 
     -- wide 時那一帶有已載入、沒算過的 chunk 帶 cold＝那個 chunk 裡有地板的一格（自己不推，喚醒交給 Server.gaps）；全有資料時不帶
     for gx = 250, 270 do for gy = 250, 270 do flagMap[gx .. "," .. gy .. ",0"] = 16 end end
@@ -39858,7 +39870,10 @@ end)()
         return { getGridSquare = function(_, x, y, z)
             local o = walls[x .. "," .. y .. "," .. z]
             return o and { getWall = function(_, north) if north then return o.n end return o.w end,
-                getWindow = function() return nil end } or nil
+                getWindow = function(_, dir)
+                    if dir == GridSquareEdgeFacingDirection.NORTH_SOUTH then return o.gn end
+                    return o.gw
+                end } or nil
         end }
     end
     local function ring(x1, y1, x2, y2, z, sides)
@@ -39984,9 +39999,16 @@ end)()
     local oneSide = RP.walled(10, 10, 13, 12, 1)
     ring(10, 10, 13, 12, 1, { n = true, s = true })
     local twoSides = RP.walled(10, 10, 13, 12, 1)
+    -- issue #22：對邊兩面是單獨佔邊的整面玻璃（getWall 回 nil、getWindow 回窗）一樣算一圈
     walls = {}
-    check(oneSide == false and twoSides == true and RP.walled(10, 10, 13, 12, 1) == false,
-        "屋頂助手（1130）一圈有牆的判定：一面牆（14 條邊 4 條）不算、對邊兩面（8 條）算；沒有格子不算")
+    for x = 10, 13 do
+        walls[x .. ",10,1"] = { gn = true }
+        walls[x .. ",13,1"] = { gn = true }
+    end
+    local glassSides = RP.walled(10, 10, 13, 12, 1)
+    walls = {}
+    check(oneSide == false and twoSides == true and glassSides == true and RP.walled(10, 10, 13, 12, 1) == false,
+        "屋頂助手（1130）一圈有牆的判定：一面牆（14 條邊 4 條）不算、對邊兩面（8 條）算，整面玻璃也算；沒有格子不算")
 
     -- 預覽：樓層寫在第一行、只有兩行；屋頂片帶圖名（虛影），天花板片只畫地框、同一格第二片不再畫地框
     reset(true, 0, 1)

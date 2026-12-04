@@ -52,7 +52,7 @@
     "Sandbox_MinidoracatBuilder_KindDoor": "Tür",
     "Sandbox_MinidoracatBuilder_KindDoor_tooltip": "Türen. Sie kommen in einen Türrahmen; Zauntore brauchen keinen.\nAus: Spieler sehen es nicht und können es nicht bauen. Bereits Gebautes bleibt und kann weiterhin auseinandergenommen werden.",
     "Sandbox_MinidoracatBuilder_KindWindow": "Fenster",
-    "Sandbox_MinidoracatBuilder_KindWindow_tooltip": "Fenster. Sie kommen in einen Fensterrahmen.\nAus: Spieler sehen es nicht und können es nicht bauen. Bereits Gebautes bleibt und kann weiterhin auseinandergenommen werden.",
+    "Sandbox_MinidoracatBuilder_KindWindow_tooltip": "Fenster. Normale Fenster kommen in einen Fensterrahmen; Fenster, die selbst eine ganze Wand sind (etwa Schaufensterscheiben), brauchen keinen Rahmen und kommen direkt an eine leere Kante.\nAus: Spieler sehen es nicht und können es nicht bauen. Bereits Gebautes bleibt und kann weiterhin auseinandergenommen werden.",
     "Sandbox_MinidoracatBuilder_KindDoorFrame": "Türrahmen",
     "Sandbox_MinidoracatBuilder_KindDoorFrame_tooltip": "Türrahmen.\nAus: Spieler sehen es nicht und können es nicht bauen. Bereits Gebautes bleibt und kann weiterhin auseinandergenommen werden.",
     "Sandbox_MinidoracatBuilder_KindWindowFrame": "Fensterrahmen",

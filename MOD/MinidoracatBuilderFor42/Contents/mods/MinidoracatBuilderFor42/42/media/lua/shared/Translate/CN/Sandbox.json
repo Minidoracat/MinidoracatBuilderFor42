@@ -52,7 +52,7 @@
     "Sandbox_MinidoracatBuilder_KindDoor": "门",
     "Sandbox_MinidoracatBuilder_KindDoor_tooltip": "门，装在门框上；栅栏门不用门框。\n关闭后玩家看不到也建不了；已经建好的照常保留，也还能拆除。",
     "Sandbox_MinidoracatBuilder_KindWindow": "窗户",
-    "Sandbox_MinidoracatBuilder_KindWindow_tooltip": "窗户，装在窗框上。\n关闭后玩家看不到也建不了；已经建好的照常保留，也还能拆除。",
+    "Sandbox_MinidoracatBuilder_KindWindow_tooltip": "窗户。一般的窗户装在窗框上；本身就是一整面墙的窗户（例如店面的整面落地玻璃）不用窗框，直接放在空的边上。\n关闭后玩家看不到也建不了；已经建好的照常保留，也还能拆除。",
     "Sandbox_MinidoracatBuilder_KindDoorFrame": "门框",
     "Sandbox_MinidoracatBuilder_KindDoorFrame_tooltip": "门框。\n关闭后玩家看不到也建不了；已经建好的照常保留，也还能拆除。",
     "Sandbox_MinidoracatBuilder_KindWindowFrame": "窗框",
