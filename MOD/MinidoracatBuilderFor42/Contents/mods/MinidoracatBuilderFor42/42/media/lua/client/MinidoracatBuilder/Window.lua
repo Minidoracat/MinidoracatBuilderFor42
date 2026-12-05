@@ -898,6 +898,20 @@ function W.drawLayered(el, base, tex, x, y, w, h, a)
     el:drawTextureScaledUniform(tex, cx, cy, s, a, 1, 1, 1)
 end
 
+-- 詳情大圖「放了東西時」：容器與疊圖（Index.full）是同一張原畫布的兩層，都不 splitIcon。照兩張實際有圖的範圍（裁邊位移＋
+-- 裁後寬高）的聯集縮放、置中；疊圖沒超出容器圖時和空的那張（splitIcon 裁掉透明邊再置中）一樣大，換來換去容器不跳
+function W.drawFull(el, base, over, x, y, w, h)
+    local bx, by, ox, oy = base:getOffsetX(), base:getOffsetY(), over:getOffsetX(), over:getOffsetY()
+    local x0, y0 = math.min(bx, ox), math.min(by, oy)
+    local uw = math.max(bx + base:getWidth(), ox + over:getWidth()) - x0
+    local uh = math.max(by + base:getHeight(), oy + over:getHeight()) - y0
+    if uw <= 0 or uh <= 0 then return end
+    local s = math.min(w / uw, h / uh)
+    local cx, cy = x + (w - uw * s) / 2 - x0 * s, y + (h - uh * s) / 2 - y0 * s
+    el:drawTextureScaledUniform(base, cx, cy, s, 1, 1, 1, 1)
+    el:drawTextureScaledUniform(over, cx, cy, s, 1, 1, 1, 1)
+end
+
 local function texOf(v, name)
     local t = v.tex[name]
     if t == nil then
@@ -1663,6 +1677,72 @@ local function roofPick(v)
     return def, dir
 end
 
+-- 放了東西時的疊圖（Index.full：目錄整理時反查）→ 容器圖、疊圖的貼圖；沒有回 nil。引擎只疊有容器的物件，爐子類建成
+-- IsoStove 不疊（ContainerOverlays.java:141-147）
+local function fullTex(e)
+    local over = Index.full[e.name]
+    if not over or B.Place.applianceOf(e.spr) == "IsoStove" or not B.Place.capacitiesOf(e.spr, true) then return nil end
+    local base, tex = getTexture(e.name), getTexture(over)
+    if base and tex then return base, tex end
+    return nil
+end
+
+-- 你打開時看到的容量（ItemContainer.getEffectiveCapacity；背包視窗顯示這個，ISInventoryPage.lua:484）。Java 用 float 乘
+-- （1.3F、0.7F）再取整，這裡先捨入到 float 的精度：容量 90 加「整齊」是 116，不是 117
+local function toFloat(x)
+    if x <= 0 then return 0 end
+    local e = 1
+    while e * 2 <= x do e = e * 2 end
+    while e > x do e = e / 2 end
+    local ulp = e / 8388608 -- float 尾數 23 位
+    return math.floor(x / ulp + 0.5) * ulp
+end
+local function openedCap(cap, organized)
+    if organized then return math.floor(math.max(toFloat(cap * 1.2999999523162842), cap + 1)) end
+    return math.floor(math.max(toFloat(cap * 0.699999988079071), 1))
+end
+
+-- 蓋好後的容量那一行（Place.capacitiesOf：和蓋出來的同一份），沒有容器回 nil。sprites＝佔地每一格的圖（多格的原點那格不一定
+-- 有容器）；raw＝不套倍率（建造配方）。一格：「容量：50」，一格兩個容器寫名稱（名稱同背包視窗）；每格一樣：「每格容量：50 ·
+-- 格數：2」；不一樣照格子順序列。有整齊、雜亂特質時括號補你打開時的數字（使用者 2026-12-05 選）
+local function capacityText(sprites, raw, player)
+    local cells, keys = {}, {}
+    for _, spr in ipairs(sprites) do
+        local boxes = B.Place.capacitiesOf(spr, raw)
+        if boxes then
+            local k = {}
+            for i, b in ipairs(boxes) do k[i] = tostring(b[1]) .. "=" .. b[2] end
+            cells[#cells + 1], keys[#keys + 1] = boxes, table.concat(k, ",")
+        end
+    end
+    if #cells == 0 then return nil end
+    local same = true
+    for i = 2, #keys do
+        if keys[i] ~= keys[1] then same = false end
+    end
+    local sep = getText("IGUI_MBLD_ListSep")
+    local function list(f)
+        local parts = {}
+        for ci = 1, same and 1 or #cells do
+            local boxes = cells[ci]
+            for _, b in ipairs(boxes) do
+                local n = tostring(f(b[2]))
+                if #boxes > 1 then n = (getTextOrNull("IGUI_ContainerTitle_" .. tostring(b[1])) or tostring(b[1])) .. " " .. n end
+                parts[#parts + 1] = n
+            end
+        end
+        return table.concat(parts, sep)
+    end
+    local s = list(function(cap) return cap end)
+    if player and (player:hasTrait(CharacterTrait.ORGANIZED) or player:hasTrait(CharacterTrait.DISORGANIZED)) then
+        local org = player:hasTrait(CharacterTrait.ORGANIZED)
+        s = getText("IGUI_MBLD_Detail_CapacityOpen", s, list(function(cap) return openedCap(cap, org) end))
+    end
+    if same and #cells > 1 then return getText("IGUI_MBLD_Detail_CapacityEach", s, tostring(#cells)) end
+    return getText("IGUI_MBLD_Detail_Capacity", s)
+end
+W.capacityText = capacityText -- 離線測試用（同 W.runSubs）
+
 -- 寬、中版：預覽大圖（原比例＋佔地格線；認得出整套的屋頂改畫示範房）、名稱、來源、佔地與朝向數、材料（圖示＋有／要）、
 -- 工具、經驗、拆除方式
 local function detailFull(v, ops, e, total, costs, missing, tools)
@@ -1677,24 +1757,38 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
         local def, dir = roofPick(v)
         demo = B.RoofPanel.sample(v.roofSet, def.id, dir)
     end
-    local tex, base
-    if not demo then tex, base = texOf(v, e.name) end
+    local tex, layer, base, over
+    if not demo then
+        tex, layer = texOf(v, e.name)
+        base, over = fullTex(e)
+    end
     if demo then
         local bw, bh = dw - 12, boxH - 12
         local sc = math.min(bw / demo.w, bh / demo.h)
         add(ops, { t = "iso", demo = demo, s = sc, x = 6 + (bw - demo.w * sc) / 2, y = 6 + (bh - demo.h * sc) / 2 })
+    elseif over and v.fullOn then
+        add(ops, { t = "full", base = base, over = over, x = 6, y = 6, w = dw - 12, h = boxH - 12 })
     elseif tex then
-        if base then
-            add(ops, { t = "layer", base = base, tex = tex, x = 6, y = 6, w = dw - 12, h = boxH - 12 })
+        if layer then
+            add(ops, { t = "layer", base = layer, tex = tex, x = 6, y = 6, w = dw - 12, h = boxH - 12 })
         else
             add(ops, { t = "tex", tex = tex, x = 6, y = 6, w = dw - 12, h = boxH - 12 })
         end
     end
     local fw, fd, mask = footprint(e.spr, e.kind)
     local cell = math.max(6, math.floor(10 * s))
+    local gridX = dw - 6
     if fw * fd > 1 and not demo then -- 1×1 不畫佔地格線
-        add(ops, { t = "grid", x = dw - 6 - fw * cell, y = boxH - 6 - fd * cell, cols = fw, rows = fd, cell = cell, c = c.textMuted,
+        gridX = dw - 6 - fw * cell
+        add(ops, { t = "grid", x = gridX, y = boxH - 6 - fd * cell, cols = fw, rows = fd, cell = cell, c = c.textMuted,
             mask = mask })
+    end
+    -- 「放了東西時」切換鈕：大圖右下角、佔地格線左邊；找得到疊圖才出現（prepareDetail 照 v.fullShown 顯示）
+    if over and v.fullBtn then
+        local b = v.fullBtn
+        b:setX(math.max(6, gridX - (gridX < dw - 6 and GAP or 0) - b.width))
+        b:setY(boxH - 6 - b.height)
+        v.fullShown = true
     end
     local y = boxH + GAP
     -- 屋頂助手按不了的原因（認不出整套、圖被關掉）：寫在預覽下面，不捲動就看得到
@@ -1754,6 +1848,11 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
             y = y + lh
         end
     end
+    -- 蓋好後的容量（Discord 許願，2026-12-05）：多格的每一格都看
+    local cellSprs = {}
+    for i, cl in ipairs(Entry.cells(e.spr)) do cellSprs[i] = cl[4] end
+    local cap = capacityText(cellSprs, false, getSpecificPlayer(W.playerNum))
+    if cap then y = para(v, ops, cap, 0, y, dw, c.textMuted, math.huge) end
     -- 永久上鎖的窗照樣列（使用者 2026-10-30 選），蓋之前標出來：原版建構子設成永久上鎖，開窗一開頭就跳過
     -- （IsoWindow.java:91,737）；打破窗不看這個鎖（:264-306）
     if e.kind == "window" and e.spr:getProperties():has("WindowLocked") then
@@ -2030,6 +2129,10 @@ local function recipeFull(v, ops, r, need)
         -- 別的 MOD 的配方腳本可能缺欄位：讀不到就不寫。配方蓋的是原版物件，防殭屍沙盒不管它，一律用 Health 那句
         local okH, hp = pcall(Recipes.health, W.playerNum, r)
         if okH and hp then y = para(v, ops, getText("IGUI_MBLD_Detail_Health", tostring(math.floor(hp))), 0, y, dw, c.textMuted) end
+        -- 容量照圖塊屬性、不套倍率（配方蓋的是原版物件，Place.fitContainers 不管）；成品不一定是這些圖時 Recipes.sprites 回 nil
+        local okS, sprs = pcall(Recipes.sprites, r)
+        local cap = okS and sprs and capacityText(sprs, true, getSpecificPlayer(W.playerNum))
+        if cap then y = para(v, ops, cap, 0, y, dw, c.textMuted, math.huge) end
     end
     if not need.learned then y = warnLines(v, ops, getText("IGUI_MBLD_Recipe_NotLearned"), y + 4, dw) end
     if need.dark then y = warnLines(v, ops, getText("IGUI_MBLD_Recipe_TooDark"), y + 4, dw) end
@@ -2098,6 +2201,8 @@ local function prepareDetail(v)
     local e = not r and name and Entry.resolve(name) or nil
     local short
     local h = v.detailBox.height -- 面板高＝內容高（至少可視高）：捲動容器照子元件下緣量捲動範圍
+    if name ~= v.focusName then v.fullOn = false end -- 換一項時大圖回到空的（W.toggleFull）
+    v.fullShown = false -- detailFull 找得到放了東西時的疊圖才設 true
     -- 「整套」：選著的是牆類而且湊得到兩項才能按，表的排法不同時寫「同一組」（W.setOf）；選著滑門、全高窗時是
     -- 「找可用的框」（W.framesOf）。窄版只有圖示，字在提示框。
     -- 換了項目、設定、目錄（catAt：整理狀態變了、進度重整）或看得到的配方（recipeSig）才重算：同一組那條要排整個
@@ -2168,10 +2273,22 @@ local function prepareDetail(v)
         end
     end
     local showFaq = not r and not e and not name and v.mode ~= "narrow"
+    local moved = false
     if v.faqBtn and v.faqBtn:getIsVisible() ~= showFaq then
         v.faqBtn:setVisible(showFaq)
+        moved = true
+    end
+    local fb = v.fullBtn
+    if fb then
+        fb:setActive(v.fullOn == true)
+        if fb:getIsVisible() ~= v.fullShown then
+            fb:setVisible(v.fullShown)
+            moved = true
+        end
+    end
+    if moved then
         local F = v.UI.Focus
-        if F and F.invalidate then F.invalidate(v.win) end
+        if F and F.invalidate then F.invalidate(v.win) end -- 焦點正在被藏起來的那顆上時換到別處
     end
     v.detail:setHeight(h)
     -- 換了項目從頭看（拆除方式、材料在最前面）。選取有兩條路會變：方格點選（W.pump）與搜尋、篩選（applyItems
@@ -2429,6 +2546,8 @@ function W.drawDetail(panel)
                 panel:drawTextureScaledAspect(o.tex, o.x, o.y, o.w, o.h, 1, 1, 1, 1)
             elseif t == "layer" then
                 W.drawLayered(panel, o.base, o.tex, o.x, o.y, o.w, o.h, 1)
+            elseif t == "full" then
+                W.drawFull(panel, o.base, o.over, o.x, o.y, o.w, o.h)
             elseif t == "iso" then -- 示範房（RoofPanel.sample：已照遠到近排好、原尺寸像素），縮放 o.s 倍
                 local d, sc = o.demo, o.s
                 for k = 1, #d do
@@ -3191,6 +3310,14 @@ function W.openFaqGuide()
     return false
 end
 
+-- 詳情大圖換成放了東西時的樣子，再按一次換回空的（使用者 2026-12-05 選：預設空的、要點才看）；換一項時回到空的（prepareDetail）
+function W.toggleFull()
+    local v = W.v
+    if not v then return end
+    v.fullOn = not v.fullOn
+    v.detailDirty = true
+end
+
 -- 常見問題小視窗：非模態 Dialog，四題短答用 "\n" 分段，確認後開指南
 function W.openFaq()
     local UI = W.ui({ "dialog" })
@@ -3865,8 +3992,9 @@ function W.create(UI)
     v.clearBtn = button(v, getText("IGUI_MBLD_ClearSearch"), nil, function() MinidoracatBuilder.Window.clearSearch() end)
     v.clearBtn:setVisible(false)
     -- 詳情放在捲動容器裡（使用者 2026-10-30 選：預設大小畫不下燈的說明時捲動看）：面板高＝內容高（prepareDetail 設），
-    -- 容器照子元件下緣量捲動範圍、裁掉可視區外（框架 ScrollPanel §3.18）。裡面沒有焦點目標，框架把容器本身當
-    -- kind="scroll" 目標（方向鍵、PgUp／PgDn 捲）
+    -- 容器照子元件下緣量捲動範圍、裁掉可視區外（框架 ScrollPanel §3.18）。裡面沒有焦點目標時，框架把容器本身當
+    -- kind="scroll" 目標（方向鍵、PgUp／PgDn 捲）；有常見問題或「放了東西時」鈕時焦點落在鈕上，方向鍵不逐行捲，
+    -- PgUp／PgDn 與手把右搖桿照常（Focus.lua:1415-1437）
     v.detailBox = UI.ScrollPanel.new({ x = 0, y = 0, width = 100, height = 100, theme = theme })
     win:addChild(v.detailBox)
     local detail = ISPanel:new(0, 0, 100, 100)
@@ -3881,6 +4009,12 @@ function W.create(UI)
     v.faqW = v.faqBtn.width
     v.faqBtn:setVisible(false)
     detail:addChild(v.faqBtn)
+    -- 「放了東西時」（W.toggleFull）：詳情大圖右下角，chip 畫得出開著的狀態；找得到疊圖才出現（detailFull 排位置）
+    v.fullBtn = UI.Button.new({ x = 0, y = 0, title = getText("IGUI_MBLD_Detail_Full"), style = "chip", theme = theme,
+        tooltip = getText("IGUI_MBLD_Detail_Full_Tip"), onClick = function() MinidoracatBuilder.Window.toggleFull() end })
+    v.fullBtn:fitWidth()
+    v.fullBtn:setVisible(false)
+    detail:addChild(v.fullBtn)
     -- 「整套」（W.openSet）：寬、中版在最愛、建造上面一列，窄版是最愛左邊的圖示鈕；標題、提示、能不能按照選著的項目
     -- （prepareDetail）。給了寬度，setTitle 不會照標題重算寬度
     v.setBtn = UI.Button.new({ x = 0, y = 0, width = 100, title = getText("IGUI_MBLD_Set"), icon = "layers", theme = theme,

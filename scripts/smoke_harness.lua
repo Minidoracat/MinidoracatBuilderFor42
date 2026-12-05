@@ -146,12 +146,21 @@ local function javaList(items)
         _raw = items,
     }
 end
+-- 容器放了東西時的疊圖（ContainerOverlays V1 的反查表 getUnderlyingSpriteNames）：疊圖名稱 → 容器圖名稱清單，情境自己填。
+-- 全域：主函式的 local 已經到 200 個上限
+HARNESS_OVERLAYS = {}
+function getContainerOverlays()
+    return { getUnderlyingSpriteNames = function(_, n)
+        local l = HARNESS_OVERLAYS[n]
+        return l and javaList(l) or nil
+    end }
+end
 
 -- 列舉值：每個名稱一張唯一的表（引擎是 Java enum，比較用 ==）
 local function enum()
     return setmetatable({}, { __index = function(t, k) local v = { name = k }; rawset(t, k, v); return v end })
 end
-IsoObjectType, IsoFlagType = enum(), enum()
+IsoObjectType, IsoFlagType, CharacterTrait = enum(), enum(), enum()
 local T, F = IsoObjectType, IsoFlagType
 
 -- 假 sprite：flags＝IsoFlagType 名稱清單，keys＝字串屬性
@@ -1065,6 +1074,34 @@ do -- namedMap 的順序每次開遊戲都不同：反過來整理一次，每�
     Catalog.start()
     for _ = 1, 50 do fire("OnTickEvenPaused") end
     check(Catalog.state == "ready" and snap() == before, "整理順序反過來：每項的種類與代表都一樣")
+end
+do -- 2026-12-05：容器放了東西時的疊圖（Index.full）整理時反查；一張容器圖有好幾張疊圖取 tileset、編號最小的（原版是「很多物品」
+    -- 那張）；沒有貼圖的疊圖不算；疊圖本身不列成項目；整理順序反過來也挑同一張
+    local crate = sprite("dcb_crate_01_0", 9001, { flags = { "container" }, keys = { container = "crate", IsMoveAble = "" } })
+    local o1, o2 = sprite("dcb_over_01_5", 9002), sprite("dcb_over_01_12", 9003)
+    local o3, o4 = sprite("dcb_aover_01_40", 9004), sprite("dcb_over_01_3", 9005, { noTex = true })
+    local o5, o6 = sprite("dcb_tie_01_07", 9006), sprite("dcb_tie_01_7", 9007) -- 同組同號：照全名
+    HARNESS_OVERLAYS = { dcb_over_01_5 = { "dcb_crate_01_0", "dcb_shelf_01_0" }, dcb_over_01_12 = { "dcb_crate_01_0" },
+        dcb_aover_01_40 = { "dcb_shelf_01_0" }, dcb_over_01_3 = { "dcb_crate_01_0" },
+        dcb_tie_01_07 = { "dcb_box_01_0" }, dcb_tie_01_7 = { "dcb_box_01_0" } }
+    local function run(l)
+        world(l)
+        Catalog.state = "idle"
+        Catalog.start()
+        for _ = 1, 50 do fire("OnTickEvenPaused") end
+        local n = 0
+        for _, sets in pairs(Index.bucket) do for _, arr in pairs(sets) do n = n + arr.n end end
+        return Catalog.state == "ready" and n == 1, Index.full.dcb_crate_01_0, Index.full.dcb_shelf_01_0, Index.full.dcb_over_01_5,
+            Index.full.dcb_box_01_0
+    end
+    local ok1, c1, s1, x1, b1 = run({ crate, o1, o2, o3, o4, o5, o6 })
+    local ok2, c2, s2, _, b2 = run({ o6, o5, o4, o3, o2, o1, crate })
+    HARNESS_OVERLAYS = {}
+    world(list) -- 情境六接著用這份
+    check(ok1 and ok2 and c1 == "dcb_over_01_5" and s1 == "dcb_aover_01_40" and x1 == nil and c2 == c1 and s2 == s1
+        and b1 == "dcb_tie_01_07" and b2 == b1,
+        "放了東西時的疊圖：同一張容器圖取 tileset、編號最小的（✗ 字串比 12 < 5、✗ 沒貼圖的 3 號），同號照全名，疊圖不列成項目，順序反過來一樣（"
+            .. tostring(c1) .. " " .. tostring(s1) .. " " .. tostring(b1) .. " / " .. tostring(c2) .. " " .. tostring(s2) .. " " .. tostring(b2) .. "）")
 end
 
 print("情境六：時間預算、每 tick 上限、時鐘往回調")
@@ -30325,9 +30362,9 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         local shown = pick("roofs_01_3")
         local iso, nShape = false, #(v.roofShapes or {})
         for _, o in ipairs(v.ops or {}) do if o.t == "iso" and o.demo and #o.demo > 0 then iso = true end end
-        -- 1130 roofui：形狀只在屋頂助手面板選，詳情只畫示範房（✗ 詳情裡再一排形狀鈕）
+        -- 1130 roofui：形狀只在屋頂助手面板選，詳情只畫示範房（✗ 詳情裡再一排形狀鈕；「放了東西時」那顆 chip 不算）
         local chips = 0
-        for _, c in ipairs(v.detail.children) do if c.style == "chip" then chips = chips + 1 end end
+        for _, c in ipairs(v.detail.children) do if c.style == "chip" and c ~= v.fullBtn then chips = chips + 1 end end
         local noRow = nShape >= 1 and v.roofBtns == nil and chips == 0 and not opText("IGUI_MBLD_Roof_NoSet")
         -- 認得出整套：屋頂助手是主鈕，建造退成一般鈕、寫「建造（逐片）」，寬度照排版給的（✗ setTitle 撐寬）
         local roofMain = v.roofBtn.style == "primary" and v.buildBtn.style == "normal"
@@ -30621,6 +30658,134 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
             check(okU3 and bdFill.wideS == true and bdFill.wideF == false and bdFill.narrowF == false,
                 "詳情：裝了 Basement Building 時挖的寫 DIG_BD 那句，回填（寬版、窄版）不寫（" .. tostring(errU3) .. " "
                 .. tostring(bdFill.wideS) .. " " .. tostring(bdFill.wideF) .. " " .. tostring(bdFill.narrowF) .. "）")
+        end
+        -- 2026-12-05 Discord 許願：詳情大圖「放了東西時」切換鈕（Index.full、W.drawFull；使用者選預設空的、要點才看）與蓋好後的容量
+        -- （Place.capacitiesOf；有整齊、雜亂特質時括號補你打開時的數字，使用者選兩個都寫）
+        do
+            local FI, Pl = B.Index, B.Place
+            local function box(name, id, keys) return sprite(name, id, { flags = { "container" }, keys = keys }) end
+            local shelf = box("dcb_shelf_01_0", 9960, { container = "shelves", ContainerCapacity = "50", IsMoveAble = "" })
+            local stove = box("dcb_stove_01_0", 9961, { container = "stove", IsMoveAble = "" })
+            local crate = box("dcb_crate_01_0", 9962, { container = "crate", ContainerCapacity = "30", IsMoveAble = "" })
+            local fr1 = box("dcb_fridge_01_0", 9963, { container = "fridge", Freezer = "", FreezerCapacity = "20" })
+            local fr2 = box("dcb_fridge_01_1", 9964, { container = "fridge", Freezer = "", FreezerCapacity = "20" })
+            local mixA = box("dcb_mix_01_0", 9965, { container = "shelves", ContainerCapacity = "30" })
+            local mixB = box("dcb_mix_01_1", 9966, { container = "shelves", ContainerCapacity = "20" })
+            local logs0, logs1 = sprite("dcb_camp_01_24", 9967), box("dcb_camp_01_25", 9968, { container = "logs", ContainerCapacity = "20" })
+            local bush = box("dcb_bush_01_0", 9969, { container = "fruitbusha" })
+            local fzOnly = sprite("dcb_freezer_01_0", 9970, { keys = { Freezer = "" } })
+            local big = box("dcb_big_01_0", 9971, { container = "crate", ContainerCapacity = "80" })
+            local cl = {}
+            for i, s in ipairs(wl) do cl[i] = s end
+            for _, s in ipairs({ shelf, stove, crate }) do cl[#cl + 1] = s end
+            world(cl)
+            local realText, realMult, realTexF, realFull, realV = getText, sb.ContainerCapacityMultiplier, getTexture, FI.full, W.v
+            getText = function(k, ...)
+                if k == "IGUI_MBLD_ListSep" then return "、" end
+                local a = { ... }
+                for i = 1, #a do a[i] = tostring(a[i]) end
+                return #a > 0 and k .. "|" .. table.concat(a, ",") or k
+            end
+            local function hasT(t) return { hasTrait = function(_, x) return x == t end } end
+            local ORG, DIS = hasT(CharacterTrait.ORGANIZED), hasT(CharacterTrait.DISORGANIZED)
+            local CT = function(...) return W.capacityText(...) end
+            local okC, r = pcall(function()
+                local o = {}
+                sb.ContainerCapacityMultiplier = 1.15
+                o.mult = CT({ shelf }, false) == "IGUI_MBLD_Detail_Capacity|58" and CT({ shelf }, true) == "IGUI_MBLD_Detail_Capacity|50"
+                sb.ContainerCapacityMultiplier = 3
+                o.cap100 = CT({ big }, false) == "IGUI_MBLD_Detail_Capacity|100" and Pl.capOf(80, 300) == 100
+                sb.ContainerCapacityMultiplier = nil
+                o.each = CT({ fr1, fr2 }, false)
+                o.diff = CT({ mixA, mixB }, false)
+                o.oneCell = CT({ logs0, logs1 }, false)
+                o.none = CT({ bush }, false) == nil and CT({ logs0 }, false) == nil and Pl.capacitiesOf(bush) == nil
+                o.fz = CT({ fzOnly }, false)
+                o.org, o.dis = CT({ shelf }, false, ORG), CT({ fr1, fr2 }, false, DIS)
+                o.plain = CT({ shelf }, false, hasT(CharacterTrait.FAST_LEARNER))
+                -- 你打開時的數字照 Java 的 float 乘：整齊是 max(容量 × 1.3F, 容量＋1)，雜亂是 max(容量 × 0.7F, 1)，取整
+                local bad = {}
+                for c = 1, 100 do
+                    local s = box("dcb_cap_01_" .. c, 9972, { container = "crate", ContainerCapacity = tostring(c) })
+                    local up = tonumber(CT({ s }, true, ORG):match("(%d+)$"))
+                    local down = tonumber(CT({ s }, true, DIS):match("(%d+)$"))
+                    local wantUp = c == 90 and 116 or math.max(c * 13 // 10, c + 1)
+                    if up ~= wantUp or down ~= math.max(c * 7 // 10, 1) then bad[#bad + 1] = c .. ":" .. tostring(up) .. "/" .. tostring(down) end
+                end
+                o.opened = table.concat(bad, " ")
+                return o
+            end)
+            getText = realText
+            sb.ContainerCapacityMultiplier = realMult
+            check(okC and r.mult and r.cap100 and r.none, "容量：照沙盒倍率四捨五入（50 × 1.15＝58）、配方不套倍率、最多 100；水果叢、玉米、"
+                .. "沒有容器的不寫 " .. tostring(okC and "" or r))
+            check(okC and r.each == "IGUI_MBLD_Detail_CapacityEach|fridge 50、freezer 20,2" and r.diff == "IGUI_MBLD_Detail_Capacity|30、20"
+                and r.oneCell == "IGUI_MBLD_Detail_Capacity|20" and r.fz == "IGUI_MBLD_Detail_Capacity|15",
+                "容量：每格一樣寫「每格容量 · 格數」、一格兩個容器寫名稱；各格不一樣照順序列；原點那格沒有容器照算別格；只有冷凍的照 15（"
+                    .. tostring(okC and r.each) .. " / " .. tostring(okC and r.diff) .. " / " .. tostring(okC and r.oneCell) .. "）")
+            check(okC and r.org == "IGUI_MBLD_Detail_Capacity|IGUI_MBLD_Detail_CapacityOpen|50,65"
+                and r.dis == "IGUI_MBLD_Detail_CapacityEach|IGUI_MBLD_Detail_CapacityOpen|fridge 50、freezer 20,fridge 35、freezer 14,2"
+                and r.plain == "IGUI_MBLD_Detail_Capacity|50" and r.opened == "",
+                "容量：整齊、雜亂括號補你打開時的數字（50 → 65、35）；別的特質不補；1–100 都照 float 算（90 整齊是 116）" ..
+                    tostring(okC and r.opened))
+            -- 詳情大圖：預設畫空的、右下角有切換鈕；按了畫「放了東西時」（兩張圖同一個縮放）；再按回空的；換一項回到空的；
+            -- 爐子不畫（引擎不換它的疊圖）；疊圖沒有貼圖的不出鈕；窄版沒有大圖
+            local function fake(n, ox, oy, w, h)
+                local function c(x) return function() return x end end
+                return { n = n, getOffsetX = c(ox), getOffsetY = c(oy), getWidth = c(w), getHeight = c(h), getWidthOrig = c(128),
+                    getHeightOrig = c(256), splitIcon = function(t) return t end }
+            end
+            local tx = { dcb_shelf_01_0 = fake("s", 10, 100, 100, 150), dcb_shelf_over_0 = fake("so", 20, 90, 60, 50),
+                dcb_stove_01_0 = fake("st", 0, 0, 64, 64), dcb_stove_over_0 = fake("sto", 0, 0, 64, 64), dcb_crate_01_0 = fake("c", 0, 0, 64, 64),
+                floors_dt_01_0 = fake("f", 0, 0, 64, 32) }
+            getTexture = function(n) return tx[n] end
+            -- 地板：MOD 的疊圖表把沒有容器的圖登記成容器圖時，引擎不疊（要 getContainer()），不出鈕（審查 1205 oracle 第 7 項）
+            FI.full = { dcb_shelf_01_0 = "dcb_shelf_over_0", dcb_stove_01_0 = "dcb_stove_over_0", dcb_crate_01_0 = "dcb_gone_0",
+                floors_dt_01_0 = "dcb_shelf_over_0" }
+            v.tex, v.texBase, v.texN = {}, {}, 0
+            W.v = v
+            local okD, d = pcall(function()
+                local o = {}
+                local function opOf(t) for i = 1, v.ops.n do if v.ops[i].t == t then return v.ops[i] end end end
+                local b = v.fullBtn
+                local text = detail("dcb_shelf_01_0")
+                local bx = opOf("box")
+                o.start = b.visible == true and not b.active and opOf("tex") ~= nil and opOf("full") == nil
+                    and b.x + b.width == bx.w - 6 and b.y + b.height == bx.h - 6 and text:find("IGUI_MBLD_Detail_Capacity", 1, true) ~= nil
+                W.toggleFull()
+                pick("dcb_shelf_01_0")
+                local f = opOf("full")
+                o.on = f ~= nil and f.base == tx.dcb_shelf_01_0 and f.over == tx.dcb_shelf_over_0 and opOf("tex") == nil and b.active == true
+                local calls = {}
+                W.drawFull({ drawTextureScaledUniform = function(_, t, x, y, s) calls[#calls + 1] = { t, x, y, s } end },
+                    tx.dcb_shelf_01_0, tx.dcb_shelf_over_0, 0, 0, 200, 160)
+                -- 聯集 x 10–110、y 90–250（100 × 160）：縮放 1、置中在 200 寬的框裡
+                o.draw = #calls == 2 and calls[1][1] == tx.dcb_shelf_01_0 and calls[2][1] == tx.dcb_shelf_over_0
+                    and calls[1][2] == 40 and calls[1][3] == -90 and calls[1][4] == 1 and calls[2][2] == 40 and calls[2][3] == -90
+                W.toggleFull()
+                pick("dcb_shelf_01_0")
+                o.back = opOf("full") == nil and opOf("tex") ~= nil and b.active == false
+                W.toggleFull()
+                pick("dcb_crate_01_0")
+                o.switch = v.fullOn == false and b.visible == false and opOf("full") == nil
+                pick("dcb_stove_01_0")
+                o.stove = b.visible == false and opOf("full") == nil
+                pick("floors_dt_01_0")
+                o.nobox = b.visible == false and opOf("full") == nil
+                place(380, 400)
+                pick("dcb_shelf_01_0")
+                o.narrow = v.mode == "narrow" and b.visible == false
+                place(1100, 700)
+                return o
+            end)
+            getTexture, FI.full, W.v = realTexF, realFull, realV
+            v.tex, v.texBase, v.texN = {}, {}, 0
+            world(wl)
+            check(okD and d.start and d.on and d.back and d.draw,
+                "詳情大圖：預設畫空的、切換鈕在大圖右下角；按了兩張圖同一個縮放置中畫（✗ 各自縮放對不上）、鈕是開著的；再按回空的；"
+                    .. "詳情寫容量 " .. tostring(okD and "" or d))
+            check(okD and d.switch and d.stove and d.nobox and d.narrow,
+                "詳情大圖：換一項回到空的；疊圖沒貼圖、爐子（引擎不換它的疊圖）、沒有容器的、窄版都沒有切換鈕")
         end
         -- 找可用的框（使用者 2026-11-23 選；Workshop fairytale：橫條在牆面疊圖裡難找）：選著滑門或全高窗時整套鈕換成
         -- 「找可用的框」，清單只列牆面疊圖、門框兩個種類裡形狀合的框；條件鈕 ✕ 回原本的清單並選回那扇門

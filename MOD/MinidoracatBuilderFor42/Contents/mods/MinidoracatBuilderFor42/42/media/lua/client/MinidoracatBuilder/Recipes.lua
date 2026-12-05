@@ -350,6 +350,32 @@ function Recipes.health(playerNum, r)
         + r.recipe:getHighestRelevantSkillLevel(getSpecificPlayer(playerNum)) * sc:getSkillBaseHealth()
 end
 
+-- 蓋好後每一格的圖（第一個有的朝向，同 Recipes.size），詳情算容量用。成品不一定是這些圖時回 nil：OnCreate 不在上表
+-- （例：堆肥箱建成 IsoCompost，容量另算）
+function Recipes.sprites(r)
+    local sc = r.info and r.info:getScript()
+    if not sc then return nil end
+    local onCreate = sc:getOnCreate()
+    if onCreate and not KEEPS_THUMPABLE[onCreate] then return nil end
+    for f = 0, 3 do
+        local face = r.info:getFace(f)
+        if face then
+            local out = {}
+            for z = 0, face:getzLayers() - 1 do
+                for x = 0, face:getWidth() - 1 do
+                    for y = 0, face:getHeight() - 1 do
+                        local t = face:getTileInfo(x, y, z)
+                        local spr = t and not t:isEmpty() and Entry.sprite(t:getSpriteName())
+                        if spr then out[#out + 1] = spr end
+                    end
+                end
+            end
+            return out
+        end
+    end
+    return nil
+end
+
 -- ===== 建造：開原版的游標 =====
 
 local live = {} -- { { pn, cursor, L, player, sq, at }, … }：游標還在，或放完動作還在跑，或拖的一排還沒蓋完

@@ -44,6 +44,9 @@ local function scanSprite(spr, named)
     if id < 0 or id == NO_TILE_ID then return end
     local name, p = spr:getName(), spr:getProperties()
     if name == job.seal then return end -- 封頂只由補封頂放（Entry.SEAL）
+    -- 容器放了東西時的疊圖（ContainerOverlays V1 的反查表，詳情大圖用）：疊圖本身分不出種類，要在分類之前查
+    local under = job.co:getUnderlyingSpriteNames(name)
+    if under then Index.addFull(under, name) end
     local kind = Rules.kindOf(name, p, spr:getType(), spr)
     if not kind then return end
     local key, raw
@@ -225,7 +228,8 @@ function Catalog.start()
         if s then keep[s] = true end
     end
     job = { stage = 1, list = list, named = named, i = 0, n = list:size(), j = 0, modNames = {},
-        t0 = now(), ticks = 0, busy = 0, maxMs = 0, keep = keep, seal = MinidoracatBuilder.Entry.SEAL }
+        t0 = now(), ticks = 0, busy = 0, maxMs = 0, keep = keep, seal = MinidoracatBuilder.Entry.SEAL,
+        co = getContainerOverlays() }
     Catalog.state = "running"
     -- 經模組表呼叫 step：E2E 量測可以換成包一層自訂事件的版本。動態掛的第一次執行排在 RoofShow 換上之後：先換回
     -- （掃描讀 sprite 的 grid，樓上的屋頂「真的屋頂」換著假 grid）

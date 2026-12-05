@@ -2481,6 +2481,33 @@ local function capBase(p, c, i)
     return nil
 end
 
+-- 沙盒容量倍率，取到百分之一：二進位存不準的倍率直接乘，會在 .5 邊界少一格（50×1.15、15×4.1；滑桿一格 0.1 也會碰到）
+local function capMult()
+    return math.floor((tonumber(Entry.settings().ContainerCapacityMultiplier) or 1) * 100 + 0.5)
+end
+
+-- 圖塊原值套倍率（m＝百分之一，capMult 取的），整數四捨五入；最多 100（ItemContainer.getCapacity 的上限）
+function Place.capOf(base, m)
+    return math.min(100, math.floor((base * m + 50) / 100))
+end
+
+-- 這張圖蓋好後的容器（詳情用）：照引擎建容器的算法（IsoObject.createContainersFromSpriteProperties，capBase 同一份），
+-- { { 容器種類, 容量 }, … }，沒有容器回 nil。raw＝不套倍率（建造配方蓋的是原版物件，fitContainers 不管）
+local NO_BOX = { fruitbusha = true, fruitbushb = true, fruitbushc = true, fruitbushd = true, fruitbushe = true, corn = true }
+function Place.capacitiesOf(spr, raw)
+    local p = spr:getProperties()
+    local ctype = p:get("container")
+    if ctype and NO_BOX[ctype] then return nil end
+    local m = raw and 100 or capMult()
+    local out
+    if p:has(F.container) then out = { { ctype, Place.capOf(tonumber(p:get("ContainerCapacity")) or 50, m) } } end
+    if p:has("Freezer") then
+        out = out or {}
+        out[#out + 1] = { "freezer", Place.capOf(tonumber(p:get("FreezerCapacity")) or 15, m) }
+    end
+    return out
+end
+
 function Place.fitContainers(obj)
     local n = obj:getContainerCount()
     if n == 0 then return end
@@ -2489,8 +2516,7 @@ function Place.fitContainers(obj)
     if not p then return end
     local md = obj:hasModData() and obj:getModData()
     if md and upgraded(md, n) then return end
-    -- 倍率照百分之一取整、再用整數算四捨五入：二進位存不準的倍率直接乘，會在 .5 邊界少一格（50×1.15、15×4.1；滑桿一格 0.1 也會碰到）
-    local m = math.floor((tonumber(Entry.settings().ContainerCapacityMultiplier) or 1) * 100 + 0.5)
+    local m = capMult()
     if m == 100 and not (md and md.builderCap) then return end -- 倍率 1 套下面同一條算式就是圖塊原值
     local mine = false
     for i = 0, n - 1 do
@@ -2498,7 +2524,7 @@ function Place.fitContainers(obj)
         local base = capBase(p, c, i)
         if base then
             mine = true
-            local want = math.min(100, math.floor((base * m + 50) / 100))
+            local want = Place.capOf(base, m)
             if c:getCapacity() ~= want then c:setCapacity(want) end
         end
     end

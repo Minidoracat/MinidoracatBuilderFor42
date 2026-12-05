@@ -22,8 +22,28 @@ function Index.reset()
     Index.nameKey, Index.nameItem = { n = 0 }, { n = 0 }
     Index.nameKind, Index.nameSet = { n = 0 }, { n = 0 }
     Index.setKey = { n = 0 }
+    Index.full = {}      -- 容器圖 → 放了東西時的疊圖（Index.addFull）；扁平的名稱對名稱，整場留著
 end
 Index.reset()
+
+-- 疊圖 over 是 under（Java ArrayList：ContainerOverlays.getUnderlyingSpriteNames）每一張容器圖放了東西時的樣子之一。
+-- 一張容器圖有好幾張疊圖（很多／很少、各房間）時取 tileset、編號最小的：原版 208 張容器圖都挑到「很多物品」那張，
+-- 整理順序不影響結果
+local function earlier(a, b)
+    local ta, na = a:match("^(.*)_(%d+)$")
+    local tb, nb = b:match("^(.*)_(%d+)$")
+    if ta and ta == tb and tonumber(na) ~= tonumber(nb) then return tonumber(na) < tonumber(nb) end
+    if (ta or a) ~= (tb or b) then return (ta or a) < (tb or b) end
+    return a < b -- 同組同號（_01 對 _1）或只有一邊有編號：照全名，結果才不看掃描順序
+end
+function Index.addFull(under, over)
+    local full = Index.full
+    for i = 0, under:size() - 1 do
+        local base = under:get(i)
+        local cur = full[base]
+        if not cur or earlier(over, cur) then full[base] = over end
+    end
+end
 
 -- 加一個項目。key＝群組鍵（Catalog.scanSprite 建）：同一件的各面共用一個鍵、只留一項，取編號最小的那張當代表，
 -- 整理順序不影響結果；共用名稱的不同物件各用自己的鍵；沒有 CustomName 時 nil。num＝圖塊編號，記在桶的 k（排序用，排完丟掉）。
