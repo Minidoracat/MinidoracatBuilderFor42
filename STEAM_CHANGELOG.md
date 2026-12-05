@@ -8,6 +8,7 @@
 [*] Planted trees are real trees: chop them down with an axe as in vanilla. Build Anything doesn't dismantle them or refund them.
 [*] A different floor placed on a liftable floor tile, rug or ceramic tile you built now replaces it in place: the wooden base you paid (1 plank, 1 nail) counts toward it; the old covering isn't refunded.
 [*] The cursor warns when a new floor would cover a liftable floor tile: the old tile isn't returned, so pick it up the vanilla way first to keep it.
+[*] Roof helper: a roof planned on the 2nd floor now shows its whole ghost while you stand on the ground floor, including the 45° ridge and shed rows one floor higher.
 [/list]
 
 [h3]✨ 新增[/h3]
@@ -30,4 +31,5 @@
 [*] 拆除一區維持不拆能撿起的地磚，仍列在「能搬的，用原版撿起」那一區
 [*] 影響範圍：更新前蓋在二樓以上的地磚可直接抵扣；更新前蓋在一樓以下的地磚不回溯，替換時仍照全價收
 [/list]
+[*] [b]屋頂助手把屋頂放到 2 樓後，站在 1 樓看不到地上的屋頂虛影[/b]：放開後要等蓋上去才看得到整片屋頂。現在藍圖整張都在你上面的樓層時會整張畫出來，連 45 度的屋脊、單斜往上接的那一層也看得到
 [/list]
