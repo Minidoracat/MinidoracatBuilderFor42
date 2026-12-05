@@ -22704,6 +22704,42 @@ end)()
     check(PG.lastDrawn == 1 and ghostAt["52,50,0"] and not ghostAt["50,50,1"],
         "對照：藍圖有片在玩家那層時，照舊只畫到玩家那層（上面不畫）")
 
+    -- 藍圖裡有 1 樓的牆、屋頂助手加了 2 樓的屋頂（2026-12-05 使用者選「只改屋頂」）：結束規劃後角色站在 1 樓，
+    -- 上面樓層的屋頂片與山牆照樣畫，牆、地板照舊不畫。屋頂助手每格補的天花板（Roof.FILL）只畫地框：
+    -- 畫整張圖時蓋住斜片，虛影看起來是一塊平的（同 RoofPanel 的拖曳預覽）
+    local R0 = B.Roof
+    B.Roof = R0 or { FILL = "ceilings_01_0" }
+    local FILL = B.Roof.FILL
+    for _, s in ipairs({ ghostly(sprite("pg_roofs_01_0", 3140, { type = T.WestRoofB, keys = { RoofGroup = "1" } })),
+        sp("walls_exterior_roofs_pg_0", 3141, { "WallW" }), sp(FILL, 3142, { "solidfloor" }) }) do
+        spriteMap[s.name] = s
+        spriteOrder[#spriteOrder + 1] = s
+    end
+    PM.clear()
+    PM.toggle(0)
+    PM.setLevel(0)
+    PM.addMany(0, { { id = "pm_wall_01_0", cells = { { 50, 50, 0, 0 } } } })
+    PM.setLevel(1)
+    check(PM.addMany(0, { { id = "pm_wall_01_0", cells = { { 50, 51, 1, 0 } } }, { id = "pm_floor_01_0", cells = { { 51, 51, 1, 0 } } },
+        { id = "pg_roofs_01_0", cells = { { 50, 52, 1, 0 } } }, { id = FILL, cells = { { 50, 52, 1, 0 }, { 52, 52, 1, 0 } } },
+        { id = "walls_exterior_roofs_pg_0", cells = { { 51, 52, 1, 0 } } } }) == 6 and PM.stopEdit() and PM.state() == "fixed",
+        "1 樓的牆加 2 樓的牆、地板、屋頂片、山牆、天花板，結束規劃")
+    ghostN, ghostAt = 0, {}
+    tint.tile, tint.floor = {}, {}
+    PG.draw()
+    check(PG.lastDrawn == 3 and ghostAt["50,50,0"] and ghostAt["50,52,1"] and ghostAt["51,52,1"]
+        and not ghostAt["50,51,1"] and not tint.floor["51,51,1"] and not tint.floor["52,52,1"],
+        "站在 1 樓：玩家那層照畫，2 樓只畫屋頂片與山牆（牆、地板、天花板不畫）")
+    PM.toggle(0)
+    PM.setLevel(1)
+    ghostN, ghostAt = 0, {}
+    tint.tile, tint.floor = {}, {}
+    PG.draw()
+    check(ghostAt["50,52,1"] and not ghostAt["52,52,1"] and rgba(tint.floor["52,52,1"], 0.75, 0.6, 1, 0.5)
+        and ghostAt["50,51,1"], "天花板片只畫地框、不畫圖（同格的屋頂片照畫）；同層的牆照畫")
+    PM.stopEdit()
+    B.Roof = R0
+
     -- F5a：擺放中畫整張的外框：照包圍盒（多格家具伸出去的格子也算）、跟著游標、轉向後寬深對調、放下就沒有
     PM.clear()
     local bed0 = ghostly(sprite("pm_bed_01_0", 3130, { keys = { IsMoveAble = "" } }))

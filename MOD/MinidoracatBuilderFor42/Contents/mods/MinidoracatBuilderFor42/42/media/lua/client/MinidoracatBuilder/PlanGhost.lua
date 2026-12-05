@@ -1,8 +1,9 @@
 -- 地上藍圖的虛影：每幀（OnPostRender）照 PlanMode 的藍圖畫半透明的圖塊與地框，不建世界物件。
 -- 畫法同 Queue／Cursor：IsoSprite:RenderGhostTileColor（引擎每幀清掉，要每幀重畫）。
 -- 一幀最多畫 DRAW_MAX 片：片照藍圖座標 10×10 分桶，從玩家（擺放時是滑鼠）那一桶一圈一圈往外取，近的先畫。
--- 樓層：規劃時正在規劃那層清楚、下面淡、上面不畫；在地上時畫玩家那層與下面（整張都在玩家上面時整張都畫，
--- 例：屋頂助手放在 2 樓、角色站在 1 樓，45 度屋脊、單斜往上接的那層也要看得到）；跟著游標時整張都畫。
+-- 樓層：規劃時正在規劃那層清楚、下面淡、上面不畫；在地上時畫玩家那層與下面，上面的樓層只畫屋頂片與山牆（藍圖裡有 1 樓的牆、
+-- 屋頂助手加了 2 樓的屋頂）；整張都在玩家上面時整張都畫（例：屋頂助手放在 2 樓、角色站在 1 樓，45 度屋脊、單斜往上接的
+-- 那層也要看得到）；跟著游標時整張都畫。屋頂助手每格補的天花板只畫地框。
 -- 片的狀態照 PlanCheck.state（done 不畫、缺料黃、被擋或少了紅並加警告記號；在等旁邊先蓋好的照能蓋的畫）；選到的片青色。
 -- 擺放時另畫整張的外框（片太多畫不完時也看得到範圍）
 require "MinidoracatBuilder/Entry"
@@ -72,6 +73,10 @@ local function computeParts(item, p)
         cells = set and set.garage and Entry.groupCells(set, p.w) or Entry.cells(spr)
     end
     local out = { kind = kind }
+    -- 屋頂助手每格補的天花板（Roof.FILL）蓋好後看不到：只畫地框（同 RoofPanel.preview），不然斜屋頂看起來是一塊平的。
+    -- 屋頂片與山牆（牆的圖名帶 roof，同建造視窗的「山牆與斜牆」）記 roof：結束規劃後在玩家上面的樓層照樣畫
+    out.bare = B.Roof ~= nil and id == B.Roof.FILL
+    out.roof = kind == "roof" or (kind == "wall" and id:lower():find("roof", 1, true) ~= nil)
     for i, c in ipairs(cells) do
         out[i] = { c[1], c[2], c[3] or 0, Entry.alternate(c[4], 0, 0), Entry.alternate(c[4], 1, 0) }
     end
@@ -88,6 +93,11 @@ local function partsOf(plan, p)
         G.parts[k] = v
     end
     return v
+end
+
+local function roofPart(plan, p)
+    local parts = partsOf(plan, p)
+    return parts and parts.roof
 end
 
 -- 配方片那一面整塊的寬、深（Recipes.span）：有圖的格不一定填滿整塊（computeParts），範圍要算整塊。
@@ -186,7 +196,7 @@ local function drawPiece(plan, p, x, y, z, col, a, floorSpr, warn, liftCache)
         local cx, cy, cz = x + c[1], y + c[2], z + c[3]
         local spr = (cx + cy) % 2 == 0 and c[4] or c[5]
         -- shortcut: 掛葉落葉樹的藍圖幽靈只畫葉圖（目錄、快選列與游標已疊畫樹幹），藍圖預覽不另查樹幹圖
-        if spr then spr:RenderGhostTileColor(cx, cy, cz, 0, lift, tr, tg, tb, a) end
+        if spr and not parts.bare then spr:RenderGhostTileColor(cx, cy, cz, 0, lift, tr, tg, tb, a) end
         floorSpr:RenderGhostTileColor(cx, cy, cz, r, g, b, whole and a * 0.6 or a)
     end
     if warn then mark(x, y, z) end
@@ -302,7 +312,7 @@ function PG.draw()
                         if drawn >= max then break end
                         local p = b[i]
                         local wz = p.z + oz
-                        if placing or wz <= vis then
+                        if placing or wz <= vis or (not editing and roofPart(plan, p)) then
                             local st, code = nil, nil
                             if C then st, code = C.state(p) end
                             if st ~= "done" then
