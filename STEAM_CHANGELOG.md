@@ -1,22 +1,33 @@
-[h1]Minidoracat Build Anything for B42 42.22.2-1.9.1[/h1]
+[h1]Minidoracat Build Anything for B42 42.22.2-1.10.0[/h1]
 [i]2026-12-05[/i]
 
 [b]English summary[/b]
 [list]
-[*] Full-glass shop windows (for example Walls commercial 02 #48–#55) now go straight on an empty wall edge with no window frame, and no longer stack on a frame. The details say No window frame needed.
-[*] The same rule applies to full-glass windows from other tile packs.
-[*] A wall, floor or roof above such a window on the next floor holds up, just like on a wall.
-[*] Windows already stacked on a frame stay as they are: smash the window, remove the frame, then place the window on the empty edge.
+[*] Plant trees: once the server turns on the Trees kind, pick any of the 11 vanilla trees on the Decor tab and plant it on outdoor grass or dirt on the ground floor.
+[*] Planting needs a digging tool and wood; bigger trees cost more, and chopping one down never gives back more wood than you paid.
+[*] Planted trees are real trees: chop them down with an axe as in vanilla. Build Anything doesn't dismantle them or refund them.
+[*] A different floor placed on a liftable floor tile, rug or ceramic tile you built now replaces it in place: the wooden base you paid (1 plank, 1 nail) counts toward it; the old covering isn't refunded.
+[*] The cursor warns when a new floor would cover a liftable floor tile: the old tile isn't returned, so pick it up the vanilla way first to keep it.
+[/list]
+
+[h3]✨ 新增[/h3]
+[list]
+[*] [b]種樹[/b]（#21）：服主打開「樹」種類後，能在「裝飾」頁籤選原版 11 種樹種在一樓戶外的草地或泥土上（有農作物的格子不能種）
+[list]
+[*] 落葉樹可選四季葉子，種下去後葉子固定在選的那一季，不隨季節變換
+[*] 每次種樹都要帶挖土工具與木料，樹越大收越多料，砍倒拿回來的木頭不會比付的多，材料倍率調低時也不會少收
+[*] 種下去的是真的樹，用斧頭照原版砍樹砍倒，自由建造不拆、不退料
+[*] 開著建造作弊時不能種樹；框選現成房子存成藍圖時不會把樹收進去
+[*] 已知限制：自由建造鋪的草地上不能種樹；葉子固定在選的那一季，不隨季節變換
+[/list]
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]商店的整面落地玻璃窗（例如 Walls commercial 02 #48–#55）被當成一般窗，要先蓋窗框，裝進窗框就疊在框上[/b]（#22）：這類窗本身就是一整面牆，現在直接放在空著的牆邊，不用窗框；那條邊已經有窗框、牆或窗時放不上，不會再疊。材料照窗框加窗收，詳情寫「不用窗框」
+[*] [b]自己蓋的能撿起地磚、地毯、磁磚在鋪上別款地板時沒有原地替換，被重收整份材料且沒有提示[/b]（#23）：現在能原地替換，只抵扣木底板那份（1 木板、1 釘子），材質費（床單、黏土瓦等）不退
 [list]
-[*] 其他圖塊包裡同一類的整面玻璃窗也照這個規則
-[*] 一樓放了這類窗，二樓同一條邊的牆、正上方的地板和屋頂撐得住，和有牆一樣；樓梯頂端的出口那條邊有這類窗時不能蓋樓梯，也和有牆一樣
-[*] 已經疊在窗框上的不會自動改：先用大鎚砸掉窗、拆掉窗框，再把窗直接放在空邊。舊藍圖裡同一條邊有窗框又有這類窗的，把窗框那片刪掉再照圖蓋
-[*] 已知限制：店面矮牆上半截的玻璃貼片也算這類窗，單獨放在空邊時底下沒有矮牆，看起來像浮在半空
-[*] 已知限制：那條邊已經有整面高的牆面疊圖時照樣放得上，兩張圖會疊在一起
+[*] 新地板會蓋到能撿起的地磚上時（含地圖原有的地磚），游標多一行提醒：舊地磚不會收回，想保留請先用原版撿起
+[*] 拆除一區維持不拆能撿起的地磚，仍列在「能搬的，用原版撿起」那一區
+[*] 影響範圍：更新前蓋在二樓以上的地磚可直接抵扣；更新前蓋在一樓以下的地磚不回溯，替換時仍照全價收
 [/list]
 [/list]
