@@ -1112,7 +1112,7 @@ Players who can change sandbox options can decide in game what every player can 
 [/list]
 [h3]Five pages[/h3]
 [list]
-[*] [b]Kinds[/b]: set each of the 26 kinds, such as floors, walls, posts, ramps and furniture, to Everyone, Admins only or Off. Wells and Hand Pumps, Water and Basements are off by default; the others are Everyone.
+[*] [b]Kinds[/b]: set each of the 27 kinds, such as floors, walls, posts, ramps and furniture, to Everyone, Admins only or Off. Wells and Hand Pumps, Water, Basements and Trees are off by default; the others are Everyone.
 [*] [b]Sources[/b]: set all tiles from a mod to Everyone, Admins only or Off.
 [*] [b]Tilesets[/b]: set each tileset to Everyone, Admins only or Off, and filter the list with the box at the top; tilesets you don't change follow Other tilesets (Everyone / Admins only) at the top.
 [*] [b]Per item[/b]: settings for a single tile, see Per item below.
