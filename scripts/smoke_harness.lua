@@ -46098,6 +46098,8 @@ print("情境：種樹（issue #21）：分類、種類開關")
     local dirtSq = tsq(525, 511, 0, { mkObj(dirtFloorS) })
     local softSq = tsq(526, 511, 0, { mkObj(grassFloorS), mkObj(grassObjS), mkObj(overlayObjS) })
     local rampSq = tsq(527, 511, 0, { mkObj(grassFloorS) }, { slope = true })
+    local cropS = sprite("vegetation_farming_01_1", 21031, { flags = { "canBeRemoved" } })
+    local cropSq = tsq(528, 511, 0, { mkObj(grassFloorS), mkObj(cropS) })
     local okIn, whyIn = pcheck(indoorSq)
     local okSand, whySand = pcheck(sandSq)
     local okClay, whyClay = pcheck(claySq)
@@ -46108,9 +46110,9 @@ print("情境：種樹（issue #21）：分類、種類開關")
         and not okClay and whyClay == "NOT_NATURAL" and not okStr and whyStr == "NOT_NATURAL"
         and not okBG and whyBG == "NOT_NATURAL" and not okBusy and whyBusy == "OCCUPIED"
         and not (pcheck(hasTreeSq)) and not (pcheck(bushSq)) and not (pcheck(cutBushSq))
-        and not (pcheck(furnSq)) and not (pcheck(ownPlantSq)) and not (pcheck(rampSq))
+        and not (pcheck(furnSq)) and not (pcheck(ownPlantSq)) and not (pcheck(rampSq)) and not (pcheck(cropSq))
         and pcheck(dirtSq) == true and pcheck(softSq) == true,
-        "種樹(7)：Place.check 室內 TREE_OUTDOOR、沙/黏土/街道/自建草地 NOT_NATURAL、有人 OCCUPIED、有樹/灌木/家具/自建植物/坡道拒；泥土/野生草/草地疊圖可")
+        "種樹(7)：Place.check 室內 TREE_OUTDOOR、沙/黏土/街道/自建草地 NOT_NATURAL、有人 OCCUPIED、有樹/灌木/家具/自建植物/坡道/農作物拒；泥土/野生草/草地疊圖可")
 
     -- 8. Place.build 與 Place.undo
     local targetSq = squares["513,512,0"]
@@ -46183,8 +46185,14 @@ print("情境：種樹（issue #21）：分類、種類開關")
     -- 10. Capture.tile：對樹記略過（碼 TREE），不加進藍圖
     local capJob = Capture.scan(513, 512, 513, 512, 0)
     Capture.tile(capJob.res, "e_americanholly_1_3", 513, 512, 0, 0)
-    check(capJob.res.n == 0 and capJob.res.skipZ[0] and capJob.res.skipZ[0].TREE == 1,
-        "種樹(10)：Capture.tile 對樹記略過 TREE，不加進藍圖")
+    local keepKT10 = sb.KindTree
+    sb.KindTree = false
+    local capOff = Capture.scan(513, 512, 513, 512, 0)
+    Capture.tile(capOff.res, "e_americanholly_1_3", 513, 512, 0, 0)
+    sb.KindTree = keepKT10
+    check(capJob.res.n == 0 and capJob.res.skipZ[0] and capJob.res.skipZ[0].TREE == 1
+        and capOff.res.n == 0 and capOff.res.skipZ[0] and capOff.res.skipZ[0].TREE == 1,
+        "種樹(10)：Capture.tile 對樹記略過 TREE，不加進藍圖；樹種類關著也記 TREE（不歸伺服器關掉的）")
 
     -- 11. 伺服器整條：料夠扣價格表與 log kind=tree；缺一根圓木 NO_MATERIAL 不變；KindTree 關 DISABLED
     local keepTag = ItemTag.DIG_PLOW

@@ -887,6 +887,17 @@ end
 
 -- ===== 快取：貼圖、截好的字、缺料 =====
 
+-- 掛葉樹的縮圖：本體與葉圖照同一張原畫布的比例與位置疊。drawTextureScaledAspect 照各自裁過的框置中
+-- （UIElement.java:412-428），兩層會錯開；Uniform 會加上各自的裁邊位移（:390-404）。快選列（Hotbar）也用這支
+function W.drawLayered(el, base, tex, x, y, w, h, a)
+    local ow, oh = tex:getWidthOrig(), tex:getHeightOrig()
+    if ow <= 0 or oh <= 0 then return end
+    local s = math.min(w / ow, h / oh)
+    local cx, cy = x + (w - ow * s) / 2, y + (h - oh * s) / 2
+    el:drawTextureScaledUniform(base, cx, cy, s, a, 1, 1, 1)
+    el:drawTextureScaledUniform(tex, cx, cy, s, a, 1, 1, 1)
+end
+
 local function texOf(v, name)
     local t = v.tex[name]
     if t == nil then
@@ -899,7 +910,7 @@ local function texOf(v, name)
         else
             local _, base = B.Rules.treeSize(name, nil)
             if base then
-                -- 掛葉落葉樹：樹幹與葉圖各自 splitIcon 會裁掉不同透明邊而錯位，保留原畫布疊畫
+                -- 掛葉落葉樹：本體與葉圖不 splitIcon，畫的時候照同一張原畫布疊（W.drawLayered）
                 tex = getTexture(name)
                 baseTex = getTexture(base)
             else
@@ -1673,8 +1684,11 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
         local sc = math.min(bw / demo.w, bh / demo.h)
         add(ops, { t = "iso", demo = demo, s = sc, x = 6 + (bw - demo.w * sc) / 2, y = 6 + (bh - demo.h * sc) / 2 })
     elseif tex then
-        if base then add(ops, { t = "tex", tex = base, x = 6, y = 6, w = dw - 12, h = boxH - 12 }) end
-        add(ops, { t = "tex", tex = tex, x = 6, y = 6, w = dw - 12, h = boxH - 12 })
+        if base then
+            add(ops, { t = "layer", base = base, tex = tex, x = 6, y = 6, w = dw - 12, h = boxH - 12 })
+        else
+            add(ops, { t = "tex", tex = tex, x = 6, y = 6, w = dw - 12, h = boxH - 12 })
+        end
     end
     local fw, fd, mask = footprint(e.spr, e.kind)
     local cell = math.max(6, math.floor(10 * s))
@@ -1917,8 +1931,11 @@ local function detailRow(v, ops, e, total, missing, tools)
     local thumb = dh - 8
     local tex, base = texOf(v, e.name)
     if tex then
-        if base then add(ops, { t = "tex", tex = base, x = 0, y = 4, w = thumb, h = thumb }) end
-        add(ops, { t = "tex", tex = tex, x = 0, y = 4, w = thumb, h = thumb })
+        if base then
+            add(ops, { t = "layer", base = base, tex = tex, x = 0, y = 4, w = thumb, h = thumb })
+        else
+            add(ops, { t = "tex", tex = tex, x = 0, y = 4, w = thumb, h = thumb })
+        end
     end
     local x = thumb + GAP
     local Text = v.UI.Text
@@ -2410,6 +2427,8 @@ function W.drawDetail(panel)
                 panel:drawTextRight(o.s, o.x, o.y, c.r, c.g, c.b, c.a or 1, o.f)
             elseif t == "tex" then
                 panel:drawTextureScaledAspect(o.tex, o.x, o.y, o.w, o.h, 1, 1, 1, 1)
+            elseif t == "layer" then
+                W.drawLayered(panel, o.base, o.tex, o.x, o.y, o.w, o.h, 1)
             elseif t == "iso" then -- 示範房（RoofPanel.sample：已照遠到近排好、原尺寸像素），縮放 o.s 倍
                 local d, sc = o.demo, o.s
                 for k = 1, #d do
@@ -2443,8 +2462,11 @@ function W.drawTile(v, el, name, x, y, w, h, state)
     -- 缺料的格子照樣能選、能按建造，不是停用：縮圖只淡一點、名稱用次要字色（原本 0.45 與
     -- textDisabled 量到 1.83:1、3.45:1）。缺料靠右上的警告圖示標（設計稿）
     local a = dim and 0.8 or 1
-    if base and tex then el:drawTextureScaledAspect(base, x + 4, y + 4, w - 8, v.iconH, a, 1, 1, 1) end
-    if tex then el:drawTextureScaledAspect(tex, x + 4, y + 4, w - 8, v.iconH, a, 1, 1, 1) end
+    if base and tex then
+        W.drawLayered(el, base, tex, x + 4, y + 4, w - 8, v.iconH, a)
+    elseif tex then
+        el:drawTextureScaledAspect(tex, x + 4, y + 4, w - 8, v.iconH, a, 1, 1, 1)
+    end
     -- 建造配方項目：縮圖左下角標「配方」（accent 底；左上留給手把的已選取勾、右上是缺料）
     if Recipes.byId[name] then
         local ac, on = c.accent, c.onAccent or c.text

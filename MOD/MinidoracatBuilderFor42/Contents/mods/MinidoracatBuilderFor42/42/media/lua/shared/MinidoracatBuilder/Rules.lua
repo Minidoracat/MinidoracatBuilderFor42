@@ -507,7 +507,8 @@ local function solidRug(kind, p, spr) -- spr 必填：漏傳時目錄和伺服�
     return kind == "floorOverlay" and p:has(solidfloor) and not (p:has(FloorOverlay) and spr:getSpriteGrid() == nil)
 end
 -- 原版可種的樹白名單：照樹種＋表＋編號認（NatureTrees.java:29-41,219-241、IsoTreeJumbo.java:12-57）。本體圖：一般表 0–3、
--- JUMBO 0–1、XL／XXL 0，落葉樹的 XL／XXL 另有 2–5（四季的整棵圖，引擎也當本體）；季節葉圖只有落葉樹有：一般表 8–23
+-- JUMBO 0–1、XL／XXL 0，落葉樹的 XL／XXL 另有 2–5（原版是掛在 0 號上的四季圖；引擎替它們登記了樹頂、樹幹、樹樁，
+-- IsoTreeJumbo.java:12-57，直接當本體放得出來）；季節葉圖只有落葉樹有：一般表 8–23
 -- （base＝num % 4）、JUMBO 4–11（base＝num % 2），一般葉圖 type＝MAX 且無 tree 屬性，改查 base 圖的 tree 屬性
 -- （同時確認 base 是 TYPE=tree，避免 e_newgrass_1_8 這類草圖誤認）。擋掉雪景、XL／XXL 樹頂樹幹燒焦、無貼圖 vegetation_trees_01，
 -- 以及不在原版 11 種裡的樹（別的 MOD 照同樣命名加的樹沒驗過）。回 1..8 整數大小, base 名稱（葉圖才有），不合回 nil

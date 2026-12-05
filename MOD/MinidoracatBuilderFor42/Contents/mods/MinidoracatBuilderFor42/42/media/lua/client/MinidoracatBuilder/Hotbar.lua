@@ -102,8 +102,9 @@ local function drawTile(_, el, name, x, y, w, h)
     local c = hb.colors
     local tex, base = texOf(name)
     local iconH = h - hb.fh - 10
-    if tex then
-        if base then el:drawTextureScaledAspect(base, x + 3, y + 3, w - 6, iconH, 1, 1, 1, 1) end
+    if base and tex then
+        B.Window.drawLayered(el, base, tex, x + 3, y + 3, w - 6, iconH, 1)
+    elseif tex then
         el:drawTextureScaledAspect(tex, x + 3, y + 3, w - 6, iconH, 1, 1, 1, 1)
     end
     local s = hb.label[name]

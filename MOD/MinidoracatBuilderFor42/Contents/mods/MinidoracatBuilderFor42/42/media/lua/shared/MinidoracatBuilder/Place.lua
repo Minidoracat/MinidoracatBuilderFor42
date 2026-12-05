@@ -841,6 +841,7 @@ local function treeOk(sq)
         return false, "NOT_NATURAL"
     end
     if not sq:getMovingObjects():isEmpty() then return false, "OCCUPIED" end
+    if hasCrop(sq) then return false end -- 農作物有 Lua 行為（原版農耕系統記著它），不壓在上面種
     if buildUtil.stairIsBlockingPlacement(sq, true, nil) then return false end
     local objects = sq:getObjects()
     for i = 0, objects:size() - 1 do

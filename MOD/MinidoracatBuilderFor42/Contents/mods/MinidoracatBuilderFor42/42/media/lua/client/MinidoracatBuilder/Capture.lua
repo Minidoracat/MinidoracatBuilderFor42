@@ -99,7 +99,9 @@ function Capture.tile(res, name, x, y, z, z0)
         return addTile(res, entry, name, x, y, z)
     end
     if recipeTile(res, name, x, y, z) then return end
-    local code, _, alt = Entry.why(name)
+    local code, arg, alt = Entry.why(name)
+    -- 樹種類關著（預設）時 why 回 DISABLED_KIND；打開了也不收進藍圖，照種類開著時一樣歸「樹、植物與農作物」
+    if code == "DISABLED_KIND" and arg == "tree" then code = "TREE" end
     -- 多格的其他格、樓梯的中片頂片：原點那一張自己會被讀到
     if code == "PART" or code == "STAIRS_SET" then return end
     local altEntry = alt and Entry.resolve(alt)
