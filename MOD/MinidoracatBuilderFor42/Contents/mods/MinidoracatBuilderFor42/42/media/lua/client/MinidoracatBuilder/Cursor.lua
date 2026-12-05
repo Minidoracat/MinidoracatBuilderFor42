@@ -970,6 +970,19 @@ function Cursor:swapText()
     return table.concat(lines, "\n")
 end
 
+-- 新地板會蓋到能撿起的地磚上（不論是不是本工具蓋的，只要這格地板是 FloorTile）：舊地磚不會收回，提醒先用原版撿起
+function Cursor:tileWarnText()
+    if not (self.entry and self.entry.kind == "floor") then return nil end
+    local Cost = B.Cost
+    for _, r in ipairs(self.res) do
+        local c = r.code == nil and r.cells and r.cells[1]
+        local fl = c and c.sq and c.sq:getFloor()
+        local fs = fl and fl.getSprite and fl:getSprite()
+        if fs and Cost.isFloorTile("floor", fs) then return getText("IGUI_MBLD_SwapTileWarn") end
+    end
+    return nil
+end
+
 -- 被擋的原因：一格時照那一格；拖一片時每個原因碼一行、寫幾格（Messages.reasons），缺料的合成一行寫整片還差多少
 function Cursor:reasons()
     local res, n, ok = self.res, #self.res, self.okN
@@ -1062,6 +1075,7 @@ function Cursor:texts()
         or self.overlap == 2 and getText("IGUI_MBLD_OnTopOn")
         or self.overlap and getText("IGUI_MBLD_OverlapOn") or nil -- 切換時看得出開著；關掉就不寫
     self.swap = self:swapText()
+    self.tileWarn = self:tileWarnText()
     -- 身上和地上不夠、要用旁邊箱子裡的：放之前說會拿哪些（伺服器照同一個順序扣）。建造作弊不扣，不寫
     local boxes = ok > 0 and self.work and not self.S.cheat and Materials.fromBoxes(self.S, self.work)
     self.fromBox = boxes and getText("IGUI_MBLD_From_BoxUse", Messages.items(boxes)) or nil
@@ -1142,6 +1156,7 @@ function Cursor:texts()
     add(self.batch, col.text)
     add(self.stack, col.text)
     add(self.swap, col.text)
+    add(self.tileWarn, col.warning)
     add(self.fromBox, col.text)
     add(self.label3, self.label3warn and col.warning or col.text)
     add(self.digSize, col.text)

@@ -578,6 +578,7 @@
   "IGUI_MBLD_SwapPay": "Coût du remplacement : %1",
   "IGUI_MBLD_SwapBack": "Matériaux en trop : de 1 à la totalité de chacun, au plus : %1",
   "IGUI_MBLD_SwapSame": "Mêmes matériaux, rien de plus à payer",
+  "IGUI_MBLD_SwapTileWarn": "L'ancien carreau de sol ne sera pas rendu ; ramassez-le comme d'habitude avant pour le garder",
   "IGUI_MBLD_StackLevel": "Niveau de pile : %1",
   "IGUI_MBLD_Warn_WINDOW_SHAPE": "La forme de cette fenêtre ne correspond pas au cadre ici : le mur restera visible derrière.",
   "IGUI_MBLD_Warn_RAMP_EXIT": "Ce bord est la sortie en haut d'une rampe. Construire ici bloque la montée.",

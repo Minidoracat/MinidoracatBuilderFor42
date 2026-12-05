@@ -578,6 +578,7 @@
   "IGUI_MBLD_SwapPay": "Koszt zamiany: %1",
   "IGUI_MBLD_SwapBack": "Nadmiar materiałów: od 1 do całości każdego, maks.: %1",
   "IGUI_MBLD_SwapSame": "Te same materiały, bez dopłaty",
+  "IGUI_MBLD_SwapTileWarn": "Stara płytka podłogowa nie wróci; podnieś ją jak zwykle najpierw, jeśli chcesz ją zachować",
   "IGUI_MBLD_StackLevel": "Poziom stosu: %1",
   "IGUI_MBLD_Warn_WINDOW_SHAPE": "Kształt tego okna nie pasuje do ramy w tym miejscu, więc za nim będzie widać ścianę.",
   "IGUI_MBLD_Warn_RAMP_EXIT": "Ta krawędź to wyjście na szczycie rampy. Budowa tutaj zablokuje drogę na górę.",

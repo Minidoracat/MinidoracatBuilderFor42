@@ -46336,6 +46336,372 @@ print("情境：種樹（issue #21）：分類、種類開關")
     sb.RequireSkill, sb.RecipeMaterials, sb.KindTree = keepSkill, keepRM, keepKT
     spriteMap, spriteOrder = keepMap, keepOrder
 end)()
+
+print("情境：能撿起的地磚原地替換與游標提示（issue #23）：一樓帳本、二樓 buildMaterials、不洗料、倍率、撿起放回、舊存檔、拆除一區、游標提示")
+;(function()
+    nowMs = nowMs + 180000
+    local Dismantle, Place, Floors = MinidoracatBuilder.Dismantle, MinidoracatBuilder.Place, MinidoracatBuilder.Floors
+    local Cursor, Area = MinidoracatBuilder.Cursor, MinidoracatBuilder.Area
+    local keepMap, keepOrder, keepMult = spriteMap, spriteOrder, sb.CostMultiplier
+    local realInst, realThumpNew, realIsS = instanceof, IsoThumpable.new, isServer
+    isServer = function() return true end
+    sb.CostMultiplier = nil
+    instanceof = function(o, cls) return type(o) == "table" and o.class == cls end
+    IsoThumpable.new = function(cell, sq, name, north, md)
+        local o = realThumpNew(cell, sq, name, north, md)
+        o.class = "IsoThumpable"
+        function o:getSprite() return self._spr or spriteMap[name] end
+        function o:getProperties() local s = self:getSprite(); return s and s:getProperties() end
+        function o:getTextureName() local s = self:getSprite(); return s and s:getName() end
+        function o:getType() local s = self:getSprite(); return s and s:getType() or T.normal end
+        function o:isDismantable() return self.set.setIsDismantable ~= false end
+        function o:hasBuildMaterials() return next(self.mats) ~= nil end
+        function o:getHealth() return self.set.setHealth or 200 end
+        function o:getMaxHealth() return self.set.setMaxHealth or 200 end
+        function o:isObjectNoContainerOrEmpty() return true end
+        function o:getSpriteGridObjectsIncludingSelf() return javaList({ self }) end
+        function o:isConnectedSpriteGridObject(x) return x == self end
+        function o:isBarricaded() return false end
+        return o
+    end
+    local function tsq(x, y, z, objs)
+        local sq = square(x, y, z)
+        sq.dropped = {}
+        local origHas = sq.has
+        local origRm = sq.transmitRemoveItemFromSquare
+        function sq:getFloor()
+            for _, ob in ipairs(self.objects) do
+                if (ob.isFloor and ob:isFloor())
+                    or (ob.getProperties and ob:getProperties() and ob:getProperties():has(F.solidfloor)) then
+                    return ob
+                end
+            end
+            return nil
+        end
+        function sq:hasFloor() return self:getFloor() ~= nil end
+        function sq:has(k)
+            if k == F.solidfloor then return self:getFloor() ~= nil end
+            return origHas(self, k)
+        end
+        function sq:transmitRemoveItemFromSquare(obj, safely)
+            fire("OnObjectAboutToBeRemoved", obj)
+            return origRm(self, obj, safely)
+        end
+        function sq:AddWorldInventoryItem(ft) self.dropped[ft] = (self.dropped[ft] or 0) + 1 end
+        for _, ob in ipairs(objs or {}) do
+            ob.sq = sq
+            sq.objects[#sq.objects + 1] = ob
+        end
+        return sq
+    end
+    local function mapFloorObj(spr)
+        local o = { class = "IsoObject", md = {} }
+        function o:getSprite() return spr end
+        function o:getProperties() return spr:getProperties() end
+        function o:getTextureName() return spr:getName() end
+        function o:getType() return spr:getType() end
+        function o:getModData() return self.md end
+        function o:hasModData() return next(self.md) ~= nil end
+        function o:getSquare() return self.sq end
+        function o:isFloor() return spr:getProperties():has(F.solidfloor) end
+        function o:getContainerCount() return 0 end
+        return o
+    end
+    local function show(t)
+        local list = {}
+        for k, v in pairs(t or {}) do list[#list + 1] = k .. "=" .. tostring(v) end
+        table.sort(list)
+        return table.concat(list, ",")
+    end
+    local mapleS = sprite("floors_interior_tilesandwood_01_42", 23001,
+        { flags = { "solidfloor" }, keys = { IsMoveAble = "", MoveType = "FloorTile", Material = "Wood" } })
+    local chestnutS = sprite("floors_interior_tilesandwood_01_46", 23002,
+        { flags = { "solidfloor" }, keys = { IsMoveAble = "", MoveType = "FloorTile", Material = "Wood" } })
+    local brickTileS = sprite("floors_interior_tilesandwood_01_10", 23003,
+        { flags = { "solidfloor" }, keys = { IsMoveAble = "", MoveType = "FloorTile", Material = "Brick" } })
+    local plainWoodS = sprite("floors_exterior_street_01_0", 23004, { flags = { "solidfloor" } })
+    local rockFloorS = sprite("blends_natural_01_48", 23005,
+        { flags = { "solidfloor" }, keys = { MaterialType = "Stone" } })
+    local subFloorS = sprite("carpentry_02_56", 23006,
+        { flags = { "solidfloor" }, keys = { CanScrap = "", Material = "Wood" } })
+    local grassS = sprite("blends_natural_01_64", 23007, { flags = { "solidfloor" }, keys = { FootstepMaterial = "Grass" } })
+    local wallS = sprite("walls_exterior_house_01_0", 23008, { flags = { "WallW", "collideW", "cutW" }, keys = { WallW = "" } })
+    world({ mapleS, chestnutS, brickTileS, plainWoodS, rockFloorS, subFloorS, grassS, wallS })
+
+    -- 1. Cost.isFloorTile 正反斷言
+    check(Cost.isFloorTile("floor", mapleS) == true
+        and Cost.isFloorTile("floor", plainWoodS) == false
+        and Cost.isFloorTile("furniture", mapleS) == false
+        and Cost.isFloorTile("floor", nil) == false,
+        "地磚替換(1)：Cost.isFloorTile 只對地板＋IsMoveAble＋MoveType=FloorTile 回 true")
+
+    -- 2. 一樓能撿起地磚 happy path：寫帳本＋builderTile、不可本工具拆、原地換 Chestnut／一般木地板／岩石地板
+    for x = 559, 577 do tsq(x, 561, 0) end
+    local nid = 23000
+    local function nextId() nid = nid + 1; return nid end
+    local function sbuild(p, e, at)
+        nowMs = nowMs + 6000
+        return build(p, nextId(), e, at)
+    end
+    local sq1 = tsq(560, 560, 0)
+    local P = player({ id = 2301, x = 560.5, y = 561.5 })
+    P.here = sq1
+    function P:getCurrentSquare() return self.here end
+    P.inv:add(item("Base.Hammer", { HAMMER = true }))
+    local trowel = item("Base.MasonsTrowel", { MASONS_TROWEL = true })
+    P.inv:add(trowel)
+    give(P, { ["Base.Plank"] = 2, ["Base.Nails"] = 2 })
+    local ok1, cmd1, args1 = sbuild(P, mapleS:getName(), { 560, 560, 0 })
+    local mapleObj = sq1:getFloor()
+    local ledger1 = mapleObj and Floors.get(mapleObj)
+    local findObj, findKind = Dismantle.find(sq1, mapleS:getName())
+    check(ok1 and mapleObj ~= nil and mapleObj:getModData().builderTile == true
+        and ledger1 ~= nil and ledger1.s == mapleS:getName() and show(ledger1.i) == "Base.Nails=1,Base.Plank=1"
+        and Cost.refund("floor", mapleS) == "pickup"
+        and Dismantle.kindOf(mapleObj) == nil and findObj == nil and findKind == nil,
+        "地磚替換(2a)：1F 蓋 Maple 記進 Floors 帳本(1+1)並設 builderTile；Cost.refund 仍為 pickup、Dismantle.kindOf/find 仍拒拆")
+
+    -- 1F Maple → Chestnut（預覽與伺服器一致，補材質費 1+1，木工經驗 10，帳本換 Chestnut）
+    give(P, { ["Base.Plank"] = 1, ["Base.Nails"] = 1 })
+    local prevC, _, infoPrevC = Check.item(P, chestnutS:getName(), 0, { 560, 560, 0 },
+        { preview = true, walk = true, summary = Materials.summary(P) })
+    local xpBefore = #xpLog
+    local ok2, cmd2, args2 = sbuild(P, chestnutS:getName(), { 560, 560, 0 })
+    local xpGain = 0
+    for i = xpBefore + 1, #xpLog do
+        if tostring(xpLog[i].perk):find("Woodwork", 1, true) then xpGain = xpGain + xpLog[i].n end
+    end
+    local chestObj = sq1:getFloor()
+    local ledger2 = chestObj and Floors.get(chestObj)
+    check(prevC == nil and infoPrevC.replace and infoPrevC.replace.obj == mapleObj
+        and show(infoPrevC.pay) == "Base.Nails=1,Base.Plank=1" and next(infoPrevC.back or {}) == nil
+        and ok2 and cmd2 == "placed" and args2.replaced == true
+        and P.inv:count("Base.Plank") == 0 and P.inv:count("Base.Nails") == 0
+        and xpGain == 10 and chestObj and chestObj:getSprite() == chestnutS
+        and ledger2 and ledger2.s == chestnutS:getName() and show(ledger2.i) == "Base.Nails=1,Base.Plank=1"
+        and next(sq1.dropped) == nil,
+        "地磚替換(2b)：1F Maple 原地換 Chestnut 預覽/伺服器均補 1+1、給木工 10 經驗、帳本換 Chestnut、不掉舊地磚")
+
+    -- 1F Chestnut → 一般不能搬的木地板（1+1）：pay={}, back={}, 0 經驗
+    local xpBeforeP = #xpLog
+    local prevP, _, infoPrevP = Check.item(P, plainWoodS:getName(), 0, { 560, 560, 0 },
+        { preview = true, walk = true, summary = Materials.summary(P) })
+    local ok3 = sbuild(P, plainWoodS:getName(), { 560, 560, 0 })
+    local xpGainP = 0
+    for i = xpBeforeP + 1, #xpLog do xpGainP = xpGainP + xpLog[i].n end
+    check(prevP == nil and infoPrevP.replace and next(infoPrevP.pay) == nil and next(infoPrevP.back) == nil
+        and ok3 and xpGainP == 0 and sq1:getFloor():getSprite() == plainWoodS,
+        "地磚替換(2c)：1F 地磚換一般木地板(1+1) 淨付 0、0 經驗")
+
+    -- 1F Maple → 岩石地板（Stone2=4）：pay={Stone2=4}, back={Plank=1,Nails=1}, 地上退 1+1
+    local sqR = tsq(561, 560, 0)
+    P.pos.x, P.pos.y, P.here = 561.5, 561.5, sqR
+    give(P, { ["Base.Plank"] = 2, ["Base.Nails"] = 2, ["Base.Stone2"] = 4 })
+    sbuild(P, mapleS:getName(), { 561, 560, 0 })
+    local prevR, _, infoPrevR = Check.item(P, rockFloorS:getName(), 0, { 561, 560, 0 },
+        { preview = true, walk = true, summary = Materials.summary(P) })
+    local okR = sbuild(P, rockFloorS:getName(), { 561, 560, 0 })
+    check(prevR == nil and show(infoPrevR.pay) == "Base.Stone2=4" and show(infoPrevR.back) == "Base.Nails=1,Base.Plank=1"
+        and okR and sqR.dropped["Base.Plank"] == 1 and sqR.dropped["Base.Nails"] == 1
+        and P.inv:count("Base.Stone2") == 0,
+        "地磚替換(2d)：1F Maple 換岩石地板淨付石塊 4、地上退木底板 1+1")
+
+    -- 3. 1F 磚材質磁磚換木地板：沒帶抹刀預覽與伺服器皆 NO_TOOL，帶抹刀過
+    local sqB = tsq(562, 560, 0)
+    P.pos.x, P.pos.y, P.here = 562.5, 561.5, sqB
+    give(P, { ["Base.Plank"] = 1, ["Base.Nails"] = 1, ["Base.ClayTile"] = 4 })
+    local okB1 = sbuild(P, brickTileS:getName(), { 562, 560, 0 })
+    P.inv:Remove(trowel)
+    local codeNoT, extraNoT = Check.item(P, plainWoodS:getName(), 0, { 562, 560, 0 },
+        { preview = true, walk = true, summary = Materials.summary(P) })
+    local okNoT, _, aNoT = sbuild(P, plainWoodS:getName(), { 562, 560, 0 })
+    P.inv:add(trowel)
+    local okHasT = sbuild(P, plainWoodS:getName(), { 562, 560, 0 })
+    check(okB1 and codeNoT == "NO_TOOL" and extraNoT.tools[1] == "MASONS_TROWEL"
+        and not okNoT and aNoT.code == "NO_TOOL" and okHasT,
+        "地磚替換(3)：1F 磚材質磁磚換一般木地板，沒抹刀雙端皆 NO_TOOL，帶抹刀才過")
+
+    -- 4. 2F 能撿起地磚（走 buildMaterials，不寫 Floors，沒有 builderTile 也能換）
+    tsq(563, 560, 0, { mapFloorObj(grassS) })
+    local sq2u = tsq(563, 560, 1)
+    tsq(564, 560, 1, { mapFloorObj(plainWoodS) })
+    P.pos.x, P.pos.y, P.here = 563.5, 561.5, sq2u
+    give(P, { ["Base.Plank"] = 3, ["Base.Nails"] = 3 })
+    local ok2f1 = sbuild(P, mapleS:getName(), { 563, 560, 1 })
+    local obj2f = sq2u:getFloor()
+    local tile2fBefore = obj2f and obj2f:getModData().builderTile
+    local mats2fBefore = obj2f and show(obj2f.mats)
+    local prev2f, _, info2f = Check.item(P, chestnutS:getName(), 0, { 563, 560, 1 },
+        { preview = true, walk = true, summary = Materials.summary(P) })
+    local ok2f2 = sbuild(P, chestnutS:getName(), { 563, 560, 1 })
+    check(ok2f1 and obj2f and tile2fBefore == nil and mats2fBefore == "Base.Nails=1,Base.Plank=1"
+        and prev2f == nil and info2f.replace and info2f.replace.estimated == false
+        and show(info2f.pay) == "Base.Nails=1,Base.Plank=1"
+        and ok2f2 and P.inv:count("Base.Plank") == 0 and P.inv:count("Base.Nails") == 0,
+        "地磚替換(4)：2F Maple 讀精確 buildMaterials（無 builderTile 也相容舊存檔），換 Chestnut 淨付 1+1")
+
+    -- 5. 作弊蓋的 1F/2F Maple 不洗料
+    local sqC1 = tsq(565, 560, 0)
+    local sqC2 = tsq(565, 560, 1)
+    tsq(566, 560, 1, { mapFloorObj(plainWoodS) })
+    local CP = player({ id = 2302, x = 565.5, y = 561.5, cheat = true })
+    local okC1 = sbuild(CP, mapleS:getName(), { 565, 560, 0 })
+    local okC2 = sbuild(CP, mapleS:getName(), { 565, 560, 1 })
+    local objC1, objC2 = sqC1:getFloor(), sqC2:getFloor()
+    local ledgerC1Empty = objC1 and Floors.get(objC1) and next(Floors.get(objC1).i) == nil
+    local matsC2Empty = objC2 and next(objC2.mats) == nil
+    P.pos.x, P.pos.y, P.here = 565.5, 561.5, sqC1
+    give(P, { ["Base.Stone2"] = 8 })
+    local prevC1, _, infoC1 = Check.item(P, rockFloorS:getName(), 0, { 565, 560, 0 })
+    local okC1R = sbuild(P, rockFloorS:getName(), { 565, 560, 0 })
+    P.here = sqC2
+    local okC2R = sbuild(P, rockFloorS:getName(), { 565, 560, 1 })
+    check(okC1 and ledgerC1Empty and okC2 and matsC2Empty
+        and prevC1 == nil and infoC1.replace and show(infoC1.pay) == "Base.Stone2=4" and next(infoC1.back) == nil
+        and okC1R and okC2R and next(sqC1.dropped) == nil and next(sqC2.dropped) == nil,
+        "地磚替換(5)：作弊蓋的 1F/2F Maple 記空表 {}，換成岩石地板時不洗木板與釘子")
+
+    -- 6. 倍率改動：倍率 1 蓋 1F Maple，切倍率 2 後換岩石地板仍只退記下的 1+1
+    local sqM = tsq(567, 560, 0)
+    P.pos.x, P.pos.y, P.here = 567.5, 561.5, sqM
+    give(P, { ["Base.Plank"] = 2, ["Base.Nails"] = 2 })
+    sbuild(P, mapleS:getName(), { 567, 560, 0 })
+    sb.CostMultiplier = 2
+    give(P, { ["Base.Stone2"] = 8 })
+    local okM = sbuild(P, rockFloorS:getName(), { 567, 560, 0 })
+    sb.CostMultiplier = nil
+    check(okM and sqM.dropped["Base.Plank"] == 1 and sqM.dropped["Base.Nails"] == 1 and P.inv:count("Base.Stone2") == 0,
+        "地磚替換(6)：倍率 1 蓋後切倍率 2 換岩石地板，仍只退當初記下的 1+1（不退 2+2）")
+
+    -- 7. 原版撿起變底板 carpentry_02_56 → 不可替換；放回 Maple → 可替換；換掉一次後帳本清空
+    local sqPk = tsq(568, 560, 0)
+    P.pos.x, P.pos.y, P.here = 568.5, 561.5, sqPk
+    give(P, { ["Base.Plank"] = 2, ["Base.Nails"] = 2 })
+    sbuild(P, mapleS:getName(), { 568, 560, 0 })
+    local pkObj = sqPk:getFloor()
+    pkObj._spr = subFloorS -- 模擬原版 PickUp 換成木底板（modData 留著）
+    local repPick = Dismantle.replaceable(sqPk, "floor", chestnutS)
+    local refPick = Place.refundOf(pkObj)
+    pkObj._spr = nil -- 模擬原版 PlaceBack 換回 Maple
+    local repBack = Dismantle.replaceable(sqPk, "floor", rockFloorS)
+    local refBack = Place.refundOf(pkObj)
+    give(P, { ["Base.Stone2"] = 4 })
+    local okPkR = sbuild(P, rockFloorS:getName(), { 568, 560, 0 })
+    local rockObj = sqPk:getFloor()
+    local ledgerAfter = Floors.get(rockObj)
+    check(repPick == nil and refPick == nil
+        and repBack == pkObj and refBack and refBack["Base.Plank"] == 1 and refBack["Base.Nails"] == 1
+        and okPkR and sqPk.dropped["Base.Plank"] == 1 and sqPk.dropped["Base.Nails"] == 1
+        and ledgerAfter and ledgerAfter.s == rockFloorS:getName() and show(ledgerAfter.i) == "Base.Stone2=4",
+        "地磚替換(7)：原版撿起變 carpentry_02_56 不能替換/退料；放回後恢復；替換一次後舊帳本清空")
+
+    -- 8. 舊存檔 1F Maple（無 builderTile、無帳本）預覽與伺服器一致收全價；偽造 builderTile 也只降級全價不卡死
+    local sqOld = tsq(569, 560, 0)
+    local oldMaple = IsoThumpable.new(getCell(), sqOld, mapleS:getName(), false, {})
+    oldMaple:setIsFloor(true)
+    oldMaple:setIsDismantable(false)
+    oldMaple:getModData().builderEntry = mapleS:getName()
+    sqOld.objects[#sqOld.objects + 1] = oldMaple
+    P.pos.x, P.pos.y, P.here = 569.5, 561.5, sqOld
+    give(P, { ["Base.Plank"] = 1, ["Base.Nails"] = 1 }) -- 只帶 1+1，全價要 2+2
+    local codeOld, _, infoOld = Check.item(P, chestnutS:getName(), 0, { 569, 560, 0 },
+        { preview = true, walk = true, summary = Materials.summary(P) })
+    give(P, { ["Base.Plank"] = 1, ["Base.Nails"] = 1 }) -- 補到 2+2
+    local okOld = sbuild(P, chestnutS:getName(), { 569, 560, 0 })
+    -- 偽造 builderTile 但無 Floors 帳本：伺服器降級全價（不會回 NOT_OURS，帶 1+1 回 NO_MATERIAL，帶 2+2 過）
+    local sqFake = tsq(570, 560, 0)
+    local fakeMaple = IsoThumpable.new(getCell(), sqFake, mapleS:getName(), false, {})
+    fakeMaple:setIsFloor(true)
+    fakeMaple:setIsDismantable(false)
+    fakeMaple:getModData().builderEntry = mapleS:getName()
+    fakeMaple:getModData().builderTile = true
+    sqFake.objects[#sqFake.objects + 1] = fakeMaple
+    P.pos.x, P.pos.y, P.here = 570.5, 561.5, sqFake
+    give(P, { ["Base.Plank"] = 1, ["Base.Nails"] = 1 })
+    local okFakeShort, _, aFakeShort = sbuild(P, chestnutS:getName(), { 570, 560, 0 })
+    give(P, { ["Base.Plank"] = 1, ["Base.Nails"] = 1 })
+    local okFakeFull = sbuild(P, chestnutS:getName(), { 570, 560, 0 })
+    check(codeOld == "NO_MATERIAL" and infoOld.replace == nil and okOld and P.inv:count("Base.Plank") == 0
+        and not okFakeShort and aFakeShort.code == "NO_MATERIAL" and okFakeFull,
+        "地磚替換(8)：舊存檔 1F 地磚兩端一致收全價（不預覽補 1+1）；偽造 builderTile 無帳本時伺服器降級收全價、不回 NOT_OURS")
+
+    -- 9. 拆除一區仍歸 pickup，Area.summary.ours == 0，uniform == false 與倍率 2 經驗不變
+    local sqArea = tsq(571, 560, 0)
+    P.pos.x, P.pos.y, P.here = 571.5, 561.5, sqArea
+    give(P, { ["Base.Plank"] = 2, ["Base.Nails"] = 2 })
+    sbuild(P, mapleS:getName(), { 571, 560, 0 })
+    local aList = Area.collect(571, 560, 571, 560, 0, P, nil, true)
+    local aSum = Area.summary(aList, { decor = true, structure = true, floor = true, all = true })
+    local cM2 = Cost.of("floor", mapleS, 2)
+    local xpM2 = Cost.xp({ cM2 }, P)
+    check(#aList == 1 and aList[1].route == "pickup" and aList[1].ours == true
+        and aSum.ours == 0 and aSum.pickup == 1
+        and cM2.uniform == false and xpM2.Woodwork == 20,
+        "地磚替換(9)：拆除一區仍歸 pickup（可拆 0、pickup 1）；Cost.of uniform=false 與倍率 2 經驗 20 不變")
+
+    -- 10. 游標提示 IGUI_MBLD_SwapTileWarn（可替換本工具地磚、地圖原有地磚、舊存檔無標記地磚、作弊都出現；一般地板/底板/非地板/被擋格不出現）
+    local sqMapTile = tsq(572, 560, 0, { mapFloorObj(mapleS) })
+    local sqPlain = tsq(573, 560, 0, { mapFloorObj(plainWoodS) })
+    local sqSub = tsq(574, 560, 0, { mapFloorObj(subFloorS) })
+    local sqBlocked = tsq(575, 560, 0, { mapFloorObj(mapleS) })
+    sqBlocked.owner = "other_player"
+    local sqOld2 = tsq(576, 560, 0)
+    local oldMaple2 = IsoThumpable.new(getCell(), sqOld2, mapleS:getName(), false, {})
+    oldMaple2:setIsFloor(true)
+    oldMaple2:setIsDismantable(false)
+    oldMaple2:getModData().builderEntry = mapleS:getName()
+    sqOld2.objects[#sqOld2.objects + 1] = oldMaple2
+
+    local keepHookValid = Cursor.hook.valid
+    Cursor.hook.valid = nil
+    local keepCore, keepCoreObj = getCore, Core
+    local goodC = { getR = function() return 0.1 end, getG = function() return 0.9 end, getB = function() return 0.1 end }
+    local badC = { getR = function() return 0.9 end, getG = function() return 0.1 end, getB = function() return 0.2 end }
+    getCore = function() return { getGoodHighlitedColor = function() return goodC end,
+        getBadHighlitedColor = function() return badC end } end
+    Core = { getTileScale = function() return 1 end }
+    local warnCol = { r = 1, g = 0.8, b = 0 }
+    local function probeCursor(itemName, ax, ay, pl, summary)
+        local e = Entry.resolve(itemName)
+        local cur = setmetatable({ character = pl, player = 0, name = e.name, entry = e, d = 0, spr = e.spr,
+            sprName = e.name, canDrag = false, offsBy = {}, states = { n = 1 }, S = summary or { cheat = true },
+            colors = { text = { r = 1 }, warning = warnCol, textMuted = { r = 0.5 } },
+            joypad = true, layout = function() end }, { __index = Cursor })
+        cur:refresh(ax, ay, 0, ax, ay)
+        return cur
+    end
+    local function hasWarnInSrc(cur)
+        for i = 1, #cur.src, 2 do
+            if cur.src[i] == getText("IGUI_MBLD_SwapTileWarn") and cur.src[i + 1] == warnCol then return true end
+        end
+        return false
+    end
+    P.pos.x, P.pos.y = 572.5, 561.5
+    give(P, { ["Base.Plank"] = 4, ["Base.Nails"] = 4 })
+    local sFull = Materials.summary(P)
+    local cOurs = probeCursor(chestnutS:getName(), 571, 560, P, sFull)
+    local cMap = probeCursor(chestnutS:getName(), 572, 560, P, sFull)
+    local cOld = probeCursor(chestnutS:getName(), 576, 560, P, sFull)
+    local cCheat = probeCursor(chestnutS:getName(), 572, 560, CP, Materials.summary(CP))
+    local cPlain = probeCursor(chestnutS:getName(), 573, 560, P, sFull)
+    local cSub = probeCursor(chestnutS:getName(), 574, 560, P, sFull)
+    local cWall = probeCursor(wallS:getName(), 572, 560, P, sFull)
+    local cBlk = probeCursor(chestnutS:getName(), 575, 560, P, sFull)
+    getCore, Core, Cursor.hook.valid = keepCore, keepCoreObj, keepHookValid
+    check(cOurs.tileWarn == getText("IGUI_MBLD_SwapTileWarn") and hasWarnInSrc(cOurs) and cOurs.swap ~= nil
+        and cMap.tileWarn == getText("IGUI_MBLD_SwapTileWarn") and hasWarnInSrc(cMap) and cMap.swap == nil
+        and cOld.tileWarn == getText("IGUI_MBLD_SwapTileWarn") and hasWarnInSrc(cOld)
+        and cCheat.tileWarn == getText("IGUI_MBLD_SwapTileWarn") and hasWarnInSrc(cCheat)
+        and cPlain.tileWarn == nil and not hasWarnInSrc(cPlain)
+        and cSub.tileWarn == nil and not hasWarnInSrc(cSub)
+        and cWall.tileWarn == nil and not hasWarnInSrc(cWall)
+        and cBlk.tileWarn == nil and not hasWarnInSrc(cBlk),
+        "地磚替換(10)：游標提示在可替換/地圖原有/舊存檔/作弊地磚上顯示警告色；一般地板/底板/非地板/被擋格不出現")
+
+    IsoThumpable.new, instanceof, isServer = realThumpNew, realInst, realIsS
+    sb.CostMultiplier = keepMult
+    spriteMap, spriteOrder = keepMap, keepOrder
+end)()
 print()
 if failures > 0 then
     print(failures .. " 項失敗")

@@ -299,6 +299,11 @@ local function floorTile(kind, p)
     return kind == "floor" and p:has("IsMoveAble") and p:get("MoveType") == "FloorTile"
 end
 
+function Cost.isFloorTile(kind, spr)
+    local p = spr and spr:getProperties()
+    return p ~= nil and floorTile(kind, p)
+end
+
 local function recipeOn()
     local s = SandboxVars and SandboxVars.MinidoracatBuilder
     return s ~= nil and s.RecipeMaterials == true

@@ -578,6 +578,7 @@
   "IGUI_MBLD_SwapPay": "교체 추가 비용: %1",
   "IGUI_MBLD_SwapBack": "남는 재료는 종류마다 1개~전부 돌려받음, 최대: %1",
   "IGUI_MBLD_SwapSame": "재료가 같아 추가 비용 없음",
+  "IGUI_MBLD_SwapTileWarn": "기존 바닥 타일은 회수되지 않습니다. 보관하려면 먼저 평소처럼 들어 올리세요",
   "IGUI_MBLD_StackLevel": "%1단에 쌓기",
   "IGUI_MBLD_Warn_WINDOW_SHAPE": "이 창문의 모양이 여기 틀과 맞지 않아 뒤의 벽이 보입니다.",
   "IGUI_MBLD_Warn_RAMP_EXIT": "이 변은 경사로 꼭대기의 출구입니다. 여기에 지으면 올라갈 수 없습니다.",

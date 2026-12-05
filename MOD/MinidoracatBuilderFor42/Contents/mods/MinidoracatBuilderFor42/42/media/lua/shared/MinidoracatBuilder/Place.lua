@@ -2085,14 +2085,16 @@ function Place.build(kind, cells, placed)
             -- AddItemToMapPacket.java:69），伺服器自己算，存檔才對
             if kind == "roof" then obj:setBlockAllTheSquare(false) end
             placed[#placed + 1] = obj
+            local Floors = MinidoracatBuilder.Floors
+            local tileFloor = kind == "floor" and sq:getZ() <= 0 and Cost.isFloorTile(kind, spr)
+            if tileFloor and Floors and Floors.instance then obj:getModData().builderTile = true end
             if kind == "floor" then
                 placeFloor(sq, obj)
             else
                 finish(sq, obj, REINSERT[kind] and edgeIndex(sq, kind, north) or nil)
             end
             if kind == "roof" then getCell():checkHaveRoof(sq:getX(), sq:getY()) end
-            local Floors = MinidoracatBuilder.Floors
-            if Floors and kind == "floor" and sq:getZ() <= 0 and Cost.refund(kind, spr) == "builder" then
+            if Floors and kind == "floor" and sq:getZ() <= 0 and (Cost.refund(kind, spr) == "builder" or tileFloor) then
                 Floors.put(obj, refundable(c.cost))
             end
         end

@@ -745,12 +745,26 @@ function Dismantle.replaceableOld(kind, obj, plan)
         and #plan.remove == 1 and not plan.landing and not plan.foreign
 end
 
--- sq 上能被 spr（種類 kind）原地換掉的那件：本工具拆得掉（kindOf）、swappable、replaceableOld。回 obj, oldKind 或 nil
+-- 本 MOD 蓋的、能撿起的地磚（地板、IsMoveAble、MoveType=FloorTile；不改 kindOf，仍不給本工具拆、不進拆除一區可拆）：
+-- 只供原地替換抵扣木底板。一樓以下（groundFloor）要求帶 builderTile（寫進 Floors 帳本時一併記下），
+-- 讓更新前蓋、沒有帳本的舊一樓地磚在預覽與伺服器一致照全價蓋；二樓以上原本就寫了 buildMaterials，更新前蓋的也能換
+local function replaceableTile(o, sq)
+    local ours, isFl = mine(o)
+    if not (ours and isFl) then return false end
+    local spr = o:getSprite()
+    if not (spr and Cost.isFloorTile("floor", spr) and not Rules.gridHoles(spr)) then return false end
+    if Place.groundFloor(o, sq) then return o:getModData().builderTile == true end
+    return o:isDismantable()
+end
+
+-- sq 上能被 spr（種類 kind）原地換掉的那件：本工具拆得掉（kindOf），或本工具蓋的能撿起地磚（僅地板原地替換、不改 kindOf），
+-- 再過 swappable、replaceableOld。回 obj, oldKind 或 nil
 function Dismantle.replaceable(sq, kind, spr)
     local objects = sq:getObjects()
     for i = 0, objects:size() - 1 do
         local o = objects:get(i)
         local oldKind = Dismantle.kindOf(o)
+        if not oldKind and kind == "floor" and replaceableTile(o, sq) then oldKind = "floor" end
         if oldKind and Dismantle.swappable(oldKind, o:getSprite(), kind, spr)
             and Dismantle.replaceableOld(oldKind, o, Dismantle.plan(o, oldKind)) then
             return o, oldKind

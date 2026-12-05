@@ -578,6 +578,7 @@
   "IGUI_MBLD_SwapPay": "Replacing costs: %1",
   "IGUI_MBLD_SwapBack": "Leftover materials: 1 to all of each returned, up to: %1",
   "IGUI_MBLD_SwapSame": "Same materials, nothing extra to pay",
+  "IGUI_MBLD_SwapTileWarn": "The old floor tile won't be returned; pick it up as usual first to keep it",
   "IGUI_MBLD_StackLevel": "Stacked on level %1",
   "IGUI_MBLD_Warn_WINDOW_SHAPE": "This window's shape doesn't match the frame here, so the wall will show behind it.",
   "IGUI_MBLD_Warn_RAMP_EXIT": "This edge is the exit at the top of a ramp. Building here blocks the way up.",

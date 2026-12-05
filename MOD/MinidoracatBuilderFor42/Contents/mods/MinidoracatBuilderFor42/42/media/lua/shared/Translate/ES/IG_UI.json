@@ -578,6 +578,7 @@
   "IGUI_MBLD_SwapPay": "Costo del reemplazo: %1",
   "IGUI_MBLD_SwapBack": "Materiales sobrantes: de 1 al total de cada uno, hasta: %1",
   "IGUI_MBLD_SwapSame": "Mismos materiales, nada extra que pagar",
+  "IGUI_MBLD_SwapTileWarn": "La baldosa anterior no se devuelve; recógela como siempre antes si quieres conservarla",
   "IGUI_MBLD_StackLevel": "Nivel de pila: %1",
   "IGUI_MBLD_Warn_WINDOW_SHAPE": "La forma de esta ventana no encaja con el marco de aquí, así que se verá la pared detrás.",
   "IGUI_MBLD_Warn_RAMP_EXIT": "Este borde es la salida en lo alto de una rampa. Construir aquí bloquea la subida.",

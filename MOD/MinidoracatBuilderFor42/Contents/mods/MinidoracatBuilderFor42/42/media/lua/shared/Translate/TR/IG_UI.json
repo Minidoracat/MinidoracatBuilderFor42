@@ -578,6 +578,7 @@
   "IGUI_MBLD_SwapPay": "Değiştirme maliyeti: %1",
   "IGUI_MBLD_SwapBack": "Artan malzeme: her birinden 1 ile tamamı arası, en fazla: %1",
   "IGUI_MBLD_SwapSame": "Malzemeler aynı, ek maliyet yok",
+  "IGUI_MBLD_SwapTileWarn": "Eski yer karosu geri verilmez; saklamak için önce her zamanki gibi yerden al",
   "IGUI_MBLD_StackLevel": "Yığın katı: %1",
   "IGUI_MBLD_Warn_WINDOW_SHAPE": "Bu pencerenin şekli buradaki çerçeveye uymuyor, bu yüzden arkadaki duvar görünecek.",
   "IGUI_MBLD_Warn_RAMP_EXIT": "Bu kenar bir rampanın üst çıkışı. Buraya inşa etmek yukarı çıkışı kapatır.",

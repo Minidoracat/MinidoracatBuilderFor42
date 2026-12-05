@@ -228,7 +228,8 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Swapping floors[/b]: floor overlays you added with Build Anything, such as road markings, stay on the new floor.
 [*] [b]Things that fit together[/b]: when both fit on the square, such as hangings facing different ways, they stay together and nothing is replaced.
 [*] [b]Before replacing[/b]: empty containers, and take doors, windows or boards off frames.
-[*] [b]Not replaced[/b]: lights, stairs, doors, windows, curtains, floor overlays, multi-tile furniture and anything movable.
+[*] [b]Not replaced[/b]: lights, stairs, doors, windows, curtains, floor overlays, multi-tile furniture and anything movable (except movable floor tiles, carpets and tiles, see below).
+[*] [b]Movable floor tiles[/b]: wooden tiles, carpets and floor tiles built with Build Anything can be replaced in place, but only the wooden subfloor (1 Plank, 1 Nails) is credited back; the material fee (sheets, clay tiles, etc.) is not refunded and the old tile is not returned. Pick it up as usual first if you want to keep it. Ground-floor and basement tiles built before this update are not replaced in place and still charge full cost.
 [*] [b]Right-click Build Anything > Replace with...[/b]: opens the build window showing only styles of the same kind that use the same materials and tools; click the filter above the search box to go back to the full catalog.
 [/list]
 [h3]Same tile[/h3]
@@ -515,7 +516,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Ordinary furniture durability[/b]: the same as when moved and placed in vanilla, tougher the heavier it is and the harder its material.
 [*] [b]Small blocking things[/b]: wall-mounted objects, rugs and tabletop items have 100 durability, and break more slowly when fewer than 8 zombies are attacking.
 [*] [b]Things that don't block[/b]: zombies leave them alone.
-[*] [b]Movable things[/b]: once placed, pick them up and move them as in vanilla. After moving, Container capacity multiplier and Zombies can't break builds still apply (exceptions in Known limitations).
+[*] [b]Movable things[/b]: once placed, pick them up and move them as in vanilla. After moving, Container capacity multiplier and Zombies can't break builds still apply (exceptions in Known limitations; movable floor tiles, carpets and tiles can also be replaced in place, see Replacing in place).
 [*] [b]Cots and gurneys[/b]: listed under Furniture by their vanilla tile names, Cot and Single Bed with Green Metal Frame; once built they are ordinary beds.
 [*] [b]Things that turn into a special item when picked up[/b]: tents, sleeping bags, radios, propane tanks and the like are still not listed.
 [*] [b]Stacking crates[/b]: military crates, cardboard boxes, wooden crates and the other crates vanilla lets you stack go on top of other crates as in vanilla, the same crate included, up to the vanilla height limit; pick them up from the top as in vanilla. The details show the stacking limit in layers (3 for the military crate); if the piece below can't hold anything on top, the cursor says so.

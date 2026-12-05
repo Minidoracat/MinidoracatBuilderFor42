@@ -578,6 +578,7 @@
   "IGUI_MBLD_SwapPay": "替換要補：%1",
   "IGUI_MBLD_SwapBack": "多出的料每種隨機退 1 到全部，最多：%1",
   "IGUI_MBLD_SwapSame": "材料相同，不用補料",
+  "IGUI_MBLD_SwapTileWarn": "舊地磚不會收回；想保留請先用原版撿起",
   "IGUI_MBLD_StackLevel": "疊在第 %1 層",
   "IGUI_MBLD_Warn_WINDOW_SHAPE": "這扇窗的形狀和這裡的框不合，蓋好會露出後面的牆。",
   "IGUI_MBLD_Warn_RAMP_EXIT": "這條邊是坡道頂端的出口，蓋在這裡會讓人走不上去。",

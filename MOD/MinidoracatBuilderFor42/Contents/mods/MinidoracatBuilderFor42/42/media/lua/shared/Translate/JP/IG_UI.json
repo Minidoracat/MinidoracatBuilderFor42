@@ -578,6 +578,7 @@
   "IGUI_MBLD_SwapPay": "置き換えの追加分：%1",
   "IGUI_MBLD_SwapBack": "余った材料は各 1 個〜全量が戻ります。最大：%1",
   "IGUI_MBLD_SwapSame": "材料が同じなので追加不要",
+  "IGUI_MBLD_SwapTileWarn": "古い床タイルは戻りません。残したい場合は先に通常どおり拾ってください",
   "IGUI_MBLD_StackLevel": "%1 段目に積む",
   "IGUI_MBLD_Warn_WINDOW_SHAPE": "この窓の形はここの枠と合わないため、後ろの壁が見えます。",
   "IGUI_MBLD_Warn_RAMP_EXIT": "この辺はスロープ上端の出口です。ここに建てると上れなくなります。",

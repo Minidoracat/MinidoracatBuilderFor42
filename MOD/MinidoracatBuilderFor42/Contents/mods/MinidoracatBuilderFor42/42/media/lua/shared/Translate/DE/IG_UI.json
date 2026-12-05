@@ -578,6 +578,7 @@
   "IGUI_MBLD_SwapPay": "Kosten fürs Ersetzen: %1",
   "IGUI_MBLD_SwapBack": "Übrige Materialien: je 1 bis alles zurück, höchstens: %1",
   "IGUI_MBLD_SwapSame": "Gleiche Materialien, nichts extra zu zahlen",
+  "IGUI_MBLD_SwapTileWarn": "Die alte Bodenfliese wird nicht zurückgegeben; hebe sie zuerst wie gewohnt auf, wenn du sie behalten willst",
   "IGUI_MBLD_StackLevel": "Stapelebene: %1",
   "IGUI_MBLD_Warn_WINDOW_SHAPE": "Die Form dieses Fensters passt nicht zum Rahmen hier, dahinter bleibt die Wand sichtbar.",
   "IGUI_MBLD_Warn_RAMP_EXIT": "Diese Kante ist der Ausgang oben an einer Rampe. Bauen hier versperrt den Weg nach oben.",

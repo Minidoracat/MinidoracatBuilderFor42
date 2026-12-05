@@ -578,6 +578,7 @@
   "IGUI_MBLD_SwapPay": "替换要补：%1",
   "IGUI_MBLD_SwapBack": "多出的料每种随机退 1 到全部，最多：%1",
   "IGUI_MBLD_SwapSame": "材料相同，不用补料",
+  "IGUI_MBLD_SwapTileWarn": "旧地砖不会收回；想保留请先用原版捡起",
   "IGUI_MBLD_StackLevel": "叠在第 %1 层",
   "IGUI_MBLD_Warn_WINDOW_SHAPE": "这扇窗的形状和这里的框不匹配，建好后会露出后面的墙。",
   "IGUI_MBLD_Warn_RAMP_EXIT": "这条边是坡道顶端的出口，建在这里会让人走不上去。",

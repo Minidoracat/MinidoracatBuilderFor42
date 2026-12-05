@@ -578,6 +578,7 @@
   "IGUI_MBLD_SwapPay": "Custo da substituição: %1",
   "IGUI_MBLD_SwapBack": "Materiais que sobram: de 1 a tudo de cada um, até: %1",
   "IGUI_MBLD_SwapSame": "Mesmos materiais, nada extra a pagar",
+  "IGUI_MBLD_SwapTileWarn": "O piso antigo não é devolvido; pegue-o como de costume antes se quiser guardar",
   "IGUI_MBLD_StackLevel": "Nível da pilha: %1",
   "IGUI_MBLD_Warn_WINDOW_SHAPE": "O formato desta janela não combina com o batente daqui, então a parede vai aparecer atrás.",
   "IGUI_MBLD_Warn_RAMP_EXIT": "Esta borda é a saída no topo de uma rampa. Construir aqui bloqueia a subida.",
