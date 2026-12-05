@@ -388,6 +388,11 @@ local function piece(g, a)
     local x, y, z = a[1] + c[1], a[2] + c[2], a[3] + c[3]
     local put = Entry.alternate(c[4], x, y)
     local name = put:getName()
+    -- 掛葉的樹：世界上的 IsoTree 主圖是本體（葉圖掛在上面，Place.build），照本體找
+    if g.entry.kind == "tree" then
+        local _, base = B.Rules.treeSize(name, put:getProperties())
+        name = base or name
+    end
     local sq = getCell():getGridSquare(x, y, z)
     local obj = sq and objAt(sq, name)
     local ov = sq and not obj and Dismantle.overlay(sq, name)

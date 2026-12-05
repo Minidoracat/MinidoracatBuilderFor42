@@ -45906,9 +45906,14 @@ print("情境：種樹（issue #21）：分類、種類開關")
         and tcode({ type = T.tree, keys = { tree = "4" } }, "vegetation_trees_01_8") == "PREFIX"
         and tcode({ type = T.tree }, "e_americanholly_1_3") == "PREFIX"
         and tcode({ type = T.tree, keys = { tree = "4" } }, "custom_tree_01_0") == "TREE"
+        and kind({ type = T.tree, keys = { tree = "4" } }, "e_mypalm_1_0") ~= "tree"
+        and kind({ type = T.tree, keys = { tree = "8" } }, "e_americanhollyJUMBOXL_1_2") ~= "tree"
+        and Rules.treeSize("e_americanholly_1_8", nil) == nil
+        and Rules.treeSize("e_virginiapineJUMBO_1_4", nil) == nil
         and kind({ flags = { "canBeRemoved" }, keys = { MoveWithWind = "" } }, "e_newgrass_1_0") == "plant"
         and kind({ flags = { "canBeRemoved" }, keys = { MoveWithWind = "" } }, "e_newgrass_1_8") == "plant",
-        "種樹(2)：雪景、XL 樹頂/樹幹/燒焦、無 base 葉圖、jumbo_tree_01、vegetation_trees_01、缺 tree 屬性與自訂樹都不收；e_newgrass_1_0/_8 照舊是草")
+        "種樹(2)：雪景、XL 樹頂/樹幹/燒焦、無 base 葉圖、jumbo_tree_01、vegetation_trees_01、缺 tree 屬性與自訂樹、"
+            .. "原版 11 種以外的同名格式樹、常綠樹的葉圖與 XL 2–5 都不收；e_newgrass_1_0/_8 照舊是草")
 
     -- 3. 種類表
     local ki = {}
@@ -46331,6 +46336,39 @@ print("情境：種樹（issue #21）：分類、種類開關")
         and orderDraw[1] == "base" and orderDraw[2] == "leaf" and orderDraw[3] == "floor",
         "種樹(12c)：Cursor 對葉圖先畫 base 再畫葉圖（" .. table.concat(orderDraw, ",") .. ", " .. tostring(errCurR) .. "）")
 
+    -- 13. 掛葉樹的復原（世界上的主圖是本體）、吸管先挑葉圖那一項、作弊時目錄把樹當不能蓋
+    local realToast13, realCB13, realGT13, realCursorGet13 = Messages.toast, MinidoracatBuilder.Client.build, getText, MinidoracatBuilder.Cursor.get
+    local undo13 = {}
+    Messages.toast = function(_, msg) undo13[#undo13 + 1] = msg end
+    MinidoracatBuilder.Client.build = function() return true end
+    MinidoracatBuilder.Cursor.get = function() return nil end
+    getText = function(k, ...)
+        local a = { ... }
+        if #a == 0 then return k end
+        return k .. "(" .. table.concat(a, ",") .. ")"
+    end
+    local _, qn13 = Queue.push(normalP, "e_redmaple_1_15", { { 516, 513, 0, 0 } })
+    Queue.onResult("accepted", { n = qn13 })
+    Queue.onResult("placed", { n = qn13, i = 1 })
+    local handled13 = Queue.undoLast(normalP)
+    Messages.toast, MinidoracatBuilder.Client.build, getText, MinidoracatBuilder.Cursor.get = realToast13, realCB13, realGT13, realCursorGet13
+    local W13, keepSwap13, keepMenu13 = MinidoracatBuilder.Window, MinidoracatBuilder.Window.swapTo, MinidoracatBuilder.Menu
+    local swapped13
+    W13.swapTo = function(_, name) swapped13 = name end
+    MinidoracatBuilder.Menu = { tiles = function() return {} end, pickAt = function() end }
+    local leafObj = { class = "IsoTree" }
+    function leafObj:getSprite() return baseMap3 end
+    function leafObj:getAttachedAnimSprite() return javaList({ { getParentSprite = function() return leafMap15 end } }) end
+    local okSwap13, errSwap13 = pcall(W13.pickSwap, 0, leafObj)
+    W13.swapTo, MinidoracatBuilder.Menu = keepSwap13, keepMenu13
+    local _, _, cheatTree = Check.affordable({ cheat = true }, "e_redmaple_1_3")
+    local _, _, normalTree = Check.affordable(Materials.summary(normalP), "e_redmaple_1_3")
+    check(handled13 == 1 and undo13[1] and undo13[1]:find("IGUI_MBLD_Refund_chop", 1, true) ~= nil
+        and okSwap13 and swapped13 == "e_redmaple_1_15" and cheatTree == nil and normalTree ~= nil,
+        "種樹(13)：葉圖樹照本體找得到、復原提示用斧頭砍；吸管先挑葉圖；作弊時目錄把樹當不能蓋（"
+            .. tostring(handled13) .. ", " .. tostring(undo13[1]) .. ", " .. tostring(swapped13) .. ", "
+            .. tostring(errSwap13) .. ", " .. tostring(cheatTree) .. ", " .. tostring(normalTree) .. "）")
+
     ItemTag.DIG_PLOW = keepTag
     instanceof, IsoTree, sendServerCommand, BuildingHelper, isServer = realInst, realTree, realServerCmd, realBH, realIsS
     sb.RequireSkill, sb.RecipeMaterials, sb.KindTree = keepSkill, keepRM, keepKT
@@ -46697,6 +46735,10 @@ print("情境：能撿起的地磚原地替換與游標提示（issue #23）：�
         and cWall.tileWarn == nil and not hasWarnInSrc(cWall)
         and cBlk.tileWarn == nil and not hasWarnInSrc(cBlk),
         "地磚替換(10)：游標提示在可替換/地圖原有/舊存檔/作弊地磚上顯示警告色；一般地板/底板/非地板/被擋格不出現")
+    local warnSecond = Cursor.tileWarnText({ entry = { kind = "floor" }, res = { { cells = { { sq = sqPlain }, { sq = sqMapTile } } } } })
+    local warnNone = Cursor.tileWarnText({ entry = { kind = "floor" }, res = { { cells = { { sq = sqPlain }, { sq = sqSub } } } } })
+    check(warnSecond == getText("IGUI_MBLD_SwapTileWarn") and warnNone == nil,
+        "地磚替換(10b)：多格地板只有第二格是能撿起的地磚也提醒；兩格都不是不提醒")
 
     IsoThumpable.new, instanceof, isServer = realThumpNew, realInst, realIsS
     sb.CostMultiplier = keepMult

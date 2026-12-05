@@ -453,10 +453,11 @@ local function requeue(kind)
     cur.rq = rq
 end
 
--- 重排的判斷式同原本三種：沙盒變了全部、材料變了 ok／short／SKILL／DARK、走開了 far
+-- 重排的判斷式同原本三種：沙盒變了全部、材料變了 ok／short／SKILL／DARK（作弊開關也算材料變了，所以 TREE_CHEAT 一起重排）、走開了 far
 local function wantRq(r, _, rq)
     local s = r.s
-    return rq.all or (rq.far and s == "far") or (rq.mat and (s == "ok" or s == "short" or r.c == "SKILL" or r.c == "DARK"))
+    return rq.all or (rq.far and s == "far")
+        or (rq.mat and (s == "ok" or s == "short" or r.c == "SKILL" or r.c == "DARK" or r.c == "TREE_CHEAT"))
 end
 
 local function wantSync(r, p)

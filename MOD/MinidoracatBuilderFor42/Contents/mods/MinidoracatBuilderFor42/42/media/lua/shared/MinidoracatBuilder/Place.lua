@@ -788,12 +788,12 @@ Place.DIRT = "blends_natural_01_64" -- 原版拆掉 z ≤ 0 的地板換成泥�
 
 -- 挖水面時這一件可以跟著消失：草、草地疊圖、不是樹的植被（原版 addFloor 自己拆的那幾種，IsoGridSquare.java:4730-4747；
 -- 只帶 canBeRemoved 的草 addFloor 不拆，Place.dig 先拆）。本工具蓋的植物不算：不替玩家清，退料會跟著不見。
--- allowVeg＝true 時放行帶 vegitation 的野生灌木（水面會清掉）；種樹傳 false，不把灌木清掉。
+-- allowVeg＝true（水面）照改版前：只帶 canBeRemoved 或 vegitation 的都清。種樹傳 false：不清帶 canBeCut 的灌木與植被。
 local function soft(o, allowVeg)
     local p = o:getProperties()
     if not p or o:getType() == T.tree then return false end
     if o:hasModData() and o:getModData().builderEntry then return false end
-    if (p:has(F.canBeRemoved) and not p:has(F.canBeCut)) or (allowVeg and p:has(F.vegitation)) then return true end
+    if (p:has(F.canBeRemoved) and (allowVeg or not p:has(F.canBeCut))) or (allowVeg and p:has(F.vegitation)) then return true end
     local spr = o:getSprite()
     local name = spr and spr:getName()
     return name ~= nil and name:sub(1, 20) == "blends_grassoverlays"
@@ -1350,7 +1350,7 @@ function Place.durabilityOf(kind, spr)
         if not (p:has(F.solid) or p:has(F.solidtrans)) then return nil end
         return 100, proof("ZombieProof")
     end
-    if kind == "ramp" or kind == "water" or kind == "curtain" then return nil end
+    if kind == "ramp" or kind == "water" or kind == "curtain" or kind == "tree" then return nil end -- 樹是原版 IsoTree，不是本工具的耐久
     local hp = durability(kind, p)
     if not hp then return nil end
     return hp, proof("ZombieProof")

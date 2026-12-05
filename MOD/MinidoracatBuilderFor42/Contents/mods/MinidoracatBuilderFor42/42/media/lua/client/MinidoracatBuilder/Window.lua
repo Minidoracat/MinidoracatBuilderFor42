@@ -1767,6 +1767,10 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
         if e.name ~= Entry.DIG_FILL then
             y = warnLines(v, ops, getText(e.kind == "dig" and "IGUI_MBLD_Refund_dig" or "IGUI_MBLD_Refund_" .. refund), y, dw)
         end
+        -- 開著建造作弊時不能種樹（Check.item 的 TREE_CHEAT）：放之前就在詳情說
+        if e.kind == "tree" and B.Materials.cheat(getSpecificPlayer(W.playerNum)) then
+            y = warnLines(v, ops, getText("IGUI_MBLD_Refuse_TREE_CHEAT"), y, dw)
+        end
         -- 裝了 Basement Building 時兩邊都挖不了（Basement.pre 回 DIG_BD）：放之前就在詳情說；回填不受影響，不寫
         if e.kind == "dig" and e.name ~= Entry.DIG_FILL and B.Basement and B.Basement.bd() then
             y = warnLines(v, ops, getText("IGUI_MBLD_Refuse_DIG_BD"), y, dw)
@@ -1948,6 +1952,9 @@ local function detailRow(v, ops, e, total, missing, tools)
     -- 裝了 Basement Building 時挖不了（Basement.pre 回 DIG_BD）：窄版沒有完整詳情，這一行換成那句；回填不受影響
     if e.kind == "dig" and e.name ~= Entry.DIG_FILL and B.Basement and B.Basement.bd() then
         line, short = getText("IGUI_MBLD_Refuse_DIG_BD"), true
+    end
+    if e.kind == "tree" and B.Materials.cheat(getSpecificPlayer(W.playerNum)) then
+        line, short = getText("IGUI_MBLD_Refuse_TREE_CHEAT"), true
     end
     if B.Policy.locked(e, getSpecificPlayer(W.playerNum)) then line, short = getText("IGUI_MBLD_Why_ADMIN_ONLY"), true end
     if short then add(ops, { t = "icon", key = "warning", x = x, y = y + fh + 4 + math.floor((fh - 16) / 2), size = 16, c = c.warning }) end
@@ -3006,8 +3013,11 @@ function W.pickSwap(playerNum, obj)
         local r = Recipes.forSprite(playerNum, name)
         return r and r.id or nil
     end
+    -- 掛葉的樹（Place.build 與原版侵蝕都把季節葉圖掛在本體上）：先挑葉圖那一項，挑不到才照本體
+    local att = instanceof(obj, "IsoTree") and obj:getAttachedAnimSprite()
+    local leaf = att and att:size() > 0 and att:get(0):getParentSprite()
     local spr = obj:getSprite()
-    local pick = spr and spr:getName() and item(spr:getName())
+    local pick = leaf and leaf:getName() and item(leaf:getName()) or spr and spr:getName() and item(spr:getName())
     if not pick then
         local n = 0
         for _, name in ipairs(M.tiles({ obj })) do

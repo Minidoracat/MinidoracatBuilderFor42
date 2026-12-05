@@ -506,24 +506,31 @@ end
 local function solidRug(kind, p, spr) -- spr 必填：漏傳時目錄和伺服器會分得不一樣
     return kind == "floorOverlay" and p:has(solidfloor) and not (p:has(FloorOverlay) and spr:getSpriteGrid() == nil)
 end
--- 原版可種的樹白名單：照名稱＋編號認（NatureTrees.java:219-241）。本體圖：一般表 0–3、JUMBO 0–1、XL／XXL 0 與 2–5；
--- 季節葉圖：一般表 8–23（base＝num % 4）、JUMBO 4–11（base＝num % 2），一般葉圖 type＝MAX 且無 tree 屬性，改查 base 圖的 tree 屬性
--- （同時確認 base 是 TYPE=tree，避免 e_newgrass_1_8 這類草圖誤認）。擋掉雪景、XL／XXL 樹頂樹幹燒焦與無貼圖 vegetation_trees_01。
--- 回 1..8 整數大小, base 名稱（葉圖才有），不合回 nil
+-- 原版可種的樹白名單：照樹種＋表＋編號認（NatureTrees.java:29-41,219-241、IsoTreeJumbo.java:12-57）。本體圖：一般表 0–3、
+-- JUMBO 0–1、XL／XXL 0，落葉樹的 XL／XXL 另有 2–5（四季的整棵圖，引擎也當本體）；季節葉圖只有落葉樹有：一般表 8–23
+-- （base＝num % 4）、JUMBO 4–11（base＝num % 2），一般葉圖 type＝MAX 且無 tree 屬性，改查 base 圖的 tree 屬性
+-- （同時確認 base 是 TYPE=tree，避免 e_newgrass_1_8 這類草圖誤認）。擋掉雪景、XL／XXL 樹頂樹幹燒焦、無貼圖 vegetation_trees_01，
+-- 以及不在原版 11 種裡的樹（別的 MOD 照同樣命名加的樹沒驗過）。回 1..8 整數大小, base 名稱（葉圖才有），不合回 nil
 local TREE_LAST = { [""] = 3, JUMBO = 1, JUMBOXL = 5, JUMBOXXL = 5 }
 local TREE_LEAF_MIN = { [""] = 8, JUMBO = 4 }
 local TREE_LEAF_MAX = { [""] = 23, JUMBO = 11 }
 local TREE_LEAF_MOD = { [""] = 4, JUMBO = 2 }
+-- 原版 11 種：true＝常綠（沒有季節葉圖，XL／XXL 只有 0 號本體）
+local TREE_SPECIES = { americanholly = true, canadianhemlock = true, virginiapine = true, riverbirch = false,
+    cockspurhawthorn = false, dogwood = false, carolinasilverbell = false, yellowwood = false, easternredbud = false,
+    redmaple = false, americanlinden = false }
 function Rules.treeSize(name, p)
-    local pre, fam, num = name:match("^(e_%l+(%u*)_1_)(%d+)$")
+    local pre, species, fam, num = name:match("^(e_(%l+)(%u*)_1_)(%d+)$")
+    local evergreen = TREE_SPECIES[species]
     local last = fam and TREE_LAST[fam]
     num = tonumber(num)
-    if not last or not num then return nil end
+    if evergreen == nil or not last or not num then return nil end
     local base, props
     if num <= last then
-        if last == 5 and num == 1 then return nil end
+        if last == 5 and (num == 1 or (evergreen and num > 1)) then return nil end
         props = p
     else
+        if evergreen then return nil end
         local lo = TREE_LEAF_MIN[fam]
         if not lo or num < lo or num > TREE_LEAF_MAX[fam] then return nil end
         base = pre .. (num % TREE_LEAF_MOD[fam])

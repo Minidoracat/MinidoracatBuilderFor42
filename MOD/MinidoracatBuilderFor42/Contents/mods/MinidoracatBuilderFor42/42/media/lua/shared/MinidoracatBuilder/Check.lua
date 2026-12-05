@@ -474,7 +474,7 @@ end
 
 -- 目錄變暗、「只看能蓋的」用：材料、工具、耗材，以及硬核技能（使用者 2026-11-02：技能不夠也算不能蓋）。朝向 0、
 -- 全部格子。S＝Materials.summary 的結果；multiplier 省略時用沙盒 CostMultiplier。回 missing, tools, total, skill
--- （missing、tools 同 Materials.short；skill＝技能不夠時 { perk, level, have }；建造作弊時都夠）。
+-- （missing、tools 同 Materials.short；skill＝技能不夠時 { perk, level, have }；建造作弊時都夠，樹除外：作弊時不能種，回 total nil）。
 -- 項目解析不了（不存在、不能蓋、被管理員關掉）回 nil, nil, nil：total 是 nil 就是不能蓋，不是夠料。
 function Check.affordable(S, name, ...)
     local multiplier = ...
@@ -483,7 +483,10 @@ function Check.affordable(S, name, ...)
     local sprites = {}
     for j, o in ipairs(Entry.cells(entry.spr)) do sprites[j] = o[4] end
     local total = Cost.sum(Policy.costs(entry.kind, sprites, multiplier or setting("CostMultiplier", 1), entry.spr, entry.name))
-    if S.cheat then return nil, nil, total end
+    if S.cheat then
+        if entry.kind == "tree" then return nil, nil, nil end -- Check.item 的 TREE_CHEAT
+        return nil, nil, total
+    end
     local missing, tools = Materials.short(S, total)
     local perk, level, have, enough = Check.skill(S.player, entry.kind, entry.spr, S.levels, entry.name)
     return missing, tools, total, (perk and not enough) and { perk = perk, level = level, have = have } or nil

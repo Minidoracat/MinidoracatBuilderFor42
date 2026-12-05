@@ -556,9 +556,9 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Where[/b]: the Trees kind in the Decor tab. Off by default; it shows up once an admin turns it on in the sandbox page "what can be built" or in the Manage panel.
 [*] [b]Where you can plant[/b]: only on natural outdoor grass or dirt at ground level; paved floors, grass placed with Build Anything, clay, sand, upper levels and indoors are refused.
 [*] [b]What it costs[/b]: a digging tool and wood materials by tree size (1–8): size 1–2 costs 3 Tree Branch + 1 Twigs + 1 Splinters; size 3 costs 2 Log + 1 Sapling + 2 Tree Branch + 2 Twigs + 1 Splinters; size 4 costs 3 Log + 3 Tree Branch + 3 Twigs + 1 Splinters; size 5 costs 4 Log + 4 Tree Branch + 4 Twigs + 1 Splinters; size 6 costs 5 Log + 1 Large Branch + 1 Sapling + 5 Tree Branch + 5 Twigs + 1 Splinters; size 7 costs 6 Log + 2 Large Branch + 2 Sapling + 6 Tree Branch + 6 Twigs + 1 Splinters; size 8 costs 8 Log + 4 Large Branch + 4 Sapling + 8 Tree Branch + 8 Twigs + 1 Splinters. No XP, no skill, and a material multiplier below 1 still charges 1×.
-[*] [b]Chopping[/b]: places a real tree that blocks movement and sight; chop it down with a vanilla axe for vanilla wood drops. Build Anything doesn't dismantle or refund it.
+[*] [b]Chopping[/b]: places a real tree; chop it down with a vanilla axe for vanilla wood drops. Build Anything doesn't dismantle or refund it. A tree is not a wall: people and zombies can walk through it, and small trees only slow down people passing through.
 [*] [b]Build cheat and blueprints[/b]: planting trees is disabled while Build Cheat is on; capturing a building into a blueprint skips trees.
-[*] [b]Seasonal leaves[/b]: small and medium deciduous trees also offer seasonal leaf options; once planted, the leaves stay in the season you picked and do not change with the seasons.
+[*] [b]Seasonal leaves[/b]: deciduous trees offer seasonal leaf options; once planted, the leaves stay in the season you picked and do not change with the seasons. Evergreens have no seasonal leaves.
 [/list]
 [h3]Water[/h3]
 [list]
