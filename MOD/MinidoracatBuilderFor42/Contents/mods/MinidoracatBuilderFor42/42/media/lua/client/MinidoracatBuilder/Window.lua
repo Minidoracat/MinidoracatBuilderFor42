@@ -4000,7 +4000,8 @@ function W.create(UI)
     local detail = ISPanel:new(0, 0, 100, 100)
     detail:initialise()
     detail.background = false
-    detail.render = W.drawDetail
+    -- prerender：引擎先 prerender、再畫子元件、最後才 render（UIElement.java render）；掛 render 時大圖蓋過「放了東西時」
+    detail.prerender = W.drawDetail
     v.detailBox:addChild(detail)
     v.detail = detail
     v.faqBtn = UI.Button.new({ x = 0, y = 0, title = getText("IGUI_MBLD_Faq"), theme = theme,
