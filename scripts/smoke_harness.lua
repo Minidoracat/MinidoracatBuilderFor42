@@ -22679,7 +22679,8 @@ end)()
     PM.toggle(0)
 
     -- 屋頂助手放在 2 樓、角色站在 1 樓（2026-12-05 屋頂教學片試跑 mark-16：助手結束規劃後整片屋頂一片都沒畫）：
-    -- 結束規劃的藍圖整張都在玩家上面時畫最下面那層；有片在玩家那層時照舊只畫到玩家那層。時鐘先走過上面「在哪」的閃
+    -- 結束規劃的藍圖整張都在玩家上面時整張都畫（45 度屋脊、單斜往上接的在 3 樓）；有片在玩家那層時照舊只畫到玩家那層。
+    -- 時鐘先走過上面「在哪」的閃
     nowMs = nowMs + 2000
     PM.clear()
     PM.toggle(0)
@@ -22688,9 +22689,12 @@ end)()
     check(PM.addMany(0, { { id = "pm_floor_01_0", cells = row(1) }, { id = "pm_floor_01_0", cells = row(2) } }) == 4
         and PM.stopEdit() and PM.state() == "fixed", "屋頂那種藍圖：只有 2、3 樓的片，結束規劃")
     ghostN, ghostAt = 0, {}
+    tint.tile, tint.floor = {}, {}
     PG.draw()
-    check(PG.lastDrawn == 2 and ghostAt["50,50,1"] and ghostAt["51,50,1"] and not ghostAt["50,50,2"],
-        "整張在玩家上面：畫最下面那層（2 樓），再上面照舊不畫")
+    check(PG.lastDrawn == 4 and ghostAt["50,50,1"] and ghostAt["51,50,1"] and ghostAt["50,50,2"] and ghostAt["51,50,2"],
+        "整張在玩家上面：2、3 樓都畫（屋脊、往上接的那層也看得到）")
+    check(rgba(tint.tile["50,50,1"], 1, 1, 1, 0.5) and rgba(tint.tile["50,50,2"], 1, 1, 1, 0.5),
+        "整張在玩家上面：兩層都照一般深淺畫，下面那層不淡掉")
     PM.toggle(0)
     PM.setLevel(0)
     PM.addMany(0, { { id = "pm_floor_01_0", cells = { { 52, 50, 0, 0 } } } })
