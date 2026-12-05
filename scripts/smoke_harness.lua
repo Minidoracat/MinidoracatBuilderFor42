@@ -22678,6 +22678,28 @@ end)()
         and rgba(tint.tile["54,50,0"], 1, 1, 1, 0.5), "虛影：選到的片圖塊與地框都染選取色（地框淡一點），沒選到的照原色")
     PM.toggle(0)
 
+    -- 屋頂助手放在 2 樓、角色站在 1 樓（2026-12-05 屋頂教學片試跑 mark-16：助手結束規劃後整片屋頂一片都沒畫）：
+    -- 結束規劃的藍圖整張都在玩家上面時畫最下面那層；有片在玩家那層時照舊只畫到玩家那層。時鐘先走過上面「在哪」的閃
+    nowMs = nowMs + 2000
+    PM.clear()
+    PM.toggle(0)
+    PM.setLevel(1)
+    local function row(z) return { { 50, 50, z, 0 }, { 51, 50, z, 0 } } end
+    check(PM.addMany(0, { { id = "pm_floor_01_0", cells = row(1) }, { id = "pm_floor_01_0", cells = row(2) } }) == 4
+        and PM.stopEdit() and PM.state() == "fixed", "屋頂那種藍圖：只有 2、3 樓的片，結束規劃")
+    ghostN, ghostAt = 0, {}
+    PG.draw()
+    check(PG.lastDrawn == 2 and ghostAt["50,50,1"] and ghostAt["51,50,1"] and not ghostAt["50,50,2"],
+        "整張在玩家上面：畫最下面那層（2 樓），再上面照舊不畫")
+    PM.toggle(0)
+    PM.setLevel(0)
+    PM.addMany(0, { { id = "pm_floor_01_0", cells = { { 52, 50, 0, 0 } } } })
+    PM.stopEdit()
+    ghostN, ghostAt = 0, {}
+    PG.draw()
+    check(PG.lastDrawn == 1 and ghostAt["52,50,0"] and not ghostAt["50,50,1"],
+        "對照：藍圖有片在玩家那層時，照舊只畫到玩家那層（上面不畫）")
+
     -- F5a：擺放中畫整張的外框：照包圍盒（多格家具伸出去的格子也算）、跟著游標、轉向後寬深對調、放下就沒有
     PM.clear()
     local bed0 = ghostly(sprite("pm_bed_01_0", 3130, { keys = { IsMoveAble = "" } }))

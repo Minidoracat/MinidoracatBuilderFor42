@@ -1,7 +1,8 @@
 -- 地上藍圖的虛影：每幀（OnPostRender）照 PlanMode 的藍圖畫半透明的圖塊與地框，不建世界物件。
 -- 畫法同 Queue／Cursor：IsoSprite:RenderGhostTileColor（引擎每幀清掉，要每幀重畫）。
 -- 一幀最多畫 DRAW_MAX 片：片照藍圖座標 10×10 分桶，從玩家（擺放時是滑鼠）那一桶一圈一圈往外取，近的先畫。
--- 樓層：規劃時正在規劃那層清楚、下面淡、上面不畫；在地上時畫玩家那層與下面；跟著游標時整張都畫。
+-- 樓層：規劃時正在規劃那層清楚、下面淡、上面不畫；在地上時畫玩家那層與下面（整張都在玩家上面時改畫最下面那層，
+-- 例：屋頂助手放在 2 樓、角色站在 1 樓）；跟著游標時整張都畫。
 -- 片的狀態照 PlanCheck.state（done 不畫、缺料黃、被擋或少了紅並加警告記號；在等旁邊先蓋好的照能蓋的畫）；選到的片青色。
 -- 擺放時另畫整張的外框（片太多畫不完時也看得到範圍）
 require "MinidoracatBuilder/Entry"
@@ -242,6 +243,10 @@ function PG.draw()
     local floorSpr = ISBuildingObject.getFloorCursorSprite()
     local editing = state == "edit"
     local top = editing and PM.level() or math.floor(pl:getZ())
+    if not editing then
+        local _, _, z0 = Plan.bounds(plan)
+        if z0 and oz + z0 > top then top = oz + z0 end
+    end
     local C = not placing and B.PlanCheck or nil
     local moving = drag and (drag.kind == "move" or drag.kind == "copy") and drag.dx ~= nil
     local drawn, max = 0, PG.DRAW_MAX
