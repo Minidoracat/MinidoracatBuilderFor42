@@ -36,6 +36,7 @@
 [*] [b]伺服器把關與管理員設定[/b]：材料、距離和安全屋權限都由伺服器檢查；管理員在遊戲裡照種類、MOD、圖塊組或單張圖設定誰能蓋（所有人、只給管理員或關），也能指定單張圖的技能與材料、改建造規則
 [/list]
 📖 [b]玩法、材料、接線、藍圖、沙盒選項與常見問題：[/b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3830047491]Minidoracat Build Anything MOD 完整說明[/url]
+📺 [b]影片教學（全 5 集，從基本操作到藍圖與管理面板）：[/b][url=https://www.youtube.com/playlist?list=PLaOA7Frku294]Project Zomboid 自由建造 MOD 完整教學[/url]
 
 [h2]❓ 常見問題[/h2]
 [list]

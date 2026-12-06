@@ -6,6 +6,7 @@
 === 🚀 快速上手
 [b]English version:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3830047545]Minidoracat Build Anything Mod Guide[/url]
 https://steamcommunity.com/sharedfiles/filedetails/?id=3830045886
+📺 [b]影片教學（全 5 集）：[/b][url=https://www.youtube.com/playlist?list=PLaOA7Frku294]Project Zomboid 自由建造 MOD 完整教學[/url]
 原版與其他 MOD 材質包裡的圖塊都能拿來蓋，蓋的時候要付材料。原版建造選單的配方（集雨桶、鍛造爐這類）也列在裡面，照原版配方蓋。
 {{img:01-overview-zh.jpg}}
 [olist]
