@@ -174,6 +174,9 @@ local function sprite(name, id, o)
             return keys[k] ~= nil
         end,
         get = function(_, k) return keys[k] end,
+        -- 引擎只收 0～127 的整數（PropertyContainer.initSurface）；假環境照數字讀
+        getSurface = function() return tonumber(keys.Surface) or 0 end,
+        getItemHeight = function() return tonumber(keys.ItemHeight) or 0 end,
     }
     local s = { name = name, id = id }
     function s:getName() return name end
@@ -7726,8 +7729,11 @@ print("情境二十八：疊放、放不下的原因碼、原地替換、配對�
     local badA = sp("lighting_indoor_03_0", 2830, { "solid" }, { IsMoveAble = "" }) -- 名稱在 Rules.BAD_GRID 的那一組
     local badB = sp("lighting_indoor_03_1", 2831, { "solid" }, { IsMoveAble = "" })
     tallGrid(2, 1, { { { badA, badB } } })
+    -- 矮的可疊箱子（Daisy County 的 Military Box：Surface 7、ItemHeight 7）
+    local low = sp("rp_low_01_0", 2835, { "solidtrans" }, { IsMoveAble = "", IsStackable = "", IsTable = "", Surface = "7",
+        ItemHeight = "7" })
     local all = { wallN, wallW, frameN, wallN2, floorA, floorB, lampA, lampB, boxA, boxB, crate, chair, stA, stB, ovA, ovB, gridS,
-        shelfA, shelfB, lampS1, lampS2, ovX1, ovX2, tallA, tallB, badA, badB }
+        shelfA, shelfB, lampS1, lampS2, ovX1, ovX2, tallA, tallB, badA, badB, low }
     for _, s in pairs(pf) do all[#all + 1] = s end
     all[#all + 1] = sp("lighting_indoor_01_4", 2832, {}, {}, { type = T.lightswitch }) -- 原版開關的 8 張之一（名稱帶牆面與位置）
     -- 屋頂的鏡像片：0 與 5 互為左右鏡像（同一列 c↔5−c），1 左右對稱，2 的候選（5）形狀不一樣，3 沒有貼圖
@@ -7816,6 +7822,10 @@ print("情境二十八：疊放、放不下的原因碼、原地替換、配對�
         function x:hasBuildMaterials() return next(self.mats) ~= nil end
         function x:isFloor() return self.floor end
         function x:getRenderYOffset() return self.yoff end
+        function x:getSurfaceOffsetNoTable() -- 同 IsoObject.java:3441-3451
+            local p = spr:getProperties()
+            return p:getSurface() + self.yoff + p:getItemHeight()
+        end
         function x:getSpriteGridObjectsIncludingSelf() return javaList(self.cands or { self }) end
         function x:isConnectedSpriteGridObject(y) return y == self or (self.cands ~= nil) end
         function x:isObjectNoContainerOrEmpty() return not self.full end
@@ -7866,6 +7876,34 @@ print("情境二十八：疊放、放不下的原因碼、原地替換、配對�
     local ok4, c4 = Place.check("furniture", crate, s2, P)
     check(ok1 == true and y1 == 0 and ok2 == true and y2 == 32 and ok3 == true and y3 == 64 and ok4 == false and c4 == "STACK_FULL",
         "疊放：同一張可疊的箱子不被「同一格同一張圖」擋，疊在第 2、3 層（墊高 32、64）；總高超過 96 回 STACK_FULL")
+    -- 引擎一格只記 8 種檯面高度（Place.surfaceFull；IsoGridSquare.fixPlacedItemRenderOffsets 第 9 種丟例外）：矮箱照 96
+    -- 能疊 13 層，正式服第 9 到 13 層每次都丟（2026-12-06）。兩端都在第 9 層回 STACK_FULL
+    local sL = at(102, 101, { flags = { IsTable = true, solidtrans = true } })
+    for k = 0, 6 do obj(sL, low, { yoff = 7 * k }) end
+    local cL7p, _, iL7p = Check.item(P, "rp_low_01_0", 0, { 102, 101, 0 }, PV)
+    local cL7s, _, iL7s = Check.item(P, "rp_low_01_0", 0, { 102, 101, 0 })
+    check(cL7p == nil and cL7s == nil and iL7p.cells[1].yoff == 49 and iL7s.cells[1].yoff == 49,
+        "矮箱（Surface 7）：第 8 層預覽與伺服器都可蓋，墊高 49")
+    obj(sL, low, { yoff = 49 })
+    local okL8, yL8 = Place.check("furniture", low, sL, P)
+    local cL8p = Check.item(P, "rp_low_01_0", 0, { 102, 101, 0 }, PV)
+    local cL8s = Check.item(P, "rp_low_01_0", 0, { 102, 101, 0 })
+    check(okL8 == true and yL8 == 56 and cL8p == "STACK_FULL" and cL8s == "STACK_FULL",
+        "矮箱第 9 層：原版高度還沒到 96（Place.check 放行），格上已有 8 種檯面高度，預覽與伺服器都回 STACK_FULL")
+    -- 直接問函式：新的那件和格上已有的高度重複不算新的一種；負值（放到檯面上可能墊負的）不算
+    check(Place.surfaceFull(sL, low, 0) == false and Place.surfaceFull(sL, low, 56) == true
+        and Place.surfaceFull(sL, low, -20) == false, "surfaceFull：新件的高度和格上重複（14）不擋、第 9 種（70）擋、負值不算")
+    -- 正式服已經疊超過的格子（9 種以上）：加任何東西引擎都會丟，連牆也擋；8 種的格子蓋牆照舊
+    local sW8 = at(102, 102)
+    for k = 0, 7 do obj(sW8, low, { yoff = 7 * k }) end
+    local cW8 = Check.item(P, "rp_wall_01_1", 0, { 102, 102, 0 }, PV)
+    obj(sW8, low, { yoff = 56 })
+    local cW9 = Check.item(P, "rp_wall_01_1", 0, { 102, 102, 0 }, PV)
+    check(cW8 == nil and cW9 == "STACK_FULL", "已經有 9 種檯面高度的格子：蓋牆也回 STACK_FULL；8 種時照舊可蓋")
+    -- 反面：數的是不同的檯面高度，不是件數（8 件高度都是 0 的覆蓋，放一個矮箱照舊）
+    local sZ = at(102, 103)
+    for _ = 1, 8 do obj(sZ, ovA) end
+    check(Check.item(P, "rp_low_01_0", 0, { 102, 103, 0 }, PV) == nil, "8 件沒有檯面高度的東西：放矮箱照舊可蓋（不是數件數）")
     local s3 = at(101, 103, { flags = { solid = true } })
     obj(s3, chair)
     local ok5, c5 = Place.check("furniture", chair, s3, P)
@@ -9814,7 +9852,7 @@ print("情境三十八之二：2026-11-21 回饋：全高窗放進同形狀的�
     IsoWindow = realWindow
     check(made and bq.objects[1] == o1 and bq.objects[2] == o2 and bq.objects[3] == made and bq.objects[4] == o3,
         "蓋全高窗：插在同形狀的牆飾後面")
-    check(B.Entry.digest():sub(1, 4) == "r36:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
+    check(B.Entry.digest():sub(1, 4) == "r37:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
 
     -- 預覽提醒 RAMP_EXIT：坡道頂的出口那條邊（這一層與上一層）要放會擋路的牆、門、窗框、柵欄時提醒；門框、柱子不擋路不提醒
     local function top(dir, id)
@@ -30470,6 +30508,11 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         wl[#wl + 1] = sprite("fixtures_dt_01_22", 9915, { flags = { "doorW", "open" } })
         wl[#wl + 1] = sprite("fixtures_dt_01_24", 9916, { flags = { "doorW" } })
         wl[#wl + 1] = sprite("fixtures_dt_01_26", 9917, { flags = { "doorW", "open" } })
+        -- 可疊的箱子：矮的（Surface 7，照 96 能疊 13 層，引擎一格只記 8 種檯面高度）與一般高度的（Surface 32）
+        wl[#wl + 1] = sprite("furniture_dt_01_80", 9952, { flags = { "solidtrans" },
+            keys = { IsMoveAble = "", IsStackable = "", IsTable = "", Surface = "7", ItemHeight = "7" } })
+        wl[#wl + 1] = sprite("furniture_dt_01_81", 9953, { flags = { "solidtrans" },
+            keys = { IsMoveAble = "", IsStackable = "", IsTable = "", Surface = "32" } })
         world(wl)
         local function detail(name)
             v.setKey = nil
@@ -30498,6 +30541,12 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         check(okAll and has(win11T, "IGUI_MBLD_Detail_WindowFrame_doorFrame") and B.Rules.classify(wallWin) == "window"
             and wallWinT ~= "" and not wallWinT:find("Detail_WindowFrame", 1, true),
             "詳情：11 號全高窗指出它要配雙開門框牆；牆型窗（窗框畫在同一張）形狀寫 11 也不指路（審查 #16）")
+        local realGT = getText
+        getText = function(k, ...) return k .. "(" .. table.concat({ ... }, ",") .. ")" end
+        local lowT, crT = detail("furniture_dt_01_80"), detail("furniture_dt_01_81")
+        getText = realGT
+        check(okAll and lowT:find("IGUI_MBLD_Detail_Stackable(8)", 1, true) and crT:find("IGUI_MBLD_Detail_Stackable(3)", 1, true),
+            "詳情：矮箱（Surface 7）寫最多疊 8 層（引擎一格只記 8 種檯面高度），一般箱（Surface 32）照 96 寫 3 層")
         W.turnHint = function() return nil end
         local glassT, glass8T = detail("walls_dt_02_55"), detail("walls_dt_02_56")
         W.turnHint = realTurn
@@ -46150,8 +46199,8 @@ print("情境：種樹（issue #21）：分類、種類開關")
     check(ki.tree == ki.plant + 1 and Entry.KIND_KEY.tree == "KindTree" and Entry.KIND_OFF.tree == true
         and Entry.kindOn("tree", {}) == false and Entry.kindOn("tree", { KindTree = false }) == false
         and Entry.kindOn("tree", { KindTree = 1 }) == false and Entry.kindOn("tree", { KindTree = true }) == true
-        and inDecor and MinidoracatBuilder.Runner.SEGMENT.tree == 6 and Entry.VERSION == 36,
-        "種樹(3)：tree 接在 plant 後、KindTree 預設關（缺鍵/非 true 當關）、在裝飾頁籤、SEGMENT.tree == 6、Entry.VERSION == 36")
+        and inDecor and MinidoracatBuilder.Runner.SEGMENT.tree == 6 and Entry.VERSION == 37,
+        "種樹(3)：tree 接在 plant 後、KindTree 預設關（缺鍵/非 true 當關）、在裝飾頁籤、SEGMENT.tree == 6、Entry.VERSION == 37")
 
     -- 4. 價格：每個尺寸每一品 ≥ 最大產出表，且至少一品多 1；倍率 0/0.5 等於基價，倍率 2 加倍；工具 DIG_PLOW；無經驗、無技能；refund 回 chop
     local MAX_YIELD = {

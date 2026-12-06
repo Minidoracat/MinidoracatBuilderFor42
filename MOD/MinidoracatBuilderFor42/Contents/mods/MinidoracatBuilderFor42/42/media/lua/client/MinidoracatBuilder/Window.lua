@@ -1826,14 +1826,15 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
     if turn then size = size .. getText("IGUI_MBLD_Sep") .. turn end
     y = para(v, ops, size, 0, y, dw, c.textMuted)
     -- 疊放上限照原版疊箱子：自己可疊又是桌面，下面那件也是桌面，總高 ≤ 96（Place.STACK_MAX；
-    -- ISMoveableSpriteProps.lua:1772-1776），第 N 層要 N × Surface ≤ 96。疊兩個就超過、或自己不是桌面的（例：UMCTP
+    -- ISMoveableSpriteProps.lua:1772-1776），第 N 層要 N × Surface ≤ 96；引擎一格只記 8 種檯面高度，最多 8 層
+    -- （Place.SURFACE_MAX，Check.item 擋）。疊兩個就超過、或自己不是桌面的（例：UMCTP
     -- 畫好高度的半箱）疊不上，不寫。自己帶 IsTableTop 的走前面放桌上那一支（:1751-1763，同格只放一件），自己帶 IsHigh
     -- 的放下後那格就有 IsHigh（疊放那支要沒有，:1772），也不寫
     local p = e.spr:getProperties()
     local surf = tonumber(p:get("Surface")) or 0
     if p:has("IsStackable") and p:has("IsTable") and not p:has("IsTableTop") and not p:has("IsHigh") and surf > 0
         and surf * 2 <= B.Place.STACK_MAX then
-        local layers = tostring(math.floor(B.Place.STACK_MAX / surf))
+        local layers = tostring(math.min(math.floor(B.Place.STACK_MAX / surf), B.Place.SURFACE_MAX))
         for _, line in ipairs(Text.wrap(getText("IGUI_MBLD_Detail_Stackable", layers), dw, v.font)) do
             text(ops, line, 0, y, c.textMuted, v.font)
             y = y + lh

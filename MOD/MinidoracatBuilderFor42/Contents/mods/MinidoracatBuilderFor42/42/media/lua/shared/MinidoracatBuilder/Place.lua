@@ -622,6 +622,29 @@ Place.STACK_MAX = 96
 local STACK_MAX = Place.STACK_MAX
 local TOP_MAX = 64 -- 原版桌上物件的檯面高度上限（ISMoveableSpriteProps.lua:1755）
 
+-- 引擎一格只記 8 種檯面高度（IsoGridSquare.SURFACE_OFFSETS，42.22.2 IsoGridSquare.java:214）：加物件時
+-- fixPlacedItemRenderOffsets（:9791-9803）收每件 Surface＋renderYOffset＋ItemHeight 的不同正值，第 9 個丟例外。
+-- Kahlua 只記 log 不往上丟（MethodCaller.java:29-43）：物件照加、料照扣，引擎後段（碰撞、尋路、區域、重畫）被跳過。
+-- Surface 很矮的可疊箱子（Daisy County 的 Military Box，Surface 7）照 96 的上限能疊 13 層，第 9 層起就會這樣
+Place.SURFACE_MAX = 8
+
+-- 在 sq 加一件 spr（墊高 yoff）後，格上不同的檯面高度會不會超過 SURFACE_MAX。既有物件用引擎同一個函式算，新的那件用
+-- 引擎同一份屬性解析（PropertyContainer.getSurface／getItemHeight 只收 0～127 的整數）
+function Place.surfaceFull(sq, spr, yoff)
+    local objects = sq:getObjects()
+    local n = objects:size()
+    if n < Place.SURFACE_MAX then return false end -- 連新的一件最多 8 件，不會有第 9 個值
+    local p = spr:getProperties()
+    local seen, count = {}, 0
+    local v = math.floor(p:getSurface() + (yoff or 0) + p:getItemHeight() + 0.5)
+    if v > 0 then seen[v], count = true, 1 end
+    for i = 0, n - 1 do
+        v = math.floor(objects:get(i):getSurfaceOffsetNoTable() + 0.5)
+        if v > 0 and not seen[v] then seen[v], count = true, count + 1 end
+    end
+    return count > Place.SURFACE_MAX
+end
+
 -- 同格放置／放到檯面上（使用者 2026-11-12 選 overlap、每格 3 件；2026-12-03 新增放到檯面上）：
 -- 玩家在建造視窗打開「同格放置」或「放到檯面上」時，格上已經有實心或擋放置的東西也放。
 -- 圖塊包有很多預先畫好高度、要和別張疊在同一格的圖（櫃台上的爐面、畫成三層的箱子、架子上的衣服），屬性分不出哪些
@@ -1027,7 +1050,8 @@ end
 -- 能不能在 sq 放 spr（種類 kind）。成功回 true 與桌面高度（放在桌上、疊上去的物件要墊高，原版搬家具算的）；
 -- 失敗回 false 與原因碼（游標分原因說；nil＝其他，Check.item 回 BLOCKED）：
 --   SAME_TILE：同一格已經有同一張圖（不是可疊的）。VEHICLE：車子壓著。OCCUPIED：會擋路的東西那格有人、殭屍或動物。
---   STACK_FULL：可疊的箱子疊到原版的高度上限。NOT_SURFACE：可疊的箱子放在可疊、卻不是桌面的箱子上。
+--   STACK_FULL：可疊的箱子疊到原版的高度上限（Check.item 另外用它擋「這一格已經有 8 種檯面高度」，Place.surfaceFull）。
+--   NOT_SURFACE：可疊的箱子放在可疊、卻不是桌面的箱子上。
 --   NOT_NATURAL：樹叢、樹籬、墓碑這類（MoveType 是 Vegitation）放在不是天然地面的地板上；水面挖在不是天然地面的格子（waterOk）。
 --   SQUARE_FULL：同格放置或放到檯面上時這一格已經到沙盒的上限。SURFACE_TAKEN：檯面上已經有東西。
 --   NO_SURFACE：放到檯面上模式、沒有檯面且地上也放不下。

@@ -383,6 +383,8 @@ function Check.item(player, name, d, anchor, ...)
             end
             if not fine then return yoff or "BLOCKED", { x = c.x, y = c.y, z = c.z }, info end
             if needTop and over ~= true then return "NO_SURFACE", { x = c.x, y = c.y, z = c.z }, info end
+            -- 引擎一格只記 8 種檯面高度，第 9 種加進去會丟例外（Place.surfaceFull）；照疊到頂說。原地替換的舊件照算（先蓋新的）
+            if Place.surfaceFull(c.sq, c.spr, yoff) then return "STACK_FULL", { x = c.x, y = c.y, z = c.z }, info end
             -- 換地板是先拆舊的再放新的（Place.clearFloor），兩個封包之間那格沒有地板：正下方那一層有格子時（樓上的樓板、
             -- 地下室正上方的一樓地板），站在上面的人會掉下去受傷。格上有人、殭屍或動物回 OCCUPIED
             if entry.kind == "floor" and c.sq:getFloor() and cell:getGridSquare(c.x, c.y, c.z - 1)
