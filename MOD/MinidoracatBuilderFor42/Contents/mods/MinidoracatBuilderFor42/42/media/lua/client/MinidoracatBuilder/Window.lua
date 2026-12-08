@@ -4377,13 +4377,13 @@ if first then
         ur:addItem("UI_MinidoracatBuilder_UpperRoofs_Real", false)
         o:addDescription("UI_MinidoracatBuilder_UpperRoofs_tooltip")
         o:addSlider("WindowOpacity", "UI_MinidoracatBuilder_Opacity",
-            W.OPACITY_MIN, W.OPACITY_MAX, W.OPACITY_STEP, W.migrateOpacityIni())
+            W.OPACITY_MIN, W.OPACITY_MAX, W.OPACITY_STEP, W.migrateOpacityIni(), nil)
         -- 原版選項頁的滑桿不顯示 tooltip（MainOptions.lua:3019-3044），說明改寫在下面；
         -- 說明沒有 id、getValue，存檔與備份都跳過（PZAPI/ModOptions.lua:263；MinidoracatUI ModOptionsBackup.lua:133,180）
         o:addDescription("UI_MinidoracatBuilder_Opacity_tooltip")
         -- 進遊戲不整理目錄，介面第一次要用才開始（Catalog.boot 在 OnGameStart 直接讀這個值；Catalog.need）。
         -- 排最後、在 ModOptionsBackup.protect 之前（備份才收得到）
-        o:addTickBox("LazyCatalog", "UI_MinidoracatBuilder_LazyCatalog", false)
+        o:addTickBox("LazyCatalog", "UI_MinidoracatBuilder_LazyCatalog", false, nil)
         o:addDescription("UI_MinidoracatBuilder_LazyCatalog_tooltip")
         o.apply = function() MinidoracatBuilder.Window.applyOptions() end
         W.options = o
@@ -4397,7 +4397,7 @@ if first then
     if news and news.WhatsNew then
         news.WhatsNew.register({
             modId = "MinidoracatBuilderFor42",
-            since = "1.11.0",
+            since = "1.12.0",
             name = "UI_MinidoracatBuilder_Options",
             text = "IGUI_MBLD_WhatsNew",
         })

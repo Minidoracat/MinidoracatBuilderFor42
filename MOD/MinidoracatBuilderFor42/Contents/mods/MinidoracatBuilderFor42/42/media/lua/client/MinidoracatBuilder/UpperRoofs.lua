@@ -350,7 +350,7 @@ local function model(c, x, y, z, pn)
 end
 
 -- model 讀的格子（關注點、掃描線、探頭）都在玩家格的 -4 到 +101 格內：關注點 x-4..x+5（探頭 ±1）；之後 inFront +3、
--- front 每往上找一層 +3、occl +3、project 每升一層 +3，走到 c.top（≤ MAXH - 1）為止，合計 5 + 8 + 3 × (c.top - z)，
+-- front 每往上找一層 +3、occl +3、project 每升一層 +3，走到 c.top（≤ MAXH - 1）為止，合計 8 + 3 × (c.top - z)（8 ＝ 關注點 5 ＋ occl 3），
 -- z = 0、c.top = 31 時是 101。屋簷補藏（EaveHide）照這個範圍查有沒有自建房：x - MODEL_LO 起 MODEL_SPAN 格（-5..+106）。
 -- 改關注點的範圍、掃描線的走法或 MAXH 時一起改（harness「收起模型讀的格都在範圍內」）
 UR.MODEL_LO, UR.MODEL_SPAN = 5, 112
