@@ -47410,6 +47410,243 @@ print("情境：能撿起的地磚原地替換與游標提示（issue #23）：�
     sb.CostMultiplier = keepMult
     spriteMap, spriteOrder = keepMap, keepOrder
 end)()
+-- ===== 坐車的人畫回座位（SeatFix：車停在 z≠0 時，showPassenger 座位的偏移往下挪車所在的樓層，疊在引擎當下的值上） =====
+;(function()
+    print("坐車的人畫回座位（SeatFix：樓上往下挪一層、地下室往上、斜車換算成車身座標、引擎重設後補回、回平地還原、"
+        .. "下車與換座位清狀態、原版車與沒驗過的版本不動、遠端玩家定時重列）")
+    local B = MinidoracatBuilder
+    local keep = { V3 = Vector3f, n = getNumActivePlayers, spec = getSpecificPlayer, online = getOnlinePlayers,
+        isC = isClient, minor = GAME_MINOR, step = clockStep }
+    local function vec(x, y, z)
+        local v = { _x = x or 0, _y = y or 0, _z = z or 0 }
+        function v:x() return self._x end
+        function v:y() return self._y end
+        function v:z() return self._z end
+        function v:set(a, b, c) self._x, self._y, self._z = a, b, c return self end
+        return v
+    end
+    Vector3f = { new = function() return vec() end }
+    local locals, online, onlineCalls = {}, {}, 0
+    getNumActivePlayers = function() return #locals end
+    getSpecificPlayer = function(i) return locals[i + 1] end
+    getOnlinePlayers = function()
+        onlineCalls = onlineCalls + 1
+        return { size = function() return #online end, get = function(_, i) return online[i + 1] end }
+    end
+    clockStep = 0
+    local before = {}
+    for name, list in pairs(handlers) do before[name] = #list end
+    require "MinidoracatBuilder/SeatFix"
+    local S = B.SeatFix
+    local added = true
+    for name, list in pairs(handlers) do
+        if #list ~= (before[name] or 0) + (name == "OnTick" and 1 or 0) then added = false end
+    end
+    check(added and S.on == true, "SeatFix(14)：載入只多掛一個 OnTick；42.22 啟用")
+
+    local LV = 3 * 0.8164967
+    -- 照引擎：getWorldPos 回 (origin.x + (R·l).x, origin.z + (R·l).z, origin.y / 2.44949 + (R·l).y)（BaseVehicle.java:1886-1897）；
+    -- getPassengerLocalPos＝車模型偏移＋座位偏移（:1920-1923）；setPassenger 換角色與座位偏移（:1816-1829）
+    local function car(z, R)
+        local c = { z = z, R = R or { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } }, ox = 100, oy = z * 2.44949 + 0.05, oz = 200,
+            m = vec(0, 0.3, 0.1), seats = {}, writes = 0 }
+        function c:getZ() return self.z end
+        function c:getSeat(p)
+            for s, e in pairs(self.seats) do if e.ch == p then return s end end
+            return -1
+        end
+        function c:showPassenger(s) return self.seats[s] ~= nil and self.seats[s].show end
+        function c:getPassengerLocalPos(s, out)
+            local f = self.seats[s].off
+            return out:set(self.m._x + f._x, self.m._y + f._y, self.m._z + f._z)
+        end
+        function c:getWorldPos(x, y, wz, out)
+            local r = self.R
+            local rx, ry, rz = r[1][1] * x + r[1][2] * y + r[1][3] * wz, r[2][1] * x + r[2][2] * y + r[2][3] * wz,
+                r[3][1] * x + r[3][2] * y + r[3][3] * wz
+            return out:set(self.ox + rx, self.oz + rz, self.oy / 2.44949 + ry)
+        end
+        function c:getScript()
+            local m = self.m
+            return { getModel = function() return { getOffset = function() return m end } end }
+        end
+        function c:setPassenger(s, ch, off)
+            self.writes = self.writes + 1
+            self.seats[s].ch, self.seats[s].off = ch, vec(off:x(), off:y(), off:z())
+            return true
+        end
+        return c
+    end
+    local function man(isLocal)
+        local p = { v = nil, loc = isLocal ~= false }
+        function p:getVehicle() return self.v end
+        function p:isLocalPlayer() return self.loc end
+        return p
+    end
+    -- 坐上去：引擎把座位偏移設成 x,y,z（預設當成 inside）
+    local function sit(c, s, p, x, y, z, hidden)
+        c.seats[s] = { ch = p, show = not hidden, off = vec(x or 0.4, y or -0.21, z or 0.2) }
+        p.v = c
+    end
+    local function off(c, s, x, y, z)
+        local f = c.seats[s].off
+        return math.abs(f._x - x) < 1e-4 and math.abs(f._y - y) < 1e-4 and math.abs(f._z - z) < 1e-4
+    end
+
+    local A = man()
+    locals = { A }
+    local flat = car(0)
+    sit(flat, 0, A)
+    S.tick()
+    check(flat.writes == 0 and S.count() == 0 and off(flat, 0, 0.4, -0.21, 0.2), "SeatFix(1)：平地不寫、不記")
+
+    local up = car(1)
+    sit(up, 0, A)
+    S.tick()
+    local once = up.writes
+    S.tick()
+    check(once == 1 and up.writes == 1 and off(up, 0, 0.4, -0.21 - LV, 0.2) and S.count() == 1,
+        "SeatFix(2)：z=1 放平往下挪一層（y−2.44949），之後不再寫")
+
+    up.seats[0].off = vec(0.4, -0.21, 0.2) -- 引擎重設回 inside（上車結束、封包）
+    S.tick()
+    check(up.writes == 2 and off(up, 0, 0.4, -0.21 - LV, 0.2), "SeatFix(6)：引擎重設後補回一層，不是兩層")
+    up.seats[0].off = vec(1.2, -0.3, 0.2) -- 引擎設成 outside（上車動畫）
+    S.tick()
+    check(off(up, 0, 1.2, -0.3 - LV, 0.2), "SeatFix(7)：疊在引擎當下的值上（outside＋一層），不是蓋成 inside")
+
+    up.z = 0
+    S.tick()
+    local w = up.writes
+    S.tick()
+    check(off(up, 0, 1.2, -0.3, 0.2) and up.writes == w and S.count() == 0, "SeatFix(8)：回平地還原成引擎的值、之後不寫、不記")
+    up.z = 1
+    S.tick()
+    up.z, up.seats[0].off = 0, vec(0.4, -0.21, 0.2) -- 回平地的同一幀引擎也改了值
+    w = up.writes
+    S.tick()
+    check(off(up, 0, 0.4, -0.21, 0.2) and up.writes == w and S.count() == 0, "SeatFix(8b)：回平地同時引擎改了值：保留引擎的值")
+
+    up.z = 1
+    S.tick()
+    A.v, up.seats[0] = nil, { ch = nil, show = true, off = vec(0, 0, 0) } -- 下車：引擎清掉角色與偏移
+    w = up.writes
+    S.tick()
+    check(up.writes == w and off(up, 0, 0, 0, 0) and S.count() == 0, "SeatFix(9)：下車後不寫空座位、狀態清掉")
+    local Bp = man()
+    locals = { Bp }
+    sit(up, 0, Bp)
+    S.tick()
+    check(off(up, 0, 0.4, -0.21 - LV, 0.2) and S.count() == 1, "SeatFix(9b)：換人坐同一座位照 inside＋一層，不沿用舊基準")
+
+    local down = car(-1)
+    locals = { A }
+    sit(down, 0, A)
+    S.tick()
+    check(off(down, 0, 0.4, -0.21 + LV, 0.2) and S.count() == 1, "SeatFix(3)：地下室 z=-1 往上挪一層")
+
+    local mod = car(1)
+    sit(mod, 0, A, nil, nil, nil, true)
+    S.tick()
+    check(mod.writes == 0 and S.count() == 0, "SeatFix(4)：不畫乘客的座位（原版車）z=1 也不動")
+
+    local swap = car(1)
+    sit(swap, 0, A)
+    S.tick()
+    swap.seats[0] = { ch = nil, show = true, off = vec(0, 0, 0) }
+    swap.seats[1] = { ch = A, show = true, off = vec(-0.4, -0.21, 0.2) }
+    w = swap.writes
+    S.tick()
+    check(swap.writes == w + 1 and off(swap, 1, -0.4, -0.21 - LV, 0.2) and off(swap, 0, 0, 0, 0),
+        "SeatFix(10)：換到另一個座位只寫新座位，舊座位不動")
+
+    local two = car(1)
+    locals = { A, Bp }
+    sit(two, 0, A)
+    sit(two, 1, Bp, -0.4, -0.25, 0.3)
+    S.tick()
+    check(off(two, 0, 0.4, -0.21 - LV, 0.2) and off(two, 1, -0.4, -0.25 - LV, 0.3) and S.count() == 2,
+        "SeatFix(13)：同一台車兩個座位各自挪")
+
+    -- 斜車：先俯仰 7 度再偏航 30 度（R 不對稱，R 與 Rᵀ 弄反會被抓到）
+    local a, b = math.rad(7), math.rad(30)
+    local ca, sa, cb, sb2 = math.cos(a), math.sin(a), math.cos(b), math.sin(b)
+    local Rx = { { 1, 0, 0 }, { 0, ca, -sa }, { 0, sa, ca } }
+    local Ry = { { cb, 0, sb2 }, { 0, 1, 0 }, { -sb2, 0, cb } }
+    local R = {}
+    for i = 1, 3 do
+        R[i] = {}
+        for j = 1, 3 do R[i][j] = Ry[i][1] * Rx[1][j] + Ry[i][2] * Rx[2][j] + Ry[i][3] * Rx[3][j] end
+    end
+    local tilt = car(1, R)
+    locals = { A }
+    sit(tilt, 0, A)
+    local P0 = vec()
+    tilt:getWorldPos(0.4, -0.21 + 0.3, 0.2 + 0.1, P0)
+    S.tick()
+    local P1 = vec()
+    local f = tilt.seats[0].off
+    tilt:getWorldPos(f._x, f._y + 0.3, f._z + 0.1, P1)
+    check(math.abs(P1._x - P0._x) < 1e-4 and math.abs(P1._y - P0._y) < 1e-4 and math.abs(P1._z - P0._z + LV) < 1e-4,
+        "SeatFix(11)：斜車沿世界垂直往下一層，乘客的世界 x、y 不變")
+    do -- 車身姿態變了（開上坡頂時每幾 tick 一次）：照記住的引擎值重算，不從已挪過的值再挪一層
+        local c2, s2 = math.cos(math.rad(-4)), math.sin(math.rad(-4))
+        local Rx2, R2 = { { 1, 0, 0 }, { 0, c2, -s2 }, { 0, s2, c2 } }, {}
+        for i = 1, 3 do
+            R2[i] = {}
+            for j = 1, 3 do R2[i][j] = Ry[i][1] * Rx2[1][j] + Ry[i][2] * Rx2[2][j] + Ry[i][3] * Rx2[3][j] end
+        end
+        tilt.R = R2
+        local w0 = tilt.writes
+        S.tick()
+        tilt:getWorldPos(0.4, -0.21 + 0.3, 0.2 + 0.1, P0)
+        f = tilt.seats[0].off
+        tilt:getWorldPos(f._x, f._y + 0.3, f._z + 0.1, P1)
+        check(tilt.writes == w0 + 1 and math.abs(P1._x - P0._x) < 1e-4 and math.abs(P1._y - P0._y) < 1e-4
+            and math.abs(P1._z - P0._z + LV) < 1e-4, "SeatFix(11b)：車身姿態變了照引擎值重算，還是只低一層")
+    end
+
+    GAME_MINOR = 23
+    local v23 = S.verified()
+    GAME_MINOR = 24
+    local v24 = S.verified()
+    S.on = v24
+    local gate = car(1)
+    sit(gate, 0, A)
+    S.tick()
+    check(v23 and not v24 and gate.writes == 0, "SeatFix(5)：42.23 以內啟用；42.24 不作用")
+    GAME_MINOR, S.on = keep.minor, true
+
+    -- 遠端玩家：單機不叫 getOnlinePlayers；多人每 250 ms 重列，名單內的每 tick 修，本機玩家不重複處理
+    onlineCalls = 0
+    S.tick()
+    S.tick()
+    local spCalls = onlineCalls
+    isClient = function() return true end
+    local mine, far = car(1), car(1)
+    sit(mine, 0, A)
+    local Rm = man(false)
+    online = { A, Rm }
+    S.tick()
+    local early = far.writes
+    sit(far, 0, Rm)
+    nowMs = nowMs + 100
+    S.tick()
+    local before250 = far.writes
+    nowMs = nowMs + 200
+    S.tick()
+    check(spCalls == 0 and early == 0 and before250 == 0 and off(far, 0, 0.4, -0.21 - LV, 0.2) and mine.writes == 1,
+        "SeatFix(12)：單機不列線上玩家；遠端剛坐上 250 ms 內不修、之後修；本機玩家只寫一次")
+    far.seats[0].off = vec(0.4, -0.21, 0.2) -- 遠端的上車封包把偏移設回 inside
+    nowMs = nowMs + 50
+    S.tick()
+    check(off(far, 0, 0.4, -0.21 - LV, 0.2), "SeatFix(12b)：名單內的遠端玩家每 tick 補回")
+
+    locals, online = {}, {}
+    S.tick()
+    Vector3f, getNumActivePlayers, getSpecificPlayer, getOnlinePlayers, isClient, clockStep =
+        keep.V3, keep.n, keep.spec, keep.online, keep.isC, keep.step
+end)()
 print()
 if failures > 0 then
     print(failures .. " 項失敗")
