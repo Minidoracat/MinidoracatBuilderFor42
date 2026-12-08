@@ -1877,6 +1877,8 @@ function Admin.open(playerNum)
         tell(getText("IGUI_MBLD_Admin_NoPermission"))
         return false
     end
+    -- 選項「用到時才整理」：面板的清單要目錄，還沒開始就現在開始（面板自己等 catalogReady）
+    if B.Catalog then B.Catalog.need() end
     local p = Admin.win
     if p == nil or p.UI ~= UI or p.playerNum ~= playerNum then
         discard()

@@ -1703,7 +1703,7 @@ function Pick.new(UI, pn, plan, it, onDone)
     return self
 end
 
--- 目錄還在整理時等它（Catalog 進遊戲就開始整理，Catalog.start）
+-- 目錄還在整理、或選項設成用到才整理還沒開始時等它（Catalog.need）
 function Pick:poll()
     if self.waiting and B.Catalog and B.Catalog.state == "ready" then self:fill() end
 end
@@ -1714,7 +1714,7 @@ function Pick:fill()
     self.okBtn:setEnabled(false)
     if not (Catalog and Index) or Catalog.state ~= "ready" then
         self.waiting = true
-        if Catalog and Catalog.state == "idle" then Catalog.start() end
+        if Catalog then Catalog.need() end
         self.list:setItems({})
         L.setLines(self.status, { { getText("IGUI_MBLD_Swap_Wait"), "textMuted" } })
         return

@@ -684,6 +684,8 @@ function RP.open(playerNum, name)
         Messages.toast(player, getText("IGUI_MBLD_NeedFramework"), getText("IGUI_MBLD_Title"))
         return false
     end
+    -- 選項「用到時才整理」：山牆下拉要目錄，還沒開始就現在開始（整理完 Panel:draw 重填）
+    if B.Catalog then B.Catalog.need() end
     local st, was = RP.st, {}
     for _, k in ipairs(KEEP) do was[k] = st[k] end
     local function undo(text)

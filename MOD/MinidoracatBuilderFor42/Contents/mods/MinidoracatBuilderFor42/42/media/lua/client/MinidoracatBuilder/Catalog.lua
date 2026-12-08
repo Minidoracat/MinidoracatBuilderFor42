@@ -1,4 +1,5 @@
--- 目錄分批整理（client）：進遊戲後才開始，不卡載入也不卡畫面（設計稿）。
+-- 目錄分批整理（client）：進遊戲後才開始，不卡載入也不卡畫面（設計稿）；ModOptions「LazyCatalog」勾了改成介面第一次要用
+-- 才開始（Catalog.need）。
 -- OnGameStart 只複製清單、掛事件（它是同步的，跑多久第一幀就晚多久）；之後每 tick 用時間預算分批：
 --   第一段：namedMap 每個 sprite → 過濾 → Rules.classify → Index.add
 --   第二段：讀 tiledef 來源表，再建搜尋鍵（有名稱的項目＋tileset），建 tileset 鍵時順便把它的桶照編號排
@@ -15,7 +16,8 @@ local Rules, Sources, Index = MinidoracatBuilder.Rules, MinidoracatBuilder.Sourc
 local LOG = "[MinidoracatBuilderFor42] "
 -- 校準旋鈕：每 tick 最多 BUDGET_MS 毫秒、每 CHECK_EVERY 格看一次時鐘、每 tick 最多 CAP 格（牆鐘往回調也有上限）。
 -- 時鐘只到 1 ms，超過預算時最多再多跑一批：64 格一批（每格約 10 µs）實測有 4／341 個 tick 超過 3 ms，改 32 格。
-local BUDGET_MS, CHECK_EVERY, CAP = 2, 32, 4096
+-- 介面叫起來的（Catalog.need）有人在等，整輪用 WAIT_MS
+local BUDGET_MS, WAIT_MS, CHECK_EVERY, CAP = 2, 8, 32, 4096
 local NO_TILE_ID = 20000000 -- 非 tiledef sprite（UI 貼圖等）的預設 id（IsoSprite.java:129-130）
 
 Catalog.state = "idle" -- idle／running／ready／failed
@@ -214,7 +216,8 @@ function Catalog.progress()
     return nil
 end
 
-function Catalog.start()
+-- budget：每 tick 幾毫秒。Catalog.start 不收參數：Kahlua 少傳的參數不一定是 nil（家族 pitfalls.md），E2E 情境也零參數叫它
+local function begin(budget)
     if job or Catalog.state == "ready" then return end
     Rules.ensure()
     local named = IsoSpriteManager.instance:getNamedMap()
@@ -235,11 +238,35 @@ function Catalog.start()
     -- （掃描讀 sprite 的 grid，樓上的屋頂「真的屋頂」換著假 grid）
     tickFn = function()
         local R = MinidoracatBuilder.RoofShow if R then R.restore() end
-        Catalog.step(BUDGET_MS)
+        Catalog.step(budget)
     end
     Events.OnTickEvenPaused.Add(tickFn)
 end
 
-Events.OnGameStart.Add(Catalog.start)
+-- 背景整理（每 tick BUDGET_MS）
+function Catalog.start()
+    begin(BUDGET_MS)
+end
+
+-- 介面要用目錄了：還沒開始（ModOptions「LazyCatalog」勾了才會停在 idle）就現在開始，有人在等，每 tick 用 WAIT_MS。
+-- 讀 Index 的介面入口都要叫：建造視窗、快選列第二排、屋頂助手、管理面板、藍圖挑圖塊。failed 不重試（快選列每幀叫）
+function Catalog.need()
+    if Catalog.state == "idle" then begin(WAIT_MS) end
+end
+
+-- 進遊戲：選項沒勾就在背景整理。Window 的 OnGameStart（readOptions）排在這個後面，所以直接讀選項物件；值這時已經
+-- 讀進來了（原版 MainScreen 的 OnGameStart 排在更前面，建 MainOptions 時 PZAPI.ModOptions:load，MainOptions.lua:2791）
+function Catalog.boot()
+    local W = MinidoracatBuilder.Window
+    local o = W and W.options and W.options:getOption("LazyCatalog")
+    if o and o:getValue() then
+        -- 上一場整理失敗：重新載入存檔可以再試一次（IGUI_MBLD_Catalog_Failed 叫玩家這樣做）
+        if Catalog.state == "failed" then Catalog.state = "idle" end
+        return
+    end
+    Catalog.start()
+end
+
+Events.OnGameStart.Add(Catalog.boot)
 
 return Catalog

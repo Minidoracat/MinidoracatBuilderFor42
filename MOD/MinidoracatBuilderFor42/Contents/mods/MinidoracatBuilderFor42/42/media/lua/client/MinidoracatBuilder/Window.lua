@@ -166,11 +166,12 @@ local function setCache()
 end
 local disabledSources, disabledTilesets = setCache(), setCache()
 
--- tileset 的來源："vanilla"、MOD ID，或 "?"（檔號表還沒建好：整理第二段才建，Catalog.lua:115-121）
+-- tileset 的來源："vanilla"、MOD ID，或 "?"（檔號對不到啟用中的 MOD）。檔號表還沒建就當場建一次（Sources.map）：
+-- 整理第一段還沒建表，不建的話這段時間來源下拉沒有 MOD 名稱、關掉的來源會先列出來
 function W.sourceOf(ts)
     local file = Index.setFile[ts]
     if not file or not Sources.isModFile(file) then return "vanilla" end
-    return Sources.byFile and Sources.byFile[file] or "?"
+    return Sources.map()[file] or "?"
 end
 
 -- 管理員關掉的 tileset 或來源（沙盒 DisabledTilesets／DisabledSources；伺服器同一套，Entry.resolve 回 DISABLED）。
@@ -4125,6 +4126,8 @@ function W.open(playerNum)
         return false
     end
     W.playerNum = playerNum or 0
+    -- 選項「用到時才整理」：第一次開窗才開始整理；在 W.create 前叫，視窗記下的狀態一開始就是 running
+    if B.Catalog then B.Catalog.need() end
     Favorites.ensure()
     W.st.recent = Recent.list() -- 第一次開窗才讀 recent.txt
     local v = W.v
@@ -4378,6 +4381,10 @@ if first then
         -- 原版選項頁的滑桿不顯示 tooltip（MainOptions.lua:3019-3044），說明改寫在下面；
         -- 說明沒有 id、getValue，存檔與備份都跳過（PZAPI/ModOptions.lua:263；MinidoracatUI ModOptionsBackup.lua:133,180）
         o:addDescription("UI_MinidoracatBuilder_Opacity_tooltip")
+        -- 進遊戲不整理目錄，介面第一次要用才開始（Catalog.boot 在 OnGameStart 直接讀這個值；Catalog.need）。
+        -- 排最後、在 ModOptionsBackup.protect 之前（備份才收得到）
+        o:addTickBox("LazyCatalog", "UI_MinidoracatBuilder_LazyCatalog", false)
+        o:addDescription("UI_MinidoracatBuilder_LazyCatalog_tooltip")
         o.apply = function() MinidoracatBuilder.Window.applyOptions() end
         W.options = o
         -- 框架 rev 23 備份：載入時、原版讀設定之前呼叫（UI AGENTS 契約 7；QU/Entry.lua:59-66）

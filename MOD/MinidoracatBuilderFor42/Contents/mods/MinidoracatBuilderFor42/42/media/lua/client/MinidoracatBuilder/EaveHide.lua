@@ -7,6 +7,7 @@
 -- （UR.collapsed）：引擎因其他關注點收起、這裡沒認出時照畫（等於原版）。
 -- OnTick 在世界更新之後、繪製之前，換格那一幀就藏；檔案載入時註冊，排在 RoofShow 換替身的 frame 前面，讀到的是原型別。
 -- 不在載入時 require RoofShow／UpperRoofs：檔名排在前面，會把它們的事件註冊提前。
+-- 這裡什麼都沒藏、收起模型讀得到的範圍裡也沒有自建房時不問收起模型（E.tick；它每 5 秒整個重算，實測一次 1.5–2.75 ms）。
 MinidoracatBuilder = MinidoracatBuilder or {}
 local B = MinidoracatBuilder
 local E = B.EaveHide or {}
@@ -397,6 +398,36 @@ local function scan(pn, x, y, z, now)
     apply(w, nc)
 end
 
+-- 這裡現在什麼都沒藏、沒管（want 的條目都掛在補藏格上，補藏格空的它也是空的）。Kahlua 沒有 next
+local function quiet()
+    for _ in pairs(cells) do return false end
+    for _ in pairs(hid) do return false end
+    return true
+end
+
+-- 收起模型讀得到的範圍（UR.MODEL_LO、UR.MODEL_SPAN）裡有沒有自建房的房間。格子的建築照 metachunk 登記的房間給
+-- （IsoChunk.java:3589、WorldRegionToMetaGrid.java:598-606），這裡用矩形查同一份登記（IsoMetaChunk.java:331-340）。
+-- 用五個引數那支：42.21 只有它（六個引數的 42.22 才有）；它不含地圖房子的 emptyoutside 房間，自建房沒有那種房間
+-- （WorldRegionToMetaGrid.java:236-262）。IsoMetaGrid 同名那支跨 metacell 時拿地圖的寬高當查詢的寬高
+-- （IsoMetaGrid.java:417-427），會漏，所以逐個 metacell 問
+local near
+local function userNear(mg, x, y)
+    local UR = B.UpperRoofs
+    local x1, y1, span = x - UR.MODEL_LO, y - UR.MODEL_LO, UR.MODEL_SPAN
+    near = near or ArrayList.new()
+    near:clear()
+    for cy = math.floor(y1 / CELL), math.floor((y1 + span - 1) / CELL) do
+        for cx = math.floor(x1 / CELL), math.floor((x1 + span - 1) / CELL) do
+            local mc = mg:getCellData(cx, cy)
+            if mc then mc:getBuildingsIntersecting(x1, y1, span, span, near) end
+        end
+    end
+    for i = 0, near:size() - 1 do
+        if near:get(i):isUserDefined() then return true end
+    end
+    return false
+end
+
 -- 分割畫面（兩位以上本機玩家）不作用：doRender 是物件層級，藏了每個視窗都看不到（FBORenderCell.java:1695-1697）。
 -- 只剩一位時（不一定是玩家 1）照常；回那位玩家與編號
 local function solo()
@@ -412,7 +443,7 @@ local function solo()
 end
 
 -- 換格、換層、換人當下就掃（收起名單沒變就不重長）；玩家那格的建築、metacell 建築數、窗邊探頭變了也當下掃（清記憶）；
--- 站著不動或在車上每 EVERY 掃一次
+-- 站著不動或在車上每 EVERY 掃一次。這裡什麼都沒藏、附近也沒有自建房時不問收起模型（掃了也是空的）
 function E.tick()
     local p, pn = solo()
     if not p then
@@ -425,7 +456,8 @@ function E.tick()
     local x, y, z = math.floor(p:getX()), math.floor(p:getY()), math.floor(p:getZ())
     local sq = p:getCurrentSquare()
     local bld = sq and sq:getBuilding()
-    local mc = getWorld():getMetaGrid():getCellData(math.floor(x / CELL), math.floor(y / CELL))
+    local mg = getWorld():getMetaGrid()
+    local mc = mg:getCellData(math.floor(x / CELL), math.floor(y / CELL))
     local nb = mc and mc:getBuildingCount() or 0
     local pk = getCell():IsPlayerWindowPeeking(pn)
     local now = getTimestampMs()
@@ -437,6 +469,11 @@ function E.tick()
     if nb ~= lnb then B.UpperRoofs.reshape() end
     if hint then dirty = true end
     at, lx, ly, lz, lpn, lb, lnb, lpk = now, x, y, z, pn, bld, nb, pk
+    -- 收起名單裡不會有自建房，掃了也是 apply({}, {})（geom 只看 isUserDefined）。這段時間沒看世界：下次真的掃描整個重來
+    if quiet() and not userNear(mg, x, y) then
+        dirty = true
+        return
+    end
     scan(pn, x, y, z, now)
 end
 

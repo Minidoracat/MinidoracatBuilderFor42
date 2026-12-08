@@ -214,6 +214,7 @@ function Hotbar.refresh()
     local cur = Hotbar.current(hb.pn)
     if not cur then return Hotbar.hide() end
     hb.cur = cur
+    hb.cat = B.Catalog and B.Catalog.state -- 第二排查目錄（W.setOf）：記下排的時候目錄的狀態，變了就重排
     local R = B.Recent
     local recent = filtered(R and R.list())
     hb.nRecent = #recent
@@ -234,11 +235,14 @@ function Hotbar.refresh()
     if F and F.invalidate then F.invalidate(hb.win) end
 end
 
--- 每幀（底層面板的 prerender）：游標沒了就收；項目換了就重排。只比字串，不配置
+-- 每幀（底層面板的 prerender）：游標沒了就收；項目換了、目錄狀態變了就重排（第二排要查目錄）。展開著就叫目錄開始
+-- （選項設成用到才整理時；收合著不叫）。只比字串，不配置
 local function pump()
     if not hb then return end
     local cur = Hotbar.current(hb.pn)
-    if cur ~= hb.cur then
+    local C = B.Catalog
+    if C and not Hotbar.collapsed() then C.need() end
+    if cur ~= hb.cur or (C and C.state) ~= hb.cat then
         if cur then Hotbar.refresh() else Hotbar.hide() end
     end
 end

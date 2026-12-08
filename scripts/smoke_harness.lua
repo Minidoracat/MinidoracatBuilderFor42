@@ -1127,6 +1127,43 @@ check(pass(0) == 4096, "時鐘不動：每 tick 最多 4096 格")
 world(list)
 check(pass(-1) == 32, "時鐘往回調：第一次檢查就停")
 
+do -- C1-1～C1-3：Catalog.need 預算 8 ms、不升級、ready 不重跑
+    -- C1-1：介面叫起來的（Catalog.need）：每 tick 8 ms（clockStep=1，runSprites t0 讀 1 次、每 32 格讀 1 次，第 8 次＝256 格滿 8 ms）
+    world(many)
+    Catalog.state = "idle"
+    clockStep = 1
+    Catalog.need()
+    fire("OnTickEvenPaused")
+    local doneNeed = Catalog.progress()
+    clockStep = 0
+    for _ = 1, 20 do fire("OnTickEvenPaused") end
+    check(doneNeed == 256 and Catalog.state == "ready" and count("OnTickEvenPaused") == 0,
+        "介面叫起來的（Catalog.need）：每 tick 8 ms（" .. tostring(doneNeed) .. " 格就停），之後照常做完")
+
+    -- C1-2：Catalog.start() 開始的那一輪中途叫 need()：不重複掛 tick、下一 tick 仍只做 64 格（不升級）
+    Catalog.state = "idle"
+    clockStep = 1
+    Catalog.start()
+    fire("OnTickEvenPaused")
+    local p1 = Catalog.progress()
+    Catalog.need()
+    local ticksMid = count("OnTickEvenPaused")
+    fire("OnTickEvenPaused")
+    local p2 = Catalog.progress()
+    clockStep = 0
+    for _ = 1, 20 do fire("OnTickEvenPaused") end
+    check(p1 == 64 and ticksMid == 1 and p2 == 128 and Catalog.state == "ready",
+        "Catalog.start() 進行中叫 need()：不重複掛 tick（" .. ticksMid .. "），下一 tick 仍只做 64 格不升級（"
+            .. tostring(p1) .. " → " .. tostring(p2) .. "）")
+
+    -- C1-3：ready 之後 need()：state 仍 ready、沒掛 tick、Index.items 不變
+    local itemsBefore = Index.items
+    Catalog.need()
+    check(Catalog.state == "ready" and count("OnTickEvenPaused") == 0 and Index.items == itemsBefore,
+        "ready 之後 Catalog.need()：維持 ready、不掛 tick、Index.items 不變")
+    world(list)
+end
+
 print("情境七：出錯就停（不每 tick 重丟）")
 world({ sprite("walls_01_1", 301, { boom = true }) })
 Catalog.state = "idle"
@@ -1154,6 +1191,97 @@ do -- 整理完補挖掘的搜尋字（digKeys）丟錯：印 log、照樣 ready
     check(digSafe and Catalog.state == "ready" and count("OnTickEvenPaused") == 0 and digLogged == 1,
         "挖掘搜尋字丟錯：不往外丟（" .. tostring(digSafe) .. "）、照樣 ready（" .. tostring(Catalog.state) .. "）、tick 事件已摘掉、"
             .. "log 恰一筆帶原因（" .. digLogged .. "）")
+end
+
+do -- C1-4、C1-5：failed 後 need() 不重試；Catalog.boot 照 LazyCatalog 選項決定開局整不整理
+    local function drain()
+        local prev = clockStep
+        clockStep = 0
+        for _ = 1, 50 do fire("OnTickEvenPaused") end
+        clockStep = prev
+    end
+
+    -- C1-4：failed 之後 need()：維持 failed、不掛 tick（不每幀重試）
+    world({ sprite("walls_01_1", 301, { boom = true }) })
+    Catalog.state = "idle"
+    clockStep = 0
+    Catalog.start()
+    fire("OnTickEvenPaused")
+    Catalog.need()
+    check(Catalog.state == "failed" and count("OnTickEvenPaused") == 0,
+        "failed 之後 Catalog.need()：維持 failed、不掛 tick（不每幀重試）")
+
+    -- C1-5：Catalog.boot
+    local keepWin = MinidoracatBuilder.Window
+    local lazyVal = true
+    local box = { getValue = function() return lazyVal end }
+
+    -- 1. LazyCatalog=true：停在 idle、不掛 tick、Index.items==0；接著 need() → running
+    MinidoracatBuilder.Window = { options = { getOption = function(_, id) return id == "LazyCatalog" and box or nil end } }
+    world(list)
+    Index.reset()
+    Catalog.state = "idle"
+    clockStep = 1
+    lazyVal = true
+    Catalog.boot()
+    local stayIdle = Catalog.state == "idle" and count("OnTickEvenPaused") == 0 and Index.items == 0
+    Catalog.need()
+    local afterNeed = Catalog.state == "running" and count("OnTickEvenPaused") == 1
+    drain()
+    check(stayIdle and afterNeed,
+        "Catalog.boot：LazyCatalog=true 時停在 idle、不掛 tick、Index.items==0；接著 Catalog.need() 才變 running")
+
+    -- 2. LazyCatalog=false：running，首 tick 64 格（背景整理 2 ms）
+    world(many)
+    Catalog.state = "idle"
+    clockStep = 1
+    lazyVal = false
+    Catalog.boot()
+    local runFalse = Catalog.state == "running"
+    fire("OnTickEvenPaused")
+    local progFalse = Catalog.progress()
+    drain()
+    check(runFalse and progFalse == 64,
+        "Catalog.boot：LazyCatalog=false 時直接背景整理（running，首 tick " .. tostring(progFalse) .. " 格）")
+
+    -- 3. Window=nil、options=nil、getOption 回 nil 三種 → running（沒有選項當預設）
+    local cases = { nil, {}, { options = { getOption = function() return nil end } } }
+    local allDefaultRun = true
+    for i = 1, 3 do
+        MinidoracatBuilder.Window = cases[i]
+        world(list)
+        Catalog.state = "idle"
+        clockStep = 0
+        Catalog.boot()
+        if Catalog.state ~= "running" then allDefaultRun = false end
+        drain()
+    end
+    check(allDefaultRun, "Catalog.boot：Window／options／getOption 為 nil 三種都照預設開始整理（running）")
+
+    -- 4. LazyCatalog=true 且前一場 failed → boot() 重置為 idle（重新載入存檔可以再試）
+    MinidoracatBuilder.Window = { options = { getOption = function(_, id) return id == "LazyCatalog" and box or nil end } }
+    lazyVal = true
+    Catalog.state = "failed"
+    Catalog.boot()
+    local resetIdle = Catalog.state == "idle" and count("OnTickEvenPaused") == 0
+    Catalog.need()
+    local retryRun = Catalog.state == "running"
+    drain()
+    check(resetIdle and retryRun, "Catalog.boot：LazyCatalog=true 且 state==failed → 重置為 idle，不掛 tick，之後 need() 可再試")
+
+    -- 5. handlers.OnGameStart 裡出自 Catalog.lua 的那一個是 Catalog.boot
+    local nCatStart, catStartFn = 0, nil
+    for _, f in ipairs(handlers.OnGameStart or {}) do
+        if debug.getinfo(f, "S").source:find("Catalog.lua", 1, true) then
+            nCatStart, catStartFn = nCatStart + 1, f
+        end
+    end
+    check(nCatStart == 1 and catStartFn == Catalog.boot,
+        "OnGameStart 出自 Catalog.lua 的處理器恰 1 個且就是 Catalog.boot（" .. nCatStart .. "）")
+
+    MinidoracatBuilder.Window = keepWin
+    world(list)
+    clockStep = 0
 end
 
 print("情境八：項目解析（伺服器重算這一項）")
@@ -2206,6 +2334,21 @@ do
     Index.addNameKey(Index.groupList[1])
     for i = 1, Index.setName.n do
         Index.addSetKey(i, Index.setName[i] == "umctp_boxes_01" and "UMCTP Mod" or "")
+    end
+    do -- C1-6（A4）：W.sourceOf 用 Sources.map()：原版不建表、MOD 當場建表回 MOD ID、對不到檔號回 "?"
+        local keepByFile, keepSet = Sources.byFile, Index.setFile["unknown_mod_01"]
+        Sources.byFile = nil
+        local sVan = W.sourceOf("floors_interior_01")
+        local stillNil = Sources.byFile == nil
+        local sMod = W.sourceOf("umctp_boxes_01")
+        local built = Sources.byFile ~= nil and Sources.byFile[7001] == "UMCTP"
+        Index.setFile["unknown_mod_01"] = 7999
+        local sUnk = W.sourceOf("unknown_mod_01")
+        Index.setFile["unknown_mod_01"] = keepSet
+        Sources.byFile = keepByFile
+        check(sVan == "vanilla" and stillNil and sMod == "UMCTP" and built and sUnk == "?",
+            "W.sourceOf（A4）：原版回 vanilla 且不建表（" .. tostring(sVan) .. "、" .. tostring(stillNil)
+                .. "）；MOD 當場建 Sources.byFile 並回 MOD ID（" .. tostring(sMod) .. "）；對不到檔號回 ?（" .. tostring(sUnk) .. "）")
     end
     sb.DisabledSources, sb.DisabledTilesets = "", "walls_off_01"
     local function st(o)
@@ -19801,6 +19944,28 @@ end)()
     f:close()
     check(opened == true and kept == true and src:find("onClick = function(t) t:reload() end", 1, true) ~= nil,
         "管理面板關掉再開：重讀時保留沒套用的草稿；「還原」鈕照舊丟掉草稿")
+
+    -- C2：Admin.open 沒權限不叫 Catalog.need，有權限叫 1 次
+    do
+        local realNeed, needs = B.Catalog.need, 0
+        B.Catalog.need = function() needs = needs + 1 end
+        local realWui2, realCan2, realAsk2, realWin2 = W.ui, Admin.canManage, Admin.askLedgers, Admin.win
+        local fakeUI2 = {}
+        W.ui = function() return fakeUI2 end
+        Admin.askLedgers = function() end
+        Admin.win = { UI = fakeUI2, playerNum = 0, reload = function() end, setStatus = function() end,
+            win = { getIsVisible = function() return false end, setVisible = function() end, bringToTop = function() end } }
+        Admin.canManage = function() return false end
+        local noPerm = Admin.open(0)
+        local nNoPerm = needs
+        Admin.canManage = function() return true end
+        local withPerm = Admin.open(0)
+        local nWithPerm = needs - nNoPerm
+        W.ui, Admin.canManage, Admin.askLedgers, Admin.win = realWui2, realCan2, realAsk2, realWin2
+        B.Catalog.need = realNeed
+        check(noPerm == false and nNoPerm == 0 and withPerm == true and nWithPerm == 1,
+            "Admin.open（C2）：沒權限回 false 且 Catalog.need 0 次（" .. nNoPerm .. "）；有權限回 true 且 1 次（" .. nWithPerm .. "）")
+    end
 end)()
 
 -- ===== 藍圖資料（Plan、PlanFile、PlanStore）=====
@@ -23382,6 +23547,18 @@ end)()
         check(n2 == nil and err == "IGUI_MBLD_Imp_SwapBad" and pl.items[d].n == 4, "反面：換成這裡也不能蓋的：不換、說原因")
         check(L.guessKind("walls_exterior_01_0") == "wall" and L.guessKind("fixtures_doors_01_0") == "door"
             and L.guessKind("x_01_0") == "furniture", "換項目：照圖塊名猜種類")
+        -- C2：Pick:fill（藍圖挑圖塊）：idle 呼叫 Catalog.need 1 次並等整理；ready 後不再叫
+        local realCat, pickNeeds = B.Catalog, 0
+        B.Catalog = { state = "idle", need = function() pickNeeds = pickNeeds + 1 end }
+        local okPick = L.pickSwap(0, pl, b, nil)
+        local nIdle, waitIdle = pickNeeds, L.pick and L.pick.waiting
+        B.Catalog.state = "ready"
+        if L.pick then L.pick:poll() end
+        local nReady, waitReady = pickNeeds - nIdle, L.pick and L.pick.waiting
+        L.closePicker()
+        B.Catalog = realCat
+        check(okPick == true and nIdle == 1 and waitIdle == true and nReady == 0 and waitReady == false,
+            "Pick:fill（C2）：目錄 idle 時呼叫 Catalog.need 1 次並等待（" .. nIdle .. "），ready 後 poll 重填且不再叫（" .. nReady .. "）")
         setStates(BAD)
     end
 
@@ -27764,6 +27941,20 @@ end)()
         check(nRun == 1 and nReady == 2 and gp.gableDD.selected == st.gableTs,
             "屋頂（RoofPanel）目錄整理中開面板：山牆下拉只有「不放」；整理完下一幀重填（" .. nRun .. " → " .. nReady .. "）、選擇留著")
 
+        -- C2：RP.open 認不出整套不叫 Catalog.need，開成功叫 1 次
+        do
+            local realNeed, needs = B.Catalog.need, 0
+            B.Catalog.need = function() needs = needs + 1 end
+            local badOpen = RP.open(0, "walls_not_a_roof_01_0")
+            local nBad = needs
+            local okOpen = RP.open(0, "roofs_01_3")
+            local nOk = needs - nBad
+            if RP.panel then RP.panel.win:close() end
+            B.Catalog.need = realNeed
+            check(badOpen == false and nBad == 0 and okOpen == true and nOk == 1,
+                "RP.open（C2）：認不出整套回 false 且 Catalog.need 0 次（" .. nBad .. "）；開成功回 true 且 1 次（" .. nOk .. "）")
+        end
+
         -- 1128 審查 I1：面板開著 A 套（45 度），建造視窗詳情對 B 套按形狀只寫 RP.st.shape（Window roofRow 的 onClick），
         -- 方向留著舊的。預覽、放開不丟錯（✗ Roof.layout: no shape hip/EW 被 Cursor 的 pcall 吞掉、畫面空白），
         -- 交出去的組合在 A 的 Roof.shapes 裡
@@ -29630,6 +29821,9 @@ end)()
 
     do -- 快選列
         local HOTBAR = "MinidoracatBuilder/hotbar.txt"
+        local realCat, catNeeds = B.Catalog, 0
+        local fakeCat = { state = "idle", need = function() catNeeds = catNeeds + 1 end }
+        B.Catalog = fakeCat
         local cur, recent, set = "r_1", { n = 2, "r_1", "r_2" }, { list = { n = 1, "r_3" }, chip = "set" }
         B.Recipes = { byId = { r_1 = { name = "One" }, r_2 = { name = "Two" }, r_3 = { name = "Three" } },
             get = function() return {} end, icon = function() return nil end, cursor = function() return nil end }
@@ -29725,8 +29919,41 @@ end)()
         recent, set = { n = 0 }, nil
         H.refresh()
         check(not g1.visible and not g2.visible and win.height == 24, "快選列：兩排都空只剩標題列")
+        -- C2 快選列 pump：展開叫 need、收合不叫、目錄狀態變了重排第二排、狀態項目沒變不重排
+        cur, recent, set = "r_1", { n = 1, "r_1" }, nil
+        fakeCat.state = "idle"
+        H.refresh()
+        catNeeds = 0
+        win.children[1].prerender(win.children[1])
+        check(H.collapsed() == false and catNeeds == 1,
+            "快選列 pump（C2-1）：展開且目錄 idle 時 prerender 呼叫 Catalog.need 1 次（" .. catNeeds .. "）")
+        H.toggle() -- 收合
+        catNeeds = 0
+        win.children[1].prerender(win.children[1])
+        check(H.collapsed() == true and catNeeds == 0,
+            "快選列 pump（C2-2）：收合且目錄 idle 時 prerender 不呼叫 Catalog.need（" .. catNeeds .. "）")
+        H.toggle() -- 恢復展開
+        local setCalls = 0
+        W.setOf = function()
+            setCalls = setCalls + 1
+            return set
+        end
+        fakeCat.state = "running"
+        set = nil
+        H.refresh()
+        local emptyBefore = not g2.visible and #g2.items == 0
+        fakeCat.state = "ready"
+        set = { list = { n = 1, "r_3" }, chip = "set" }
+        win.children[1].prerender(win.children[1])
+        check(emptyBefore and g2.visible and #g2.items == 1 and g2.items[1] == "r_3",
+            "快選列 pump（C2-3）：項目沒換但目錄狀態變 ready，自動重排讓第二排出現（" .. #g2.items .. "）")
+        setCalls = 0
+        win.children[1].prerender(win.children[1])
+        check(setCalls == 0,
+            "快選列 pump（C2-4）：目錄狀態與項目都沒變，每幀不重排（W.setOf 呼叫 " .. setCalls .. " 次）")
         H.hide()
         H.current = real.current
+        B.Catalog = realCat
     end
 
     do -- 快選列的挖掘項目縮圖和建造視窗同一份（Names.digTex）：挖一格畫泥土地板、入口畫樓梯底片，不畫借來的原版圖
@@ -41897,7 +42124,13 @@ end)()
     local RS, UR, E = B.RoofShow, B.UpperRoofs, B.EaveHide
     local real = { cell = getCell, world = getWorld, spec = getSpecificPlayer, player = getPlayer, clock = getTimestampMs,
         opts = B.Window and B.Window.options, n = getNumActivePlayers, climate = getClimateManager, fbo = FBORenderChunk,
-        fromAngle = IsoDirections.fromAngle }
+        fromAngle = IsoDirections.fromAngle, al = ArrayList }
+    ArrayList = { new = function(list)
+        if list then return list end
+        local t = {}
+        return { add = function(_, v) t[#t + 1] = v end, clear = function() t = {} end,
+            size = function() return #t end, get = function(_, i) return t[i + 1] end }
+    end, class = "ArrayList" }
     FBORenderChunk = { DIRTY_REDRAW = 7 }
     local W, ASSOC, dirt, drawn, asked = {}, {}, {}, {}, {}
     local sets, assocAsk, sqAsk, roomAsk, nBld, peekV = 0, 0, 0, 0, 5, false
@@ -42023,11 +42256,22 @@ end)()
         return W[key(x, y, z)]
     end, getChunkMap = function() return nil end, getChunkForGridSquare = function() return chunk end,
         getDrag = function() return drag end, IsPlayerWindowPeeking = function() return peekV end }
+    local cellAsk = {}
     local mg = { getAssociatedBuildingAt = function(_, x, y)
         assocAsk = assocAsk + 1
         asked[x .. "," .. y] = true
         return ASSOC[x .. "," .. y]
-    end, getCellData = function() return { getBuildingCount = function() return nBld end } end }
+    end, getCellData = function(_, cx, cy)
+        cellAsk[cx .. "," .. cy] = true
+        return { getBuildingCount = function() return nBld end,
+            getBuildingsIntersecting = function(_, x, y, w, h, out)
+                for _, s in pairs(W) do
+                    local b, sx, sy = s:getBuilding(), s:getX(), s:getY()
+                    if b and sx >= x and sx < x + w and sy >= y and sy < y + h
+                        and math.floor(sx / 256) == cx and math.floor(sy / 256) == cy then out:add(b:getDef()) end
+                end
+            end }
+    end }
     local pOn = true
     getCell = function() return cellObj end
     getWorld = function() return { getMetaGrid = function() return mg end } end
@@ -42102,10 +42346,15 @@ end)()
     go()
     check(sets == 0 and #dirt == 0 and allOn(BAND) and next(E.pieces()) == nil, "屋外：一片都不碰")
 
-    -- 7. 原版房屋內：不藏，不問房間
+    -- 7. 原版房屋內：不藏，不問房間；C3-2 原版房不算自建房（不問收起模型）
     go(701, 701, 0, 600)
     check(sets == 0 and roomAsk == 0 and vEave.on and next(E.pieces()) == nil,
         "原版房（不是 isUserDefined）屋內：setDoRender 0 次、getRooms 0 次（" .. sets .. "、" .. roomAsk .. "）")
+    sqAsk, assocAsk, sets = 0, 0, 0
+    go(nil, nil, nil, 600)
+    go(nil, nil, nil, 5000)
+    check(sqAsk == 0 and assocAsk == 0 and sets == 0,
+        "屋簷補藏跳過（C3-2）：原版房 V 旁邊不算自建房，不問收起模型（sq=" .. sqAsk .. " assoc=" .. assocAsk .. "）")
 
     -- 1–6、8、9. 進自建房：換格同一次 tick 就藏
     go(650, 650, 0, 600)
@@ -42561,12 +42810,112 @@ end)()
     end
 
     go(650, 650, 0, 600)
+
+    -- C3：範圍內沒有自建房時不問收起模型（空地、原版房、邊界四點、跨 metacell、跳過期間 reshape、跳過後回來當下補藏、模型讀格上限）
+    do
+        -- C3-1：空地（3500, 3500），不問收起模型，過 5 秒也不問
+        go(3500, 3500, 0, 600)
+        sqAsk, assocAsk, sets = 0, 0, 0
+        go(nil, nil, nil, 600)
+        go(nil, nil, nil, 5000)
+        check(sqAsk == 0 and assocAsk == 0 and sets == 0,
+            "屋簷補藏跳過（C3-1）：空地沒有自建房、沒有補藏：不問收起模型，過 5 秒也不問（sq="
+                .. sqAsk .. " assoc=" .. assocAsk .. " set=" .. sets .. "）")
+
+        -- C3-3：邊界四點（照 UR.MODEL_LO、UR.MODEL_SPAN 算，不寫死）
+        local bx, by = 3100, 3100
+        mk(bx, by, 0, { bld = bld(def(true, {}, bx, by, bx + 1, by + 1)) })
+        local hi = UR.MODEL_SPAN - 1 - UR.MODEL_LO
+        local lo = UR.MODEL_LO
+        local function probe(x, y)
+            sqAsk = 0
+            go(x, y, 0, 600)
+            return sqAsk
+        end
+        local askNWIn = probe(bx - hi, by - hi)
+        local askNWOut = probe(bx - hi - 1, by - hi - 1)
+        local askSEIn = probe(bx + lo, by + lo)
+        local askSEOut = probe(bx + lo + 1, by + lo + 1)
+        check(askNWIn > 0 and askNWOut == 0 and askSEIn > 0 and askSEOut == 0,
+            "屋簷補藏邊界（C3-3）：(bx-hi,by-hi)=" .. askNWIn .. " >0、(bx-hi-1)=" .. askNWOut
+                .. " ==0、(bx+lo)=" .. askSEIn .. " >0、(bx+lo+1)=" .. askSEOut .. " ==0")
+
+        -- C3-4：跨 metacell（自建房在 cell 16,12，玩家在 cell 15,12）
+        mk(4100, 3100, 0, { bld = bld(def(true, {}, 4100, 3100, 4101, 3101)) })
+        cellAsk, sqAsk = {}, 0
+        go(4090, 3100, 0, 600)
+        check(sqAsk > 0 and cellAsk["16,12"] == true,
+            "屋簷補藏跨 metacell（C3-4）：自建房在 cell 16,12、玩家在 cell 15,12，仍問收起模型並查 16,12（sq=" .. sqAsk .. "）")
+
+        -- C3-5：跳過期間建築數變了：UR.reshape 照叫、仍不問收起模型
+        go(3500, 3500, 0, 600)
+        local reshaped, realReshape = 0, UR.reshape
+        UR.reshape = function(...)
+            reshaped = reshaped + 1
+            return realReshape(...)
+        end
+        sqAsk = 0
+        nBld = nBld + 1
+        go(nil, nil, nil, 0)
+        UR.reshape = realReshape
+        nBld = nBld - 1
+        go(nil, nil, nil, 0)
+        check(reshaped == 1 and sqAsk == 0,
+            "屋簷補藏跳過期間 reshape（C3-5）：空地建築數變了照叫 UR.reshape（" .. reshaped .. "），仍不問收起模型（sq=" .. sqAsk .. "）")
+
+        -- C3-6：跳過後回來當下就補藏（dirty）：名單有某棟自建房但 quiet() 為真（玩家站在屋外格 bld==nil，避免 hint 觸發）
+        -- → 走到範圍外（跳過）→ 不發事件放屋簷 → 5 秒內走回原位（同一 def、同層、hint==false）→ 當下就關掉
+        local dD = def(true, { room(rect(3300, 3300), rect(3300, 3300)) }, 3300, 3300, 3304, 3304)
+        local bD = bld(dD)
+        for x = 3300, 3303 do for y = 3300, 3303 do mk(x, y, 0, { bld = bD }) end end
+        for x = 3299, 3304 do for y = 3299, 3304 do ASSOC[x .. "," .. y] = dD end end
+        local flatD = rp("roofs_ehd_01_0", 43390, nil, { "solidfloor" })
+        for x = 3300, 3303 do put(x, 3299, 1, flatD) end
+        mk(3299, 3299, 0) -- 屋外（bld==nil），但 inFront 掃描線會收起 dD
+        go(3299, 3299, 0, 600) -- 建好 ldefs={dD}，歸屬外還沒有屋簷所以 quiet() 為真
+        local quietBefore = next(E.pieces()) == nil
+        go(3500, 3500, 0, 600) -- 走到範圍外：跳過並設 dirty=true
+        local lateD = put(3300, 3298, 1, rp("roofs_ehd_01_1", 43391)) -- 不發事件放一片屋簷
+        go(3299, 3299, 0, 600) -- 5 秒內（共 1200 ms）走回原位：同 def、同層、bld 皆 nil
+        check(quietBefore and not lateD.on,
+            "屋簷補藏跳過後回來（C3-6）：quiet 時跳過設 dirty，5 秒內不發事件加屋簷並回到原位（同 def、無 hint），當下就關掉（quiet="
+                .. tostring(quietBefore) .. " on=" .. tostring(lateD.on) .. "）")
+        go(3500, 3500, 0, 600) -- 還原 lateD
+
+        -- C3-8：收起模型讀的格都在範圍內，且最大值剛好 x+101、y+101
+        local mx, my = 5000, 5000
+        mk(mx, my, 0)
+        mk(mx + 5, my + 5, 0, { see = true })
+        px, py, pz = mx, my, 0
+        local minX, maxX, minY, maxY = 1e9, -1e9, 1e9, -1e9
+        local realGetSq = cellObj.getGridSquare
+        cellObj.getGridSquare = function(self, x, y, z)
+            if x < minX then minX = x end
+            if x > maxX then maxX = x end
+            if y < minY then minY = y end
+            if y > maxY then maxY = y end
+            return realGetSq(self, x, y, z)
+        end
+        UR.reshape()
+        UR.collapsed(mx, my, 0, 0)
+        cellObj.getGridSquare = realGetSq
+        local loX, hiX = mx - UR.MODEL_LO, mx - UR.MODEL_LO + UR.MODEL_SPAN - 1
+        local loY, hiY = my - UR.MODEL_LO, my - UR.MODEL_LO + UR.MODEL_SPAN - 1
+        check(minX == mx - 4 and maxX == mx + 101 and minY == my - 4 and maxY == my + 101
+            and minX >= loX and maxX <= hiX and minY >= loY and maxY <= hiY,
+            "收起模型讀的格都在範圍內（C3-8）：min=(" .. (minX - mx) .. "," .. (minY - my)
+                .. ") max=(+" .. (maxX - mx) .. ",+" .. (maxY - my) .. ")，範圍 -"
+                .. UR.MODEL_LO .. "..+" .. (UR.MODEL_SPAN - 1 - UR.MODEL_LO))
+        go(650, 650, 0, 600)
+    end
+
     Events.OnTick.Remove(tick)
     Events.OnTickEvenPaused.Remove(net)
     Events.OnPostRender.Remove(post)
     getCell, getWorld, getSpecificPlayer, getPlayer, getTimestampMs = real.cell, real.world, real.spec, real.player, real.clock
     B.Window.options, getNumActivePlayers, getClimateManager, FBORenderChunk = real.opts, real.n, real.climate, real.fbo
     IsoDirections.fromAngle = real.fromAngle
+    ArrayList = real.al
 end)()
 
 print("情境五十二：Dismantle.vanilla／smashable 分類（本工具／坡道／原版拆解／Thumpable 拆卸／能搬／大鎚與不可砸規則）")
@@ -45114,6 +45463,39 @@ end)()
     W.open(0)
     check(v.onTopBtn.tooltip == "IGUI_MBLD_OnTop_Tip IGUI_MBLD_Key_Bound|P",
         "W.open：開窗時刷新按鍵提示")
+
+    -- C2：W.open 呼叫 Catalog.need()（沒有框架不叫；建窗前叫，v.catState 一開始就是 running）
+    do
+        local Cat = B.Catalog
+        local realNeed, realWui, realV = Cat.need, W.ui, W.v
+        local needs = 0
+        Cat.need = function() needs = needs + 1 end
+        W.open(0)
+        local nWithUi = needs
+        W.ui = function() return nil end
+        local noUiOk = W.open(0)
+        local nNoUi = needs - nWithUi
+        W.ui, Cat.need = realWui, realNeed
+        -- 用真的 Catalog、state idle 開窗（W.v=nil 走 W.create）：在 W.create 之前叫，所以 v.catState 一開始就是 running
+        local keepState, keepStats, keepByFile = Cat.state, Cat.stats, B.Sources.byFile
+        local keepMap, keepOrder = spriteMap, spriteOrder
+        local ticksBefore = count("OnTickEvenPaused")
+        world({ sprite("wopen_fl_01_0", 99510, { flags = { "solidfloor" } }) })
+        W.v = nil
+        Cat.state = "idle"
+        local openedReal = W.open(0)
+        local catStateAtCreate = W.v and W.v.catState
+        local catRunningNow = Cat.state
+        for _ = 1, 20 do if Cat.step() then break end end
+        local ticksAfter = count("OnTickEvenPaused")
+        W.v = realV
+        Cat.state, Cat.stats, B.Sources.byFile = keepState, keepStats, keepByFile
+        spriteMap, spriteOrder = keepMap, keepOrder
+        check(nWithUi == 1 and noUiOk == false and nNoUi == 0 and openedReal == true
+            and catStateAtCreate == "running" and catRunningNow == "running" and ticksAfter == ticksBefore,
+            "W.open（C2）：開窗叫 Catalog.need 1 次（" .. nWithUi .. "）、無框架回 false 且 0 次（" .. nNoUi
+                .. "）；idle 時在 W.create 前啟動，v.catState==" .. tostring(catStateAtCreate))
+    end
 
     -- 3. 兩顆 chip 互斥與傳遞模式值
     local chairSpr = sprite("test_chair_w1_0", 99501, { keys = { IsMoveAble = "" } })
