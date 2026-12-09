@@ -101,7 +101,7 @@ function Policy.validate(rec)
             if (rec.items[ft] or 0) < cnt then return false, "FLOOR", ft end
         end
         -- 天然地面的袋子照次數自動收（Cost.BAGS，issue #25）：材料再寫同一種袋子就變成整袋加次數。規則版本 37 以前
-        -- 下限逼管理員寫進的那一袋，現行設定在 build 拿掉（管理頁照樣標出來）
+        -- 下限逼管理員寫進的那一袋，build 拿掉（新寫的照這裡擋）
         for ft in pairs(Cost.sum(Cost.forCells(kind, sprites, 1)).uses) do
             if Cost.BAGS[ft] and rec.items[ft] then return false, "BAG", ft end
         end
@@ -130,10 +130,11 @@ local function build(raw, live)
             local rec, why = Policy.read(part)
             local ok, detail
             if rec then ok, why, detail = Policy.validate(rec) end
-            -- 規則版本 37 以前下限逼寫進的那一袋（BAG）：現行設定拿掉那一袋照合法筆用，給誰、技能、其他材料與同名筆的
-            -- 先後照舊（當壞筆救回會輸給前面同名的合法筆，管理員限制可能被前面那筆開放蓋掉）
-            if live and not ok and why == "BAG" then
-                print(LOG .. "'" .. part .. "': " .. tostring(detail) .. " ignored (charged by uses)")
+            -- 規則版本 37 以前下限逼寫進的袋子（BAG，issue #25）：兩邊都拿掉那幾袋照合法筆用，給誰、技能、其他材料與同名筆的
+            -- 先後照舊。不當壞筆救回：救回的輸給前面同名的合法筆、管理頁存檔又把壞筆排到最後，管理員限制會被前面那筆開放
+            -- 蓋掉；管理頁存檔時那幾袋就不寫回去
+            while not ok and why == "BAG" do
+                if live then print(LOG .. "'" .. part .. "': " .. tostring(detail) .. " ignored (charged by uses)") end
                 rec.items[detail] = nil
                 local left = false
                 for _ in pairs(rec.items) do left = true end

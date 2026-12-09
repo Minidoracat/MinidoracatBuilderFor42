@@ -527,6 +527,25 @@ local function scan(c, want)
     return found
 end
 
+-- 袋子（q＝{ e… }，e.u＝剩幾次、e.w＝重量）裡沒被挑走的，湊得到 n 次、總重最輕的那幾袋：0/1 背包，best[j]＝湊到 j 次
+-- （n 以上都算 n）最輕的挑法，節點 { w, u, e, from } 串回去就是挑的那幾袋。同重留先找到的（近的箱子）。湊不到回 nil
+local function lightest(q, taken, n)
+    local best = { [0] = { w = 0, u = 0 } }
+    for _, e in ipairs(q) do
+        if not taken[e] then
+            for j = n - 1, 0, -1 do
+                local s = best[j]
+                if s then
+                    local k = math.min(n, j + e.u)
+                    local t = best[k]
+                    if not t or s.w + e.w < t.w then best[k] = { w = s.w + e.w, u = s.u + e.u, e = e, from = s } end
+                end
+            end
+        end
+    end
+    return best[n]
+end
+
 -- 從能開的點名箱子（cands，近的在前）挑這一批缺的，一片一組、照蓋的順序。
 -- 一組要的東西在這些箱子裡湊得齊、整組背得動才挑：照箱子裡的順序拿到滿的話只會拿到排前面那一種（負重剩 6 拿兩片
 -- 木板就滿），一片都配不齊。重量照真的那幾件算（另一個箱子只有釘子盒時算整盒）。
@@ -542,13 +561,9 @@ local function choose(player, cands, sets, want)
                 stock[e.ft], at[e.ft] = q, 1
             end
             if e.ft:sub(1, #USE) == USE then
-                -- 袋子照剩的次數由多到少排，給下面挑袋子用
-                local u, k = e.it:getCurrentUses(), #q + 1
-                while k > 1 and q[k - 1].it:getCurrentUses() < u do
-                    q[k] = q[k - 1]
-                    k = k - 1
-                end
-                q[k] = e
+                -- 袋子每一袋都收，次數、重量這次挑之前現讀（c.found 會留到下次挑）
+                e.u, e.w = e.it:getCurrentUses(), e.it:getUnequippedWeight()
+                q[#q + 1] = e
             elseif (have[e.ft] or 0) < want[e.ft] then
                 q[#q + 1] = e
                 have[e.ft] = (have[e.ft] or 0) + 1
@@ -562,28 +577,18 @@ local function choose(player, cands, sets, want)
         local got, w, to, left, full, rest = {}, 0, {}, spare, true, {}
         for ft, n in pairs(set) do
             if ft:sub(1, #USE) == USE then
-                -- 天然地面的袋子照次數：先用前面幾組挑的袋子剩的，再挑袋子：剩的次數補得齊的裡面最少的那袋（缺 1 次拿
-                -- 快用完的、不拿整袋，比較輕），都補不齊就拿最多的那袋再看
+                -- 天然地面的袋子照次數：先用前面幾組挑的袋子剩的，再挑湊得齊、總重最輕的那幾袋（lightest）
                 local r = bag[ft] or 0
                 local t = math.min(n, r)
                 n, r = n - t, r - t
-                local mine = {}
-                while n > 0 do
-                    local pick
-                    for _, e in ipairs(stock[ft] or {}) do
-                        if not taken[e] and not mine[e] then
-                            if pick and e.it:getCurrentUses() < n then break end
-                            pick = e
-                        end
-                    end
-                    if not pick then break end
-                    mine[pick] = true
-                    local u = pick.it:getCurrentUses()
-                    t = math.min(n, u)
-                    got[#got + 1], w, n, r = pick, w + pick.it:getUnequippedWeight(), n - t, r + u - t
+                local pick = n > 0 and lightest(stock[ft] or {}, taken, n)
+                if pick then
+                    w, r = w + pick.w, r + pick.u - n
+                    while pick.e do got[#got + 1], pick = pick.e, pick.from end
+                elseif n > 0 then
+                    full = false
                 end
                 rest[ft] = r
-                if n > 0 then full = false end
             elseif ft ~= NAILS then
                 local q, k = stock[ft], at[ft]
                 while n > 0 and q and q[k] do

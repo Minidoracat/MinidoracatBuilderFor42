@@ -25398,12 +25398,15 @@ end)()
             actions, walks = {}, {}
             R.start(K)
             run(1)
-            local got, n, first = 0, #actions, actions[1] and actions[1].item
-            for _, a in ipairs(actions) do if a.item.ft == "Base.Gravelbag" then got = got + 1 end end
+            local got, n, first, picked = 0, #actions, actions[1] and actions[1].item, {}
+            for _, a in ipairs(actions) do
+                if a.item.ft == "Base.Gravelbag" then got = got + 1 end
+                picked[a.item] = true
+            end
             local state = R.state()
             R.stop()
             for i = 0, #need - 1 do shortAt(60 + i, nil) end
-            return state, n, got, first
+            return state, n, got, first, picked
         end
         local st1, n1, g1 = fetchBags(139, bags(4, 4), { 1, 1, 1, 1, 1 })
         check(st1 == "fetch" and n1 == 2 and g1 == 2,
@@ -25424,7 +25427,7 @@ end)()
         local st4, n4, _, first = fetchBags(145, join(light, heavyBag), { 4 })
         K.getMaxWeight = realW
         check(st4 == "fetch" and n4 == 1 and first == heavyBag[1],
-            "材料箱：袋子照剩的次數多的先挑，缺 4 次拿那一滿袋，不被前面剩 1 次的袋子拖到背不動 (" .. n4 .. ")")
+            "材料箱：缺 4 次拿那一滿袋，不被排在前面剩 1 次的袋子拖到背不動 (" .. n4 .. ")")
         -- 只缺 1 次、負重只剩 1：滿袋（2）背不動，拿剩 1 次的那袋（0.875），不是挑了滿袋就判背不動
         local full1, part1 = bags(1, 4), bags(1, 1)
         full1[1].getUnequippedWeight = function() return 2 end
@@ -25433,7 +25436,20 @@ end)()
         local st5, n5, _, first5 = fetchBags(147, join(full1, part1), { 1 })
         K.getMaxWeight = realW
         check(st5 == "fetch" and n5 == 1 and first5 == part1[1],
-            "材料箱：缺 1 次拿補得齊的裡面次數最少的袋子（剩 1 次的，比較輕），負重不夠背整袋時照樣拿得動 (" .. n5 .. ")")
+            "材料箱：缺 1 次拿補得齊裡最輕的（剩 1 次的那袋），負重不夠背整袋時照樣拿得動 (" .. n5 .. ")")
+        -- 缺 4 次、袋子剩 3、2、2 次、負重 2.5：3＋2 重 2.875 背不動，2＋2 剛好 2.5（第 4 輪 Codex）
+        local b3, b2 = bags(1, 3), bags(2, 2)
+        b3[1].getUnequippedWeight = function() return 1.625 end
+        for _, b in ipairs(b2) do b.getUnequippedWeight = function() return 1.25 end end
+        K.getMaxWeight = function() return 2.5 end
+        local st6, n6, _, _, p6 = fetchBags(149, join(b3, b2), { 4 })
+        K.getMaxWeight = realW
+        check(st6 == "fetch" and n6 == 2 and p6[b2[1]] and p6[b2[2]] and not p6[b3[1]],
+            "材料箱：好幾袋才湊得齊時挑總重最輕的（2＋2 次，不是 3＋2 次背不動） (" .. n6 .. ")")
+        -- 一樣的袋子：拿排前面的（箱子近的在前，同一箱照順序），不換成後面那袋
+        local same = bags(2, 4)
+        local _, n7, _, first7 = fetchBags(151, same, { 1 })
+        check(n7 == 1 and first7 == same[1], "材料箱：兩袋一樣時拿排前面的那袋（近的箱子） (" .. n7 .. ")")
         sb.MaxCellsPerDrag = realMax
     end
 
@@ -40784,6 +40800,12 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
         and gp and gp.who == "admin" and gp.items and gp.items["Base.Plank"] == 2 and gp.items["Base.Gravelbag"] == nil,
         "碎石地的材料寫碎石袋：BAG（不收整袋加次數）；別的材料可以；現行設定拿掉舊的那一袋，給誰、其他材料、"
         .. "同名筆的先後照舊（後面那筆只給管理員照樣蓋過前面的開放）")
+    local cm, cb = Policy.check("pg_floor_01_0|open|Base.Gravelbag:1;pg_floor_01_0|admin")
+    local saved = Policy.encode(cm)
+    check(#cb == 0 and cm.pg_floor_01_0 and cm.pg_floor_01_0.who == "admin" and not saved:find("Gravelbag", 1, true)
+        and Policy.parse(saved).pg_floor_01_0.who == "admin",
+        "管理頁也拿掉舊的那一袋、不列成壞筆：存檔（只改別張圖也一樣）不把「開放＋舊袋」排到後面蓋掉只給管理員 ("
+        .. saved .. ")")
     ITEMS["Base.Gravelbag"], spriteMap.pg_floor_01_0 = nil, nil
     local map, badList = Policy.parse("nope_99_0|admin; pw_wall_01_0|admin ;pw_wall_01_0|open;pw_wall_01_0|Woodwork:99;")
     check(map.pw_wall_01_0 and map.pw_wall_01_0.who == "open" and #badList == 2 and badList[1].why == "NAME"
