@@ -1419,9 +1419,15 @@ function Cursor:render(x, y, z, square)
     local gx, gy, gz, gspr, gbase, gyoff, ta, fa = g.x, g.y, g.z, g.spr, g.base, g.yoff, g.ta, g.fa
     for i = 1, g.n do
         local base = gbase[i]
-        if base then base:RenderGhostTileColor(gx[i], gy[i], gz[i], 0, gyoff[i], g.tr[i], g.tg[i], g.tb[i], ta[i]) end
+        if base then
+            local dx, dy = Entry.ghostShift(base)
+            base:RenderGhostTileColor(gx[i], gy[i], gz[i], dx, gyoff[i] + dy, g.tr[i], g.tg[i], g.tb[i], ta[i])
+        end
         local spr = gspr[i]
-        if spr then spr:RenderGhostTileColor(gx[i], gy[i], gz[i], 0, gyoff[i], g.tr[i], g.tg[i], g.tb[i], ta[i]) end
+        if spr then
+            local dx, dy = Entry.ghostShift(spr)
+            spr:RenderGhostTileColor(gx[i], gy[i], gz[i], dx, gyoff[i] + dy, g.tr[i], g.tg[i], g.tb[i], ta[i])
+        end
         if fa[i] > 0 then floor:RenderGhostTileColor(gx[i], gy[i], gz[i], g.fr[i], g.fg[i], g.fb[i], fa[i]) end
     end
 end

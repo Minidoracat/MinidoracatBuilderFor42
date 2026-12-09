@@ -150,6 +150,20 @@ function Entry.sprite(name)
     return named:get(name)
 end
 
+-- 畫虛影（RenderGhostTileColor）時 offsetX、offsetY 要多加的值（issue #27）：引擎畫虛影只分 JUMBO 與其他
+-- （IsoSprite.java:519-556），真樹另分 JUMBOXL、JUMBOXXL（IsoTree.java:543-557），大樹的虛影因此往右下偏。
+-- 補上兩邊錨點的差：XXL (256, 512)、XL (128, 256)，其他圖 0。每幀呼叫，照 sprite 記住
+local ghostShifts = {}
+function Entry.ghostShift(spr)
+    local s = ghostShifts[spr]
+    if s == nil then
+        local n = spr:getName() or ""
+        s = n:find("JUMBOXXL", 1, true) and 2 or n:find("JUMBOXL", 1, true) and 1 or 0
+        ghostShifts[spr] = s
+    end
+    return 128 * s, 256 * s
+end
+
 -- spr 是 tiledef 登錄過的真圖嗎。namedMap 另有佔位項：空名稱（ID −1，IsoSpriteManager 建構時放的）、只被 getSprite 問過的
 -- 名稱（NO_TILE_ID），Entry.sprite 照樣回它們。nil 回 false
 function Entry.real(spr)

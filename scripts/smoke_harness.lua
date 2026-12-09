@@ -13538,7 +13538,8 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                     and pOut["3,0,0"].fa == 0.3, "規劃模式說不能放：整片只染紅、洞不乘明暗，室的地框照樣淡")
                 -- render：每格照 refresh 記的不透明度畫（洞 0.85、室的地框 0.3），不另外算
                 local alphas, frames = {}, {}
-                local rec = { RenderGhostTileColor = function(_, x, y, z, _, _, _, _, _, a) alphas[(x - X) .. "," .. (y - Y)] = a end }
+                local rec = { getName = function() return "rec" end,
+                    RenderGhostTileColor = function(_, x, y, z, _, _, _, _, _, a) alphas[(x - X) .. "," .. (y - Y)] = a end }
                 local floorRec = { RenderGhostTileColor = function(_, x, y, z, _, _, _, a) frames[(x - X) .. "," .. (y - Y)] = a end }
                 local keepCell = getCell
                 for i = 1, eCur.g.n do if eCur.g.spr[i] then eCur.g.spr[i] = rec end end
@@ -13567,7 +13568,8 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                 end
                 local qTint, keepIBO = {}, ISBuildingObject
                 ISBuildingObject = { getFloorCursorSprite = function() return { RenderGhostTileColor = function() end } end }
-                local qRec = { RenderGhostTileColor = function(_, x, _, _, _, _, r) qTint[x - X] = r end }
+                local qRec = { getName = function() return "qRec" end,
+                    RenderGhostTileColor = function(_, x, _, _, _, _, r) qTint[x - X] = r end }
                 local qCopy = {}
                 for i, p in ipairs(qs) do qCopy[i] = { p[1], p[2], p[3], qRec, p[5], p[6] } end
                 local okQ, errQ = pcall(B.Queue.drawParts, { qCopy })
@@ -14822,7 +14824,7 @@ print("情境四十二：建造配方項目（2026-11-09 設計稿 4dy0caYOlmPY 
         return qs[p]
     end
     local function ghostSprite(name)
-        return { name = name, RenderGhostTileColor = function(_, x, y, z, a, b, c, d, e, f, g)
+        return { name = name, getName = function() return name end, RenderGhostTileColor = function(_, x, y, z, a, b, c, d, e, f, g)
             ghosts[#ghosts + 1] = { name = name, x = x, y = y, args = { a, b, c, d, e, f, g } }
         end }
     end
@@ -19023,7 +19025,7 @@ print("情境（排程與轉向）：配方項目照圖蓋（Recipes.runCells）
         c.getGoodHighlitedColor, c.getBadHighlitedColor = function() return col end, function() return col end
         return c
     end
-    local noDraw = { RenderGhostTileColor = function() end }
+    local noDraw = { getName = function() return "noDraw" end, RenderGhostTileColor = function() end }
     JoypadState = { players = {} }
     ISInventoryPaneContextMenu = { getContainers = function() return javaList({}) end }
     BuildLogic = { new = function()
@@ -46668,6 +46670,11 @@ print("情境：種樹（issue #21）：分類、種類開關")
     local function tspr(name, size, tp)
         return sprite(name, 21002, { type = tp or T.tree, flags = { "vegitation" }, keys = size and { tree = tostring(size) } or {} })
     end
+    -- issue #27：大樹虛影補上引擎 RenderGhostTileColor（只分 JUMBO）和真樹（XL、XXL 另有錨點）的差
+    local function shift(name) local x, y = MinidoracatBuilder.Entry.ghostShift(tspr(name)) return x .. "," .. y end
+    check(shift("e_redmapleJUMBOXXL_1_5") == "256,512" and shift("e_redmapleJUMBOXL_1_0") == "128,256"
+        and shift("e_redmapleJUMBO_1_0") == "0,0" and shift("e_americanholly_1_0") == "0,0",
+        "#27：樹虛影的錨點補正：XXL (256, 512)、XL (128, 256)，JUMBO 與一般樹 0")
     -- 1. 分類收的：本體（一般 _0.._3、JUMBO _0.._1、XL/XXL _0 與 _2.._5，base == nil）與季節葉圖（一般 _8.._23、JUMBO _4.._11，回 base 尺寸與 base 名稱）
     local ok1 = true
     local baseSprites = {}

@@ -578,7 +578,8 @@ function Queue.drawParts(parts)
         for _, g in ipairs(ps) do
             local k = g[6] or 1
             -- shortcut: 掛葉落葉樹的排隊中虛影只畫葉圖（目錄、快選列與游標已疊畫樹幹），不在每幀多查一次 treeSize
-            g[4]:RenderGhostTileColor(g[1], g[2], g[3], 0, g[5], k, k, k, 0.35)
+            local dx, dy = Entry.ghostShift(g[4])
+            g[4]:RenderGhostTileColor(g[1], g[2], g[3], dx, g[5] + dy, k, k, k, 0.35)
             floor:RenderGhostTileColor(g[1], g[2], g[3], QR, QG, QB, 0.8)
         end
     end
