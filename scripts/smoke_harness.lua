@@ -10490,6 +10490,7 @@ print("情境四十一之二：2026-12-02 材料檢視 B 類（使用者作答�
     scrapDefs.BMetal = { perk = perkObj("MetalWelding"), tools = { "Base.BlowTorch" },
         returnItems = { { returnItem = "Base.ScrapMetal", maxAmount = 1 } } }
     scrapDefs.BPlank = { perk = perkObj("Woodwork"), returnItems = { { returnItem = PLANK, maxAmount = 1 } } }
+    scrapDefs.BNail = { perk = perkObj("Woodwork"), returnItems = { { returnItem = NAILS, maxAmount = 6 } } }
     -- 原版 Fridge 這類：拆解技能是金工、產出有電線
     scrapDefs.BFridge = { perk = perkObj("MetalWelding"),
         returnItems = { { returnItem = EW, maxAmount = 1 }, { returnItem = "Base.ScrapMetal", maxAmount = 1 } } }
@@ -10596,6 +10597,16 @@ print("情境四十一之二：2026-12-02 材料檢視 B 類（使用者作答�
         and next(metal.fee) == nil and metal.items[PLANK] == nil
         and door2({ Material2 = "BPlank", GarageDoor = "1" }).items[NAILS] == nil and full.items[PLANK] == 4,
         "#26 反面：雙開門每片補到半扇；拆得出金屬的門、車庫門不補")
+    -- 拆得出的比那份多：照拆得出的收、不記不退；只補不夠的那種
+    local over = door2({ Material2 = "BPlank", Material3 = "BNail" })
+    check(only(over.items, { [KNOB] = 1, [HINGE] = 2, [PLANK] = 4, [NAILS] = 6 }) and only(over.fee, { [PLANK] = 3 }),
+        "#26：拆得出釘子 6＋木板 1 的門：釘子照 6 收、不記不退，木板補 3")
+    -- 逐項覆寫寫成和自動價一樣：拆得出的那塊木板照舊算拆得回，不退的仍是木板 3＋釘子 4（經驗不變）
+    local wpSpr = spr("b_door_01_0", { flags = { "doorW" }, keys = { Material = "BDoor", Material2 = "BPlank" } })
+    local wpOv = Cost.forItem("door", { wpSpr }, 1,
+        { items = { [KNOB] = 1, [HINGE] = 2, [PLANK] = 4, [NAILS] = 4 }, cells = 1 })[1]
+    check(only(wpOv.fee, { [PLANK] = 3, [NAILS] = 4 }) and Cost.xp({ wpOv }, lv0).Woodwork == Cost.xp({ wp }, lv0).Woodwork,
+        "#26：逐項覆寫和自動價一樣時，不退的照自動價（木板 3＋釘子 4），經驗相同")
     local lad = c("attached", "b_ladder_01_0", { keys = { Material = "BSteel", MaterialType = "Metal", ladderW = "" } })
     local shelf = c("furniture", "b_shelf_01_0", { keys = { Material = "BSteel", IsMoveAble = "", PickUpWeight = "40" } })
     local mixed = c("furniture", "b_shelf_01_1", { keys = { Material = "Wood", Material2 = "BSteel", IsMoveAble = "" } })
@@ -10621,7 +10632,7 @@ print("情境四十一之二：2026-12-02 材料檢視 B 類（使用者作答�
         and sign.perkOf[EW] == "Electricity" and elec.fee[EW] == nil and fridge.items[EW] == 1 and next(fridge.fee) == nil,
         "B5：沒有電料的發光招牌另收電線 1＋電子零件 1（拆了不退、給電工）；拆得出電料的不另收（拆解技能不是電工也一樣）")
     scrapDefs.BStone, scrapDefs.BBrick, scrapDefs.BDoor, scrapDefs.BSteel, scrapDefs.BMetal = nil, nil, nil, nil, nil
-    scrapDefs.BPlank, scrapDefs.BFridge = nil, nil
+    scrapDefs.BPlank, scrapDefs.BFridge, scrapDefs.BNail = nil, nil, nil
 end)()
 
 print("情境三十九：地下室 MOD（Basement Building）外邊土牆：可蓋實牆、開口／框／同圖被擋、蓋好拆土牆；沒裝或出錯照舊 BLOCKED")

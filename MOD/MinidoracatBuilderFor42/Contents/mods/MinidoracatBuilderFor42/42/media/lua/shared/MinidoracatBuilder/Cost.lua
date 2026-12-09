@@ -768,17 +768,24 @@ end
 -- 工具、耗材、拆除方式、退料機率照自動算的（Cost.forCells）。覆寫的數量照倍率乘、進位；每種至少收「倍率 0 也照收」
 -- 的那一份（拆解產出、窗簾、木底板…，Policy.floorOf），拆掉拿得回的不會比付的多。整項總價放第一格、其他格不收
 -- （同樓梯：本工具拆整組照各片退料表加總；原版拆解只退被點那片的退料表、只拆那片，ISMoveableSpriteProps.lua:4320-4341）。
--- 車庫門寬度可變：數量照實際格數 ÷ 目錄格數放大。自動價記成拆了不退的那幾種（電器費、地磚材質料、補的主料）照舊整筆不退。
+-- 車庫門寬度可變：數量照實際格數 ÷ 目錄格數放大。自動價記成拆了不退的那幾種（電器費、地磚材質料、補的主料）照舊不退，
+-- 只扣掉自動價裡拆得回的那份（門補到木門的量時，拆得出的木板照退；issue #26）：本工具拆的（uniform）照各片加總，其他照最多的那片。
 -- 經驗：自動價有技能的材料照它，其他照覆寫的技能、再沒有照這一項的技能（Cost.skillOf）；有一片原版拆得全回時照舊不給
 function Cost.forItem(kind, sprites, multiplier, ov)
     local each = Cost.forCells(kind, sprites, multiplier)
     if not (ov and ov.items) or #each == 0 then return each end
     local k, m = math.max(1, #sprites / math.max(1, ov.cells or 1)), multiplier or 1
     local items, fee, perkOf, chanceOf, feeKeys, back, uniform = {}, {}, {}, {}, {}, false, true
+    local keepSum, keepMax = {}, {}
     for _, c in ipairs(each) do
         back = back or c.back
         uniform = uniform and c.uniform
-        for ft in pairs(c.fee) do feeKeys[ft] = true end
+        for ft, f in pairs(c.fee) do
+            feeKeys[ft] = true
+            local kp = (c.items[ft] or 0) - f
+            keepSum[ft] = (keepSum[ft] or 0) + kp
+            if kp > (keepMax[ft] or 0) then keepMax[ft] = kp end
+        end
         for ft, p in pairs(c.perkOf) do
             if p == false or perkOf[ft] == nil then perkOf[ft] = p end -- false：各片技能不同，這種不給（同 forCells）
         end
@@ -801,7 +808,10 @@ function Cost.forItem(kind, sprites, multiplier, ov)
             if perkOf[ft] == nil then perkOf[ft] = own or false end
         end
     end
-    for ft in pairs(feeKeys) do fee[ft] = items[ft] end
+    for ft in pairs(feeKeys) do
+        local v = (items[ft] or 0) - ((uniform and keepSum or keepMax)[ft] or 0)
+        if v > 0 then fee[ft] = v end
+    end
     -- 這一項自動價不收的種類（工具、零件…）只收耐久滿的（Materials 的 strict）：拆掉退全新的，收磨損的就能換新。
     -- 自動價也收的（木板、鐵條…）照自動價，磨損的照收。散釘不標：沒有耐久可磨（生成不打折、沒有工具頭與鋒利度），
     -- 全新就是整件；標了鍵變 full:，照圖蓋找不到拆盒的那條路（Runner 只認一般鍵）
