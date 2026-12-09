@@ -33,11 +33,12 @@ function Names.family(fam)
     return getTextOrNull("IGUI_MBLD_Family_" .. fam) or (fam:gsub("_", " "))
 end
 
--- tileset 顯示名：組有譯名時「譯名 01」，沒有就「walls exterior house 01」
+-- tileset 顯示名：組有譯名時「譯名 01」，沒有就「walls exterior house 01」。沒有結尾編號的組（walls_logs）整個名稱
+-- 就是組名（同 Index.addSetKey）
 function Names.tileset(ts)
     local fam, num = ts:match("^(.-)_(%d+)$")
-    local shown = fam and getTextOrNull("IGUI_MBLD_Family_" .. fam)
-    if shown then return shown .. " " .. num end
+    local shown = getTextOrNull("IGUI_MBLD_Family_" .. (fam or ts))
+    if shown then return num and shown .. " " .. num or shown end
     return (ts:gsub("_", " "))
 end
 

@@ -16768,7 +16768,7 @@ print("情境四十六之二：搜尋也比對種類名、子種類名與同義�
     sb.DisabledSources, sb.DisabledTilesets = "", ""
     local TEXT = { IGUI_MBLD_Kind_fence = "围栏", IGUI_MBLD_Kind_light = "灯", IGUI_MBLD_Sub_wallSign = "涂鸦与标语",
         IGUI_MBLD_Sub_streetLight = "路灯", IGUI_MBLD_Sub_woodFence = "木围栏", IGUI_MBLD_Sub_lamp = "灯具",
-        IGUI_MBLD_Family_lamps = "台灯组", IGUI_MBLD_Sub_other = "其他" }
+        IGUI_MBLD_Family_lamps = "台灯组", IGUI_MBLD_Sub_other = "其他", IGUI_MBLD_Family_walls_logs = "原木墙" }
     getText = function(k) return TEXT[k] or k end
     getTextOrNull = function(k)
         if k == "IGUI_MBLD_SearchAliases" then return "fence=栅栏,篱笆; light.streetLight = 灯柱" end
@@ -16813,6 +16813,10 @@ print("情境四十六之二：搜尋也比對種類名、子種類名與同義�
     local famZh, famEn, famNum = q("台灯组"), q("lamps 01"), q("台灯组 01")
     check(famZh == "lamps_01_1" and famEn == famZh and famNum == famZh,
         "圖塊組有譯名：譯名、畫面上的「譯名 01」、英文組名（底線換空白）都搜得到 " .. famZh .. " / " .. famEn .. " / " .. famNum)
+    local Names = MinidoracatBuilder.Names
+    check(Names.tileset("lamps_01") == "台灯组 01" and Names.tileset("walls_logs") == "原木墙"
+        and Names.tileset("zzz_01") == "zzz 01", "方格的圖塊組名：有編號接編號、沒編號的組（walls_logs）也翻、沒譯名照英文 "
+        .. Names.tileset("walls_logs"))
     local early, ew = q("路灯")
     check(early == "" and ew == "light", "照屬性分的子種類還沒算：先不列、記 W.searchWait 等它（" .. early .. "）")
     local lights = { n = 3, "lighting_outdoor_01_1", "signs_one-off_01_1", "lamps_01_1" }
