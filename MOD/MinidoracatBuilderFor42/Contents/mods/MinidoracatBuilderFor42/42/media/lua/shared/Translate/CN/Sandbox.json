@@ -27,7 +27,7 @@
     "Sandbox_MinidoracatBuilder_RecipeMaterials": "按原版配方收材料",
     "Sandbox_MinidoracatBuilder_RecipeMaterials_tooltip": "开启后，按原版同类配方另外收取按次数计算的耗材：砖石收黏土浆或混凝土（一桶 4 次），金属收丙烷喷灯的燃料（一支 10 次）和焊条（一包 20 次）。耗材从背包、身边的地上和旁边的箱子找，拆除时不退还、也不额外给经验，次数也乘以材料倍率。开启建造作弊模式的管理员一律免材料。",
     "Sandbox_MinidoracatBuilder_ZombieProof": "僵尸打不坏",
-    "Sandbox_MinidoracatBuilder_ZombieProof_tooltip": "开启后，本模组建造的墙、围栏、柱子、楼梯、家具、容器和会挡路的灯，僵尸不会去打，也不会寻路穿过。玩家挥武器也打不坏，破墙大锤和拆除照常。矮围栏僵尸同原版能翻过去，爬行的僵尸还是会敲，但打不坏。门另有选项；窗户和钉上的木板同原版会被打破。\n已经建好的东西要等那一带重新加载才生效：多人要重启服务器，单人重新读档。",
+    "Sandbox_MinidoracatBuilder_ZombieProof_tooltip": "开启后，本模组建造的墙、围栏、柱子、楼梯、水井与手压水泵、家具、容器、实心物体和会挡路的家电与灯，僵尸不会去打，也不会寻路穿过。玩家挥武器也打不坏，破墙大锤和拆除照常。矮围栏僵尸同原版能翻过去，爬行的僵尸还是会敲，但打不坏。门另有选项；窗户和钉上的木板同原版会被打破。\n已经建好的东西要等那一带重新加载才生效：多人要重启服务器，单人重新读档。",
     "Sandbox_MinidoracatBuilder_ZombieProofDoors": "僵尸敲不破门",
     "Sandbox_MinidoracatBuilder_ZombieProofDoors_tooltip": "开启后，本模组建造的门耐久很高：僵尸照样会敲，但敲不破；玩家挥武器也打不破，破墙大锤照常。有这个选项之前建造的门认不出来，同原版会被打破。\n已经建好的门要等那一带重新加载才生效：多人要重启服务器，单人重新读档。",
     "Sandbox_MinidoracatBuilder_ContainerCapacityMultiplier": "容器容量倍率",

@@ -1064,13 +1064,14 @@ function PlanCheck.materials(player)
     local R = recipesOf()
     if R and R.get and R.needs then
         local pn = player:getPlayerNum()
+        local cheat = player:isBuildCheat() -- 配方照原版只認 isBuildCheat（Recipes.state）；S.cheat 單機還認 ISBuildMenu.cheat
         for id, n in pairs(recipeN) do
             local r = R.get(id)
             local ok, needs = pcall(R.needs, pn, r)
             if ok and needs then
                 local items = {}
                 for i, row in ipairs(needs.items) do
-                    items[i] = { name = row.name, need = row.need * n, have = row.have, ok = S.cheat or row.have >= row.need * n }
+                    items[i] = { name = row.name, need = row.need * n, have = row.have, ok = cheat or row.have >= row.need * n }
                 end
                 out.recipes[#out.recipes + 1] = { id = id, n = n, items = items, tools = needs.tools }
             end

@@ -358,9 +358,10 @@ function Materials.boxLine(plan)
 end
 
 -- 建造作弊（不扣料、不要工具）。多人兩端都只認 isBuildCheat：伺服器上要 UseBuildCheat 能力才開得了
--- （ExtraInfoPacket.java:275-278），客戶端的 Lua 全域伺服器看不到。單機另認原版的 ISBuildMenu.cheat：debug 選單
--- 「Build Cheat」和管理面板的按鈕只設它（ISGeneralCheats.lua:16、ISAdminPanelUI.lua:255），debug 模式預設開
--- （ISBuildMenu.lua:2），原版建造也認它（ISBuildingObject.lua:386-389）。
+-- （ExtraInfoPacket.java:275-278），客戶端的 Lua 全域伺服器看不到。單機另認原版的 ISBuildMenu.cheat：debug 模式預設開
+-- （ISBuildMenu.lua:2），原版舊式建造也認它（ISBuildingObject.lua:386-389）。42.22.2 單機的開關只剩 debug 選單「作弊」
+-- 視窗（ISAdminPowerUI）的「建造作弊模式」：那格顯示的是 ISBuildMenu.cheat（debug 一開就打勾），按「保存」才同時
+-- setBuildCheat（ISAdminPowerUI.lua:104-112）。建造配方項目照原版只認 isBuildCheat（Recipes.state）。
 function Materials.cheat(player)
     if player:isBuildCheat() then return true end
     return not isClient() and not isServer() and ISBuildMenu ~= nil and ISBuildMenu.cheat == true

@@ -15205,8 +15205,10 @@ print("情境四十二：建造配方項目（2026-11-09 設計稿 4dy0caYOlmPY 
     check(movedLit == true and not W.isShort(nil, wall.id) and Recipes.needs(0, wall).dark == false,
         "亮回來：清快取、不缺，詳情不寫太暗")
     P.cheat = true
-    check(not W.isShort(nil, barrel.id) and Recipes.needs(0, barrel).items[1].ok, "建造作弊（isBuildCheat）都算夠")
+    check(Recipes.refresh(0) == true and not W.isShort(nil, barrel.id) and Recipes.needs(0, barrel).items[1].ok,
+        "建造作弊（isBuildCheat）都算夠；切換時 Recipes.refresh 回有變（單機 debug 的材料摘要本來就是作弊，視窗靠這個清缺料標示）")
     P.cheat = false
+    check(Recipes.refresh(0) == true, "關掉建造作弊：Recipes.refresh 也回有變")
 
     local ended
     Recipes.onEnd = function(pn) ended = pn end
@@ -42020,7 +42022,7 @@ print("情境（RevB 1130 第 2 輪）：藍圖材料頁照耐久分配（要全
         B.PlanMode = { plan = function() return pl end, origin = function() return 700, 700, 0 end }
         PC.reset()
         whole, full = w, f
-        local m = PC.materials({ getPlayerNum = function() return 0 end })
+        local m = PC.materials({ getPlayerNum = function() return 0 end, isBuildCheat = function() return false end })
         return m.need[SAW], m.have[SAW]
     end
     local n1, h1 = sheet({ "rs_wall_01_0" }, 1, 0) -- 只有一把磨損的：要全新那片蓋不了
@@ -42034,6 +42036,35 @@ print("情境（RevB 1130 第 2 輪）：藍圖材料頁照耐久分配（要全
     check(n1 == 1 and h1 == 0 and n2 == 2 and h2 == 2 and n3 == 2 and h3 == 1 and n4 == 2 and h4 == 2 and n5 == 1 and h5 == 3,
         "RevB 1130 第 2 輪 藍圖材料頁：要全新的需求先吃全新的、一般需求吃剩下的；只有磨損的不算備齊（"
         .. table.concat({ tostring(h1), tostring(h2), tostring(h3), tostring(h4), tostring(h5) }, ",") .. "）")
+end)()
+
+print("情境（卡 #190 第 3 則）：藍圖材料頁的配方列照原版只認 isBuildCheat，單機 debug 的 ISBuildMenu.cheat 不算夠")
+;(function()
+    local B = MinidoracatBuilder
+    local Plan, PC, Materials = B.Plan, B.PlanCheck, B.Materials
+    local real = { sum = Materials.summary, PM = B.PlanMode, R = B.Recipes }
+    local RID = "recipe:Base.TestWall"
+    Materials.summary = function()
+        return { items = setmetatable({}, { __index = function() return 0 end }), uses = {}, tools = {}, cheat = true }
+    end
+    B.Recipes = { get = function(id) if id == RID then return { id = id } end end,
+        needs = function() return { items = { { name = "Plank", need = 4, have = 1 } }, tools = {} } end }
+    local pl = Plan.new("c190")
+    Plan.add(pl, 0, 0, 0, 0, 0, Plan.item(pl, RID))
+    Plan.add(pl, 1, 0, 0, 0, 0, Plan.item(pl, RID))
+    B.PlanMode = { plan = function() return pl end, origin = function() return 700, 700, 0 end }
+    local bc = false
+    local who = { getPlayerNum = function() return 0 end, isBuildCheat = function() return bc end }
+    PC.reset()
+    local m1 = PC.materials(who)
+    bc = true
+    local m2 = PC.materials(who)
+    Materials.summary, B.PlanMode, B.Recipes = real.sum, real.PM, real.R
+    PC.reset()
+    local r1, r2 = m1.recipes[1], m2.recipes[1]
+    check(m1.cheat == true and r1 and r1.n == 2 and r1.items[1].need == 8 and r1.items[1].ok == false
+        and r2 and r2.items[1].ok == true,
+        "卡 #190-3 藍圖材料頁：只有 ISBuildMenu.cheat（摘要 cheat）時配方列照樣缺；isBuildCheat 開了才算夠")
 end)()
 
 print("情境：1130 RevA 第 2 輪——全新要看工具頭與鋒利度、佔位圖不算記號、容器拿全新的、釘子餘額跨格、耗材不多查")

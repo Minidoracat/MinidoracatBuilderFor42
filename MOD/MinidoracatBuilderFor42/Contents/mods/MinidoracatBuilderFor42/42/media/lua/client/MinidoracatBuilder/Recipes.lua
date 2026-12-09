@@ -219,7 +219,8 @@ end
 -- 「有」的數量停在舊的）。
 -- 原版快取的 canPerform 也先查技能、學過與太暗（CraftRecipeData.canPerform），快取卻只在容器變了才重算：看得到的配方裡有哪個
 -- 「技能、學過夠不夠」變了（升級、學會），或太暗與否變了（開燈、拿起手電筒），就 setRecipes 清快取（:574-578；probe 的
--- 完整清單本來就空，只清快取），也回有變，視窗才會清掉方格的缺料標示（W.pump）。
+-- 完整清單本來就空，只清快取），也回有變，視窗才會清掉方格的缺料標示（W.pump）。建造作弊（isBuildCheat）切換也算：
+-- 單機 debug 時材料摘要的 cheat 本來就是 true（ISBuildMenu.cheat），只靠摘要比對看不出它變了。
 -- 回 這一次有沒有變, 清單的 sig, 變過幾次（呼叫的不只一個：「有變」只有先呼叫的拿得到，各自比次數才不會漏）
 function Recipes.refresh(pn)
     local player = getSpecificPlayer(pn)
@@ -231,7 +232,7 @@ function Recipes.refresh(pn)
     local s = compute(player)
     shownBy[pn] = s
     local p = probes[pn]
-    local key = s.valid .. (player:tooDarkToRead() and "d" or "")
+    local key = s.valid .. (player:tooDarkToRead() and "d" or "") .. (player:isBuildCheat() and "c" or "")
     if p.valid ~= key then
         if p.valid ~= nil then L:setRecipes(ArrayList.new()) end
         p.valid, changed = key, true
