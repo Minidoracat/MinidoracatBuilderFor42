@@ -10607,6 +10607,16 @@ print("情境四十一之二：2026-12-02 材料檢視 B 類（使用者作答�
         { items = { [KNOB] = 1, [HINGE] = 2, [PLANK] = 4, [NAILS] = 4 }, cells = 1 })[1]
     check(only(wpOv.fee, { [PLANK] = 3, [NAILS] = 4 }) and Cost.xp({ wpOv }, lv0).Woodwork == Cost.xp({ wp }, lv0).Woodwork,
         "#26：逐項覆寫和自動價一樣時，不退的照自動價（木板 3＋釘子 4），經驗相同")
+    -- 兩片的雙開門同價覆寫：不退的＝各片自動價不退的加總（拆得回的照各片加總扣掉）
+    local ddSpr = spr("b_door_01_0", { flags = { "doorW" }, keys = { Material = "BDoor", Material2 = "BPlank", DoubleDoor = "1" } })
+    local ddAuto = Cost.forCells("door", { ddSpr, ddSpr }, 1)
+    local ddOv = Cost.forItem("door", { ddSpr, ddSpr }, 1, { items = Cost.sum(ddAuto).items, cells = 2 })
+    local ddFee = {}
+    for _, cc in ipairs(ddAuto) do
+        for ft, n in pairs(cc.fee) do ddFee[ft] = (ddFee[ft] or 0) + n end
+    end
+    check(only(ddFee, { [PLANK] = 2, [NAILS] = 4 }) and only(ddOv[1].fee, ddFee) and next(ddOv[2].fee) == nil,
+        "#26：兩片雙開門同價覆寫，不退的照各片自動價加總（木板 2＋釘子 4）")
     local lad = c("attached", "b_ladder_01_0", { keys = { Material = "BSteel", MaterialType = "Metal", ladderW = "" } })
     local shelf = c("furniture", "b_shelf_01_0", { keys = { Material = "BSteel", IsMoveAble = "", PickUpWeight = "40" } })
     local mixed = c("furniture", "b_shelf_01_1", { keys = { Material = "Wood", Material2 = "BSteel", IsMoveAble = "" } })
