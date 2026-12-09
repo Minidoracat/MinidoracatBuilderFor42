@@ -542,7 +542,7 @@ local function choose(player, cands, sets, want)
                 stock[e.ft], at[e.ft] = q, 1
             end
             if e.ft:sub(1, #USE) == USE then
-                -- 袋子剩的次數多的排前面：一片要的次數用最少袋湊齊，前面一個快用完的袋子不會害一整袋背不動
+                -- 袋子照剩的次數由多到少排，給下面挑袋子用
                 local u, k = e.it:getCurrentUses(), #q + 1
                 while k > 1 and q[k - 1].it:getCurrentUses() < u do
                     q[k] = q[k - 1]
@@ -556,23 +556,33 @@ local function choose(player, cands, sets, want)
         end
     end
     local room = player:getMaxWeight() - player:getInventory():getCapacityWeight()
-    -- spare＝已挑的釘子盒還能抵幾根釘子，bag＝已挑的袋子還剩幾次（鍵同 set）；都等那一組挑定了才記
-    local out, heavy, spare, bag = {}, false, 0, {}
+    -- spare＝已挑的釘子盒還能抵幾根釘子，bag＝已挑的袋子還剩幾次（鍵同 set），taken＝已挑的袋子；都等那一組挑定了才記
+    local out, heavy, spare, bag, taken = {}, false, 0, {}, {}
     for _, set in ipairs(sets) do
         local got, w, to, left, full, rest = {}, 0, {}, spare, true, {}
         for ft, n in pairs(set) do
             if ft:sub(1, #USE) == USE then
-                -- 天然地面的袋子照次數：先用前面幾組挑的袋子剩的，再一袋一袋挑
+                -- 天然地面的袋子照次數：先用前面幾組挑的袋子剩的，再挑袋子：剩的次數補得齊的裡面最少的那袋（缺 1 次拿
+                -- 快用完的、不拿整袋，比較輕），都補不齊就拿最多的那袋再看
                 local r = bag[ft] or 0
                 local t = math.min(n, r)
                 n, r = n - t, r - t
-                local q, k = stock[ft], at[ft]
-                while n > 0 and q and q[k] do
-                    local u = q[k].it:getCurrentUses()
+                local mine = {}
+                while n > 0 do
+                    local pick
+                    for _, e in ipairs(stock[ft] or {}) do
+                        if not taken[e] and not mine[e] then
+                            if pick and e.it:getCurrentUses() < n then break end
+                            pick = e
+                        end
+                    end
+                    if not pick then break end
+                    mine[pick] = true
+                    local u = pick.it:getCurrentUses()
                     t = math.min(n, u)
-                    got[#got + 1], w, k, n, r = q[k], w + q[k].it:getUnequippedWeight(), k + 1, n - t, r + u - t
+                    got[#got + 1], w, n, r = pick, w + pick.it:getUnequippedWeight(), n - t, r + u - t
                 end
-                to[ft], rest[ft] = k, r
+                rest[ft] = r
                 if n > 0 then full = false end
             elseif ft ~= NAILS then
                 local q, k = stock[ft], at[ft]
@@ -604,7 +614,7 @@ local function choose(player, cands, sets, want)
         if full and w > room then
             heavy = true
         elseif full then
-            for _, g in ipairs(got) do out[#out + 1] = g end
+            for _, g in ipairs(got) do out[#out + 1], taken[g] = g, true end
             for ft, k in pairs(to) do at[ft] = k end
             for ft, r in pairs(rest) do bag[ft] = r end
             room, spare = room - w, left

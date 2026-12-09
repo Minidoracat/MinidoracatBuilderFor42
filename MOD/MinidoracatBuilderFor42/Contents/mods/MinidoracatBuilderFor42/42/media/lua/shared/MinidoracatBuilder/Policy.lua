@@ -101,7 +101,7 @@ function Policy.validate(rec)
             if (rec.items[ft] or 0) < cnt then return false, "FLOOR", ft end
         end
         -- 天然地面的袋子照次數自動收（Cost.BAGS，issue #25）：材料再寫同一種袋子就變成整袋加次數。規則版本 37 以前
-        -- 下限逼管理員寫進的那一袋也走這裡：材料不生效、照自動價（build 的 ITEMS_WHY）
+        -- 下限逼管理員寫進的那一袋，現行設定在 build 拿掉（管理頁照樣標出來）
         for ft in pairs(Cost.sum(Cost.forCells(kind, sprites, 1)).uses) do
             if Cost.BAGS[ft] and rec.items[ft] then return false, "BAG", ft end
         end
@@ -116,7 +116,7 @@ function Policy.floorOf(kind, sprites)
 end
 
 -- Policy.validate 驗材料那一段回的原因碼
-local ITEMS_WHY = { TOO_MANY = true, ITEM = true, COUNT = true, FLOOR = true, BAG = true }
+local ITEMS_WHY = { TOO_MANY = true, ITEM = true, COUNT = true, FLOOR = true }
 
 -- 整份字串 → map＝{ [圖名]＝rec }（只收合法的）, bad＝{ { part, why, detail }… }（給管理頁標出來）。
 -- live＝現行設定（Policy.parse）：壞筆、重複各記一行；只有材料壞了的筆（別的 MOD 沒載入、更新後下限變高）材料不生效、
@@ -130,6 +130,16 @@ local function build(raw, live)
             local rec, why = Policy.read(part)
             local ok, detail
             if rec then ok, why, detail = Policy.validate(rec) end
+            -- 規則版本 37 以前下限逼寫進的那一袋（BAG）：現行設定拿掉那一袋照合法筆用，給誰、技能、其他材料與同名筆的
+            -- 先後照舊（當壞筆救回會輸給前面同名的合法筆，管理員限制可能被前面那筆開放蓋掉）
+            if live and not ok and why == "BAG" then
+                print(LOG .. "'" .. part .. "': " .. tostring(detail) .. " ignored (charged by uses)")
+                rec.items[detail] = nil
+                local left = false
+                for _ in pairs(rec.items) do left = true end
+                if not left then rec.items = nil end
+                ok, why, detail = Policy.validate(rec)
+            end
             local fixed = live and not ok and ITEMS_WHY[why] and (rec.who ~= nil or rec.perk ~= nil)
             if fixed then
                 print(LOG .. "'" .. part .. "': materials ignored (" .. why .. (detail and (" " .. tostring(detail)) or "")

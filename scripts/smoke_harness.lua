@@ -25425,6 +25425,15 @@ end)()
         K.getMaxWeight = realW
         check(st4 == "fetch" and n4 == 1 and first == heavyBag[1],
             "材料箱：袋子照剩的次數多的先挑，缺 4 次拿那一滿袋，不被前面剩 1 次的袋子拖到背不動 (" .. n4 .. ")")
+        -- 只缺 1 次、負重只剩 1：滿袋（2）背不動，拿剩 1 次的那袋（0.875），不是挑了滿袋就判背不動
+        local full1, part1 = bags(1, 4), bags(1, 1)
+        full1[1].getUnequippedWeight = function() return 2 end
+        part1[1].getUnequippedWeight = function() return 0.875 end
+        K.getMaxWeight = function() return 1 end
+        local st5, n5, _, first5 = fetchBags(147, join(full1, part1), { 1 })
+        K.getMaxWeight = realW
+        check(st5 == "fetch" and n5 == 1 and first5 == part1[1],
+            "材料箱：缺 1 次拿補得齊的裡面次數最少的袋子（剩 1 次的，比較輕），負重不夠背整袋時照樣拿得動 (" .. n5 .. ")")
         sb.MaxCellsPerDrag = realMax
     end
 
@@ -40769,9 +40778,12 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
     spriteMap.pg_floor_01_0 = sprite("pg_floor_01_0", 7103, { flags = { "solidfloor" }, keys = { FootstepMaterial = "Gravel" } })
     local gb, gd = bad("pg_floor_01_0|Base.Gravelbag:1+Base.Plank:2")
     local gm = Policy.parse("pg_floor_01_0|admin|Base.Gravelbag:1")
+    local gp = Policy.parse("pg_floor_01_0|open;pg_floor_01_0|admin|Base.Gravelbag:1+Base.Plank:2").pg_floor_01_0
     check(gb == "BAG" and gd == "Base.Gravelbag" and bad("pg_floor_01_0|Base.Plank:2") == "OK"
-        and gm.pg_floor_01_0 and gm.pg_floor_01_0.who == "admin" and gm.pg_floor_01_0.items == nil,
-        "碎石地的材料寫碎石袋：BAG（不收整袋加次數）；別的材料可以；舊設定的那一袋不生效、給誰照舊")
+        and gm.pg_floor_01_0 and gm.pg_floor_01_0.who == "admin" and gm.pg_floor_01_0.items == nil
+        and gp and gp.who == "admin" and gp.items and gp.items["Base.Plank"] == 2 and gp.items["Base.Gravelbag"] == nil,
+        "碎石地的材料寫碎石袋：BAG（不收整袋加次數）；別的材料可以；現行設定拿掉舊的那一袋，給誰、其他材料、"
+        .. "同名筆的先後照舊（後面那筆只給管理員照樣蓋過前面的開放）")
     ITEMS["Base.Gravelbag"], spriteMap.pg_floor_01_0 = nil, nil
     local map, badList = Policy.parse("nope_99_0|admin; pw_wall_01_0|admin ;pw_wall_01_0|open;pw_wall_01_0|Woodwork:99;")
     check(map.pw_wall_01_0 and map.pw_wall_01_0.who == "open" and #badList == 2 and badList[1].why == "NAME"
