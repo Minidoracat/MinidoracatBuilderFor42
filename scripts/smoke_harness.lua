@@ -9995,7 +9995,7 @@ print("情境三十八之二：2026-11-21 回饋：全高窗放進同形狀的�
     IsoWindow = realWindow
     check(made and bq.objects[1] == o1 and bq.objects[2] == o2 and bq.objects[3] == made and bq.objects[4] == o3,
         "蓋全高窗：插在同形狀的牆飾後面")
-    check(B.Entry.digest():sub(1, 4) == "r38:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
+    check(B.Entry.digest():sub(1, 4) == "r39:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
 
     -- 預覽提醒 RAMP_EXIT：坡道頂的出口那條邊（這一層與上一層）要放會擋路的牆、門、窗框、柵欄時提醒；門框、柱子不擋路不提醒
     local function top(dir, id)
@@ -10575,6 +10575,27 @@ print("情境四十一之二：2026-12-02 材料檢視 B 類（使用者作答�
         and only(c("door", "b_door_01_0", { flags = { "doorW" }, keys = { Material = "BDoor", Material2 = "Glass" } }, 0.5).fee, { [PANEL] = 2 })
         and c("door", "b_door_01_0", { flags = { "doorW" }, keys = { Material = "BDoor" } }, 0).items[PLANK] == nil,
         "B5：補的主料經驗照件數給（" .. tostring(wdXp) .. "），照倍率乘（0.5 → 玻璃板 2，倍率 0 不收）")
+    -- issue #26：門拆得出木板 1（原版木門 Material2=Wood）也補到木門那份：拆得出的照退，補差額拆了不退
+    local function door2(keys, mult)
+        keys.Material = "BDoor"
+        return c("door", "b_door_01_0", { flags = { "doorW" }, keys = keys }, mult)
+    end
+    local wp, gp = door2({ Material2 = "BPlank" }), door2({ Material2 = "BPlank", Material3 = "Glass" })
+    local wp5, wp0, wp2 = door2({ Material2 = "BPlank" }, 0.5), door2({ Material2 = "BPlank" }, 0), door2({ Material2 = "BPlank" }, 2)
+    check(only(wp.items, { [KNOB] = 1, [HINGE] = 2, [PLANK] = 4, [NAILS] = 4 }) and only(wp.fee, { [PLANK] = 3, [NAILS] = 4 })
+        and only(gp.items, { [KNOB] = 1, [HINGE] = 2, [PLANK] = 1, [PANEL] = 4 }) and only(gp.fee, { [PANEL] = 4 }),
+        "#26：拆得出木板 1 的木門補到木板 4＋釘子 4（不退的是木板 3＋釘子 4）；帶玻璃的補玻璃板 4、木板照拆得出的")
+    check(only(wp5.items, { [KNOB] = 1, [HINGE] = 2, [PLANK] = 2, [NAILS] = 2 }) and only(wp5.fee, { [PLANK] = 1, [NAILS] = 2 })
+        and only(wp0.items, { [KNOB] = 1, [HINGE] = 2, [PLANK] = 1 }) and next(wp0.fee) == nil
+        and only(wp2.items, { [KNOB] = 2, [HINGE] = 4, [PLANK] = 8, [NAILS] = 8 }) and only(wp2.fee, { [PLANK] = 6, [NAILS] = 8 }),
+        "#26：補到倍率乘過的那份（0.5 → 木板 2 釘子 2；0 只收拆得出的；2 → 木板 8 釘子 8），拆得出的照 1 收")
+    local wpd = door2({ Material2 = "BPlank", DoubleDoor = "1" })
+    local metal = door2({ Material2 = "BMetal" })
+    local full = door2({ Material2 = "BPlank", Material3 = "BPlank" })
+    check(only(wpd.items, { [KNOB] = 1, [HINGE] = 2, [PLANK] = 2, [NAILS] = 2 }) and only(wpd.fee, { [PLANK] = 1, [NAILS] = 2 })
+        and next(metal.fee) == nil and metal.items[PLANK] == nil
+        and door2({ Material2 = "BPlank", GarageDoor = "1" }).items[NAILS] == nil and full.items[PLANK] == 4,
+        "#26 反面：雙開門每片補到半扇；拆得出金屬的門、車庫門不補")
     local lad = c("attached", "b_ladder_01_0", { keys = { Material = "BSteel", MaterialType = "Metal", ladderW = "" } })
     local shelf = c("furniture", "b_shelf_01_0", { keys = { Material = "BSteel", IsMoveAble = "", PickUpWeight = "40" } })
     local mixed = c("furniture", "b_shelf_01_1", { keys = { Material = "Wood", Material2 = "BSteel", IsMoveAble = "" } })
@@ -19565,9 +19586,10 @@ print("情境（車庫門與雙開門）：整組一個項目、拖一排定寬�
     -- 審查 D2：下限在乘完倍率之後，倍率低於 1 也不比打壞掉的少；倍率 2 不因下限多收
     check(price("hs_01_1", BARE, 0.5) == "2/2/2/1" and price("hs_01_1", BARE, 0) == "2/0/2/1"
         and price("hs_01_1", HALF, 0.5) == "2/1/2/1" and price("hs_01_1", HALF, 0) == "2/0/2/1"
-        and price("hs_01_1", SCRAP, 0) == price("hs_01_1", SCRAP, 1) and price("hs_01_1", BARE, 2) == "8/8/4/2"
+        and price("hs_01_1", SCRAP, 0) == "2/0/2/1" and price("hs_01_1", SCRAP, 1) == "4/4/2/1" and price("hs_01_1", BARE, 2) == "8/8/4/2"
         and price("hs_01_1", HALF, 2) == "4/4/2/1" and price("hs_01_1", GARAGE, 0) == "0/0/0/0",
-        "倍率 0.5／0：單扇木門 2/2/2/1、2/0/2/1，雙開門每片 2/1/2/1、2/0/2/1，有材質的照倍率 1；倍率 2 單扇 8/8/4/2、雙開門每片 4/4/2/1；車庫門照倍率")
+        "倍率 0.5／0：單扇木門 2/2/2/1、2/0/2/1，雙開門每片 2/1/2/1、2/0/2/1，有材質的拆得出的照 1 收、補的照倍率（#26）；"
+            .. "倍率 2 單扇 8/8/4/2、雙開門每片 4/4/2/1；車庫門照倍率")
     here.dropped = {}
     sent = {}
     Server.dismantleIntent(P, { n = 14, t = { 304, 307, 0, "hdd_01_11" } })

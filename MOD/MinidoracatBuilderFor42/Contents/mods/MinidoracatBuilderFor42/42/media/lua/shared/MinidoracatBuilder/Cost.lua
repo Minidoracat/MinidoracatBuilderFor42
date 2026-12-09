@@ -497,7 +497,10 @@ local DOOR_DROPS_BARE = { ["Base.Hinge"] = 2, ["Base.Doorknob"] = 1, [PLANK] = 2
 -- 拆掉拿回的照舊是拆解產出。門（車庫門照舊）：玻璃門（任一 Material 是 Glass、MaterialType 是 Glass 開頭、滑動玻璃門）
 -- 玻璃板 4，其他照木門木板 4＋釘子 4，雙開門每片半扇；家具、容器照搬運重量（BY_WEIGHT）；能爬的鐵梯（ladderN／W／E／S）
 -- 鐵條 2。拆不出電料（電子零件、電線）的發光招牌（帶 lightR）另收電線 1＋電子零件 1，給電工
+-- 門另認木板、釘子（issue #26）：原版木門多半是 Material2=Wood，拆得出木板 1，以前因此不補、整扇門只收 1 塊木板。
+-- 產出只有五金、木板、釘子的門補到上面那份的量（第三個回傳 fill）：拆得出的照退，補的差額拆了不退
 local HARDWARE = { ["Base.Doorknob"] = true, ["Base.Hinge"] = true, ["Base.Screws"] = true }
+local DOOR_WOOD = { [PLANK] = true, [NAILS] = true }
 local GLASS_DOOR, WOOD_DOOR = { [GLASS_PANEL] = 4 }, { [PLANK] = 4, [NAILS] = 4 }
 local HALF_DOOR = { [GLASS_DOOR] = { [GLASS_PANEL] = 2 }, [WOOD_DOOR] = { [PLANK] = 2, [NAILS] = 2 } }
 local WIRE = "Base.ElectricWire"
@@ -511,13 +514,14 @@ local function topUp(kind, p, items, elec)
         if not (elec or items[ESCRAP] or items[WIRE]) and p:has("lightR") then return SIGN, "Electricity" end
         return nil
     end
+    local door = kind == "door"
     for ft in pairs(items) do
-        if not HARDWARE[ft] then return nil end
+        if not (HARDWARE[ft] or door and DOOR_WOOD[ft]) then return nil end
     end
-    if kind == "door" then
+    if door then
         if p:has("GarageDoor") then return nil end
         local t = glassDoor(p) and GLASS_DOOR or WOOD_DOOR
-        return p:has("DoubleDoor") and HALF_DOOR[t] or t, PERK.wood
+        return p:has("DoubleDoor") and HALF_DOOR[t] or t, PERK.wood, true
     end
     if kind == "furniture" or kind == "container" then return BY_WEIGHT[weightTier(p)], PERK.wood end
     if p:has("ladderN") or p:has("ladderW") or p:has("ladderE") or p:has("ladderS") then return LADDER, PERK.metal end
@@ -561,7 +565,7 @@ function Cost.of(kind, spr, multiplier)
         -- 樓梯整組照原版配方收（Cost.forCells 收在頂片那一格）；能撿起的地磚照 TILE_FEE
         items, perkOf, chanceOf, scrapped, elec = {}, {}, {}, false, false
     end
-    local toolSet, framed, extra, extraPerk, bag
+    local toolSet, framed, extra, extraPerk, fill, bag
     if tile then
         if m < 1 then m = 1 end -- 木底板拆得回來，最低照 1 收
         back = false
@@ -580,7 +584,7 @@ function Cost.of(kind, spr, multiplier)
         -- 倍率低於 1 時拆掉拿到的會比付的多，所以這類最低照拆解上限收。
         if m < 1 then m = 1 end
         toolSet = scrapTools(first)
-        extra, extraPerk = topUp(kind, p, items, elec)
+        extra, extraPerk, fill = topUp(kind, p, items, elec)
     else
         local base
         base, fam = basePrice(kind, p, fam, mt)
@@ -637,6 +641,7 @@ function Cost.of(kind, spr, multiplier)
     end
     for ft, n in pairs(extra or EMPTY) do -- 地磚的材質料、補的主料（topUp）：照原本的倍率、拆了不退
         local v = math.ceil(n * (multiplier or 1) - 1e-9)
+        if fill then v = v - (out[ft] or 0) end -- 門補到那份的量：拆得出的已在 out（倍率低於 1 照 1 收）
         if v > 0 then
             out[ft] = (out[ft] or 0) + v
             fee[ft] = v
