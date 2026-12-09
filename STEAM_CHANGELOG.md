@@ -1,21 +1,20 @@
-[h1]Minidoracat Build Anything for B42 42.22.2-1.12.1[/h1]
+[h1]Minidoracat Build Anything for B42 42.22.2-1.12.2[/h1]
 [i]2026-12-09[/i]
 
 [b]English summary[/b]
 [list]
-[*] Dirt, grass, gravel and sand floors now take 1 use of a bag per tile like vanilla (one bag covers 4 tiles) instead of a whole bag; partly used bags work too.
-[*] Clay floors still take a whole bag of clay.
-[*] Build from blueprint fetches only the bag uses it needs from material crates, including partly used bags, picking the lightest bags that cover it.
-[*] Server admins: older per-tile overrides for these floors that list the same bag no longer charge that bag; who can build and other settings stay the same.
+[*] Wooden doors and wooden fence gates now cost 4 planks + 4 nails like the vanilla wooden door, plus hinges and a doorknob; glass doors take 4 glass panes. Before, many took just 1 plank.
+[*] The added planks and nails scale with the material multiplier and are not refunded when you dismantle; doors you already built and per-tile overrides set by server admins stay as they are.
+[*] Server and players need to update together.
+[*] Big trees (XL and XXL) now preview on the red square where they will be planted, instead of drawing off to the lower right.
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]鋪土、草、碎石、沙地板每格收一整袋，比原版貴 4 倍[/b]：現在照原版每格扣袋子 1 次（一袋鋪 4 格），用過一部分的泥土袋、碎石袋、沙包也能用，用完剩空麻袋。黏土地板照舊收一整袋袋裝黏土
+[*] [b]很多木門、木柵欄門只要 1 塊木板就能蓋[/b]：現在照原版木門收料：木門、木柵欄門 4 木板＋4 釘子，玻璃門 4 玻璃板（原本拆得出的木板照收），雙開門每片減半，另加門鉸鏈、門把。伺服器與玩家要一起更新。以前拆得出一兩塊木板的門（原版大部分木門、店面的玻璃門，以及圖塊包的門）只收那 1 塊木板加五金
 [list]
-[*] 拆了照舊不退；材料倍率調到 1 以下也照 1 次收，2 倍是 2 次
-[*] 照圖蓋從材料箱拿袋子時照要的次數拿，一袋夠鋪 4 格，用過的袋子也拿；挑湊得齊、最輕的那幾袋，背不動整袋時也拿得了快用完的
-[*] 建造視窗的詳情改寫「拆了不退：碎石袋 1 次」；「換成…」只列收同一種袋子的地板
-[*] 伺服器以前逐項設定過這幾種地板、材料寫了同一種袋子的（舊版規定至少要寫一袋）：那一袋不收、改照自動的次數收，給誰能蓋、技能與其他材料照舊；下次在管理頁儲存逐項設定時那一袋會自動拿掉，新寫的材料不能再寫同一種袋子
+[*] 補上的那份照材料倍率收、拆了不退、給經驗；原本拆得出的木板照舊照原版拆解的機率退
+[*] 已經蓋好的門照當初收的料，不回溯；管理員逐項設定過價錢的門照設定收，拆了不退的照自動價算
 [/list]
+[*] [b]種大型樹（XL、XXL）時，游標上的樹圖和紅框錯開[/b]：現在樹圖畫在紅框那一格，和種下去的位置一樣；排隊中、藍圖裡的大型樹預覽也一起修正。以前預覽圖整棵往右下偏，樹其實一直種在紅框那格
 [/list]
