@@ -1439,7 +1439,7 @@ check(c.items["Base.ClayBrick"] == 4 and c.items["Base.Plank"] == nil and c.tool
 c = cost("wall", { keys = { MaterialType = "Metal_Large" } })
 check(c.items["Base.MetalBar"] == 3 and c.items["Base.SmallSheetMetal"] == 3 and #c.tools == 2, "金屬牆：鐵條＋金屬片、噴燈與面罩")
 c = cost("floor", { keys = { FootstepMaterial = "Gravel" } }) -- 原版天然地面只在腳步聲寫材質，沒有 MaterialType
-check(c.items["Base.Gravelbag"] == 1 and #c.tools == 0, "碎石地板：一袋碎石、不用工具")
+check(next(c.items) == nil and c.uses["Base.Gravelbag"] == 1 and #c.tools == 0, "碎石地板：碎石袋 1 次（1/4 袋）、不用工具")
 c = cost("door", { keys = { MaterialType = "Brick" } })
 check(c.items["Base.Hinge"] == 2 and c.tools[1] == "HAMMER", "磚造門沒有對應配方：照木門")
 -- 原版的 perk 是 Java Perk 物件、toString 才是技能 ID（PerkFactory.java:320-322）；用物件假冒，少了 tostring 會被抓到
@@ -9995,7 +9995,7 @@ print("情境三十八之二：2026-11-21 回饋：全高窗放進同形狀的�
     IsoWindow = realWindow
     check(made and bq.objects[1] == o1 and bq.objects[2] == o2 and bq.objects[3] == made and bq.objects[4] == o3,
         "蓋全高窗：插在同形狀的牆飾後面")
-    check(B.Entry.digest():sub(1, 4) == "r37:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
+    check(B.Entry.digest():sub(1, 4) == "r38:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
 
     -- 預覽提醒 RAMP_EXIT：坡道頂的出口那條邊（這一層與上一層）要放會擋路的牆、門、窗框、柵欄時提醒；門框、柱子不擋路不提醒
     local function top(dir, id)
@@ -25376,6 +25376,33 @@ end)()
     check(R.state() == "fetch" and #actions == 3 and gotB["Base.Plank"] == 2 and gotB["Base.NailsBox"] == 1,
         "材料箱：沒有散裝釘子時拿一盒，後面幾片的釘子用同一盒抵（不多拿）")
     R.stop()
+
+    -- 天然地面的袋子照次數扣（issue #25）：缺的次數換成整袋去拿，一袋 4 次夠 4 片，5 片拿 2 袋、不是 5 袋
+    do
+        local realSM, realMax = getScriptManager, sb.MaxCellsPerDrag
+        sb.MaxCellsPerDrag = 32 -- 5 片同一批
+        getScriptManager = function()
+            return { FindItem = function(_, ft) return ft == "Base.Gravelbag" and { getUseDelta = function() return 0.25 end } or nil end }
+        end
+        local boxG = crate(square(139, 100, 0), stock("Base.Gravelbag", 4, 1))
+        newPlan()
+        store = { boxes = {} }
+        R.addBox(boxG)
+        for i = 0, 4 do
+            put("rn_floor", 60 + i, 0, 0)
+            S[shortAt(60 + i, { ["use:Base.Gravelbag"] = 1 })] = "short"
+        end
+        actions, walks = {}, {}
+        R.start(K)
+        run(1)
+        local gotG = 0
+        for _, a in ipairs(actions) do if a.item.ft == "Base.Gravelbag" then gotG = gotG + 1 end end
+        check(R.state() == "fetch" and #actions == 2 and gotG == 2,
+            "材料箱：碎石地 5 片各缺碎石袋 1 次，拿 2 整袋（一袋 4 次），不是每片一袋 (" .. #actions .. ")")
+        R.stop()
+        for i = 0, 4 do shortAt(60 + i, nil) end
+        getScriptManager, sb.MaxCellsPerDrag = realSM, realMax
+    end
 
     -- 材料分在兩個箱子：一組的重量連別的箱子才有的那幾樣一起算；放不下的箱子不記成壞的，蓋掉一片、變輕了再回去拿
     K.getMaxWeight = function() return 3.5 end
@@ -42032,7 +42059,7 @@ print("情境：1130 RevA 第 2 輪——全新要看工具頭與鋒利度、佔
     check(rawget(S9.per, TORCH) == nil and w9.uses[TORCH] == 7, "RevA 1130 只扣耗材：不查一件全新的次數，照扣 3 次")
 end)()
 
-print("情境（1202 材料檢視）：礦脈巨石不列、天然地面整袋收拆了不退、金屬足音地板、硬核技能照主材料")
+print("情境（1202 材料檢視）：礦脈巨石不列、天然地面扣袋子 1 次（黏土整袋收拆了不退）、金屬足音地板、硬核技能照主材料")
 ;(function()
     local function spr(name, o) return sprite(name, 4200, o) end
     local function only(items, want)
@@ -42052,21 +42079,42 @@ print("情境（1202 材料檢視）：礦脈巨石不列、天然地面整袋�
     check(ores and Rules.classify(spr("ore_01_9", { keys = { CustomName = "Boulder", BlocksPlacement = "" } })) == "solid",
         "礦脈、燧石與石灰岩巨石：不列（原因 LUA）；一般巨石照舊是實心物件")
 
-    -- 天然地面：腳步聲 Dirt／Grass／Sand／Gravel、黏土地 FloorMaterial=Clay
+    -- 天然地面：腳步聲 Dirt／Grass／Sand／Gravel 照原版配方扣 1 次（1/4 袋，issue #25）；黏土地 FloorMaterial=Clay 整袋
     local function fl(o, m) return Cost.of("floor", spr("nat_01_0", o), m) end
     local ground = true
     for fm, bag in pairs({ Dirt = "Base.Dirtbag", Grass = "Base.Dirtbag", Sand = "Base.Sandbag", Gravel = "Base.Gravelbag" }) do
         local o = { keys = { FootstepMaterial = fm } }
         local c = fl(o)
-        ground = ground and only(c.items, { [bag] = 1 }) and only(c.fee, { [bag] = 1 }) and #c.tools == 0
+        sb.RecipeMaterials = true
+        local hard = fl(o)
+        sb.RecipeMaterials = nil
+        ground = ground and next(c.items) == nil and next(c.fee) == nil and only(c.uses, { [bag] = 1 })
+            and only(fl(o, 0).uses, { [bag] = 1 }) and only(fl(o, 0.5).uses, { [bag] = 1 }) and only(fl(o, 2).uses, { [bag] = 2 })
+            and only(hard.uses, { [bag] = 1 }) and next(hard.items) == nil and #c.tools == 0
             and next(Cost.xp({ c }, player())) == nil and Cost.skillOf("floor", spr("nat_01_0", o)) == nil
+            and next(MinidoracatBuilder.Policy.floorOf("floor", { spr("nat_01_0", o) })) == nil
     end
-    check(ground, "天然地面：一整袋、全記在 fee（地板帳本與 buildMaterials 都不退）、不用工具、沒有經驗、硬核不要求技能")
+    check(ground, "天然地面：袋子 1 次（倍率 0、0.5 也 1 次，2 是 2 次；原版材料開關不影響）、不收整袋、沒有 fee、不用工具、"
+        .. "沒有經驗、硬核不要求技能、逐項覆寫沒有材料下限")
     local clay = { keys = { FloorMaterial = "Clay" } }
     check(only(fl(clay).items, { ["Base.Claybag"] = 1 }) and only(fl(clay, 0).items, { ["Base.Claybag"] = 1 })
         and only(fl(clay, 0.5).items, { ["Base.Claybag"] = 1 }) and only(fl(clay, 0).fee, { ["Base.Claybag"] = 1 })
-        and only(fl({ keys = { FootstepMaterial = "Dirt" } }, 0).items, { ["Base.Dirtbag"] = 1 }),
-        "黏土地板收一袋黏土；倍率 0、0.5 也收 1 袋（黏土地鏟一次就是滿袋，收不到一袋就能刷）")
+        and next(fl(clay).uses) == nil,
+        "黏土地板收一整袋黏土；倍率 0、0.5 也收 1 袋（黏土地鏟一次就是滿袋，收不到一袋就能刷）")
+    -- 用過的袋子也收：只剩 1 次的碎石袋夠鋪一格，預覽與伺服器結論一樣，扣那 1 次
+    local gravel = Cost.sum({ fl({ keys = { FootstepMaterial = "Gravel" } }) })
+    local PG = player({ id = 12251 })
+    local gbag = PG.inv:add(item("Base.Gravelbag"))
+    gbag.uses, gbag.maxUses = 1, 4
+    local planG, missG = Materials.plan(PG, gravel)
+    local shortG = Materials.short(Materials.summary(PG), gravel)
+    local PE = player({ id = 12252 })
+    local _, missE = Materials.plan(PE, gravel)
+    local shortE = Materials.short(Materials.summary(PE), gravel)
+    check(planG ~= nil and missG == nil and shortG == nil and #planG.take == 0 and planG.uses[1].item == gbag
+        and planG.uses[1].n == 1 and missE and missE[Materials.USE .. "Base.Gravelbag"] == 1
+        and shortE and shortE[Materials.USE .. "Base.Gravelbag"] == 1,
+        "只剩 1 次的碎石袋夠鋪一格（預覽與伺服器都夠、扣那 1 次）；沒有袋子時兩邊都缺 1 次")
 
     -- 金屬格柵地板（腳步聲 Metal）：既有的金屬地板價
     local metal = { keys = { FootstepMaterial = "Metal" } }
@@ -46581,8 +46629,8 @@ print("情境：種樹（issue #21）：分類、種類開關")
     check(ki.tree == ki.plant + 1 and Entry.KIND_KEY.tree == "KindTree" and Entry.KIND_OFF.tree == true
         and Entry.kindOn("tree", {}) == false and Entry.kindOn("tree", { KindTree = false }) == false
         and Entry.kindOn("tree", { KindTree = 1 }) == false and Entry.kindOn("tree", { KindTree = true }) == true
-        and inDecor and MinidoracatBuilder.Runner.SEGMENT.tree == 6 and Entry.VERSION == 37,
-        "種樹(3)：tree 接在 plant 後、KindTree 預設關（缺鍵/非 true 當關）、在裝飾頁籤、SEGMENT.tree == 6、Entry.VERSION == 37")
+        and inDecor and MinidoracatBuilder.Runner.SEGMENT.tree == 6 and Entry.VERSION >= 37,
+        "種樹(3)：tree 接在 plant 後、KindTree 預設關（缺鍵/非 true 當關）、在裝飾頁籤、SEGMENT.tree == 6、Entry.VERSION >= 37")
 
     -- 4. 價格：每個尺寸每一品 ≥ 最大產出表，且至少一品多 1；倍率 0/0.5 等於基價，倍率 2 加倍；工具 DIG_PLOW；無經驗、無技能；refund 回 chop
     local MAX_YIELD = {

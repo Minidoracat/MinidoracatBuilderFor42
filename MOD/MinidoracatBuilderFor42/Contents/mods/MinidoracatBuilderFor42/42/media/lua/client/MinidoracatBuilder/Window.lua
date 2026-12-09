@@ -1938,7 +1938,7 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
             getText("IGUI_MBLD_HaveNeed", tostring(v.S and v.S.items[k] or 0), tostring(need)), missing and missing[ft])
         sources(v.S and v.S.parts and v.S.parts[k])
     end
-    -- 硬核「原版材料」的耗材寫次數（一桶黏土漿 4 次、噴槍 10 次、焊條 20 次）
+    -- 耗材寫次數：硬核「原版材料」（一桶黏土漿 4 次、噴槍 10 次、焊條 20 次）與碎石、泥土、沙地的袋子（一袋 4 次）
     for key, need in pairs(total.uses or EMPTY) do
         any = true
         y = matRow(v, ops, y, dw, itemTexOf(USE_ICON[key] or key), Messages.useName(key),

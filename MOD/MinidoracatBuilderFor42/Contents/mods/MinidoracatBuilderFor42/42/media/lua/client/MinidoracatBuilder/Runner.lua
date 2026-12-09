@@ -837,15 +837,23 @@ local function pickBatch(player, plan, settled)
     return { id = best.id, z = best.z, overlap = overlap, needTop = best.needTop or nil, garage = garage, list = fresh }
 end
 
+-- 一整袋幾次（天然地面的袋子，Cost.BAGS）：同 DrainableComboItem.getMaxUses（floor(1 / UseDelta)，:67-69）；查不到回 nil
+local function bagUses(ft)
+    local it = B.Cost.BAGS[ft] and getScriptManager():FindItem(ft)
+    local d = it and it:getUseDelta()
+    return d and d > 0 and math.floor(1 / d + 1e-6) or nil
+end
+
 -- 這一批逐片問 Check.item（同游標預覽：可蓋的照順序扣掉材料，屋頂、地板能靠前面可蓋的撐）。
--- 回 可蓋的 { c, info }…、缺料的片各缺什麼（一片一組，只算缺的物品；耗材與工具不拿）
+-- 回 可蓋的 { c, info }…、缺料的片各缺什麼（一片一組，只算缺的物品；耗材與工具不拿）。
+-- 天然地面的袋子例外：照次數扣，缺的次數換成整袋去拿，同一批前面那幾袋用剩的次數先給後面的片（spare）
 local function evaluate(player, b)
     local S = Materials.summary(player, true) -- 不算旁邊的箱子：蓋的位置不一定搆得到，缺的照材料箱去拿
     local work = {}
     for k, v in pairs(S) do work[k] = v end
     work.items = setmetatable({}, { __index = S.items })
     work.uses = setmetatable({}, { __index = S.uses })
-    local ok, sets, short, planned = {}, {}, {}, {}
+    local ok, sets, short, planned, spare = {}, {}, {}, {}, {}
     for _, c in ipairs(b.list) do
         local a = { c.x, c.y, c.z, c.d, c.w }
         local fine, code, extra, info = pcall(Check.item, player, b.id, c.d, a,
@@ -867,7 +875,18 @@ local function evaluate(player, b)
             -- Check.item 照同一份 work 算好的差額（原地替換已扣掉舊的退料）
             local set, any = {}, false
             for ft, n in pairs(extra.need) do
-                if ft:sub(1, #Materials.USE) ~= Materials.USE then set[Materials.keyOf(cost, ft)], any = n, true end
+                if ft:sub(1, #Materials.USE) ~= Materials.USE then
+                    set[Materials.keyOf(cost, ft)], any = n, true
+                else
+                    local key = ft:sub(#Materials.USE + 1)
+                    local per = bagUses(key)
+                    if per then
+                        local left = n - (spare[key] or 0)
+                        local bags = math.max(0, math.ceil(left / per))
+                        if bags > 0 then set[key], any = bags, true end
+                        spare[key] = bags * per - left
+                    end
+                end
             end
             if any then sets[#sets + 1] = set end
             Materials.take(work, cost)

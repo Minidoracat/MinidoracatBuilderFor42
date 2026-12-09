@@ -2,7 +2,7 @@
 -- 再拆換到的；沒有的照種類給基本價（比照原版同類建造配方），再依 MaterialType 換材料。兩端共用：客戶端顯示，伺服器扣料。
 -- 一格的成本＝{ items = { [fullType] = 數量 }, tools = { ItemTag 欄位名, ... }, perkOf = { [fullType] = 技能名或 false },
 -- chanceOf = { [fullType] = 原版拆解定義的 baseChance（照機率退料的材料才有） }, fee = { [fullType] = 拆了不退的數量 }, back,
--- scrap（true＝照原版拆解產出收；false＝照種類基本價）, uses = { [耗材鍵] = 次數 }（硬核「原版材料」，見 USES） }；
+-- scrap（true＝照原版拆解產出收；false＝照種類基本價）, uses = { [耗材鍵] = 次數 }（硬核「原版材料」，見 USES；天然地面的袋子，見 GROUND） }；
 -- 多格每格各算一次。
 require "MinidoracatBuilder/Rules"
 require "MinidoracatBuilder/Sets"
@@ -80,9 +80,16 @@ local METAL = {
 -- 圓木：原版 LogWall（entities/walls/entity_logwall.txt）圓木 4＋布條或繩子 4（幾種任選一，扣料只認單一物品，不收）、
 -- 不用工具、不要技能。工具照原版拆圓木（Material=Log）的鐵鎚：拆除工具和蓋的時候一樣
 local LOG = { wall = { ["Base.Log"] = 4 } }
--- 土、草、碎石、沙、黏土地板（DirtFloor／GravelFloor／SandFloor，不用工具）：收一整袋，拆了不退（Cost.of 記在 fee）
+-- 土、草、碎石、沙、黏土地板（DirtFloor／GravelFloor／SandFloor，不用工具）。碎石、泥土（草地）、沙照原版配方扣袋子 1 次
+-- （entities/walls/entity_floor_gravel.txt:32 等：item 1 不是整件，一袋 4 次，UseDelta 0.25），用過的袋子也收；原版鏟一格
+-- 只回 1 次（ISShovelGround.lua:107-108,120）。黏土地鏟一格回一整袋（:107），收一整袋、拆了不退（Cost.of 記在 fee）
 local GROUND = { Dirt = "Base.Dirtbag", Grass = "Base.Dirtbag", Gravel = "Base.Gravelbag", Sand = "Base.Sandbag",
     Clay = "Base.Claybag" }
+-- 照次數扣的袋子（Cost.of 記在 uses；照圖蓋從材料箱拿整袋，Runner）
+Cost.BAGS = {}
+for mt, ft in pairs(GROUND) do
+    if mt ~= "Clay" then Cost.BAGS[ft] = true end
+end
 -- 地板的材質多半只寫在腳步聲（FootstepMaterial），沒有 MaterialType；黏土地只有 FloorMaterial=Clay。
 -- FIXED_FOOT 只看不能搬的（能撿起的地磚照 TILE_FEE，技能與耗材照舊）：磁磚照磚石地板、水泥照岩石、地毯照布
 local FOOT = { Dirt = "Dirt", Grass = "Grass", Gravel = "Gravel", Sand = "Sand", Metal = "Metal" }
@@ -554,7 +561,7 @@ function Cost.of(kind, spr, multiplier)
         -- 樓梯整組照原版配方收（Cost.forCells 收在頂片那一格）；能撿起的地磚照 TILE_FEE
         items, perkOf, chanceOf, scrapped, elec = {}, {}, {}, false, false
     end
-    local toolSet, framed, extra, extraPerk
+    local toolSet, framed, extra, extraPerk, bag
     if tile then
         if m < 1 then m = 1 end -- 木底板拆得回來，最低照 1 收
         back = false
@@ -577,9 +584,14 @@ function Cost.of(kind, spr, multiplier)
     else
         local base
         base, fam = basePrice(kind, p, fam, mt)
-        -- 窗簾、天然地面倍率低於 1 也照 1 收：黏土地鏟一次就是一滿袋（ISShovelGround.lua:104-110），收的不少於拿得回的
+        -- 窗簾、天然地面倍率低於 1 也照 1 收：黏土地鏟一次就是一滿袋（ISShovelGround.lua:104-110），碎石、泥土、沙鏟一次 1 次，
+        -- 收的不少於拿得回的
         if (kind == "curtain" or fam == "ground") and m < 1 then m = 1 end
-        copyInto(base, items)
+        if fam == "ground" and Cost.BAGS[GROUND[mt]] then
+            bag = GROUND[mt] -- 照次數扣，記在下面的 uses
+        else
+            copyInto(base, items)
+        end
         -- 雙開門一組四片＝兩扇門（原版 entity_wood_doubledoor.txt：木板 8、釘子 8、鉸鏈 4、門把 2）：每片收半扇、進位
         -- （五金另照下面的 DOOR_DROPS 補）
         if kind == "door" and p:has("DoubleDoor") then
@@ -618,7 +630,7 @@ function Cost.of(kind, spr, multiplier)
         end
     end
     local fee = {}
-    if fam == "ground" and not scrapped and not tile then copyInto(out, fee) end -- 天然地面整袋收、拆了不退
+    if fam == "ground" and not scrapped and not tile then copyInto(out, fee) end -- 黏土地整袋收、拆了不退
     if elec then
         local f = (out[ESCRAP] or 0) - math.ceil((items[ESCRAP] - 1) * m - 1e-9)
         if f > 0 then fee[ESCRAP] = f end
@@ -647,6 +659,7 @@ function Cost.of(kind, spr, multiplier)
             if v > 0 then uses[key] = v end
         end
     end
+    if bag then uses[bag] = math.ceil(m - 1e-9) end -- 天然地面的袋子：不看原版材料開關，倍率低於 1 照 1 次
     local tools = {}
     for i, t in ipairs(toolSet or TOOLS[fam]) do tools[i] = t end
     if back then perkOf = {} end
