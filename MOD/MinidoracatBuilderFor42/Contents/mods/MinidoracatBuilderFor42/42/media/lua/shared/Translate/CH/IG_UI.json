@@ -582,7 +582,7 @@
   "IGUI_MBLD_Sub_solidStreet": "街道雜物",
   "IGUI_MBLD_Sub_solidStruct": "櫃台與構件",
   "IGUI_MBLD_Sub_fencePost": "柵欄柱",
-  "IGUI_MBLD_SearchAliases": "fence=圍欄,籬笆,護欄;light.streetLight=燈柱,電線桿;wallObject.wallSign=海報,廣告;floorOverlay.debris=垃圾,廢墟",
+  "IGUI_MBLD_SearchAliases": "fence=圍欄,籬笆;light.streetLight=燈柱,電線桿;wallObject.wallSign=海報,廣告;floorOverlay.debris=垃圾,廢墟",
   "IGUI_MBLD_Family_walls_interior_house": "住家室內牆",
   "IGUI_MBLD_Family_signs_one-off": "各店招牌",
   "IGUI_MBLD_Family_walls_exterior_roofs_30": "30度山牆",

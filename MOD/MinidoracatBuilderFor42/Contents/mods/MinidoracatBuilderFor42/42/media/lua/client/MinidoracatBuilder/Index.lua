@@ -126,14 +126,16 @@ function Index.addNameKey(g)
 end
 
 -- 第 i 個 tileset 的搜尋鍵＝小寫「顯示名|原名（底線換空白）|原名|來源 MOD 名」；命中 tileset＝該 tileset 的全部項目。
--- 順便記它的圖塊組（例：furniture_seating_indoor_01 → furniture_seating_indoor）。顯示名和 Names.tileset 同一個鍵
--- （IGUI_MBLD_Family_<組>），搜得到的就是畫面上看到的名字；原版組名有譯名後，打英文組名（含空白）照樣搜得到
+-- 順便記它的圖塊組（例：furniture_seating_indoor_01 → furniture_seating_indoor）。顯示名和 Names.tileset 同一個寫法
+-- （IGUI_MBLD_Family_<組>＋空白＋編號），搜得到的就是畫面上看到的名字；原版組名有譯名後，打英文組名（含空白）照樣搜得到
 function Index.addSetKey(i, modName)
     local tileset = Index.setName[i]
-    local fam = tileset:match("^(.-)_%d+$") or tileset
+    local fam, num = tileset:match("^(.-)_(%d+)$")
+    fam = fam or tileset
     Index.family[tileset] = fam
     local spaced = tileset:gsub("_", " ")
-    local shown = getTextOrNull("IGUI_MBLD_Family_" .. fam)
+    local shown = getTextOrNull("IGUI_MBLD_Family_" .. fam) -- 沒有結尾編號的組（*_MIRRORED）左欄圖塊組照樣顯示譯名
+    if shown and num then shown = shown .. " " .. num end
     Index.setKey[i] = string.lower((shown and shown .. "|" or "") .. spaced .. "|" .. tileset .. "|" .. (modName or ""))
     Index.setKey.n = i
 end

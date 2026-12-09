@@ -2870,6 +2870,31 @@ do
             end
         end
         check(#missing == 0, "介面用到的翻譯鍵 EN、CH 都有 " .. table.concat(missing, " "))
+        -- 搜尋同義字的 id 要是真的種類或「種類.子種類」：打錯 id 不會丟錯，只會靜默搜不到
+        local kinds, badAlias = {}, {}
+        for _, list in pairs(W.TAB_KINDS) do
+            for _, k in ipairs(list) do kinds[k] = true end
+        end
+        for _, lang in ipairs({ "AR", "CH", "CN", "DE", "EN", "ES", "ES_CL", "ES_MX", "FR", "JP", "KO", "PL", "PT", "PTBR", "RU", "TR" }) do
+            local f = assert(io.open(MEDIA .. "/shared/Translate/" .. lang .. "/IG_UI.json", "rb"))
+            local line = f:read("*a"):match('"IGUI_MBLD_SearchAliases"%s*:%s*"([^"]*)"') or ""
+            f:close()
+            local n = 0
+            for entry in string.gmatch(line, "[^;]+") do
+                local k, s = entry:match("^%s*([%w]+)%.?([%w]*)%s*=")
+                local ok = k and kinds[k]
+                if ok and s ~= "" then
+                    ok = false
+                    for _, id in ipairs(type(W.SUB_KINDS[k]) == "table" and W.SUB_KINDS[k] or {}) do
+                        if id == s then ok = true end
+                    end
+                end
+                n = n + 1
+                if not ok then badAlias[#badAlias + 1] = lang .. ":" .. entry end
+            end
+            if n == 0 then badAlias[#badAlias + 1] = lang .. ":(沒有同義字)" end
+        end
+        check(#badAlias == 0, "16 語搜尋同義字的 id 都是真的種類或子種類 " .. table.concat(badAlias, " "))
     end
     for _, code in ipairs({ "OFF", "NOT_ALLOWED", "STATE", "STALE", "RATE_LIMITED", "BAD_REQUEST", "NO_INTENT", "UNKNOWN",
         "UNSUPPORTED", "DISABLED", "BAD_FACE", "TOO_FAR", "UNREACHABLE", "NOT_LOADED", "SAFEHOUSE", "PERM_DENIED",
@@ -16743,7 +16768,7 @@ print("情境四十六之二：搜尋也比對種類名、子種類名與同義�
     sb.DisabledSources, sb.DisabledTilesets = "", ""
     local TEXT = { IGUI_MBLD_Kind_fence = "围栏", IGUI_MBLD_Kind_light = "灯", IGUI_MBLD_Sub_wallSign = "涂鸦与标语",
         IGUI_MBLD_Sub_streetLight = "路灯", IGUI_MBLD_Sub_woodFence = "木围栏", IGUI_MBLD_Sub_lamp = "灯具",
-        IGUI_MBLD_Family_lamps = "台灯组" }
+        IGUI_MBLD_Family_lamps = "台灯组", IGUI_MBLD_Sub_other = "其他" }
     getText = function(k) return TEXT[k] or k end
     getTextOrNull = function(k)
         if k == "IGUI_MBLD_SearchAliases" then return "fence=栅栏,篱笆; light.streetLight = 灯柱" end
@@ -16754,6 +16779,7 @@ print("情境四十六之二：搜尋也比對種類名、子種類名與同義�
         { "fence", "fencing_damaged_01_1", {} }, { "fence", "fencing_01_1", { keys = { Material = "Wood" } } },
         { "fence", "fencing_01_2", { keys = { Material = "MetalBars" } } },
         { "wallObject", "overlay_graffiti_wall_01_1", {} }, { "wallObject", "walls_interior_detailing_01_1", {} },
+        { "wallObject", "zzz_01_1", {} },
         { "light", "lighting_outdoor_01_1", { keys = { streetlight = "" } } },
         { "light", "signs_one-off_01_1", { keys = { streetlight = "" } } },
         { "light", "lamps_01_1", { keys = { lightR = "1" } } },
@@ -16784,9 +16810,9 @@ print("情境四十六之二：搜尋也比對種類名、子種類名與同義�
     check(syn == fences and kind == fences, "種類名與同義字命中：列整個種類（簡中搜「栅栏」也找得到「围栏」）" .. syn .. " / " .. kind)
     local graf, gw = q("涂鸦")
     check(graf == "overlay_graffiti_wall_01_1" and gw == nil, "照組名分的子種類名命中：只列那一組，不用等 " .. graf)
-    local famZh, famEn = q("台灯组"), q("lamps 01")
-    check(famZh == "lamps_01_1" and famEn == famZh,
-        "圖塊組有譯名：譯名搜得到，英文組名（底線換空白）也照樣搜得到 " .. famZh .. " / " .. famEn)
+    local famZh, famEn, famNum = q("台灯组"), q("lamps 01"), q("台灯组 01")
+    check(famZh == "lamps_01_1" and famEn == famZh and famNum == famZh,
+        "圖塊組有譯名：譯名、畫面上的「譯名 01」、英文組名（底線換空白）都搜得到 " .. famZh .. " / " .. famEn .. " / " .. famNum)
     local early, ew = q("路灯")
     check(early == "" and ew == "light", "照屬性分的子種類還沒算：先不列、記 W.searchWait 等它（" .. early .. "）")
     local lights = { n = 3, "lighting_outdoor_01_1", "signs_one-off_01_1", "lamps_01_1" }
@@ -16796,11 +16822,19 @@ print("情境四十六之二：搜尋也比對種類名、子種類名與同義�
     local alias = q("灯柱")
     check(street == "lighting_outdoor_01_1" and sw == nil and alias == street,
         "子種類算好後：只列路燈那一項（招牌、燈具不列）；子種類的同義字（灯柱）也命中 " .. street .. " / " .. alias)
+    local Entry, looked = MinidoracatBuilder.Entry, 0
+    local realSprite = Entry.sprite
+    Entry.sprite = function(...) looked = looked + 1 return realSprite(...) end
     v.subJob = { kind = "fence", src = "all", list = { n = 3, "fencing_damaged_01_1", "fencing_01_1", "fencing_01_2" }, i = 0, of = {} }
     W.runSubs(v)
+    Entry.sprite = realSprite
+    check(looked == 2, "柵欄組名就分得出來的（破損）不查圖：3 項只查 2 張 " .. looked)
     local wood = q("木围栏")
     check(wood == "fencing_01_1", "照材質分的柵欄子種類：只列木柵欄 " .. wood)
-    check(q("zzz") == "" and q("其他") == "", "沒命中、搜「其他」：不列（其他不比）")
+    check(q("qqqq") == "" and q("其他") == "", "沒命中、搜「其他」：不列（其他不比；掛牆物 zzz_01_1 在其他）")
+    local vanilla = W.filter({ query = "路灯", tab = "all", cat = "all", source = "vanilla", recent = { n = 0 } })
+    check(vanilla.n == 0 and W.searchWait == "light", "換了來源：上一個來源算好的子種類不算數，等這個來源算好 "
+        .. tostring(W.searchWait))
     -- 真的 W.refilter：照屬性分的子種類沒算好時開始算、等它（方格先不換）
     v.subs, v.subJob = {}, nil
     local realStatus, Cat = W.setStatus, MinidoracatBuilder.Catalog
@@ -16815,6 +16849,24 @@ print("情境四十六之二：搜尋也比對種類名、子種類名與同義�
     if Cat then Cat.state = keepState end
     check(job ~= nil and job.kind == "light" and job.src == "all" and keep == false,
         "真的 W.refilter：搜尋命中的子種類沒算好就開始算那個種類、照「換了條件」等著")
+    -- 算完：runSubs 收尾重列，方格換成命中的那一項，等待的記號都清掉
+    local shown, sets = nil, 0
+    v.grid = { setItems = function(_, l) shown, sets = l, sets + 1 end, getItems = function() return shown or {} end,
+        setSelectedIndex = function() end, scrollToIndex = function() end, setScrollOffset = function() end }
+    v.clearBtn = { setVisible = function() end }
+    local realReset = W.resetPick
+    W.resetPick, W.setStatus = function() end, function() end
+    if Cat then Cat.state = "ready" end
+    local guard = 0
+    while v.subJob and guard < 100 do
+        guard = guard + 1
+        W.runSubs(v)
+    end
+    W.setStatus, W.resetPick = realStatus, realReset
+    if Cat then Cat.state = keepState end
+    local got = shown and shown.n == 1 and shown[1] or tostring(shown and shown.n)
+    check(sets == 1 and got == "lighting_outdoor_01_1" and W.searchWait == nil and v.subKeep == nil,
+        "等到算完：方格只換一次、列路燈那一項，W.searchWait 與 v.subKeep 都清掉 " .. sets .. " " .. got)
 
     getText, getTextOrNull, W.refilter, W.v, W.st = realText, realTextOr, realRefilter, realV, realSt
     sb.DisabledSources, sb.DisabledTilesets = keepSrc, keepTs

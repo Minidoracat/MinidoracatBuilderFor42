@@ -514,7 +514,8 @@ local function listFor(st)
     local setHit, nameHit, named, kindHit, subHit
     if ql ~= "" then setHit, nameHit, named, kindHit, subHit = queryHits(ql) end
     -- 命中種類名的列整個種類；命中子種類名的列那個子種類：照組名分的看圖塊組就知道，照屬性分的要等 W.v.subs 算好
-    -- （還沒算好時記 W.searchWait，W.refilter 等它算完再列）
+    -- （還沒算好時記 W.searchWait，W.refilter 等它算完再列）。只在這個種類有通過圖塊組、來源條件的桶時才問，
+    -- 不替選著的圖塊組裡沒有的種類白算一輪
     local function subOfDone(k)
         local sh = subHit and subHit[k]
         if not sh or W.setSub(k, "") then return nil end
@@ -527,25 +528,28 @@ local function listFor(st)
         local sets, byTs = kindSets[k], bucket[k]
         if sets and byTs then
             local hits = nameHit and nameHit[k]
-            local whole, sh, of = kindHit and kindHit[k], subHit and subHit[k], subOfDone(k)
+            local whole, sh, of, asked = kindHit and kindHit[k], subHit and subHit[k], nil, false
             for j = 1, sets.n do
                 local ts = sets[j]
                 if (not fam or W.familyOf(ts) == fam) and (st.source == "all" or W.sourceOf(ts) == st.source)
                     and not W.blocked(ts, k) then
                     if whole or not setHit or setHit[ts] or (sh and sh[W.setSub(k, ts)]) then
                         append(out, W.kindItems(k, byTs[ts]))
-                    elseif of then -- 照屬性分的子種類命中的，加上名稱命中的，照桶的順序
-                        local arr, picked = byTs[ts], { n = 0 }
-                        for i = 1, arr.n do
-                            local it = arr[i]
-                            if sh[of[it]] or named[it] then
-                                picked.n = picked.n + 1
-                                picked[picked.n] = it
+                    else
+                        if sh and not asked then asked, of = true, subOfDone(k) end
+                        if of then -- 照屬性分的子種類命中的，加上名稱命中的，照桶的順序
+                            local arr, picked = byTs[ts], { n = 0 }
+                            for i = 1, arr.n do
+                                local it = arr[i]
+                                if sh[of[it]] or named[it] then
+                                    picked.n = picked.n + 1
+                                    picked[picked.n] = it
+                                end
                             end
+                            append(out, W.kindItems(k, picked))
+                        elseif hits and hits[ts] then
+                            append(out, W.kindItems(k, hits[ts]))
                         end
-                        append(out, W.kindItems(k, picked))
-                    elseif hits and hits[ts] then
-                        append(out, W.kindItems(k, hits[ts]))
                     end
                 end
             end
@@ -727,13 +731,15 @@ function W.setSub(kind, ts)
 end
 
 -- 柵欄（使用者 2026-12-09 選 material）：組名先比（破損與燒毀、矮牆、欄杆），沒中的才看材質，材質也沒有的再比路障的組名。
--- 鐵絲網（原版只有 11 項）與帶刺鐵絲併進金屬；MaterialType 補圖塊包沒寫 Material 的。head 中了 runSubs 就不查圖
+-- 鐵絲網（原版只有 11 項）與帶刺鐵絲併進金屬；MaterialType 補圖塊包沒寫 Material 的。head 中了 runSubs 就不查圖。
+-- 燈：帶 streetlight 的九成多是招牌，路燈只認組名（2026-12-09 選分出來）
 local FENCE_HEAD = { { "fenceDamaged", "damaged", "burnt" }, { "lowWall", "_low" }, { "railing", "railing", "porch" } }
 local FENCE_TAIL = { { "barricade", "blockade", "road", "street", "construction", "junkyard" } }
-local FENCE_OF = { [FENCE_HEAD] = {}, [FENCE_TAIL] = {} }
-local function fenceName(rules, name)
+local STREET_LIGHT = { { "streetLight", "lighting_outdoor", "street_light", "utility" } }
+local RULE_OF = { [FENCE_HEAD] = {}, [FENCE_TAIL] = {}, [STREET_LIGHT] = {} } -- 規則表 → 組名 → 子種類，一組只比一次
+local function ruleName(rules, name)
     local ts = name and name:match("^(.*)_%d+$") or ""
-    local of = FENCE_OF[rules]
+    local of = RULE_OF[rules]
     local sub = of[ts]
     if not sub then
         sub = nameSub(rules, ts)
@@ -756,12 +762,9 @@ function W.subOf(kind, p, ...)
         if not p then return "lamp" end
         if B.Rules.switchProps(p) then return "switch" end
         if not p:has("streetlight") then return "lamp" end
-        -- 帶 streetlight 的九成多是招牌；路燈只認組名（lighting_outdoor 等，2026-12-09 選分出來）
-        local ts = name and name:lower() or ""
-        local street = ts:find("lighting_outdoor", 1, true) or ts:find("street_light", 1, true) or ts:find("utility", 1, true)
-        return street and "streetLight" or "sign"
+        return ruleName(STREET_LIGHT, name) or "sign"
     elseif kind == "fence" then
-        local s = fenceName(FENCE_HEAD, name)
+        local s = ruleName(FENCE_HEAD, name)
         if s then return s end
         if p then
             local m, mt = p:get("Material") or "", p:get("MaterialType") or ""
@@ -770,7 +773,7 @@ function W.subOf(kind, p, ...)
             end
             if m == "Wood" or m == "Log" or mt == "Wood" or mt == "Wood_Solid" then return "woodFence" end
         end
-        return fenceName(FENCE_TAIL, name) or "other"
+        return ruleName(FENCE_TAIL, name) or "other"
     elseif kind == "furniture" then
         if not p then return "other" end
         if p:has("SeatMaterial") or p:has(IsoFlagType.bed) then return "rest" end -- 圖塊包的椅子只有 bed 旗標，床和座椅併一類
@@ -842,7 +845,7 @@ local function runSubs(v)
         local r = Recipes.byId[name]
         local sn = r and r.sprite or name
         -- 只看名稱的種類不查圖；柵欄組名就分得出來的（破損、矮牆、欄杆）也不查
-        local spr = not NAME_SUBS[k] and not (k == "fence" and fenceName(FENCE_HEAD, sn)) and Entry.sprite(sn) or nil
+        local spr = not NAME_SUBS[k] and not (k == "fence" and ruleName(FENCE_HEAD, sn)) and Entry.sprite(sn) or nil
         -- 哪個圖塊的屬性丟錯：歸到沒有屬性時的那一組（每個種類都列得到）、整輪只記一次 log，不要整個分類停住
         local ok, sub = pcall(subOfSprite, k, spr, sn)
         if not ok then
@@ -885,7 +888,8 @@ local function runSubs(v)
     if #items < 2 then items = {} end -- 只有一組時和種類本身一樣，不列
     v.subs[k], v.subJob = { src = job.src, of = of, items = items }, nil
     local before = W.st.cat
-    W.refreshCats(v) -- 子種類列出來；選著的子種類這次沒有了回它的種類
+    -- 子種類列出來；選著的子種類這次沒有了回它的種類。搜尋叫算的別的種類不在左欄展開，不重建左欄
+    if W.catKind(W.st.cat or "all") == k then W.refreshCats(v) end
     local keep = v.subKeep
     if keep ~= nil or W.st.cat ~= before then
         v.subKeep = nil

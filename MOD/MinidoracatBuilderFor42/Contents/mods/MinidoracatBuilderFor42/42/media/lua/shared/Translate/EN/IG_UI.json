@@ -582,7 +582,7 @@
   "IGUI_MBLD_Sub_solidStreet": "Street Clutter",
   "IGUI_MBLD_Sub_solidStruct": "Counters and Parts",
   "IGUI_MBLD_Sub_fencePost": "Fence Posts",
-  "IGUI_MBLD_SearchAliases": "fence=fencing,railing;light.streetLight=lamp post,lamppost;wallObject.wallSign=poster,advert;floorOverlay.debris=trash,rubble",
+  "IGUI_MBLD_SearchAliases": "fence=fencing;light.streetLight=lamp post,lamppost;wallObject.wallSign=poster,advert;floorOverlay.debris=trash,rubble",
   "IGUI_MBLD_Family_walls_interior_house": "House Interior Walls",
   "IGUI_MBLD_Family_signs_one-off": "Storefront Signs",
   "IGUI_MBLD_Family_walls_exterior_roofs_30": "30° Gable Walls",
