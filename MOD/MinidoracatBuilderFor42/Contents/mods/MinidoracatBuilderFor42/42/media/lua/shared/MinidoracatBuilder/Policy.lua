@@ -100,6 +100,11 @@ function Policy.validate(rec)
         for ft, cnt in pairs(Policy.floorOf(kind, sprites)) do
             if (rec.items[ft] or 0) < cnt then return false, "FLOOR", ft end
         end
+        -- 天然地面的袋子照次數自動收（Cost.BAGS，issue #25）：材料再寫同一種袋子就變成整袋加次數。規則版本 37 以前
+        -- 下限逼管理員寫進的那一袋也走這裡：材料不生效、照自動價（build 的 ITEMS_WHY）
+        for ft in pairs(Cost.sum(Cost.forCells(kind, sprites, 1)).uses) do
+            if Cost.BAGS[ft] and rec.items[ft] then return false, "BAG", ft end
+        end
     end
     rec.kind, rec.cells = kind, #sprites
     return true
@@ -111,7 +116,7 @@ function Policy.floorOf(kind, sprites)
 end
 
 -- Policy.validate 驗材料那一段回的原因碼
-local ITEMS_WHY = { TOO_MANY = true, ITEM = true, COUNT = true, FLOOR = true }
+local ITEMS_WHY = { TOO_MANY = true, ITEM = true, COUNT = true, FLOOR = true, BAG = true }
 
 -- 整份字串 → map＝{ [圖名]＝rec }（只收合法的）, bad＝{ { part, why, detail }… }（給管理頁標出來）。
 -- live＝現行設定（Policy.parse）：壞筆、重複各記一行；只有材料壞了的筆（別的 MOD 沒載入、更新後下限變高）材料不生效、

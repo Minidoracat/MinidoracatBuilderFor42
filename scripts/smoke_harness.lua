@@ -25377,31 +25377,55 @@ end)()
         "材料箱：沒有散裝釘子時拿一盒，後面幾片的釘子用同一盒抵（不多拿）")
     R.stop()
 
-    -- 天然地面的袋子照次數扣（issue #25）：缺的次數換成整袋去拿，一袋 4 次夠 4 片，5 片拿 2 袋、不是 5 袋
+    -- 天然地面的袋子照次數扣（issue #25）：缺的次數照 use: 鍵，材料箱一袋一袋挑，前面那袋剩的次數給後面的片
     do
-        local realSM, realMax = getScriptManager, sb.MaxCellsPerDrag
+        local realMax = sb.MaxCellsPerDrag
         sb.MaxCellsPerDrag = 32 -- 5 片同一批
-        getScriptManager = function()
-            return { FindItem = function(_, ft) return ft == "Base.Gravelbag" and { getUseDelta = function() return 0.25 end } or nil end }
+        local function bags(n, uses)
+            local out = stock("Base.Gravelbag", n, 1)
+            for _, it in ipairs(out) do it.uses = uses end
+            return out
         end
-        local boxG = crate(square(139, 100, 0), stock("Base.Gravelbag", 4, 1))
-        newPlan()
-        store = { boxes = {} }
-        R.addBox(boxG)
-        for i = 0, 4 do
-            put("rn_floor", 60 + i, 0, 0)
-            S[shortAt(60 + i, { ["use:Base.Gravelbag"] = 1 })] = "short"
+        local function fetchBags(x, list, need)
+            local box = crate(square(x, 100, 0), list)
+            newPlan()
+            store = { boxes = {} }
+            R.addBox(box)
+            for i = 0, #need - 1 do
+                put("rn_floor", 60 + i, 0, 0)
+                S[shortAt(60 + i, { ["use:Base.Gravelbag"] = need[i + 1] })] = "short"
+            end
+            actions, walks = {}, {}
+            R.start(K)
+            run(1)
+            local got, n, first = 0, #actions, actions[1] and actions[1].item
+            for _, a in ipairs(actions) do if a.item.ft == "Base.Gravelbag" then got = got + 1 end end
+            local state = R.state()
+            R.stop()
+            for i = 0, #need - 1 do shortAt(60 + i, nil) end
+            return state, n, got, first
         end
-        actions, walks = {}, {}
-        R.start(K)
-        run(1)
-        local gotG = 0
-        for _, a in ipairs(actions) do if a.item.ft == "Base.Gravelbag" then gotG = gotG + 1 end end
-        check(R.state() == "fetch" and #actions == 2 and gotG == 2,
-            "材料箱：碎石地 5 片各缺碎石袋 1 次，拿 2 整袋（一袋 4 次），不是每片一袋 (" .. #actions .. ")")
-        R.stop()
-        for i = 0, 4 do shortAt(60 + i, nil) end
-        getScriptManager, sb.MaxCellsPerDrag = realSM, realMax
+        local st1, n1, g1 = fetchBags(139, bags(4, 4), { 1, 1, 1, 1, 1 })
+        check(st1 == "fetch" and n1 == 2 and g1 == 2,
+            "材料箱：碎石地 5 片各缺碎石袋 1 次，拿 2 整袋（一袋 4 次），不是每片一袋 (" .. n1 .. ")")
+        local st2, n2, g2 = fetchBags(141, bags(4, 2), { 1, 1, 1, 1, 1 })
+        check(st2 == "fetch" and n2 == 3 and g2 == 3,
+            "材料箱：用過的袋子也拿，各剩 2 次的拿 3 袋夠 5 片 (" .. n2 .. ")")
+        -- 倍率 5：一片缺 5 次，箱子只有 1 袋（4 次）湊不齊任何一片，不能先把後面那片的份搬走
+        local st3, n3 = fetchBags(143, bags(1, 4), { 5, 5 })
+        check(n3 == 0 and st3 ~= "fetch",
+            "材料箱：一片缺 5 次、箱子只有 1 袋時一袋都不拿（前一片沒挑定，它剩的次數不能先給後一片） (" .. n3 .. ")")
+        -- 剩 1 次的袋子排在滿袋前面、負重只夠一袋：挑滿袋那一袋，不是兩袋一起挑了再判背不動
+        local light, heavyBag = bags(1, 1), bags(1, 4)
+        light[1].getUnequippedWeight = function() return 0.9 end
+        heavyBag[1].getUnequippedWeight = function() return 2 end
+        local realW = K.getMaxWeight
+        K.getMaxWeight = function() return 2.1 end
+        local st4, n4, _, first = fetchBags(145, join(light, heavyBag), { 4 })
+        K.getMaxWeight = realW
+        check(st4 == "fetch" and n4 == 1 and first == heavyBag[1],
+            "材料箱：袋子照剩的次數多的先挑，缺 4 次拿那一滿袋，不被前面剩 1 次的袋子拖到背不動 (" .. n4 .. ")")
+        sb.MaxCellsPerDrag = realMax
     end
 
     -- 材料分在兩個箱子：一組的重量連別的箱子才有的那幾樣一起算；放不下的箱子不記成壞的，蓋掉一片、變輕了再回去拿
@@ -40740,6 +40764,15 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
     Policy.floorOf = function() return {} end
     check(bad("pf_table_01_0|Base.Plank:1") == "OK", "反面：拿掉下限，同一筆就收（上一則抓得到）")
     Policy.floorOf = realFloor
+    -- 天然地面的袋子照次數自動收（issue #25）：材料寫同一種袋子是 BAG；舊設定（給誰＋那一袋）材料不生效、給誰照舊
+    ITEMS["Base.Gravelbag"] = true
+    spriteMap.pg_floor_01_0 = sprite("pg_floor_01_0", 7103, { flags = { "solidfloor" }, keys = { FootstepMaterial = "Gravel" } })
+    local gb, gd = bad("pg_floor_01_0|Base.Gravelbag:1+Base.Plank:2")
+    local gm = Policy.parse("pg_floor_01_0|admin|Base.Gravelbag:1")
+    check(gb == "BAG" and gd == "Base.Gravelbag" and bad("pg_floor_01_0|Base.Plank:2") == "OK"
+        and gm.pg_floor_01_0 and gm.pg_floor_01_0.who == "admin" and gm.pg_floor_01_0.items == nil,
+        "碎石地的材料寫碎石袋：BAG（不收整袋加次數）；別的材料可以；舊設定的那一袋不生效、給誰照舊")
+    ITEMS["Base.Gravelbag"], spriteMap.pg_floor_01_0 = nil, nil
     local map, badList = Policy.parse("nope_99_0|admin; pw_wall_01_0|admin ;pw_wall_01_0|open;pw_wall_01_0|Woodwork:99;")
     check(map.pw_wall_01_0 and map.pw_wall_01_0.who == "open" and #badList == 2 and badList[1].why == "NAME"
         and badList[2].why == "LEVEL", "整份：壞的兩筆略過、記下原因；同一張圖寫兩次後面的贏")

@@ -1189,14 +1189,30 @@ end
 
 -- ===== 換成：同一組、同一條邊、同材料與工具的款式（W.openReplace，右鍵「換成...」）=====
 
--- 兩份成本的材料（{ [fullType] = 數量 }）與工具（清單，當集合比）都一樣
+-- 兩份成本的材料（{ [fullType] = 數量 }）、耗材次數（uses，天然地面的袋子也在這裡）與工具（清單，當集合比）都一樣
+local function sameMap(a, b)
+    for k, n in pairs(a or {}) do
+        if (b or {})[k] ~= n then return false end
+    end
+    for k in pairs(b or {}) do
+        if (a or {})[k] == nil then return false end
+    end
+    return true
+end
+
+-- 有沒有拆了退得回的整件材料（付的扣掉 fee，同 Place 的 refundable）：只收耗材次數的土、碎石地、整袋記在 fee 的
+-- 黏土地，或倍率 0，拆除那行改寫「不退料」
+local function anyItems(costs)
+    for _, cc in ipairs(costs) do
+        for ft, n in pairs(cc.items or {}) do
+            if n > ((cc.fee or {})[ft] or 0) then return true end
+        end
+    end
+    return false
+end
+
 local function sameCost(a, b)
-    for ft, n in pairs(a.items) do
-        if b.items[ft] ~= n then return false end
-    end
-    for ft in pairs(b.items) do
-        if a.items[ft] == nil then return false end
-    end
+    if not (sameMap(a.items, b.items) and sameMap(a.uses, b.uses)) then return false end
     if #a.tools ~= #b.tools then return false end
     local set = {}
     for _, t in ipairs(a.tools) do set[t] = true end
@@ -1292,6 +1308,7 @@ end
 local function priceText(cost)
     local parts = {}
     for ft, n in pairs(cost.items) do parts[#parts + 1] = getText("IGUI_MBLD_RowItem", getItemName(ft) or ft, tostring(n)) end
+    for key, n in pairs(cost.uses or {}) do parts[#parts + 1] = getText("IGUI_MBLD_UseCount", Messages.useName(key), tostring(n)) end
     for _, t in ipairs(cost.tools) do parts[#parts + 1] = getTextOrNull("IGUI_MBLD_Tool_" .. t) or t end
     if #parts == 0 then return getText("IGUI_MBLD_Detail_NoMaterials") end
     return table.concat(parts, getText("IGUI_MBLD_ListSep"))
@@ -1901,16 +1918,22 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
             end
         end
     elseif refund and e.kind ~= "water" then -- 水面不收料、填平是換回原本的地面，種類說明已經寫了
-        for _, line in ipairs(Text.wrap(getText("IGUI_MBLD_Refund_" .. refund), dw, v.font)) do
+        -- 沒有整件材料（只收耗材次數的土、碎石地，或倍率 0）：本工具拆照樣拆，只是不退料
+        local key = refund == "builder" and not anyItems(costs) and "builderNone" or refund
+        for _, line in ipairs(Text.wrap(getText("IGUI_MBLD_Refund_" .. key), dw, v.font)) do
             text(ops, line, 0, y, c.textMuted, v.font)
             y = y + lh
         end
     end
-    -- 拆了不退的那幾件（Cost.of 的 fee：電器費、地磚的材質料），多格加總
-    local kept, anyKept = {}, false
+    -- 拆了不退的那幾件（Cost.of 的 fee：電器費、地磚的材質料；耗材次數，含天然地面的袋子），多格加總
+    local kept, anyKept, USE = {}, false, B.Materials.USE
     for _, cc in ipairs(costs) do
         for ft, n in pairs(cc.fee or {}) do
             kept[ft] = (kept[ft] or 0) + n
+            anyKept = true
+        end
+        for key, n in pairs(cc.uses or {}) do
+            kept[USE .. key] = (kept[USE .. key] or 0) + n
             anyKept = true
         end
     end

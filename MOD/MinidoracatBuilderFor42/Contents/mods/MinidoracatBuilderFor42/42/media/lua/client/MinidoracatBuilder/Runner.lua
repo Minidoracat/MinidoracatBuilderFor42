@@ -490,8 +490,8 @@ local function openBox(player, b)
     return container
 end
 
--- 這一批要的種類各最多幾件（sets＝{ { [鍵]＝數量 }… }，一片一組；鍵＝Materials.keyOf，要全新的帶 Materials.FULL）；
--- 要釘子時另算幾盒釘子盒
+-- 這一批要的種類各最多幾件（sets＝{ { [鍵]＝數量 }… }，一片一組；鍵＝Materials.keyOf，要全新的帶 Materials.FULL；
+-- 天然地面的袋子鍵帶 Materials.USE、數量是次數）；要釘子時另算幾盒釘子盒
 local function wanted(sets)
     local want = {}
     for _, set in ipairs(sets) do
@@ -503,21 +503,24 @@ end
 
 -- 一個箱子裡這一批要的東西：{ it, ft＝要的鍵, type＝fullType, c＝這個箱子 }…，每種最多記要的件數，無關的東西不進表。
 -- 能不能當材料照伺服器扣料的同一套（Materials.whole、要全新的 Materials.pristine）：要全新的那份（鍵帶 Materials.FULL）
--- 先收全新的，滿了才算一般的那份
+-- 先收全新的，滿了才算一般的那份；袋子的次數（Materials.USE）用過的也收（同伺服器的 findUses），每一袋都記，choose 挑滿的
 local function scan(c, want)
-    local found, n, FULL = {}, {}, Materials.FULL
+    local found, n, FULL, USE = {}, {}, Materials.FULL, Materials.USE
     local items = c.container:getItems()
     for i = 0, items:size() - 1 do
         local it = items:get(i)
         local ft = it:getFullType()
-        local key
+        local key, k = nil, 1
         if want[FULL .. ft] and (n[FULL .. ft] or 0) < want[FULL .. ft] and Materials.pristine(it) then
             key = FULL .. ft
         elseif want[ft] and (n[ft] or 0) < want[ft] and Materials.whole(it) then
             key = ft
+        elseif want[USE .. ft] then
+            k = it:getCurrentUses()
+            key = k > 0 and USE .. ft or nil
         end
         if key then
-            n[key] = (n[key] or 0) + 1
+            n[key] = (n[key] or 0) + k
             found[#found + 1] = { it = it, ft = key, type = ft, c = c }
         end
     end
@@ -529,7 +532,7 @@ end
 -- 木板就滿），一片都配不齊。重量照真的那幾件算（另一個箱子只有釘子盒時算整盒）。
 -- 箱子只掃一遍記在 c.found：前面的箱子走不到、重新挑時不重掃。回 挑到的 { it, ft, c }…、有沒有背不動的組
 local function choose(player, cands, sets, want)
-    local stock, at = {}, {} -- at＝各種類挑到第幾個
+    local stock, at, have, USE = {}, {}, {}, Materials.USE -- at＝各種類挑到第幾個，have＝收了幾件
     for _, c in ipairs(cands) do
         c.found = c.found or scan(c, want)
         for _, e in ipairs(c.found) do
@@ -538,15 +541,40 @@ local function choose(player, cands, sets, want)
                 q = {}
                 stock[e.ft], at[e.ft] = q, 1
             end
-            if #q < want[e.ft] then q[#q + 1] = e end
+            if e.ft:sub(1, #USE) == USE then
+                -- 袋子剩的次數多的排前面：一片要的次數用最少袋湊齊，前面一個快用完的袋子不會害一整袋背不動
+                local u, k = e.it:getCurrentUses(), #q + 1
+                while k > 1 and q[k - 1].it:getCurrentUses() < u do
+                    q[k] = q[k - 1]
+                    k = k - 1
+                end
+                q[k] = e
+            elseif (have[e.ft] or 0) < want[e.ft] then
+                q[#q + 1] = e
+                have[e.ft] = (have[e.ft] or 0) + 1
+            end
         end
     end
     local room = player:getMaxWeight() - player:getInventory():getCapacityWeight()
-    local out, heavy, spare = {}, false, 0 -- spare＝已挑的釘子盒還能抵幾根釘子
+    -- spare＝已挑的釘子盒還能抵幾根釘子，bag＝已挑的袋子還剩幾次（鍵同 set）；都等那一組挑定了才記
+    local out, heavy, spare, bag = {}, false, 0, {}
     for _, set in ipairs(sets) do
-        local got, w, to, left, full = {}, 0, {}, spare, true
+        local got, w, to, left, full, rest = {}, 0, {}, spare, true, {}
         for ft, n in pairs(set) do
-            if ft ~= NAILS then
+            if ft:sub(1, #USE) == USE then
+                -- 天然地面的袋子照次數：先用前面幾組挑的袋子剩的，再一袋一袋挑
+                local r = bag[ft] or 0
+                local t = math.min(n, r)
+                n, r = n - t, r - t
+                local q, k = stock[ft], at[ft]
+                while n > 0 and q and q[k] do
+                    local u = q[k].it:getCurrentUses()
+                    t = math.min(n, u)
+                    got[#got + 1], w, k, n, r = q[k], w + q[k].it:getUnequippedWeight(), k + 1, n - t, r + u - t
+                end
+                to[ft], rest[ft] = k, r
+                if n > 0 then full = false end
+            elseif ft ~= NAILS then
                 local q, k = stock[ft], at[ft]
                 while n > 0 and q and q[k] do
                     got[#got + 1], w, k, n = q[k], w + q[k].it:getUnequippedWeight(), k + 1, n - 1
@@ -578,6 +606,7 @@ local function choose(player, cands, sets, want)
         elseif full then
             for _, g in ipairs(got) do out[#out + 1] = g end
             for ft, k in pairs(to) do at[ft] = k end
+            for ft, r in pairs(rest) do bag[ft] = r end
             room, spare = room - w, left
         end
     end
@@ -837,23 +866,16 @@ local function pickBatch(player, plan, settled)
     return { id = best.id, z = best.z, overlap = overlap, needTop = best.needTop or nil, garage = garage, list = fresh }
 end
 
--- 一整袋幾次（天然地面的袋子，Cost.BAGS）：同 DrainableComboItem.getMaxUses（floor(1 / UseDelta)，:67-69）；查不到回 nil
-local function bagUses(ft)
-    local it = B.Cost.BAGS[ft] and getScriptManager():FindItem(ft)
-    local d = it and it:getUseDelta()
-    return d and d > 0 and math.floor(1 / d + 1e-6) or nil
-end
-
 -- 這一批逐片問 Check.item（同游標預覽：可蓋的照順序扣掉材料，屋頂、地板能靠前面可蓋的撐）。
 -- 回 可蓋的 { c, info }…、缺料的片各缺什麼（一片一組，只算缺的物品；耗材與工具不拿）。
--- 天然地面的袋子例外：照次數扣，缺的次數換成整袋去拿，同一批前面那幾袋用剩的次數先給後面的片（spare）
+-- 天然地面的袋子（Cost.BAGS）例外：缺的次數照 use: 鍵放進那一組，choose 一袋一袋挑，前面那袋剩的次數給後面的組
 local function evaluate(player, b)
     local S = Materials.summary(player, true) -- 不算旁邊的箱子：蓋的位置不一定搆得到，缺的照材料箱去拿
     local work = {}
     for k, v in pairs(S) do work[k] = v end
     work.items = setmetatable({}, { __index = S.items })
     work.uses = setmetatable({}, { __index = S.uses })
-    local ok, sets, short, planned, spare = {}, {}, {}, {}, {}
+    local ok, sets, short, planned, USE = {}, {}, {}, {}, Materials.USE
     for _, c in ipairs(b.list) do
         local a = { c.x, c.y, c.z, c.d, c.w }
         local fine, code, extra, info = pcall(Check.item, player, b.id, c.d, a,
@@ -875,17 +897,10 @@ local function evaluate(player, b)
             -- Check.item 照同一份 work 算好的差額（原地替換已扣掉舊的退料）
             local set, any = {}, false
             for ft, n in pairs(extra.need) do
-                if ft:sub(1, #Materials.USE) ~= Materials.USE then
+                if ft:sub(1, #USE) ~= USE then
                     set[Materials.keyOf(cost, ft)], any = n, true
-                else
-                    local key = ft:sub(#Materials.USE + 1)
-                    local per = bagUses(key)
-                    if per then
-                        local left = n - (spare[key] or 0)
-                        local bags = math.max(0, math.ceil(left / per))
-                        if bags > 0 then set[key], any = bags, true end
-                        spare[key] = bags * per - left
-                    end
+                elseif B.Cost.BAGS[ft:sub(#USE + 1)] then
+                    set[ft], any = n, true
                 end
             end
             if any then sets[#sets + 1] = set end

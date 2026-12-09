@@ -909,7 +909,7 @@ local function rowsWhy(cur)
 end
 
 local function whyText(why, detail)
-    if why == "ITEM" or why == "COUNT" or why == "FLOOR" or why == "DUP" then
+    if why == "ITEM" or why == "COUNT" or why == "FLOOR" or why == "DUP" or why == "BAG" then
         detail = (detail == nil or detail == "") and "?" or itemName(detail)
     end
     return getText("IGUI_MBLD_Admin_ItemWhy_" .. tostring(why), tostring(detail or ""))
@@ -1067,7 +1067,8 @@ function Panel:openItem(name)
             cur.sprites = {}
             for j, o in ipairs(Entry.cells(spr)) do cur.sprites[j] = o[4] end
             cur.floor = Policy.floorOf(cur.kind, cur.sprites)
-            cur.auto = B.Cost.sum(B.Cost.forCells(cur.kind, cur.sprites, 1)).items
+            local auto = B.Cost.sum(B.Cost.forCells(cur.kind, cur.sprites, 1))
+            cur.auto, cur.autoUses = auto.items, auto.uses
             if rec then
                 cur.who, cur.perk, cur.level = rec.who, rec.perk, rec.level or 0
                 for ft, n in pairs(rec.items or EMPTY) do cur.rows[#cur.rows + 1] = { key = ft, ft = ft, cnt = tostring(n) } end
@@ -1174,7 +1175,7 @@ function Panel:checkItem()
     for _, r in ipairs(cur.rows) do
         local mine = trim(r.ft) == (detail or false)
         if r.ftField then
-            r.ftField:setInvalid(mine and (why == "ITEM" or why == "DUP" or why == "FLOOR"), text)
+            r.ftField:setInvalid(mine and (why == "ITEM" or why == "DUP" or why == "FLOOR" or why == "BAG"), text)
             r.cntField:setInvalid(mine and why == "COUNT", text)
         end
     end
@@ -1297,9 +1298,14 @@ function Panel:buildEditor()
         end
         y = y + GAP
         local notes = {}
-        for _, m in ipairs({ { cur.auto, "IGUI_MBLD_Admin_ItemAutoCost" }, { cur.floor, "IGUI_MBLD_Admin_ItemFloor" } }) do
-            local s = itemsText(m[1])
-            if s ~= "" then notes[#notes + 1] = getText(m[2], s) end
+        for _, m in ipairs({ { cur.auto, "IGUI_MBLD_Admin_ItemAutoCost", cur.autoUses }, { cur.floor, "IGUI_MBLD_Admin_ItemFloor" } }) do
+            local parts = { itemsText(m[1]) }
+            if parts[1] == "" then parts[1] = nil end
+            -- 耗材照自動算（覆寫改不到）：天然地面的袋子不開硬核也收，寫出來管理員才知道
+            for key, n in pairs(m[3] or EMPTY) do
+                parts[#parts + 1] = getText("IGUI_MBLD_UseCount", B.Messages.useName(key), tostring(n))
+            end
+            if parts[1] then notes[#notes + 1] = getText(m[2], table.concat(parts, getText("IGUI_MBLD_Sep"))) end
         end
         notes[#notes + 1] = getText("IGUI_MBLD_Admin_ItemMatNote")
         for _, line in ipairs(paragraphs(UI, table.concat(notes, "\n"), cw, font)) do
