@@ -16509,9 +16509,49 @@ print("情境四十六：左欄子種類（使用者 2026-11-13 選 cat=three）
         and W.subOf("floorOverlay", nil, "blends_natural_01_8") == "curb" and W.subOf("floorOverlay", nil, "pert_edges_01_0") == "curb"
         and W.subOf("floorOverlay", nil, "blends_streetoverlays_01_4") == "crack"
         and W.subOf("floorOverlay", nil, "d_streetcracks_1_7") == "crack" and W.subOf("floorOverlay", nil, "Fears_Tire_Marks_2") == "crack"
-        and W.subOf("floorOverlay", nil, "fencing_damaged_01_9") == "other" and W.subOf("floorOverlay", nil, nil) == "other"
+        and W.subOf("floorOverlay", nil, "fencing_damaged_01_9") == "debris" and W.subOf("floorOverlay", nil, nil) == "other"
+        and W.subOf("floorOverlay", nil, "walls_house_brick_01_MIRRORED_3") == "crack"
         and W.subOf("floorOverlay", nil, "recipe:Base.Thing") == "other",
-        "子種類（地面覆蓋）：照圖塊組名分；路邊漆線算標線不算路緣、路面破損貼片算裂痕不算邊條、不分大小寫、沒有名稱歸其他")
+        "子種類（地面覆蓋）：照圖塊組名分；路邊漆線算標線不算路緣、路面破損貼片算裂痕不算邊條、倒地破柵欄算殘骸、牆的裂痕鋪地算裂痕、沒有名稱歸其他")
+    -- 2026-12-09 計畫頁作答的五個新種類與燈、牆面疊圖
+    check(W.subOf("light", P({ keys = { streetlight = "" } }), "lighting_outdoor_01_3") == "streetLight"
+        and W.subOf("light", P({ keys = { streetlight = "" } }), "signs_one-off_06_1") == "sign"
+        and W.subOf("light", P({ keys = { streetlight = "" } }), nil) == "sign",
+        "子種類（燈）：帶 streetlight 的照組名分路燈與招牌，沒有名稱算招牌")
+    check(W.subOf("fence", nil, "fencing_damaged_01_3") == "fenceDamaged" and W.subOf("fence", nil, "fencing_burnt_01_0") == "fenceDamaged"
+        and W.subOf("fence", P({ keys = { Material = "Wood" } }), "walls_exterior_house_low_01_2") == "lowWall"
+        and W.subOf("fence", P({ keys = { Material = "MetalBars" } }), "fixtures_railings_01_1") == "railing"
+        and W.subOf("fence", P({ keys = { Material = "MetalBars" } }), "fencing_01_8") == "metalFence"
+        and W.subOf("fence", P({ keys = { FenceTypeLow = "Barbwire" } }), "fencing_01_40") == "metalFence"
+        and W.subOf("fence", P({ keys = { MaterialType = "Metal" } }), "pack_fence_01_0") == "metalFence"
+        and W.subOf("fence", P({ keys = { Material = "Log" } }), "fencing_01_0") == "woodFence"
+        and W.subOf("fence", P({ keys = { MaterialType = "Wood_Solid" } }), "pack_fence_01_1") == "woodFence"
+        and W.subOf("fence", P({ keys = { Material = "Wood" } }), "construction_01_0") == "woodFence"
+        and W.subOf("fence", P({}), "fears_road_blockades_01_2") == "barricade"
+        and W.subOf("fence", P({}), "pack_fence_01_2") == "other" and W.subOf("fence", nil, nil) == "other",
+        "子種類（柵欄）：組名先比（破損、矮牆、欄杆蓋過材質），再看材質（帶刺鐵絲、MaterialType 也算），材質也沒有才比路障組名")
+    check(W.subOf("wallObject", nil, "pert_roofcaps_grime_01_0") == "wallWear"
+        and W.subOf("wallObject", nil, "walls_house_brick_01_3") == "wallWear"
+        and W.subOf("wallObject", nil, "overlay_graffiti_wall_01_2") == "wallSign"
+        and W.subOf("wallObject", nil, "f_wallvines_1_4") == "wallVine"
+        and W.subOf("wallObject", nil, "walls_interior_detailing_bathroom_01_0") == "wallTrim"
+        and W.subOf("wallObject", nil, "location_shop_mall_01_0") == "commercial"
+        and W.subOf("wallObject", nil, "zzz_01_0") == "other",
+        "子種類（掛牆物）：破損排在飾條前（屋頂髒汙、外牆破洞算破損），塗鴉、藤蔓、飾條、商用，都沒中歸其他")
+    check(W.subOf("attached", nil, "signs_one-off_06_1") == "sign" and W.subOf("attached", nil, "fixtures_doors_frames_01_0") == "attDoorWin"
+        and W.subOf("attached", nil, "roofs_accents_01_0") == "attTrim" and W.subOf("attached", nil, "location_sewer_01_0") == "commercial"
+        and W.subOf("attached", nil, "zzz_01_0") == "other",
+        "子種類（附著物）：招牌、門窗飾件、屋頂與牆飾、商用、其他")
+    check(W.subOf("solid", nil, "junkyard_singles_ddd_tk_01_0") == "solidStreet" and W.subOf("solid", nil, "industry_02_3") == "solidInd"
+        and W.subOf("solid", nil, "pert_garden_slopes_01_0") == "solidLand" and W.subOf("solid", nil, "street_decoration_01_0") == "solidStreet"
+        and W.subOf("solid", nil, "fixtures_counters_01_0") == "solidStruct"
+        and W.subOf("solid", nil, "location_military_tent_01_0") == "commercial" and W.subOf("solid", nil, "zzz_01_0") == "other",
+        "子種類（實心物件）：廢車場算街道（不被 yard 算進造景），工業、造景、街道、構件、商用、其他")
+    check(W.subOf("post", nil, "fencing_01_8") == "fencePost" and W.subOf("post", nil, "walls_interior_house_01_0") == "interiorWall"
+        and W.subOf("post", nil, "walls_exterior_roofs_03_0") == "gable"
+        and W.subOf("wallOverlay", nil, "walls_exterior_house_01_3") == "exteriorWall"
+        and W.SUB_KINDS.wallOverlay == W.SUB_KINDS.wall,
+        "子種類（柱子、牆面疊圖）：柱子先比柵欄柱、其餘照牆的關鍵字；牆面疊圖和牆同一份")
 
     -- 2. W.runSubs：容器 11 個型別、10 個顯示名（Crate 兩個型別）＋沒翻譯的 mystery
     local spec = { { "crate", 3 }, { "woodcrate", 3 }, { "fridge", 5 }, { "counter", 4 }, { "shelves", 4 }, { "bin", 3 },
@@ -16689,6 +16729,94 @@ print("情境四十六：左欄子種類（使用者 2026-11-13 選 cat=three）
         "屬性丟錯的圖（查屬性丟錯、取屬性丟錯）：歸到沒有屬性時的那一組（燈→燈具），不中斷，整輪只記一次 log")
 
     getTextOrNull, W.refilter, W.v, W.st = realText, realRefilter, realV, realSt
+    sb.DisabledSources, sb.DisabledTilesets = keepSrc, keepTs
+    Index.reset()
+    spriteMap, spriteOrder = keepMap, keepOrder
+end)()
+
+print("情境四十六之二：搜尋也比對種類名、子種類名與同義字（使用者 2026-12-09 選 kindSubAlias）")
+;(function()
+    local W = MinidoracatBuilder.Window
+    local keepMap, keepOrder = spriteMap, spriteOrder
+    local realText, realTextOr, realRefilter, realV, realSt = getText, getTextOrNull, W.refilter, W.v, W.st
+    local keepSrc, keepTs = sb.DisabledSources, sb.DisabledTilesets
+    sb.DisabledSources, sb.DisabledTilesets = "", ""
+    local TEXT = { IGUI_MBLD_Kind_fence = "围栏", IGUI_MBLD_Kind_light = "灯", IGUI_MBLD_Sub_wallSign = "涂鸦与标语",
+        IGUI_MBLD_Sub_streetLight = "路灯", IGUI_MBLD_Sub_woodFence = "木围栏", IGUI_MBLD_Sub_lamp = "灯具",
+        IGUI_MBLD_Family_lamps = "台灯组" }
+    getText = function(k) return TEXT[k] or k end
+    getTextOrNull = function(k)
+        if k == "IGUI_MBLD_SearchAliases" then return "fence=栅栏,篱笆; light.streetLight = 灯柱" end
+        return TEXT[k]
+    end
+    Index.reset()
+    local spec = {
+        { "fence", "fencing_damaged_01_1", {} }, { "fence", "fencing_01_1", { keys = { Material = "Wood" } } },
+        { "fence", "fencing_01_2", { keys = { Material = "MetalBars" } } },
+        { "wallObject", "overlay_graffiti_wall_01_1", {} }, { "wallObject", "walls_interior_detailing_01_1", {} },
+        { "light", "lighting_outdoor_01_1", { keys = { streetlight = "" } } },
+        { "light", "signs_one-off_01_1", { keys = { streetlight = "" } } },
+        { "light", "lamps_01_1", { keys = { lightR = "1" } } },
+        { "furniture", "chairs_01_1", { keys = { SeatMaterial = "Wood" } } },
+    }
+    local sprs, id = {}, 4800
+    for _, t in ipairs(spec) do
+        id = id + 1
+        sprs[#sprs + 1] = sprite(t[2], id, t[3])
+        Index.add(t[1], t[2], t[2]:match("^(.*)_%d+$"), 1, 1)
+    end
+    world(sprs)
+    for i = 1, Index.setName.n do Index.addSetKey(i, "") end
+    W.st = { query = "", tab = "all", cat = "all", source = "all", recent = { n = 0 } }
+    W.refilter = function() end
+    local v = { nav = { setGroups = function() end, setSelected = function() end },
+        cat = { setOptions = function() end, setSelected = function() end }, subs = {} }
+    W.v = v
+    local function q(s)
+        local out = W.filter({ query = s, tab = "all", cat = "all", source = "all", recent = { n = 0 } })
+        local names = {}
+        for i = 1, out.n do names[i] = out[i] end
+        table.sort(names)
+        return table.concat(names, ","), W.searchWait
+    end
+    local fences = "fencing_01_1,fencing_01_2,fencing_damaged_01_1"
+    local syn, kind = q("栅栏"), q("围栏")
+    check(syn == fences and kind == fences, "種類名與同義字命中：列整個種類（簡中搜「栅栏」也找得到「围栏」）" .. syn .. " / " .. kind)
+    local graf, gw = q("涂鸦")
+    check(graf == "overlay_graffiti_wall_01_1" and gw == nil, "照組名分的子種類名命中：只列那一組，不用等 " .. graf)
+    local famZh, famEn = q("台灯组"), q("lamps 01")
+    check(famZh == "lamps_01_1" and famEn == famZh,
+        "圖塊組有譯名：譯名搜得到，英文組名（底線換空白）也照樣搜得到 " .. famZh .. " / " .. famEn)
+    local early, ew = q("路灯")
+    check(early == "" and ew == "light", "照屬性分的子種類還沒算：先不列、記 W.searchWait 等它（" .. early .. "）")
+    local lights = { n = 3, "lighting_outdoor_01_1", "signs_one-off_01_1", "lamps_01_1" }
+    v.subJob = { kind = "light", src = "all", list = lights, i = 0, of = {} }
+    W.runSubs(v)
+    local street, sw = q("路灯")
+    local alias = q("灯柱")
+    check(street == "lighting_outdoor_01_1" and sw == nil and alias == street,
+        "子種類算好後：只列路燈那一項（招牌、燈具不列）；子種類的同義字（灯柱）也命中 " .. street .. " / " .. alias)
+    v.subJob = { kind = "fence", src = "all", list = { n = 3, "fencing_damaged_01_1", "fencing_01_1", "fencing_01_2" }, i = 0, of = {} }
+    W.runSubs(v)
+    local wood = q("木围栏")
+    check(wood == "fencing_01_1", "照材質分的柵欄子種類：只列木柵欄 " .. wood)
+    check(q("zzz") == "" and q("其他") == "", "沒命中、搜「其他」：不列（其他不比）")
+    -- 真的 W.refilter：照屬性分的子種類沒算好時開始算、等它（方格先不換）
+    v.subs, v.subJob = {}, nil
+    local realStatus, Cat = W.setStatus, MinidoracatBuilder.Catalog
+    local keepState = Cat and Cat.state
+    if Cat then Cat.state = "ready" end
+    W.setStatus = function() end
+    W.refilter = realRefilter
+    W.st.query = "路灯"
+    W.refilter(false)
+    local job, keep = v.subJob, v.subKeep
+    W.setStatus = realStatus
+    if Cat then Cat.state = keepState end
+    check(job ~= nil and job.kind == "light" and job.src == "all" and keep == false,
+        "真的 W.refilter：搜尋命中的子種類沒算好就開始算那個種類、照「換了條件」等著")
+
+    getText, getTextOrNull, W.refilter, W.v, W.st = realText, realTextOr, realRefilter, realV, realSt
     sb.DisabledSources, sb.DisabledTilesets = keepSrc, keepTs
     Index.reset()
     spriteMap, spriteOrder = keepMap, keepOrder

@@ -257,13 +257,13 @@ local function append(out, arr)
 end
 
 -- 這位玩家看得到的配方項目（Recipes.shown）裡，對得上種類（want：種類 → true）、來源、圖塊組（fam）、原版分類（rcat）與
--- 搜尋字的，照顯示名接在 out 後面（項目 ID）
-local function appendRecipes(out, st, want, fam, rcat, ql)
+-- 搜尋字的，照顯示名接在 out 後面（項目 ID）。hit（可為 nil）：搜尋字沒對上搜尋鍵時再問它（命中種類或子種類名）
+local function appendRecipes(out, st, want, fam, rcat, ql, hit)
     local list = Recipes.shown(W.playerNum).list
     for i = 1, list.n do
         local r = list[i]
         if want[r.kind] and (st.source == "all" or r.source == st.source) and (not rcat or r.category == rcat)
-            and (not fam or r.family == fam) and (ql == "" or string.find(r.key, ql, 1, true)) then
+            and (not fam or r.family == fam) and (ql == "" or string.find(r.key, ql, 1, true) or (hit and hit(r))) then
             out.n = out.n + 1
             out[out.n] = r.id
         end
@@ -351,8 +351,53 @@ local function listedAlt(q)
     return nil
 end
 
+-- 種類 k 照來源 src 算好的子種類。子種類照來源算，而「整套」「換成」直接改 st.source、不經 W.setSource：
+-- 所以快取記著是哪個來源算的，來源不同就當沒算過，不靠每個改來源的地方記得清。src 一律明傳（Kahlua 少傳的參數不保證是 nil）
+local function subsOf(v, k, src)
+    local s = v and v.subs and v.subs[k]
+    if s and s.src == src then return s end
+    return nil
+end
+
+-- 搜尋也比對種類名、子種類名與同義字（使用者 2026-12-09 選 kindSubAlias）。同義字是一個翻譯字串 IGUI_MBLD_SearchAliases：
+-- 「種類=字,字;種類.子種類=字」，16 語都有這個鍵（verify 要鍵集一致），不用的留空。「其他」不比（每個種類都有）；容器的子種類
+-- 是原版顯示名、不在 W.SUB_KINDS 的表裡，不比。每次搜尋現組（約一百次 getText），不快取。
+-- 回 kinds（種類 → true）、subs（種類 → { 子種類 → true }；種類整個命中時不再記它的子種類）
+local function kindHits(ql)
+    local alias = {}
+    for part in string.gmatch(getTextOrNull("IGUI_MBLD_SearchAliases") or "", "[^;]+") do
+        local id, words = part:match("^%s*([%w_.]+)%s*=(.*)$")
+        if id then alias[id] = string.lower(words) end
+    end
+    local kinds, subs = {}, {}
+    for _, k in ipairs(W.TAB_KINDS.all) do
+        if string.find(string.lower(Names.kind(k)) .. "|" .. (alias[k] or ""), ql, 1, true) then
+            kinds[k] = true
+        elseif type(W.SUB_KINDS[k]) == "table" then
+            for _, s in ipairs(W.SUB_KINDS[k]) do
+                if s ~= "other" and string.find(string.lower(W.subLabel(s)) .. "|" .. (alias[k .. "." .. s] or ""), ql, 1, true) then
+                    subs[k] = subs[k] or {}
+                    subs[k][s] = true
+                end
+            end
+        end
+    end
+    return kinds, subs
+end
+
+-- 一項（id：項目 ID，sprite：它的圖名）是不是搜尋命中的子種類（sh：子種類 → true）。照組名分的直接算；照屬性分的看
+-- W.v.subs 算好的，還沒算好回 false（W.refilter 照 W.searchWait 等它算）
+local function subMatch(k, id, sprite, src, sh)
+    local s = W.setSub(k, sprite and sprite:match("^(.*)_%d+$") or "")
+    if s then return sh[s] == true end
+    local done = subsOf(W.v, k, src)
+    if not done then W.searchWait = W.searchWait or k end
+    return done ~= nil and sh[done.of[id]] == true
+end
+
 -- 搜尋字命中的 tileset（命中＝整桶）與有名稱的項目。一般清單和最愛／最近使用共用，搜得到的範圍一樣。
--- 回 setHit（tileset → true）、nameHit（種類 → tileset → { n, 名稱… }，照名稱表順序）、named（名稱 → true）。
+-- 回 setHit（tileset → true）、nameHit（種類 → tileset → { n, 名稱… }，照名稱表順序）、named（名稱 → true）、
+-- kindHit、subHit（kindHits）
 local function queryHits(ql)
     local setHit, nameHit, named = {}, {}, {}
     local keys, sets = Index.setKey, Index.setName
@@ -378,7 +423,8 @@ local function queryHits(ql)
             named[ni[i]] = true
         end
     end
-    return setHit, nameHit, named
+    local kindHit, subHit = kindHits(ql)
+    return setHit, nameHit, named, kindHit, subHit
 end
 
 -- 最愛、最近使用：幾十項，逐項解析（這個伺服器沒有、被關掉的 resolve 回 nil，就不列）。
@@ -387,10 +433,10 @@ end
 local function filterList(st, list, ql, kinds)
     local want = {}
     for _, k in ipairs(kinds) do want[k] = true end
-    local setHit, named = EMPTY, EMPTY
+    local setHit, named, kindHit, subHit = EMPTY, EMPTY, EMPTY, EMPTY
     if ql ~= "" then
         local _
-        setHit, _, named = queryHits(ql)
+        setHit, _, named, kindHit, subHit = queryHits(ql)
     end
     local shown = Recipes.shown(W.playerNum).set
     local out = { n = 0 }
@@ -401,11 +447,13 @@ local function filterList(st, list, ql, kinds)
         local hit
         if r then
             hit = want[r.kind] and (st.source == "all" or r.source == st.source)
-                and (ql == "" or string.find(r.key, ql, 1, true))
+                and (ql == "" or string.find(r.key, ql, 1, true) or kindHit[r.kind]
+                    or (subHit[r.kind] and subMatch(r.kind, name, r.sprite, st.source, subHit[r.kind])))
         else
             hit = e and want[e.kind] and (e.kind ~= "dig" or W.digShown(name))
                 and (st.source == "all" or W.sourceOf(e.tileset) == st.source)
-                and (ql == "" or setHit[e.tileset] or named[name]
+                and (ql == "" or setHit[e.tileset] or named[name] or kindHit[e.kind]
+                    or (subHit[e.kind] and subMatch(e.kind, name, name, st.source, subHit[e.kind]))
                     or string.find(string.lower(Names.of(name, e.kind) .. "|" .. name), ql, 1, true))
         end
         if hit then
@@ -460,22 +508,42 @@ local function listFor(st)
     for _, k in ipairs(kinds) do want[k] = true end
     local out = { n = 0 }
     if rcat then
-        appendRecipes(out, st, want, fam, rcat, ql)
+        appendRecipes(out, st, want, fam, rcat, ql, nil)
         return out, nil
     end
-    local setHit, nameHit
-    if ql ~= "" then setHit, nameHit = queryHits(ql) end
+    local setHit, nameHit, named, kindHit, subHit
+    if ql ~= "" then setHit, nameHit, named, kindHit, subHit = queryHits(ql) end
+    -- 命中種類名的列整個種類；命中子種類名的列那個子種類：照組名分的看圖塊組就知道，照屬性分的要等 W.v.subs 算好
+    -- （還沒算好時記 W.searchWait，W.refilter 等它算完再列）
+    local function subOfDone(k)
+        local sh = subHit and subHit[k]
+        if not sh or W.setSub(k, "") then return nil end
+        local done = subsOf(W.v, k, st.source)
+        if not done then W.searchWait = W.searchWait or k end
+        return done and done.of
+    end
     local bucket, kindSets = Index.bucket or EMPTY, Index.kindSets or EMPTY
     for _, k in ipairs(kinds) do
         local sets, byTs = kindSets[k], bucket[k]
         if sets and byTs then
             local hits = nameHit and nameHit[k]
+            local whole, sh, of = kindHit and kindHit[k], subHit and subHit[k], subOfDone(k)
             for j = 1, sets.n do
                 local ts = sets[j]
                 if (not fam or W.familyOf(ts) == fam) and (st.source == "all" or W.sourceOf(ts) == st.source)
                     and not W.blocked(ts, k) then
-                    if not setHit or setHit[ts] then
+                    if whole or not setHit or setHit[ts] or (sh and sh[W.setSub(k, ts)]) then
                         append(out, W.kindItems(k, byTs[ts]))
+                    elseif of then -- 照屬性分的子種類命中的，加上名稱命中的，照桶的順序
+                        local arr, picked = byTs[ts], { n = 0 }
+                        for i = 1, arr.n do
+                            local it = arr[i]
+                            if sh[of[it]] or named[it] then
+                                picked.n = picked.n + 1
+                                picked[picked.n] = it
+                            end
+                        end
+                        append(out, W.kindItems(k, picked))
                     elseif hits and hits[ts] then
                         append(out, W.kindItems(k, hits[ts]))
                     end
@@ -483,22 +551,20 @@ local function listFor(st)
             end
         end
     end
-    appendRecipes(out, st, want, fam, nil, ql)
+    appendRecipes(out, st, want, fam, nil, ql, ql ~= "" and function(r)
+        if kindHit[r.kind] then return true end
+        local sh = subHit[r.kind]
+        if not sh then return false end
+        return subMatch(r.kind, r.id, r.sprite, st.source, sh)
+    end or nil)
     return out, nil
-end
-
--- 種類 k 照來源 src 算好的子種類。子種類照來源算，而「整套」「換成」直接改 st.source、不經 W.setSource：
--- 所以快取記著是哪個來源算的，來源不同就當沒算過，不靠每個改來源的地方記得清。src 一律明傳（Kahlua 少傳的參數不保證是 nil）
-local function subsOf(v, k, src)
-    local s = v and v.subs and v.subs[k]
-    if s and s.src == src then return s end
-    return nil
 end
 
 -- 上面的清單再套子種類（"s:" 分類，W.v.subs 算好的；還沒算好時 W.refilter 先不換清單）與「換成」條件（st.replace.match：
 -- 名稱 → 朝向，W.openReplace）。換成還在算時列空的（空狀態寫「正在找」），不先列整個目錄再跳。整套（st.set，W.openSet）時
 -- 清單就是那一套。完整圖塊名命中（jump）時列的是那一桶，不看分類，也不濾子種類
 function W.filter(st)
+    W.searchWait = nil -- listFor 這次再記（搜尋命中照屬性分、還沒算好的子種類）
     if st.set then return st.set.list, nil end
     local rp = st.replace
     if rp and not rp.match then return { n = 0 }, nil end
@@ -533,29 +599,37 @@ end
 -- （同「只看能蓋的」），結果 v.subs[種類]＝{ of（名稱 → 子種類）, items（{ id, n }，照顯示順序；不到兩個是空的） }，
 -- 留到目錄重整、沙盒摘要或看得到的配方變了（W.refreshCatalog）、換來源（W.setSource）為止。配方項目照主圖算
 W.SUB_KINDS = {
-    light = { "switch", "lamp", "sign" },
+    light = { "switch", "lamp", "streetLight", "sign" },
     furniture = { "wallArt", "rug", "table", "rest", "tabletop", "other" },
     plant = { "ornamental", "grass" },
-    floorOverlay = { "curb", "marking", "crack", "other" },
+    floorOverlay = { "curb", "marking", "crack", "debris", "other" },
     wall = { "woodWall", "exteriorWall", "interiorWall", "commercial", "gable", "other" },
     floor = { "indoorFloor", "outdoorFloor", "flatRoof", "other" },
     door = { "plainDoor", "gate", "commercial", "other" },
     window = { "woodFrame", "whiteFrame", "metalFrame", "church", "commercial", "other" },
     roof = { "slope30", "slope45", "shallow", "other" },
     container = true, -- 照原版容器顯示名分組，項目最多的 W.SUB_TOP 組＋other
+    -- 2026-12-09 計畫頁作答（柵欄 material、掛牆物、附著物、實心物件、柱子都分；離線量測 temp/subkinds-1209/）
+    fence = { "woodFence", "metalFence", "lowWall", "railing", "barricade", "fenceDamaged", "other" },
+    wallObject = { "wallTrim", "wallWear", "wallSign", "wallVine", "commercial", "other" },
+    attached = { "attTrim", "attDoorWin", "commercial", "sign", "other" }, -- 招牌字塊占原版八成，排最後
+    solid = { "solidInd", "solidLand", "solidStreet", "solidStruct", "commercial", "other" },
+    post = { "fencePost", "woodWall", "exteriorWall", "interiorWall", "commercial", "gable", "other" },
 }
--- 門框、窗框和牆在同一個圖塊組（帶洞的牆片）：同一組子種類、同一份關鍵字（NAME_SUBS 下面）、同一組標籤
-W.SUB_KINDS.doorFrame, W.SUB_KINDS.windowFrame = W.SUB_KINDS.wall, W.SUB_KINDS.wall
+-- 門框、窗框、牆面疊圖和牆在同一個圖塊組（帶洞的牆片、整面開口）：同一組子種類、同一份關鍵字（NAME_SUBS 下面）、同一組標籤
+W.SUB_KINDS.doorFrame, W.SUB_KINDS.windowFrame, W.SUB_KINDS.wallOverlay = W.SUB_KINDS.wall, W.SUB_KINDS.wall, W.SUB_KINDS.wall
 W.SUB_TOP = 8
 local SUB_INDENT = "    " -- NavList 沒有縮排欄位：子種類的名稱前面補空白
 -- 只看名稱的種類（這幾類的圖沒有分得出來的屬性）：圖塊組名（圖塊名去掉結尾 _數字、轉小寫）照順序比 { 子種類, 組名裡的字… }，
 -- 先中先算，都沒中是 other。牆、地板、門、窗的關鍵字是 2026-11-16 拿原版加正式服圖塊包的目錄量過才定的；屋頂、門框、窗框
 -- 是 1.0.0 量的（含圖塊包時屋頂的「其他」47%：圖塊包的屋頂組名看不出坡度）
 local NAME_SUBS = {
-    -- 路邊的漆線（street_trafficlines_curb_*）是標線，所以 trafficline 排在 curb 前面；地面交界的邊條（blends_*）歸路緣
+    -- 路邊的漆線（street_trafficlines_curb_*）是標線，所以 trafficline 排在 curb 前面；地面交界的邊條（blends_*）歸路緣。
+    -- 殘骸（倒在地上的破柵欄、壞掉的東西、廢料、亂葬坑）排在裂痕前；walls_house_*_MIRRORED 是牆上裂痕鋪在地上，歸裂痕
     floorOverlay = {
         { "marking", "trafficline" },
-        { "crack", "overlay", "crack", "grime", "blood", "burnt", "footprint", "tire_mark" },
+        { "debris", "fencing_damaged", "damaged_objects", "junk", "mass_grave" },
+        { "crack", "overlay", "crack", "grime", "blood", "burnt", "footprint", "tire_mark", "walls_house" },
         { "curb", "curb", "blend", "edge" },
     },
     -- walls_exterior_roofs_*（原版牆圖的八成）是屋頂下的山牆與斜牆，roof 排第一；穀倉（location_barn_01）是木牆，排在 location_ 前面
@@ -594,8 +668,38 @@ local NAME_SUBS = {
         { "slope45", exact = { roofs_01 = true, roofs_02 = true, roofs_03 = true, roofs_04 = true, roofs_05 = true,
             roofs_burnt_01 = true } },
     },
+    -- 掛牆物：破損排在飾條前（pert_roofcaps_grime 歸破損）；walls_house_* 是外牆上的破洞與剝落（看過圖）
+    wallObject = {
+        { "wallWear", "grime", "crack", "blood", "decay", "damage", "burnt", "bullet", "walls_house_" },
+        { "wallSign", "graffiti", "message", "sign", "advert", "poster", "billboard" },
+        { "wallVine", "vine", "plant", "overgrown", "moss", "ivy" },
+        { "wallTrim", "detailing", "trim", "details", "fireplace", "mansion", "wall_decorations", "walls_commercial" },
+        { "commercial", "location_", "industr", "pitstop", "shop", "store", "coffee", "restaurant" },
+    },
+    attached = {
+        { "sign", "sign", "brand", "advert" },
+        { "attDoorWin", "door", "curtain", "window", "frame" },
+        { "attTrim", "roof", "accent", "trim", "detailing", "details", "mansion", "decoration" },
+        { "commercial", "location_", "industr", "sewer", "roastop", "road", "shop", "restaurant" },
+    },
+    -- 廢車場（junkyard_singles_*）排第一歸街道，不然 yard 會把它算進造景
+    solid = {
+        { "solidStreet", "junkyard" },
+        { "solidInd", "industr", "pylon", "radio_tower", "power_station", "crane", "machine", "appliances", "railroad",
+            "construction", "bunker", "cyberdrive" },
+        { "solidLand", "slope", "raised", "ramp", "bridge", "pool", "rock", "boulder", "garden", "yard", "ornamental", "park",
+            "cemetary", "camping" },
+        { "solidStreet", "street", "road", "trash", "sign", "barricade", "corpse", "dead_animal" },
+        { "solidStruct", "counter", "furniture", "crafted", "decor", "detailing", "house", "bathroom", "kitchen", "carpentry",
+            "wall", "railing", "stair" },
+        { "commercial", "location_", "recreational", "sports", "shop", "restaurant", "military", "medical", "school", "theatre",
+            "church", "farm" },
+    },
 }
-NAME_SUBS.doorFrame, NAME_SUBS.windowFrame = NAME_SUBS.wall, NAME_SUBS.wall
+NAME_SUBS.doorFrame, NAME_SUBS.windowFrame, NAME_SUBS.wallOverlay = NAME_SUBS.wall, NAME_SUBS.wall, NAME_SUBS.wall
+-- 柱子九成六是牆角柱：牆的關鍵字前面加柵欄柱
+NAME_SUBS.post = { { "fencePost", "fenc", "railing", "gate" } }
+for _, g in ipairs(NAME_SUBS.wall) do NAME_SUBS.post[#NAME_SUBS.post + 1] = g end
 local NAME_OF = {} -- [種類][圖塊組名] → 子種類：一組只比一次（地面覆蓋、牆幾千項，圖塊組約一百個）；同一組在不同種類可能不同
 for k in pairs(NAME_SUBS) do NAME_OF[k] = {} end
 local function nameSub(rules, ts)
@@ -607,6 +711,35 @@ local function nameSub(rules, ts)
         end
     end
     return "other"
+end
+
+-- 照圖塊組名分的種類裡，一個 tileset（圖塊名去掉結尾 _數字）的子種類；不照組名分的種類回 nil
+function W.setSub(kind, ts)
+    local rules = NAME_SUBS[kind]
+    if not rules then return nil end
+    local of = NAME_OF[kind]
+    local sub = of[ts]
+    if not sub then
+        sub = nameSub(rules, ts)
+        of[ts] = sub
+    end
+    return sub
+end
+
+-- 柵欄（使用者 2026-12-09 選 material）：組名先比（破損與燒毀、矮牆、欄杆），沒中的才看材質，材質也沒有的再比路障的組名。
+-- 鐵絲網（原版只有 11 項）與帶刺鐵絲併進金屬；MaterialType 補圖塊包沒寫 Material 的。head 中了 runSubs 就不查圖
+local FENCE_HEAD = { { "fenceDamaged", "damaged", "burnt" }, { "lowWall", "_low" }, { "railing", "railing", "porch" } }
+local FENCE_TAIL = { { "barricade", "blockade", "road", "street", "construction", "junkyard" } }
+local FENCE_OF = { [FENCE_HEAD] = {}, [FENCE_TAIL] = {} }
+local function fenceName(rules, name)
+    local ts = name and name:match("^(.*)_%d+$") or ""
+    local of = FENCE_OF[rules]
+    local sub = of[ts]
+    if not sub then
+        sub = nameSub(rules, ts)
+        of[ts] = sub
+    end
+    return sub ~= "other" and sub or nil
 end
 
 -- 分類 ID 對到的種類與子種類："k:light" → "light", nil；"s:light:switch" → "light", "switch"；其他 nil
@@ -622,7 +755,22 @@ function W.subOf(kind, p, ...)
     if kind == "light" then
         if not p then return "lamp" end
         if B.Rules.switchProps(p) then return "switch" end
-        return p:has("streetlight") and "sign" or "lamp"
+        if not p:has("streetlight") then return "lamp" end
+        -- 帶 streetlight 的九成多是招牌；路燈只認組名（lighting_outdoor 等，2026-12-09 選分出來）
+        local ts = name and name:lower() or ""
+        local street = ts:find("lighting_outdoor", 1, true) or ts:find("street_light", 1, true) or ts:find("utility", 1, true)
+        return street and "streetLight" or "sign"
+    elseif kind == "fence" then
+        local s = fenceName(FENCE_HEAD, name)
+        if s then return s end
+        if p then
+            local m, mt = p:get("Material") or "", p:get("MaterialType") or ""
+            if m:sub(1, 5) == "Metal" or m == "SmallMetalPlates" or mt == "Metal" or p:get("FenceTypeLow") == "Barbwire" then
+                return "metalFence"
+            end
+            if m == "Wood" or m == "Log" or mt == "Wood" or mt == "Wood_Solid" then return "woodFence" end
+        end
+        return fenceName(FENCE_TAIL, name) or "other"
     elseif kind == "furniture" then
         if not p then return "other" end
         if p:has("SeatMaterial") or p:has(IsoFlagType.bed) then return "rest" end -- 圖塊包的椅子只有 bed 旗標，床和座椅併一類
@@ -639,16 +787,7 @@ function W.subOf(kind, p, ...)
         local label = t and getTextOrNull("IGUI_ContainerTitle_" .. t)
         return label and ("n:" .. label) or "other"
     end
-    local rules = NAME_SUBS[kind]
-    if not rules then return nil end
-    local ts = name and name:match("^(.*)_%d+$") or ""
-    local of = NAME_OF[kind]
-    local sub = of[ts]
-    if not sub then
-        sub = nameSub(rules, ts)
-        of[ts] = sub
-    end
-    return sub
+    return W.setSub(kind, name and name:match("^(.*)_%d+$") or "")
 end
 
 function W.subLabel(id)
@@ -702,7 +841,8 @@ local function runSubs(v)
         local name = list[i]
         local r = Recipes.byId[name]
         local sn = r and r.sprite or name
-        local spr = not NAME_SUBS[k] and Entry.sprite(sn) or nil -- 只看名稱的種類不查圖
+        -- 只看名稱的種類不查圖；柵欄組名就分得出來的（破損、矮牆、欄杆）也不查
+        local spr = not NAME_SUBS[k] and not (k == "fence" and fenceName(FENCE_HEAD, sn)) and Entry.sprite(sn) or nil
         -- 哪個圖塊的屬性丟錯：歸到沒有屬性時的那一組（每個種類都列得到）、整輪只記一次 log，不要整個分類停住
         local ok, sub = pcall(subOfSprite, k, spr, sn)
         if not ok then
@@ -1511,7 +1651,9 @@ function W.refilter(keep)
     if v.aff and not v.aff.keep then keep = false end
     -- 選著的子種類還在分批算（runSubs）：方格等算好再換（同「只看能蓋的」），中間有過換了條件的就照換了條件套
     local ck, sub = W.catKind(st.cat or "all")
-    if sub and not jump and not st.set and v.subs and waitSubs(v, ck) then
+    -- 搜尋命中照屬性分、還沒算好的子種類（W.searchWait，listFor 記的）也一樣等
+    local wk = sub and not jump and not st.set and ck or (not jump and not st.set and W.searchWait) or nil
+    if wk and v.subs and waitSubs(v, wk) then
         v.aff = nil
         v.subKeep = keep and v.subKeep ~= false
         W.setStatus(v)
