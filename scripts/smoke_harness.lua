@@ -4838,10 +4838,11 @@ local function circuitScenario()
             Pl.migrate(o)
             isServer, isClient = realSrv, realCli
         end
-        U1.md.builderOn, M1.md.builderOn = true, true
+        U1.md.builderOn, U2.md.builderOn, M1.md.builderOn = true, true, true
         sqU.room = roomOf({ U1, U2 }, "u2")
         load(U1)
-        local spOn = U1.on
+        load(U2) -- 同房撿放的原版開關也補回，不然兩個開關一開一關
+        local spOn = U1.on == true and U2.on == true
         tick()
         local spLit = U1.lit
         load(U1, true)
@@ -4855,9 +4856,9 @@ local function circuitScenario()
         tick()
         sqU.room, sqU.userRoom, sqM.room = nil, nil, nil
         sqU.objects, sqM.objects, sqN.objects = {}, {}, {}
-        check(spOn == true and spLit == true and cliOff and mapOff and okBad and U1.on == false,
-            "issue #28 單機讀進自建房間：照 builderOn 補回開、一秒內切房間燈；多人客戶端、地圖房屋不補；壞值略過（"
-                .. tostring(spOn) .. tostring(spLit) .. tostring(cliOff) .. tostring(mapOff) .. tostring(okBad) .. "）")
+        check(spOn and spLit == true and cliOff and mapOff and okBad and U1.on == false,
+            "issue #28 單機讀進自建房間：本工具與同房撿放的原版開關照 builderOn 補回開、一秒內切房間燈；多人客戶端、地圖房屋不補；"
+                .. "壞值略過（" .. tostring(spOn) .. tostring(spLit) .. tostring(cliOff) .. tostring(mapOff) .. tostring(okBad) .. "）")
     end
 
     -- 房間 10：兩個都沒有燈的開關配成一條沒有燈的線路（狀態對齊；按的時候照原版）

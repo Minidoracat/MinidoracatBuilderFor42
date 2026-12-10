@@ -3036,6 +3036,12 @@ function Place.migrate(obj)
             -- 舊版撿放過的只有巢狀記號：補上，再撿放才認得。客戶端可能已經拿到沒有序號的這一格，所以送一次
             if markMovable(obj, moved) and isServer() then obj:transmitModData() end
         end
+        -- 撿放的原版或別的 MOD 的牆上開關，在自建房間按過、記了 builderOn（Circuits.vanillaToggled 記整間）：單機讀進時一樣照它補回，
+        -- 不然同房本工具的開關補回開、它留在被引擎蓋掉的關（issue #28）。多人不走（客戶端照伺服器的值）
+        if md and type(md.builderOn) == "boolean" and Place.onLoaded and not (isClient() or isServer()) then
+            local sq = obj:getSquare()
+            if sq and sq:isUserDefinedRoom() then Place.onLoaded(obj) end
+        end
         if textureName(obj) == nil then return queueOrphan(obj) end -- 圖塊包拿掉了（上面「空圖門」一段）
         -- 雙開門第 2、3 片開關過就換成沒記號、耐久照預設的新物件（IsoDoor.java:2738-2742）：照第一片認，讀檔時重套「殭屍敲不破門」
         -- （第一片那格還沒載入時這次漏掉，下次讀檔再補）；同一場裡開關的由 Place.reharden 補
