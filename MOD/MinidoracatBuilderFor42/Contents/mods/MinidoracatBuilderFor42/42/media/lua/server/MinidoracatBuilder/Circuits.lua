@@ -139,11 +139,12 @@ local function underSwitch(o)
         and Basement.has(sq:getX(), sq:getY(), sq:getZ())
 end
 
--- 地下室牆上開關的狀態另記一份在 modData.builderOn：引擎讀檔時先掛房間再讀物件，開關被蓋成房間的燈（IsoLightSwitch.java:356-358），
--- 而地下室的房間每場重建、一開始是暗的，存檔時開著的開關讀進來就變關。兩端都寫（伺服器按、裝的時候也寫，存檔帶著走），
--- 只有單機讀（Basement.onChunk 補回）
+-- 牆上開關的狀態另記一份在 modData.builderOn：引擎讀檔時先掛房間再讀物件，開關被蓋成房間的燈（IsoLightSwitch.java:356-358），
+-- 而地下室與單機自建房間的房間每次重建、一開始是暗的，存檔時開著的開關讀進來就變關（issue #28）。兩端都寫（伺服器按、
+-- 裝的時候也寫，存檔帶著走），只有單機讀（地下室 Basement.onChunk、自建房間 Client 的 Place.onLoaded 補回）
 local function remember(o)
-    if underSwitch(o) then o:getModData().builderOn = o:isActivated() end
+    local p = props(o)
+    if p and B.Rules.switchProps(p) then o:getModData().builderOn = o:isActivated() end
 end
 
 -- 一盞燈的每一片（同一組的燈；switchLight 連動多格用 setActive，不能搬的片會被擋，IsoLightSwitch.java:543-557）
@@ -1145,15 +1146,23 @@ function Circuits.command(player, cmd, args)
     return query(player, q, args, d)
 end
 
--- 原版切了地下室房間裡的燈（本工具的招牌交回原版）：原版 switchLight 連同房的牆上開關一起改（IsoLightSwitch.java:514-524），
--- 照新狀態重記 builderOn。招牌本身不是牆上開關，remember 不記它。was＝原版切之前的狀態：切房間燈的（沒有 lightR）真的變了
--- 才把那一間的 L 改掉（不記成開關格：招牌那格掉出伺服器的房間就切不動，IsoLightSwitch.java:498-499；沒電沒切成不改）
+-- 原版切了開關或燈（本工具沒接線的開關、招牌交回原版）：原版 switchLight 連同房的牆上開關一起改（IsoLightSwitch.java:514-524），
+-- 地下室與自建房間照新狀態重記整間的 builderOn；沒房間的（多人伺服器上的自建房）只記本工具的；地圖房屋不記。招牌本身不是
+-- 牆上開關，remember 不記它。地下室另外：was＝原版切之前的狀態，切房間燈的（沒有 lightR）真的變了才把那一間的 L 改掉
+-- （不記成開關格：招牌那格掉出伺服器的房間就切不動，IsoLightSwitch.java:498-499；沒電沒切成不改）
 function Circuits.vanillaToggled(obj, was)
     local sq = obj and obj:getSquare()
-    local room = sq and sq:getZ() < 0 and sq:getRoom()
-    if not (room and B.Basement and room:getName() == B.Basement.ROOM) then return end
-    local list = room:getLightSwitches()
-    for i = 0, list:size() - 1 do remember(list:get(i)) end
+    if not sq then return end
+    local room = sq:getRoom()
+    local under = room and sq:getZ() < 0 and B.Basement and room:getName() == B.Basement.ROOM
+    if room and (under or sq:isUserDefinedRoom()) then
+        local list = room:getLightSwitches()
+        for i = 0, list:size() - 1 do remember(list:get(i)) end
+        remember(obj)
+    elseif not room and obj:hasModData() and obj:getModData().builderEntry then
+        remember(obj)
+    end
+    if not under then return end
     local now, p = obj:isActivated(), props(obj)
     if was ~= nil and now ~= was and not (p and p:has("lightR")) then B.Basement.setLit(sq:getX(), sq:getY(), now, nil) end
 end

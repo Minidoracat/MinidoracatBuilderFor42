@@ -1534,6 +1534,8 @@ end
 Events.OnObjectAdded.Add(onAdded)
 
 -- 讀格子時載入的開關只登記、不馬上切（房間記成沒有）：這時房間多半還沒建；建好後、或本來就有時，watchTick 補切一次。
+-- 單機讀進自建房間的：引擎已照重建的暗房間把開關蓋成關（IsoChunk.java:3588-3604 先掛房間再讀物件；IsoLightSwitch.java:356-359），
+-- 照按的時候記的 builderOn 補回，watchTick 再照它切房間燈（issue #28）。多人客戶端照伺服器的值（:352-354），地下室歸 Basement.onChunk
 -- 選用的第二個參數 built＝true：單機剛裝的（Place.build；單機沒有 OnObjectAdded），另外看是不是地下室那一間的第一個
 MinidoracatBuilder.Place.onLoaded = function(obj, ...)
     local built = ...
@@ -1541,6 +1543,11 @@ MinidoracatBuilder.Place.onLoaded = function(obj, ...)
     local spr = obj:getSprite()
     local p = spr and spr:getProperties()
     if not (p and MinidoracatBuilder.Rules.switchProps(p)) then return end
+    if not (built or isClient() or isServer()) then
+        local want, sq = obj:getModData().builderOn, obj:getSquare()
+        -- 壞值（別的 MOD 寫的）略過，setActivated 會丟錯
+        if type(want) == "boolean" and want ~= obj:isActivated() and sq and sq:isUserDefinedRoom() then obj:setActivated(want) end
+    end
     watch(obj, nil)
     if built then firstSwitch(obj) end
 end

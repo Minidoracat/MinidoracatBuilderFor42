@@ -3199,6 +3199,7 @@ local function newKinds()
         function o:setKeyId(v) self.keyId = v end
         function o:addLightSourceFromSprite() if spr:getProperties():has("lightR") then self.lights = self.lights + 1 end end
         function o:setActivated(v) self.on = v end
+        function o:isActivated() return self.on == true end
         function o:setRenderYOffset(v) self.yoff = v end
         function o:setMovedThumpable(v) self.moved = v end
         function o:getModData() return self.md end
@@ -4802,6 +4803,63 @@ local function circuitScenario()
             "客戶端收到新放的物件：自建房間的開關補切房間燈、房裡其他燈與開關的狀態還原；地圖房屋不補；不能改裝的燈補 sprite 顏色")
     end
 
+    -- issue #28：單機讀進自建房間時，引擎把開關蓋成房間的燈（重建的 RoomDef 是暗的，IsoLightSwitch.java:356-359）。
+    -- 按開關（原版動作交回原版）時記 builderOn（自建房間整間的牆上開關；沒房間的只記本工具的；地圖房屋不記），
+    -- 單機讀進時照記號補回、一秒內切房間燈；多人客戶端、地圖房屋、壞值不動
+    do
+        local realSrv, realCli = isServer, isClient
+        local function roomOf(list, def)
+            return { def = def, getLightSwitches = function() return javaList(list) end,
+                getRoomDef = function(self) return self.def end, getName = function() return "kitchen" end }
+        end
+        local function tick()
+            nowMs = nowMs + 1500
+            fire("OnTick")
+        end
+        local sqU, sqM, sqN = at(87, 100), at(88, 100), at(89, 100)
+        local U1, U2 = light(87, 100, swS, "mark"), light(87, 100, swS) -- U2：撿放的原版開關（沒有 builderEntry）
+        local M1 = light(88, 100, swS, "mark") -- 地圖房屋裡的本工具開關
+        local N1, N2 = light(89, 100, swS, "mark"), light(89, 100, swS) -- 沒房間（多人伺服器上的自建房）
+        sqU.room, sqU.userRoom = roomOf({ U1, U2 }, "u1"), true
+        sqM.room = roomOf({ M1 }, "m1")
+        U1.on, U2.on, M1.on, N1.on, N2.on = false, false, false, false, false
+        for _, o in ipairs({ U1, M1, N1, N2 }) do Circuits.vanillaToggled(o, true) end
+        check(U1.md.builderOn == false and U2.md.builderOn == false and M1.md.builderOn == nil
+            and N1.md.builderOn == false and N2.md.builderOn == nil,
+            "issue #28 原版切開關：自建房間整間的牆上開關記 builderOn；沒房間只記本工具的；地圖房屋不記（"
+                .. tostring(U1.md.builderOn) .. tostring(U2.md.builderOn) .. tostring(M1.md.builderOn)
+                .. tostring(N1.md.builderOn) .. tostring(N2.md.builderOn) .. "）")
+        local Pl = MinidoracatBuilder.Place
+        local harden, fit = Pl.harden, Pl.fitContainers
+        Pl.harden, Pl.fitContainers = function() end, function() end
+        local function load(o, cli)
+            isServer, isClient = function() return false end, function() return cli == true end
+            o.on, o.lit = false, nil -- 引擎讀檔時照重建的暗房間蓋掉
+            Pl.migrate(o)
+            isServer, isClient = realSrv, realCli
+        end
+        U1.md.builderOn, M1.md.builderOn = true, true
+        sqU.room = roomOf({ U1, U2 }, "u2")
+        load(U1)
+        local spOn = U1.on
+        tick()
+        local spLit = U1.lit
+        load(U1, true)
+        local cliOff = U1.on == false
+        load(M1)
+        local mapOff = M1.on == false
+        U1.md.builderOn = "on"
+        local okBad = pcall(load, U1)
+        Pl.harden, Pl.fitContainers = harden, fit
+        for _, o in ipairs({ U1, U2, M1, N1, N2 }) do o.gone = true end
+        tick()
+        sqU.room, sqU.userRoom, sqM.room = nil, nil, nil
+        sqU.objects, sqM.objects, sqN.objects = {}, {}, {}
+        check(spOn == true and spLit == true and cliOff and mapOff and okBad and U1.on == false,
+            "issue #28 單機讀進自建房間：照 builderOn 補回開、一秒內切房間燈；多人客戶端、地圖房屋不補；壞值略過（"
+                .. tostring(spOn) .. tostring(spLit) .. tostring(cliOff) .. tostring(mapOff) .. tostring(okBad) .. "）")
+    end
+
     -- 房間 10：兩個都沒有燈的開關配成一條沒有燈的線路（狀態對齊；按的時候照原版）
     local P10 = player({ id = 2310, x = 126.5, y = 101.5 })
     O.SWP1 = light(125, 101, swS, "ours")
@@ -4868,8 +4926,8 @@ local function circuitScenario()
     check(act(P, O.SW1) == true and not O.SW1.on and not O.L1.on and not O.L2a.on and not O.L2b.on and not O.MV.on
         and O.L1.synced == 1 and O.L2b.synced == 1 and O.L1.lit == false and O.MAP.on and O.FAKE.on and O.OUT.on
         and HARNESS_TOGGLES == 0, "按開關：開關與線路上每片燈都關、各同步一次；不在線路上的不動，不呼叫原版")
-    check((O.SW1.md or {}).builderOn == nil and (O.L1.md or {}).builderOn == nil,
-        "地面的開關與燈按了不記 builderOn（只記地下室的牆上開關）")
+    check(O.SW1.md.builderOn == false and (O.L1.md or {}).builderOn == nil,
+        "地面的開關按了記 builderOn（單機自建房間讀檔時補回，issue #28）、燈不記")
     check(O.MAP.synced == 1 and O.MAP.sent == 1 and O.FAKE.synced == 1 and O.OUT.synced == 0,
         "同一間不在線路上的燈照伺服器狀態再同步一次（客戶端的自建房間會跟著開關切，builder-circuits-1029b），室外的不送")
     check(act(P, O.SW1) == false and not O.L1.on, "0.5 秒內再按：冷卻，不切")

@@ -1689,9 +1689,9 @@ local function newLight(c)
     if (p:has(F.solid) or p:has(F.solidtrans)) and not proof("ZombieProof") then obj:setMovedThumpable(true) end
     obj:getModData().builderEntry = spr:getName()
     obj:setName(spr:getName()) -- Place.built 認這個（IsoLightSwitch 的 getObjectName 是固定字，不受影響）
-    -- 地下室牆上開關裝好的狀態記進 builderOn（Circuits.remember 同一個鍵；單機讀檔在房間燈 L 沒記過或接了線路時照它補回）。
-    -- 在這裡記，不靠之後帳本寫得進去
-    if under then obj:getModData().builderOn = obj:isActivated() end
+    -- 牆上開關裝好的狀態記進 builderOn（Circuits.remember 同一個鍵；單機讀檔時地下室照它補回 L 沒記過或接了線路的，
+    -- 自建房間照它補回被引擎蓋掉的值，issue #28）。在這裡記，不靠之後帳本寫得進去
+    if Rules.switchProps(p) then obj:getModData().builderOn = obj:isActivated() end
     return obj
 end
 
