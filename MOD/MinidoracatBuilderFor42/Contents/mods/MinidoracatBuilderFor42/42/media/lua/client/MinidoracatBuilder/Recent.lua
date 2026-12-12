@@ -1,4 +1,4 @@
--- 最近用的：存 Zomboid/Lua/MinidoracatBuilder/recent.txt，一行一個項目 ID、新的在前、最多 Recent.MAX 項，最後一行是結尾記號
+-- 最近用的：存 MinidoracatBuilder/recent.txt（位置見 Favorites.lua 檔頭），一行一個項目 ID、新的在前、最多 Recent.MAX 項，最後一行是結尾記號
 -- （格式同 favorites.txt：Favorites.parse／serialize）。引擎會吞掉讀寫錯誤（見 Favorites.lua 檔頭），所以讀要看到結尾記號
 -- 才採用；和最愛不同，讀不完整時照樣寫：這裡只是歷史，每次建造都寫，寫回眼前這份比讓壞檔一直留著（之後永遠存不了）好。
 MinidoracatBuilder = MinidoracatBuilder or {}

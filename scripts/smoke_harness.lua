@@ -2395,6 +2395,7 @@ do
         -- 假磁碟，照引擎語意：打不開回 nil、讀到一半出錯 readLine 回 nil（和讀完一樣）、寫入失敗不丟錯
         local realReader, realWriter = getFileReader, getFileWriter
         local disk, failOpen, failMid, dropWrites
+        cacheFileExists = function() return disk ~= nil end
         getFileWriter = function(_, _, append)
             local buf = append and (disk or "") or ""
             return { write = function(_, s) buf = buf .. s end,
@@ -2434,9 +2435,156 @@ do
         dropWrites = true
         _, saved = Fav.toggle("x_1")
         check(saved == false, "寫入沒有真的進檔（引擎不丟錯）：讀回比對，回報沒存到")
-        getFileReader, getFileWriter = realReader, realWriter
+        getFileReader, getFileWriter, cacheFileExists = realReader, realWriter, nil
         Fav.list, Fav.set = { n = 0 }, {}
     end
+    -- 42.23 檔案搬家：寫一律寫新位置（mod_storage），讀時新位置沒有才讀舊的 Zomboid/Lua（ModStorage.java:175-189,217-233）。
+    -- 包在函式裡：主程式的 local 已經接近 Lua 的 200 個上限
+    local function storageMove()
+        local real = { r = getFileReader, w = getFileWriter, e = cacheFileExists, m = getModStorage, f = fileExists,
+            d = getMyDocumentFolder }
+        local new, old, rc4, o = {}, {}, true, {}
+        local FILE = Fav.FILE
+        local function src(p)
+            if not rc4 then return old[p] ~= nil and old or nil end
+            if new[p] ~= nil then return new end
+            if old[p] ~= nil then return old end
+        end
+        local function linesOf(s) -- 照 BufferedReader.readLine：空行照算，最後的換行後面不算一行
+            local out, pos = {}, 1
+            while pos <= #s do
+                local nl = s:find("\n", pos, true)
+                if not nl then out[#out + 1] = s:sub(pos) break end
+                out[#out + 1] = s:sub(pos, nl - 1)
+                pos = nl + 1
+            end
+            return out
+        end
+        getFileWriter = function(p, _, append) -- FileOutputStream：一開檔就建檔，非附加清空
+            local t = rc4 and new or old
+            if not append or t[p] == nil then t[p] = "" end
+            return { write = function(_, s) if not o.drop then t[p] = t[p] .. s end end, close = function() end }
+        end
+        getFileReader = function(p)
+            local t = src(p)
+            if not t or o.failOpen then return nil end
+            local lines, i = linesOf(t[p]), 0
+            return { readLine = function()
+                i = i + 1
+                if o.failFirst then return nil end
+                return lines[i]
+            end, close = function() end }
+        end
+        cacheFileExists = function(p)
+            if o.existsErr then return nil end
+            return src(p) ~= nil
+        end
+        local ST = {
+            dataInput = function(_, p)
+                local t = src(p)
+                if not t or o.noInput then return nil end
+                local s = t[p]
+                return { read = function()
+                    if o.failByte then return nil end -- Java 丟錯被 Kahlua 吞掉：回 nil
+                    return #s == 0 and -1 or s:byte(1)
+                end, close = function() end }
+            end,
+            delete = function(_, p)
+                o.deletes = o.deletes + 1
+                if o.failDelete or new[p] == nil then return false end
+                new[p] = nil
+                if o.failAfterDelete then o.failFirst = true end
+                return true
+            end }
+        getMyDocumentFolder = function() return "/Z" end
+        fileExists = function(abs) return abs == "/Z/mod_storage/minidoracatbuilderfor42/" .. FILE and new[FILE] ~= nil end
+        local function reset(n, ol, engine42)
+            new, old, rc4, o = {}, {}, not engine42, { deletes = 0 }
+            new[FILE], old[FILE] = n, ol
+            getModStorage = (not engine42) and function() return ST end or nil
+            Fav.list, Fav.set = { n = 0 }, {}
+            Fav.load()
+        end
+        local OLD2 = "a_1\nb_2\n#end\n"
+
+        reset(nil, OLD2, true) -- compat-4222: 42.22 的案例，穩定版後連同下面的檢查刪
+        local _, saved = Fav.toggle("c_3")
+        check(Fav.list.n == 3 and saved == true and old[FILE] == "a_1\nb_2\nc_3\n#end\n" and next(new) == nil,
+            "42.22：讀寫照舊都在 Zomboid/Lua，舊兩筆加一筆＝三筆")
+        reset(nil, nil)
+        check(next(new) == nil and next(old) == nil, "42.23 新裝：載入最愛不建檔（之前先開附加寫入，留下 0 byte 的檔）")
+        _, saved = Fav.toggle("x_1")
+        check(saved == true and new[FILE] == "x_1\n#end\n" and old[FILE] == nil, "42.23 新裝：加入後寫到新位置")
+        reset(nil, OLD2)
+        check(Fav.list.n == 2 and next(new) == nil, "42.23 只有舊檔：讀到舊兩筆，新位置不建檔")
+        _, saved = Fav.toggle("c_3")
+        reset(new[FILE], old[FILE])
+        check(saved == true and Fav.list.n == 3 and old[FILE] == OLD2, "42.23 只有舊檔：加一筆寫到新位置，重開三筆，舊檔不動")
+        -- 先證明假磁碟抓得到原本的問題：1.14.0 讀之前先開附加寫入
+        new, old, rc4 = {}, { [FILE] = OLD2 }, true
+        getFileWriter(FILE, true, true):close()
+        check(new[FILE] == "", "假磁碟：附加模式開一次就在新位置留下 0 byte 的檔")
+        reset("", OLD2)
+        check(Fav.list.n == 2 and new[FILE] == nil and o.deletes == 1, "1.14.0 留在新位置的 0 byte 檔：刪掉、讀回舊檔兩筆")
+        _, saved = Fav.toggle("c_3")
+        check(saved == true and new[FILE] == "a_1\nb_2\nc_3\n#end\n" and old[FILE] == OLD2, "0 byte 檔刪掉之後：加一筆存三筆到新位置")
+        new, old, rc4, o = { [FILE] = "" }, { [FILE] = OLD2 }, true, { deletes = 0, failDelete = true }
+        Fav.list, Fav.set = { n = 0 }, {}
+        Fav.load()
+        _, saved = Fav.toggle("c_3")
+        check(saved == false and new[FILE] == "" and old[FILE] == OLD2, "反面：新位置的 0 byte 檔刪不掉：不載入、不寫（照空的寫會永遠遮住舊檔）")
+        reset(nil, "")
+        _, saved = Fav.toggle("c_3")
+        check(saved == true and new[FILE] == "c_3\n#end\n", "只有 42.22 先建的舊空檔、新位置沒有檔：當空清單，加入照常存")
+        new, old, rc4, o = { [FILE] = "x_1\n#end\n" }, { [FILE] = OLD2 }, true, { deletes = 0, failFirst = true }
+        Fav.list, Fav.set = { n = 0 }, {}
+        Fav.load()
+        _, saved = Fav.toggle("c_3")
+        check(saved == false and o.deletes == 0 and new[FILE] == "x_1\n#end\n",
+            "反面：新位置的檔第一行就讀不到（看起來像 0 行）但不是 0 byte：不刪、不載入、不寫")
+        new, old, rc4, o = { [FILE] = "\n" }, {}, true, { deletes = 0 }
+        Fav.load()
+        check(o.deletes == 0 and new[FILE] == "\n", "只有一個換行的檔不是 0 byte：不刪")
+        reset("#end\n", OLD2)
+        check(Fav.list.n == 0 and o.deletes == 0 and new[FILE] == "#end\n", "刻意清空的最愛（#end）：不刪，舊檔不回來")
+        reset("z_9\n#end\n", OLD2)
+        check(Fav.list.n == 1 and Fav.list[1] == "z_9" and o.deletes == 0, "新舊位置都有：用新位置的，不合併")
+        reset("a_1\nb_2\n", OLD2)
+        _, saved = Fav.toggle("c_3")
+        check(saved == false and new[FILE] == "a_1\nb_2\n", "新位置的最愛少了 #end：不載入、不寫，也不讀舊檔代替")
+        new, old, rc4, o = {}, { [FILE] = OLD2 }, true, { deletes = 0, failOpen = true, existsErr = true }
+        Fav.load()
+        _, saved = Fav.toggle("c_3")
+        check(saved == false and next(new) == nil, "反面：打不開、查檔在不在也丟錯（回 nil）：不當成新裝去寫")
+        reset(nil, nil)
+        o.failFirst = true
+        _, saved = Fav.toggle("c_3")
+        check(saved == false and o.deletes == 0 and new[FILE] == "c_3\n#end\n", "寫完讀回比對失敗：回報沒存到，不刪檔")
+        reset(nil, OLD2)
+        o.drop = true
+        _, saved = Fav.toggle("c_3")
+        check(saved == false and o.deletes == 0 and new[FILE] == "" and old[FILE] == OLD2,
+            "寫入被吞（開檔清空、字沒寫進去，新位置剩 0 byte）：回報沒存到，讀回比對不刪那個 0 byte 檔")
+        for _, case in ipairs({ { "noInput", "位元組讀取開不了" }, { "failByte", "第一個 byte 讀錯（回 nil）" } }) do
+            new, old, rc4, o = { [FILE] = "" }, { [FILE] = OLD2 }, true, { deletes = 0 }
+            o[case[1]] = true
+            Fav.list, Fav.set = { n = 0 }, {}
+            Fav.load()
+            _, saved = Fav.toggle("c_3")
+            check(saved == false and o.deletes == 0 and new[FILE] == "", "反面：新位置 0 行、" .. case[2] .. "：不刪、不載入、不寫")
+        end
+        new, old, rc4, o = { [FILE] = "" }, { [FILE] = OLD2 }, true, { deletes = 0, failAfterDelete = true }
+        Fav.list, Fav.set = { n = 0 }, {}
+        Fav.load()
+        o.failFirst = false
+        _, saved = Fav.toggle("c_3") -- 沒載入才會重讀；當成空的載入的話只會存 c_3 一筆
+        check(o.deletes == 1 and saved == true and new[FILE] == "a_1\nb_2\nc_3\n#end\n" and old[FILE] == OLD2,
+            "反面：刪掉 0 byte 檔後重讀舊檔第一行就出錯：不當成空的，下次載入讀回舊兩筆")
+        getFileReader, getFileWriter, cacheFileExists, getModStorage, fileExists, getMyDocumentFolder =
+            real.r, real.w, real.e, real.m, real.f, real.d
+        Fav.list, Fav.set = { n = 0 }, {}
+    end
+    storageMove()
     local groups = W.categories("all")
     local famIds = {}
     for i, it in ipairs(groups[3].items) do famIds[i] = it.id end
@@ -23637,6 +23785,7 @@ end)()
         for l in disk[p]:gmatch("[^\n]+") do lines[#lines + 1] = l end
         return { readLine = function() i = i + 1; return lines[i] end, close = function() end }
     end
+    cacheFileExists = function(p) return disk[p] ~= nil end
     listFilesInZomboidLuaDirectory = function(dir)
         local names = {}
         for p in pairs(disk) do
@@ -23949,6 +24098,97 @@ end)()
             "反面：讀不到紀錄檔時不載入也不覆寫")
         getFileReader = rd
         L.loadUsed()
+        do -- 42.23：plans-used.txt 寫到新位置（mod_storage），讀時新位置沒有才讀舊的（disk＝舊的 Zomboid/Lua）
+            local rw, rr, re, rt = getFileWriter, getFileReader, cacheFileExists, getText
+            local newd, deletes = {}, 0
+            local drop, rStorage = false, getModStorage
+            getFileWriter = function(p, _, append)
+                if not append or newd[p] == nil then newd[p] = "" end
+                return { write = function(_, s) if not drop then newd[p] = newd[p] .. s end end, close = function() end }
+            end
+            getFileReader = function(p)
+                if newd[p] == nil then return rr(p) end
+                local lines, i = {}, 0
+                for l in newd[p]:gmatch("[^\n]+") do lines[#lines + 1] = l end
+                return { readLine = function() i = i + 1 return lines[i] end, close = function() end }
+            end
+            cacheFileExists = function(p) return newd[p] ~= nil or disk[p] ~= nil end
+            getModStorage = function()
+                return { dataInput = function(_, p)
+                    local s = newd[p] or disk[p]
+                    return s and { read = function() return #s == 0 and -1 or s:byte(1) end, close = function() end }
+                end, delete = function(_, p)
+                    deletes = deletes + 1
+                    local had = newd[p] ~= nil
+                    newd[p] = nil
+                    return had
+                end }
+            end
+            local saved = disk[USED]
+            disk[USED] = "Alpha.txt\t100\nCharlie.txt\t300\n#end\n"
+            newd[USED] = ""
+            check(L.loadUsed() == true and L.usedAt("Charlie.txt") == 300 and deletes == 1 and newd[USED] == nil,
+                "42.23 最近用過：1.14.0 留在新位置的 0 byte 檔刪掉，讀回舊紀錄")
+            local oldText = disk[USED]
+            check(L.markUsed("Bravo.txt", nil) == true and newd[USED]:find("Alpha.txt\t100\n", 1, true) ~= nil
+                and newd[USED]:find("Bravo.txt\t", 1, true) ~= nil and disk[USED] == oldText,
+                "42.23 最近用過：加一筆寫到新位置（舊的照帶），舊檔不動")
+            check(L.loadUsed() == true and L.usedAt("Alpha.txt") == 100 and L.usedAt("Charlie.txt") == 300
+                and L.usedAt("Bravo.txt") ~= nil, "42.23 最近用過：重開讀新位置，三筆都在")
+            drop = true
+            local before = newd[USED]
+            check(L.markUsed("Alpha.txt", nil) == false and deletes == 1 and newd[USED] == "",
+                "42.23 最近用過：寫入被吞（剩 0 byte）回報沒存到，讀回比對不刪檔")
+            drop, newd[USED] = false, before
+            disk[USED], newd[USED] = "Alpha.txt\t100\nCharlie.txt\t300\n", nil
+            check(L.loadUsed() == true and L.usedAt("Alpha.txt") == 100 and L.markUsed("Bravo.txt", nil) == true
+                and newd[USED]:find("#end\n$") ~= nil and disk[USED] == "Alpha.txt\t100\nCharlie.txt\t300\n",
+                "42.23 最近用過：舊檔少了 #end 照收可讀的行，寫到新位置補齊")
+            disk[USED], newd[USED] = nil, nil
+            check(L.loadUsed() == true and newd[USED] == nil and deletes == 1, "42.23 最近用過：沒有紀錄檔時讀不建檔")
+            -- 開資料夾與路徑
+            local rDoc, rSep, rShow = getMyDocumentFolder, getFileSeparator, showFolderInDesktop
+            getMyDocumentFolder, getFileSeparator = function() return "/Z" end, function() return "/" end
+            showFolderInDesktop = function() end
+            getText = function(k, a, b) return k .. "|" .. tostring(a) .. "|" .. tostring(b) end
+            check(not L.canOpenFolder() and L.folder() == "/Z/mod_storage/minidoracatbuilderfor42/MinidoracatBuilder/plans"
+                and L.folderText() == "IGUI_MBLD_Lib_FolderPaths|/Z/mod_storage/minidoracatbuilderfor42/MinidoracatBuilder/plans|"
+                    .. "/Z/Lua/MinidoracatBuilder/plans",
+                "42.23：不顯示開資料夾（showFolderInDesktop 只開存檔資料夾，開不了也不丟錯），改寫新舊兩個路徑")
+            getModStorage = nil -- compat-4222: 42.22 的開資料夾與路徑
+            check(L.canOpenFolder() and L.folder() == "/Z/Lua/MinidoracatBuilder/plans"
+                and L.folderText() == "IGUI_MBLD_Lib_FolderPath|/Z/Lua/MinidoracatBuilder/plans|nil",
+                "42.22：開資料夾照舊，路徑是 Zomboid/Lua 那個")
+            getModStorage, getFileSeparator = function() return {} end, function() return "\\" end
+            check(L.folder() == "/Z\\mod_storage\\minidoracatbuilderfor42\\MinidoracatBuilder\\plans"
+                and L.oldFolder() == "/Z\\Lua\\MinidoracatBuilder\\plans", "42.23 路徑：Windows 的分隔字元照 getFileSeparator")
+            getMyDocumentFolder = nil
+            check(L.folderText() == "IGUI_MBLD_Lib_FolderPaths|Zomboid/mod_storage/minidoracatbuilderfor42/MinidoracatBuilder/plans|"
+                .. "Zomboid/Lua/MinidoracatBuilder/plans", "42.23 路徑：拿不到 Zomboid 資料夾時寫相對的兩個位置")
+            getMyDocumentFolder, getFileSeparator, showFolderInDesktop = rDoc, rSep, rShow
+            getFileWriter, getFileReader, cacheFileExists, getText = rw, rr, re, rt
+            disk[USED] = saved
+            L.loadUsed()
+            -- 42.23 的資料夾清單合併新舊位置、照大小寫去重、先列新位置：Windows 上 House.txt 與 house.txt 是同一個檔
+            local pl = Plan.new("Dup")
+            Plan.add(pl, 0, 0, 0, 0, 0, Plan.item(pl, "okay_01_0"))
+            PF.save(pl, "house.txt")
+            disk["MinidoracatBuilder/plans/House.txt"] = disk["MinidoracatBuilder/plans/house.txt"]
+            disk["MinidoracatBuilder/plans/House.TXT"] = disk["MinidoracatBuilder/plans/house.txt"]
+            local rl = listFilesInZomboidLuaDirectory
+            listFilesInZomboidLuaDirectory = function() return javaList({ "House.TXT", "house.txt", "house.cfg", "House.txt" }) end
+            local function houses()
+                local got = {}
+                for _, f in ipairs(PF.list()) do if f:lower() == "house.txt" then got[#got + 1] = f end end
+                return table.concat(got, ",")
+            end
+            check(houses() == "house.txt", "42.23 藍圖清單：只差大小寫的只列一次、留先列的（新位置）；不合規則的 .TXT 不佔位")
+            getModStorage = rStorage
+            -- compat-4222: 42.22 的清單
+            check(houses() == "house.txt,House.txt", "42.22 藍圖清單：只有一個資料夾，只差大小寫的照舊都列")
+            listFilesInZomboidLuaDirectory = rl
+            for _, f in ipairs({ "house.txt", "house.cfg", "House.txt", "House.TXT" }) do disk["MinidoracatBuilder/plans/" .. f] = nil end
+        end
         -- 檔名照藍圖名稱取之後（2026-11-18）：檔名有大寫、空白、括號、中文
         local odd = Plan.new("Zulu")
         Plan.add(odd, 0, 0, 0, 0, 0, Plan.item(odd, "okay_01_0"))
@@ -25129,6 +25369,7 @@ end)()
     end
 
     getFileReader, getFileWriter, listFilesInZomboidLuaDirectory = real.reader, real.writer, real.list
+    cacheFileExists = nil
     MinidoracatUI, ISPanel, getTextManager, UIFont, JoypadState, Keyboard = real.ui, real.panel, real.tm, real.font, real.joy, real.kb
     getPlayerScreenTop, getPlayerScreenLeft, getPlayerScreenWidth, getPlayerScreenHeight = real.top, real.left, real.sw, real.sh
     getWorld, getCore, getItemName = real.world, real.core, real.item

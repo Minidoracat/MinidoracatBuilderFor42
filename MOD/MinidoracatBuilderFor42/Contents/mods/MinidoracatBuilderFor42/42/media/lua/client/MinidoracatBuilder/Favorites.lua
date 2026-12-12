@@ -1,9 +1,11 @@
--- 最愛：存 Zomboid/Lua/MinidoracatBuilder/favorites.txt，一行一個項目 ID（sprite 名稱。建造配方項目是
+-- 最愛：存 MinidoracatBuilder/favorites.txt，一行一個項目 ID（sprite 名稱。建造配方項目是
 -- recipe:＋配方全名，例 recipe:Base.RainCollector_Tarp，Recipes.lua），最後一行是 END。
 -- 一個檔涵蓋所有伺服器：這個伺服器沒有的名稱照樣留在檔裡（換回有那個 MOD 的伺服器還在），
 -- 只在視窗列出時略過（Window 的最愛分類逐項 Entry.resolve，解析不了的不列；配方項目照 Recipes.shown，這位玩家
 -- 看不到的不列）。
--- getFileReader／getFileWriter 的路徑相對 Zomboid/Lua；寫入時自動建資料夾（LuaManager.java:5910-5937,6687-6719）。
+-- getFileReader／getFileWriter 的路徑：42.22 相對 Zomboid/Lua，寫入時自動建資料夾（LuaManager.java:5910-5937,6687-6719）；
+-- 42.23 起寫一律寫 Zomboid/mod_storage/minidoracatbuilderfor42/，讀時那裡沒有這個檔才讀舊的 Zomboid/Lua/
+-- （ModStorage.java:175-189,217-233）。所以讀之前不能先建檔：新位置的空檔會遮住舊版存的最愛（readFile）。
 -- 引擎會吞掉讀寫錯誤：檔案在卻打不開時 getFileReader 回 nil（和檔案不存在一樣），讀到一半出錯時 readLine 回 nil
 -- （和讀完一樣，MethodCaller.java:34-42），寫入走 PrintWriter 不丟錯。所以讀要看到最後一行 END 才算完整，
 -- 寫完要讀回來比對；沒讀完整就不寫，免得拿殘缺的清單蓋掉檔裡的最愛。
@@ -45,26 +47,69 @@ end
 Favorites.list, Favorites.set = { n = 0 }, {}
 local loaded = false
 
--- 整個檔讀成一行一個的陣列；打不開回 nil。先用附加模式開一次寫入：檔案（連資料夾）不存在就建空檔，
--- 存在不動內容，之後 getFileReader 回 nil 就只會是「檔案在、打不開」。
-local function readLines()
-    local w = getFileWriter(Favorites.FILE, true, true)
-    if not w then return nil end
-    w:close()
-    local reader = getFileReader(Favorites.FILE, false)
-    if not reader then return nil end
+-- 42.23 起這個 MOD 寫檔的位置（絕對路徑，/ 分隔）：getMyDocumentFolder＝Zomboid 資料夾（Core.java:1253），
+-- 底下 mod_storage/<modid 小寫>/（ZomboidFileSystem.java:906，ModStorage.java:69）。拿不到 Zomboid 資料夾回 nil
+function Favorites.storagePath(file)
+    if type(getMyDocumentFolder) ~= "function" then return nil end
+    local ok, root = pcall(getMyDocumentFolder)
+    if not (ok and root) then return nil end
+    return root .. "/mod_storage/minidoracatbuilderfor42/" .. file
+end
+
+-- 整個檔（路徑同 getFileReader）讀成一行一個的陣列，不建檔。回 行, true；沒有這個檔回 {}, false；
+-- 檔案在卻打不開回 nil。cacheFileExists 要明確回 false 才算沒有檔：它丟錯被吞掉時回 nil，不能當成沒有檔去寫
+-- （42.21 起都有，42.22 LuaManager.java:5568）。藍圖庫的 plans-used.txt 也用這個（PlanLibrary.loadUsed）
+function Favorites.readFile(file)
+    local reader = getFileReader(file, false)
+    if not reader then
+        if cacheFileExists(file) == false then return {}, false end
+        return nil
+    end
     local lines, line = {}, reader:readLine()
     while line do
         lines[#lines + 1] = line
         line = reader:readLine()
     end
     reader:close()
-    return lines
+    return lines, true
 end
 
--- 空檔（第一次用、剛建的）或最後一行是 END 才算讀完整；沒讀完整時不載入，下次再讀，也不准寫
+-- 讀得到的那份檔是 0 byte 嗎：另開位元組讀取（和 getFileReader 讀同一個檔，ModStorage.java:140-152），
+-- 第一個 byte 是 -1（EOF）才算。readLine 一開始就出錯也回 nil、看起來和 0 行一樣，要靠這個分
+local function zeroBytes(st, file)
+    local input = st:dataInput(file)
+    if not input then return false end
+    local ok, byte = pcall(function() return input:read() end)
+    pcall(function() input:close() end)
+    return ok and byte == -1
+end
+
+-- 第一次載入用（最愛、plans-used.txt）。1.14.0 在 42.23 讀之前先用附加模式開一次寫入，在新位置留下 0 byte 的檔，
+-- 遮住 Zomboid/Lua 裡舊版存的檔。讀到 0 行時：真的是 0 byte 才刪新位置那份（ModStorage.java:158 只刪新位置）、
+-- 再讀一次（落到舊檔）；不是 0 byte＝讀的時候出錯，回 nil（不載入、不准寫）。刪不成時新位置本來就沒有檔才算空
+-- （讀到的是舊版先建的空檔），不然回 nil：新位置的空檔還在，照空的寫會永遠遮住舊檔。
+-- 刻意清空的檔是 "#end"，不是 0 byte，不會讓舊檔回來。寫完讀回比對只用 readFile：比對失敗時不能刪檔
+function Favorites.readFirst(file)
+    local lines, opened = Favorites.readFile(file)
+    if not opened or #lines > 0 or type(getModStorage) ~= "function" then return lines end
+    local st = getModStorage()
+    if not (st and zeroBytes(st, file)) then return nil end
+    if st:delete(file) == true then
+        print(LOG .. "removed an empty " .. file .. " that hid the file saved before 42.23")
+        lines, opened = Favorites.readFile(file)
+        if opened and #lines == 0 and not zeroBytes(st, file) then return nil end
+        return lines
+    end
+    local p = Favorites.storagePath(file)
+    if not p or type(fileExists) ~= "function" then return nil end
+    local ok, there = pcall(fileExists, p)
+    if ok and there == false then return lines end
+    return nil
+end
+
+-- 空檔（第一次用）或最後一行是 END 才算讀完整；沒讀完整時不載入，下次再讀，也不准寫
 function Favorites.load()
-    local ok, lines = pcall(readLines)
+    local ok, lines = pcall(Favorites.readFirst, Favorites.FILE)
     loaded = ok and lines ~= nil and (#lines == 0 or lines[#lines] == END)
     if loaded then
         Favorites.list, Favorites.set = Favorites.parse(table.concat(lines, "\n"))
@@ -86,7 +131,7 @@ function Favorites.save()
         writer:write(text)
         writer:close()
     end)
-    local okRead, lines = pcall(readLines)
+    local okRead, lines = pcall(Favorites.readFile, Favorites.FILE)
     local saved = ok and okRead and lines ~= nil and table.concat(lines, "\n") .. "\n" == text
     if not saved then print(LOG .. "favorites save failed: the file does not hold what was written") end
     return saved

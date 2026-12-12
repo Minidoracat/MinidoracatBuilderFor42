@@ -1,5 +1,5 @@
 -- 每個存檔、每個伺服器各記各的「地上的藍圖」：哪個檔、擺在哪、隱藏沒有、點名的材料箱、上次各項目的狀態。
--- 存本機檔 Zomboid/Lua/MinidoracatBuilder/worlds/<worldId>.txt，不用 modData（多人的玩家 modData 會送到伺服器）。
+-- 存本機檔 MinidoracatBuilder/worlds/<worldId>.txt（位置見 PlanFile 的檔案段），不用 modData（多人的玩家 modData 會送到伺服器）。
 -- 讀寫照 Favorites.lua：引擎會吞掉讀寫錯誤，讀要看到 END，寫完讀回比對；存檔先寫備份（PlanFile.writeSafe）。
 -- 檔案（欄位用 Tab）：MBLDWORLD 1 / file 檔名 / name 名稱代號 / rename 名稱代號 / pos x y z / prev x y z / hidden 0|1 /
 -- box x y z 編號 / seen 狀態 項目ID / END

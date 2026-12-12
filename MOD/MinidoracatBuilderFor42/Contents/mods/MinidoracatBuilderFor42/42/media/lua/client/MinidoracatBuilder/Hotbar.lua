@@ -21,7 +21,7 @@ local hb -- 顯示中的快選列：{ win, pn, UI, fh, tileW, tileH, theme, colo
 -- grids, under, fold（收起鈕）, tabs／tab／single（一排模式） }
 local folded -- 收合中；nil＝還沒讀檔
 
--- getFileReader／getFileWriter 的路徑相對 Zomboid/Lua，寫入時自動建資料夾（同 Window.lua 的一排幾格設定檔）
+-- getFileReader／getFileWriter 的路徑見 Favorites.lua 檔頭（42.23 起寫到 mod_storage），寫入時自動建資料夾（同 Window.lua 的一排幾格設定檔）
 local function readFolded()
     local r = getFileReader(Hotbar.FILE, false)
     if not r then return nil end

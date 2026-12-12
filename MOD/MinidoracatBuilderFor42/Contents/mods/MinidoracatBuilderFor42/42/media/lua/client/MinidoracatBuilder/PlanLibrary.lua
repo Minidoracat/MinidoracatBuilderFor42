@@ -1,11 +1,12 @@
--- 藍圖庫：列出 Zomboid/Lua/MinidoracatBuilder/plans/ 的藍圖檔，搜尋、排序、擺到地上、分享碼、改名、複製、刪除；
+-- 藍圖庫：列出 MinidoracatBuilder/plans/ 的藍圖檔（L.folder），搜尋、排序、擺到地上、分享碼、改名、複製、刪除；
 -- 匯入框（貼分享碼或讀資料夾裡別人給的檔）；地上的藍圖遇到 MOD 更新或下架時的告知（L.notices）。
 -- 打開時只列檔名（PlanFile.list），檔頭（名稱、大小、片數、項目）在視窗的 prerender 裡分幀補（L.pump：每幀最多
 -- HEAD_MAX 個或 HEAD_MS 毫秒），所以 1,000 個檔時打開的那一下不讀檔頭；擺到地上、分享時才讀整份。
 -- 「這裡不能蓋」問 PlanCheck.item（能不能蓋只判斷一份），每種項目在一次打開藍圖庫裡只問一次。
 -- 「最近用過」的時間存本機 plans-used.txt（一行「檔名<Tab>秒」，最後一行 #end；讀寫做法同 Favorites.lua：
--- 讀到 #end 才算完整、寫完讀回比對）。藍圖的一切只在客戶端：不送指令、不寫 modData。
+-- 寫完讀回比對；讀檔用 Favorites.readFirst／readFile）。藍圖的一切只在客戶端：不送指令、不寫 modData。
 -- 別的藍圖模組（PlanMode、PlanCheck、Capture）一律晚綁定：載入順序照檔名，別的包也可能還沒寫完。
+require "MinidoracatBuilder/Favorites"
 require "MinidoracatBuilder/Plan"
 require "MinidoracatBuilder/PlanFile"
 require "MinidoracatBuilder/PlanStore"
@@ -16,7 +17,7 @@ local B = MinidoracatBuilder
 local first = B.PlanLibrary == nil
 local L = B.PlanLibrary or {}
 B.PlanLibrary = L
-local Plan, PlanFile, PlanStore, Messages = B.Plan, B.PlanFile, B.PlanStore, B.Messages
+local Plan, PlanFile, PlanStore, Messages, Favorites = B.Plan, B.PlanFile, B.PlanStore, B.Messages, B.Favorites
 
 local LOG = "[MinidoracatBuilderFor42] "
 L.USED_FILE = "MinidoracatBuilder/plans-used.txt"
@@ -171,18 +172,38 @@ end
 
 -- ---------------------------------------------------------------- 引擎函式（不存在的平台：按鈕不顯示或改寫路徑）
 
--- 藍圖資料夾的絕對路徑：getMyDocumentFolder＝Zomboid 資料夾（Core.java:1251-1253），getFileReader 的路徑相對它的 Lua/
-function L.folder()
+-- 42.23 起檔案 API 寫進 Zomboid/mod_storage/minidoracatbuilderfor42/，讀時那裡沒有同名檔才讀舊的 Zomboid/Lua/，
+-- 列資料夾兩邊合併（ModStorage.java:162-189,217-233）。舊版存的藍圖不搬：改過、存過才寫到新位置
+function L.newStorage()
+    return type(getModStorage) == "function"
+end
+
+local function folderIn(mid)
     if type(getMyDocumentFolder) ~= "function" or type(getFileSeparator) ~= "function" then return nil end
     local ok, root = pcall(getMyDocumentFolder)
     local okSep, sep = pcall(getFileSeparator)
     if not (ok and okSep and root and sep) then return nil end
-    return root .. sep .. "Lua" .. sep .. "MinidoracatBuilder" .. sep .. "plans"
+    return root .. sep .. mid:gsub("/", sep) .. sep .. "MinidoracatBuilder" .. sep .. "plans"
 end
 
--- showFolderInDesktop 只開允許的前綴底下、而且已存在的資料夾（LuaManager.java:7369-7393，ZomboidFileSystem.java:1457-1470；
+-- 藍圖資料夾（新存的檔）的絕對路徑：getMyDocumentFolder＝Zomboid 資料夾（Core.java:1251-1253）
+function L.folder()
+    if not L.newStorage() then return folderIn("Lua") end -- compat-4222: 42.22 只有 Zomboid/Lua 一個位置
+    return folderIn("mod_storage/minidoracatbuilderfor42")
+end
+
+-- 42.23 起舊版存的藍圖所在（Zomboid/Lua），42.22 的 L.folder 就是這裡
+function L.oldFolder()
+    return folderIn("Lua")
+end
+
+-- 42.23 的 showFolderInDesktop 只開存檔資料夾底下（FileRoot.SAVES.resolve，LuaManager.java:7352-7373），藍圖的兩個位置
+-- 都不在裡面、會被擋，pcall 卻照樣成功：不顯示按鈕、改寫路徑。
+-- 42.22 只開允許的前綴底下、而且已存在的資料夾（LuaManager.java:7369-7393，ZomboidFileSystem.java:1457-1470；
 -- 前綴含 Zomboid 資料夾，:65-71）
 function L.canOpenFolder()
+    if L.newStorage() then return false end
+    -- compat-4222: 以下只有 42.22 走得到（開資料夾按鈕）
     if type(showFolderInDesktop) ~= "function" or L.folder() == nil then return false end
     if type(isDesktopOpenSupported) == "function" then
         local ok, yes = pcall(isDesktopOpenSupported)
@@ -192,7 +213,12 @@ function L.canOpenFolder()
 end
 
 function L.folderText()
-    return getText("IGUI_MBLD_Lib_FolderPath", L.folder() or "Zomboid/Lua/MinidoracatBuilder/plans")
+    if not L.newStorage() then -- compat-4222: 42.22 只有一個位置
+        return getText("IGUI_MBLD_Lib_FolderPath", L.folder() or "Zomboid/Lua/MinidoracatBuilder/plans")
+    end
+    return getText("IGUI_MBLD_Lib_FolderPaths",
+        L.folder() or "Zomboid/mod_storage/minidoracatbuilderfor42/MinidoracatBuilder/plans",
+        L.oldFolder() or "Zomboid/Lua/MinidoracatBuilder/plans")
 end
 
 function L.openFolder()
@@ -200,6 +226,7 @@ function L.openFolder()
         L.tell(L.folderText())
         return false
     end
+    -- compat-4222: 以下只有 42.22 走得到（42.23 canOpenFolder 回 false）。
     -- 還沒有藍圖檔時資料夾可能還不存在（第一次存檔才建），引擎遇到不存在的資料夾什麼都不做
     if L.st and #L.st.files == 0 then
         L.tell(getText("IGUI_MBLD_Lib_FolderEmpty", L.folder()))
@@ -397,28 +424,13 @@ end
 
 local used, usedOk = {}, false
 
-local function readLines(file)
-    local w = getFileWriter(file, true, true) -- 附加模式開一次：沒有就建空檔，有就不動
-    if not w then return nil end
-    w:close()
-    local r = getFileReader(file, false)
-    if not r then return nil end
-    local lines, line = {}, r:readLine()
-    while line do
-        lines[#lines + 1] = line
-        line = r:readLine()
-    end
-    r:close()
-    return lines
-end
-
 local function now()
     return math.floor(os.time()) -- Kahlua 的 os.time＝currentTimeMillis／1000（OsLib.java:71）
 end
 
 -- 讀不到檔就不載入、也不准寫（免得蓋掉檔裡的紀錄）；少了 #end（寫到一半當掉）就收讀得出來的行，下次寫入時補齊
 function L.loadUsed()
-    local ok, lines = pcall(readLines, L.USED_FILE)
+    local ok, lines = pcall(Favorites.readFirst, L.USED_FILE)
     usedOk = ok and lines ~= nil
     used = {}
     if not usedOk then
@@ -449,7 +461,7 @@ local function saveUsed()
         w:write(text)
         w:close()
     end)
-    local okRead, lines = pcall(readLines, L.USED_FILE)
+    local okRead, lines = pcall(Favorites.readFile, L.USED_FILE)
     local saved = ok and okRead and lines ~= nil and table.concat(lines, "\n") .. "\n" == text
     if not saved then print(LOG .. "plan usage times not saved: the file does not hold what was written") end
     return saved
@@ -751,7 +763,7 @@ function L.share(plan, withPos, pn)
     local copied = L.copy(code)
     if plan.file then L.markUsed(plan.file, nil) end
     if #code > L.SHARE_LONG then
-        local canDir = L.canOpenFolder()
+        local canDir = L.canOpenFolder() -- compat-4222: 42.23 一律 false（寫出路徑、只有一個確定鈕）
         L.confirm(pn, { title = getText("IGUI_MBLD_Lib_LongTitle", tostring(#code)),
             text = getText(copied and "IGUI_MBLD_Lib_LongCopied" or "IGUI_MBLD_Lib_LongNotCopied", plan.file or "-")
                 .. (canDir and "" or ("\n" .. L.folderText())),
@@ -1051,6 +1063,7 @@ function Lib.new(UI, pn)
         end)
     end
     local canOpen = L.canOpenFolder()
+    -- compat-4222: 開資料夾按鈕只有 42.22 有
     if canOpen then globals[#globals + 1] = button("IGUI_MBLD_Lib_OpenFolder", nil, function() L.openFolder() end) end
     local y = L.flow(globals, PAD, top, innerW) + GAP
     local listEls = {}

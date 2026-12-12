@@ -88,8 +88,8 @@ local function trim(s)
     return (s or ""):match("^%s*(.-)%s*$")
 end
 
--- 一排幾格的設定檔：讀不到、不是 2–10 的整數就用預設 5。getFileReader／getFileWriter 的路徑相對 Zomboid/Lua，
--- 寫入時自動建資料夾（LuaManager.java:5910-5937,6687-6719；同 Favorites.lua）
+-- 一排幾格的設定檔：讀不到、不是 2–10 的整數就用預設 5。getFileReader／getFileWriter 的路徑見 Favorites.lua 檔頭
+-- （42.23 起寫到 mod_storage），寫入時自動建資料夾（LuaManager.java:5910-5937,6687-6719）
 local function readPerRow()
     local r = getFileReader(W.PER_ROW_FILE, false)
     if not r then return nil end

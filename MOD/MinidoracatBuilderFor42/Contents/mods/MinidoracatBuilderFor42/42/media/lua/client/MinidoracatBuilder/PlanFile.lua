@@ -1,5 +1,5 @@
 -- 藍圖檔與分享碼。前半是純文字轉換（encode／decode／share／unshare，不碰引擎）；後半是存在
--- Zomboid/Lua/MinidoracatBuilder/plans/ 的檔案（列資料夾、讀、存、刪、改名、複製）與圖塊的來源 MOD。
+-- MinidoracatBuilder/plans/ 的檔案（列資料夾、讀、存、刪、改名、複製）與圖塊的來源 MOD。
 --
 -- 檔案格式（欄位用 Tab 分隔，圖塊名可能帶空白；i 行全在 p 行前面；沒有 END＝不完整，不用；END 之後不讀）：
 --   MBLDPLAN 1 / name 顯示名稱 / size 寬 深 層數 / count 片數 / pos x y z（選填）/
@@ -698,6 +698,9 @@ end
 -- ===== 檔案（引擎函式只在下面） =====
 -- getFileReader／getFileWriter 的路徑相對 Zomboid/Lua，寫入時自動建資料夾；getFileWriter 只收 ini/cfg/txt/log/json
 -- 副檔名、路徑不能有 ..（LuaManager.java:1037,5907-5937,6684-6719,8479-8485）。
+-- 42.23 起寫進 Zomboid/mod_storage/minidoracatbuilderfor42/，讀時那裡沒有才讀舊的 Zomboid/Lua/，列資料夾兩邊合併
+-- （ModStorage.java:162-189,217-233）：舊版存的藍圖照讀、存過才到新位置。刪除照舊寫 TOMB，不用 getModStorage():delete：
+-- 它只刪新位置，同名的舊檔會回來。
 -- 引擎會吞掉讀寫錯誤（Favorites.lua 開頭）：讀要看到 END 才算完整，寫完要讀回比對。
 -- 刪檔、改名：LuaManager 開給 Lua 的刪除只有存檔、資料庫、沙盒預設各自的資料夾（deleteSave、deleteDatabase、
 -- deleteSandboxPreset，:4603-4636,5893-5905），改名只有存檔（renameSavefile，:8112-8139），都碰不到 Zomboid/Lua；
@@ -868,7 +871,8 @@ local function torn(p)
     return back
 end
 
--- 存檔（p 相對 Zomboid/Lua，副檔名 .txt）：先寫備份檔、讀回確認，再寫正式檔。回 true，或 nil, "WRITE"。
+-- 存檔（p 是 getFileWriter 的路徑：42.22 相對 Zomboid/Lua，42.23 見上面檔案段，副檔名 .txt）：先寫備份檔、讀回確認，
+-- 再寫正式檔。回 true，或 nil, "WRITE"。
 -- 正式檔是上次寫到一半的，備份就是唯一完整的一份：先用備份修回正式檔，修不回來就不動備份
 function PlanFile.writeSafe(p, text)
     local back = torn(p)
@@ -938,16 +942,24 @@ local function tombed(file, listed, hasBack)
     return listed and not hasBack
 end
 
--- 藍圖資料夾裡的藍圖檔名（不含已刪除的），和略過的 .txt 檔數（檔名不合規則）。每個檔讀第一行判斷有沒有刪掉
+-- 藍圖資料夾裡的藍圖檔名（不含已刪除的），和略過的 .txt 檔數（檔名不合規則）。每個檔讀第一行判斷有沒有刪掉。
+-- 42.23 的清單合併新舊兩個位置、照大小寫去重，先列新位置（ModStorage.java:162-173,239-248）：Windows 上舊位置的
+-- House.txt 與新位置的 house.txt 讀到的是同一個檔，列兩次會讓改名、刪除、編輯中的比對對不上，所以只差大小寫的
+-- 藍圖只列先列的那個。42.22 只有一個資料夾，照舊全列（分大小寫的檔案系統上兩個是不同的檔）
 function PlanFile.list()
-    local out, skipped = {}, 0
+    local out, skipped, seen = {}, 0, {}
+    local merged = type(getModStorage) == "function"
     local ok, files = pcall(listFilesInZomboidLuaDirectory, PlanFile.DIR)
     if not ok or not files then return out, skipped end
     for i = 0, files:size() - 1 do
         local f = files:get(i)
         if validFile(f) then
             local okA, live = pcall(alive, f)
-            if okA and live then out[#out + 1] = f end
+            local low = f:lower()
+            if okA and live and not (merged and seen[low]) then
+                seen[low] = true
+                out[#out + 1] = f
+            end
         elseif type(f) == "string" and f:lower():sub(-4) == ".txt" then
             skipped = skipped + 1
         end
@@ -1073,7 +1085,9 @@ local function pickName(name, keep)
     local used, n = {}, files:size()
     for i = 0, n - 1 do
         local have = tostring(files:get(i))
-        used[have:lower()] = have
+        local k = have:lower()
+        -- 42.23 只差大小寫的留先列的（新位置先列，同 PlanFile.list）；42.22 照舊留後列的
+        if not (used[k] and type(getModStorage) == "function") then used[k] = have end
     end
     local low = keep and keep:lower()
     for i = 1, n + 1 do
