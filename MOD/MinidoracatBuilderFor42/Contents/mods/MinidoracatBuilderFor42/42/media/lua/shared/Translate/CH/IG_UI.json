@@ -1111,6 +1111,7 @@
   "IGUI_MBLD_Why_CURTAIN_CLOSED": "這是窗簾拉上的樣子。請改找拉開的那張。",
   "IGUI_MBLD_Why_BLOCKS_EDGE": "它擋住格子的一條邊、卻不是牆，殭屍不會過來打它，所以不列。",
   "IGUI_MBLD_Why_NO_KIND": "它沒有能判斷種類的屬性（牆、地板、家具這類）。可以改挑同一格的其他圖；想讓它能蓋，回報時附上這個圖名。",
+  "IGUI_MBLD_Why_ROOF_STRIPPED": "這是原版斜屋頂，被別的 MOD（例如 ShowRoof）拿掉了屋頂屬性，自由建造認不出、不會蓋。要蓋得先停用那個 MOD；只想在屋裡看見同一層的屋頂，可以改開本 MOD 的選項「不拿建造工具也顯示同層屋頂」。",
   "IGUI_MBLD_Why_UNSUPPORTED": "自由建造不能蓋這個種類。可以改挑同一格的其他圖；想讓它能蓋，回報時附上這個圖名。",
   "IGUI_MBLD_Why_DISABLED_KIND": "伺服器管理員關掉了「%1」這個種類。",
   "IGUI_MBLD_Why_OFF_DEFAULT": "「%1」這個種類預設關閉。管理員可以在沙盒設定或「管理」面板打開。",

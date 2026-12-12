@@ -1111,6 +1111,7 @@
   "IGUI_MBLD_Why_CURTAIN_CLOSED": "Es una cortina cerrada. Busca la abierta.",
   "IGUI_MBLD_Why_BLOCKS_EDGE": "Bloquea un lado de la casilla sin ser una pared, así que los zombis no vendrían a romperlo. No se muestra.",
   "IGUI_MBLD_Why_NO_KIND": "No tiene ninguna propiedad que indique qué tipo de cosa es (pared, suelo, mueble...). Elige otro tile de la misma casilla; si quieres que se pueda construir, incluye el nombre de este tile en tu reporte.",
+  "IGUI_MBLD_Why_ROOF_STRIPPED": "Es un techo inclinado del juego base al que otro mod (por ejemplo ShowRoof) le quitó las propiedades de techo, así que Build Anything no lo reconoce ni lo construye. Para construirlo, desactiva primero ese mod; si solo quieres ver los techos de tu planta desde dentro, activa en su lugar la opción «Mostrar siempre los techos de tu planta» de este mod.",
   "IGUI_MBLD_Why_UNSUPPORTED": "Build Anything no puede construir este tipo. Elige otro tile de la misma casilla; si quieres que se pueda construir, incluye el nombre de este tile en tu reporte.",
   "IGUI_MBLD_Why_DISABLED_KIND": "El admin del servidor desactivó el tipo %1.",
   "IGUI_MBLD_Why_OFF_DEFAULT": "El tipo %1 está desactivado por defecto. Un admin puede activarlo en las opciones de sandbox o en el panel \"Administrar\".",

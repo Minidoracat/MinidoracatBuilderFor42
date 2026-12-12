@@ -1111,6 +1111,7 @@
   "IGUI_MBLD_Why_CURTAIN_CLOSED": "这是窗帘拉上时的样子。请改找拉开的那张。",
   "IGUI_MBLD_Why_BLOCKS_EDGE": "它挡住格子的一条边，却不是墙，僵尸不会过来破坏它，所以不列出。",
   "IGUI_MBLD_Why_NO_KIND": "它没有能判断种类的属性（墙、地板、家具之类）。可以改选同一格的其他图块；想让它能建造，反馈时附上这个图块名。",
+  "IGUI_MBLD_Why_ROOF_STRIPPED": "这是原版斜屋顶，被别的 MOD（例如 ShowRoof）去掉了屋顶属性，自由建造认不出、不会建造。要建造得先停用那个 MOD；只想在屋里看见同一层的屋顶，可以改开本 MOD 的选项「不拿建造工具也显示同层屋顶」。",
   "IGUI_MBLD_Why_UNSUPPORTED": "自由建造不能建造这个种类。可以改选同一格的其他图块；想让它能建造，反馈时附上这个图块名。",
   "IGUI_MBLD_Why_DISABLED_KIND": "服务器管理员关闭了「%1」这个种类。",
   "IGUI_MBLD_Why_OFF_DEFAULT": "「%1」这个种类默认关闭。管理员可以在沙盒设置或「管理」面板开启。",

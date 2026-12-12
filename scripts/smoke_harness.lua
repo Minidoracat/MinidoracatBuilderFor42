@@ -24135,6 +24135,16 @@ end)()
             and mat.short["Base.Plank"] == 3 and mat.short["Base.Nails"] == nil and mat.missTools[1] == "Hammer",
             "蓋不了的片照原因分組（片多的在前）；缺料只算缺的")
         check(P.flash(groups[1].pieces) == 4 and flashed == 4, "點一組：那幾片都閃")
+        -- issue #14：原版斜屋頂被別的 MOD 拿掉屬性的片自成一組、寫出原因；同色的其他不開放片照舊「這張不開放建造」
+        local strip
+        Plan.each(pl, function(p) if not strip and pl.items[p.it].id == "shut_01_0" then strip = p end end)
+        pieceState[strip] = { "closed", "ROOF_STRIPPED" }
+        local byCode = {}
+        for _, gr in ipairs(P.groups(mat)) do byCode[gr.code] = gr end
+        pieceState[strip] = { "closed", "DISABLED_TILESET" }
+        check(byCode.closed and byCode.closed.n == 3 and byCode.closed.text == "IGUI_MBLD_Plan_Grp_closed"
+            and byCode.ROOF_STRIPPED and byCode.ROOF_STRIPPED.n == 1 and byCode.ROOF_STRIPPED.text == "code:ROOF_STRIPPED",
+            "藍圖面板：被拿掉屋頂屬性的原版斜屋頂另成一組、原因句走 Runner.codeText（這段的替身）；其他不開放的照舊")
         local g = P.grid(pl, 0)
         check(#g.fine == 30 and g.counts.blocked == 7 and g.counts.short == 1 and g.counts.done == 1 and g.counts.ok == 1,
             "平面圖：一格一塊，圖例每種狀態有片數")
@@ -25196,11 +25206,11 @@ end)()
     end
     -- 假的 PlanMode、PlanCheck：狀態照 S 表
     local OX, OY = 100, 100
-    local S, at, touched, cleared, clearOk, shift, editing = {}, {}, 0, 0, true, 0, false
+    local S, at, touched, cleared, clearOk, shift, editing = {}, {}, 0, 0, true, 0, false -- S.detail[p]：細節碼（區域變數已滿 200）
     local pl
     B.PlanCheck = {
         resolve = function(p) local it = pl.items[p.it]; return it and it.id, p.x + OX, p.y + OY, p.z, p.d, p.o, p.w end,
-        state = function(p) return S[p] end,
+        state = function(p) return S[p], S.detail and S.detail[p] end,
         touch = function() touched = touched + 1 end,
         counts = function()
             local n, d = 0, 0
@@ -26230,6 +26240,18 @@ end)()
         RC.list, ISBuildIsoEntity, ISPaintCursor, BuildLogic, getCell = keep.list, keep.isb, keep.paint, keep.bl, keep.cell
         JoypadState, ISInventoryPaneContextMenu, WallCoveringType = keep.joy, keep.menu, keep.wct
         B.Recipes = nil
+    end
+
+    -- issue #14：沒裝 ShowRoof 時排好的原版斜屋頂帶到裝了的世界，總結寫出是別的 MOD 拿掉屬性；其他不開放的照舊 CLOSED
+    do
+        newPlan()
+        local pStrip, pShut = put("rn_roof", 0, 0, 1), put("rn_roof", 1, 0, 1)
+        S[pStrip], S[pShut], S.detail = "closed", "closed", { [pStrip] = "ROOF_STRIPPED", [pShut] = "NO_KIND" }
+        local s0, c0 = R.start(K)
+        local sumS = R.summary()
+        check(s0 == nil and c0 == "NOTHING" and sumS.blocked.ROOF_STRIPPED == 1 and sumS.blocked.CLOSED == 1
+            and R.codeText("ROOF_STRIPPED") == "IGUI_MBLD_Why_ROOF_STRIPPED",
+            "照圖蓋總結：被拿掉屋頂屬性的原版斜屋頂寫出原因，其他不開放的照舊「不能蓋這一項」（" .. tostring(c0) .. "）")
     end
 
     -- 除錯重新載入 Runner.lua：不重複掛事件
@@ -39222,6 +39244,24 @@ end)()
     check(early == false and late == true,
         "Roof.vanillaStripped：代表圖沒載入回 false 且不記住；有 BlockRain 旗標、沒有 RoofGroup 回 true（"
         .. tostring(early) .. "," .. tostring(late) .. "）")
+    -- 15 組原版斜屋頂才算；燒毀版、裝飾、別的編號不算（issue #14 實機：roofs_burnt_* 沒被拿掉）
+    local yes = Roof.strippedTile("roofs_01_0") and Roof.strippedTile("roofs_05_23") and Roof.strippedTile("roofs_30_01_0")
+        and Roof.strippedTile("roofs_30_10_96")
+    local no = Roof.strippedTile("roofs_06_0") or Roof.strippedTile("roofs_burnt_01_0") or Roof.strippedTile("roofs_30_11_0")
+        or Roof.strippedTile("roofs_accents_01_13") or Roof.strippedTile("roofs_burnt_30_01_0") or Roof.strippedTile(nil)
+    check(yes and not no, "Roof.strippedTile：只認 roofs_01..05、roofs_30_01..10")
+    -- PlanCheck.item：這些片原本 NO_KIND，改回 ROOF_STRIPPED；別的 NO_KIND 照舊
+    require "MinidoracatBuilder/PlanCheck"
+    local PC = B.PlanCheck
+    local keep = { Entry.resolve, Entry.sprite, Entry.why }
+    Entry.resolve = function() return nil end
+    Entry.sprite = function(name) return sprite(name, 1, {}) end
+    Entry.why = function() return "NO_KIND" end
+    local s1, c1 = PC.item("roofs_01_0")
+    local s2, c2 = PC.item("roofs_burnt_01_0")
+    Entry.resolve, Entry.sprite, Entry.why = keep[1], keep[2], keep[3]
+    check(s1 == "closed" and c1 == "ROOF_STRIPPED" and s2 == "closed" and c2 == "NO_KIND",
+        "PlanCheck.item：被拿掉屬性的原版斜屋頂回 ROOF_STRIPPED，其他 NO_KIND 照舊（" .. tostring(c1) .. "," .. tostring(c2) .. "）")
 end)()
 
 -- ===== 不拿建造工具也顯示同層屋頂（RoofShow 的 ShowRoofsAlways） =====

@@ -1111,6 +1111,7 @@
   "IGUI_MBLD_Why_CURTAIN_CLOSED": "Bu, kapalı hâliyle bir perde. Bunun yerine açık olanı ara.",
   "IGUI_MBLD_Why_BLOCKS_EDGE": "Bir karenin bir kenarını kapatır ama duvar değildir, bu yüzden zombiler onu kırmaya gelmez. Listelenmez.",
   "IGUI_MBLD_Why_NO_KIND": "Ne tür bir şey olduğunu (duvar, zemin, mobilya...) belirten bir özelliği yok. Aynı karedeki başka bir tile'ı seç; inşa edilebilmesini istiyorsan bildirirken bu tile'ın adını da yaz.",
+  "IGUI_MBLD_Why_ROOF_STRIPPED": "Bu, oyundaki eğimli bir çatı; başka bir mod (örneğin ShowRoof) çatı özelliklerini kaldırdığı için Build Anything onu tanımıyor ve inşa etmiyor. İnşa etmek için önce o modu kapat; içeriden yalnızca kendi katındaki çatıları görmek istiyorsan bunun yerine bu modun \"Katındaki çatıları hep göster\" seçeneğini aç.",
   "IGUI_MBLD_Why_UNSUPPORTED": "Build Anything bu türü inşa edemez. Aynı karedeki başka bir tile'ı seç; inşa edilebilmesini istiyorsan bildirirken bu tile'ın adını da yaz.",
   "IGUI_MBLD_Why_DISABLED_KIND": "Sunucu yöneticisi %1 türünü kapattı.",
   "IGUI_MBLD_Why_OFF_DEFAULT": "%1 türü varsayılan olarak kapalı. Bir yönetici bunu sandbox ayarlarından veya \"Yönet\" panelinden açabilir.",

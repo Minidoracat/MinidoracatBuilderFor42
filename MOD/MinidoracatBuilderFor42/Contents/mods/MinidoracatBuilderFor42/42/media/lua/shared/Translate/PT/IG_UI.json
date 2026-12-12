@@ -1111,6 +1111,7 @@
   "IGUI_MBLD_Why_CURTAIN_CLOSED": "Esta é uma cortina fechada. Procure a aberta.",
   "IGUI_MBLD_Why_BLOCKS_EDGE": "Bloqueia um lado do quadrado sem ser uma parede, então os zumbis não viriam quebrá-lo. Não é listado.",
   "IGUI_MBLD_Why_NO_KIND": "Não tem nenhuma propriedade que diga que tipo de coisa é (parede, piso, móvel...). Escolha outro tile do mesmo quadrado; se quiser que ele possa ser construído, inclua o nome deste tile no seu relato.",
+  "IGUI_MBLD_Why_ROOF_STRIPPED": "É um telhado inclinado do jogo base do qual outro mod (por exemplo, ShowRoof) removeu as propriedades de telhado, por isso o Build Anything não o reconhece nem o constrói. Para o construir, desative primeiro esse mod; se só quiser ver os telhados do seu andar a partir de dentro, ative antes a opção «Mostrar sempre os telhados do seu andar» deste mod.",
   "IGUI_MBLD_Why_UNSUPPORTED": "O Build Anything não pode construir este tipo. Escolha outro tile do mesmo quadrado; se quiser que ele possa ser construído, inclua o nome deste tile no seu relato.",
   "IGUI_MBLD_Why_DISABLED_KIND": "A administração do servidor desativou o tipo %1.",
   "IGUI_MBLD_Why_OFF_DEFAULT": "O tipo %1 vem desativado por padrão. A administração pode ativá-lo nas opções de sandbox ou no painel \"Gerenciar\".",

@@ -1111,6 +1111,7 @@
   "IGUI_MBLD_Why_CURTAIN_CLOSED": "C'est un rideau fermé. Cherchez plutôt le rideau ouvert.",
   "IGUI_MBLD_Why_BLOCKS_EDGE": "Elle bloque un côté de la case sans être un mur : les zombies ne viendraient pas la casser. Elle n'est pas listée.",
   "IGUI_MBLD_Why_NO_KIND": "Elle n'a aucune propriété qui indique de quel type de chose il s'agit (mur, sol, meuble...). Choisissez une autre tile de la même case ; pour demander qu'elle soit constructible, indiquez le nom de cette tile dans votre signalement.",
+  "IGUI_MBLD_Why_ROOF_STRIPPED": "C'est un toit en pente d'origine dont un autre mod (par exemple ShowRoof) a retiré les propriétés de toit : Build Anything ne le reconnaît pas et ne le construit pas. Pour le construire, désactivez d'abord ce mod ; si vous voulez seulement voir les toits de votre étage depuis l'intérieur, activez plutôt l'option « Toujours afficher les toits de votre étage » de ce mod.",
   "IGUI_MBLD_Why_UNSUPPORTED": "Build Anything ne peut pas construire ce type. Choisissez une autre tile de la même case ; pour demander qu'elle soit constructible, indiquez le nom de cette tile dans votre signalement.",
   "IGUI_MBLD_Why_DISABLED_KIND": "L'admin du serveur a désactivé le type %1.",
   "IGUI_MBLD_Why_OFF_DEFAULT": "Le type %1 est désactivé par défaut. Un admin peut l'activer dans les options sandbox ou dans le panneau \"Gérer\".",

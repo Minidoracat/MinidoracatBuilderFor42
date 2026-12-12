@@ -1111,6 +1111,7 @@
   "IGUI_MBLD_Why_CURTAIN_CLOSED": "This is a curtain shown closed. Search for the open one instead.",
   "IGUI_MBLD_Why_BLOCKS_EDGE": "It blocks one side of a square without being a wall, so zombies wouldn't come to break it. It is not listed.",
   "IGUI_MBLD_Why_NO_KIND": "It has no property that tells what kind of thing it is (wall, floor, furniture...). Pick another tile on the same square instead; to ask for it to be buildable, include this tile name in your report.",
+  "IGUI_MBLD_Why_ROOF_STRIPPED": "This is a vanilla sloped roof, and another mod (such as ShowRoof) removed its roof properties, so Build Anything can't recognize or build it. To build it, disable that mod first; if you only want to see roofs on your level from indoors, turn on this mod's option \"Always show roofs on your level\" instead.",
   "IGUI_MBLD_Why_UNSUPPORTED": "Build Anything can't build this kind. Pick another tile on the same square instead; to ask for it to be buildable, include this tile name in your report.",
   "IGUI_MBLD_Why_DISABLED_KIND": "The server admin turned off the kind %1.",
   "IGUI_MBLD_Why_OFF_DEFAULT": "The kind %1 is off by default. An admin can turn it on in the sandbox options or in the Manage panel.",

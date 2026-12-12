@@ -1111,6 +1111,7 @@
   "IGUI_MBLD_Why_CURTAIN_CLOSED": "Das ist ein geschlossener Vorhang. Such stattdessen den offenen.",
   "IGUI_MBLD_Why_BLOCKS_EDGE": "Es blockiert eine Seite der Kachel, ohne eine Wand zu sein, daher würden Zombies nicht kommen, um es zu zerstören. Es wird nicht gelistet.",
   "IGUI_MBLD_Why_NO_KIND": "Es hat keine Eigenschaft, die verrät, was für eine Art Ding es ist (Wand, Boden, Möbel...). Wähl stattdessen eine andere Kachel auf demselben Feld; wenn du sie bauen können möchtest, gib diesen Kachelnamen in deiner Meldung an.",
+  "IGUI_MBLD_Why_ROOF_STRIPPED": "Das ist ein Vanilla-Schrägdach, dem eine andere Mod (z. B. ShowRoof) die Dacheigenschaften entfernt hat. Build Anything erkennt es deshalb nicht und baut es nicht. Um es zu bauen, deaktiviere zuerst diese Mod; wenn du von drinnen nur die Dächer deiner Etage sehen willst, schalte stattdessen die Option „Dächer deiner Etage immer zeigen“ dieser Mod ein.",
   "IGUI_MBLD_Why_UNSUPPORTED": "Build Anything kann diese Art nicht bauen. Wähl stattdessen eine andere Kachel auf demselben Feld; wenn du sie bauen können möchtest, gib diesen Kachelnamen in deiner Meldung an.",
   "IGUI_MBLD_Why_DISABLED_KIND": "Der Server-Admin hat die Art %1 deaktiviert.",
   "IGUI_MBLD_Why_OFF_DEFAULT": "Die Art %1 ist standardmäßig aus. Ein Admin kann sie in den Sandbox-Optionen oder im Fenster „Verwalten“ einschalten.",
