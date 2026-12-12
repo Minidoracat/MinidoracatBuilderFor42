@@ -40,7 +40,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Show roofs on your level while building[/b]: off by default in OPTIONS > MODS > Build Anything. Tick it and, while you hold a Build Anything cursor, eaves and porch roofs on your level stay solid instead of fading out; they fade again when you put the cursor away. Only your own level counts; for the floors above, see Roofs above you below. It changes only your own screen.
 [*] [b]Always show roofs on your level[/b]: off by default on the same page. Tick it and eaves and porch roofs on your level stay solid whether or not you hold a Build Anything tool, and while holding one too. You can bind Toggle: always show roofs on your level under Options, Key Bindings, "Minidoracat Build Anything" (no key by default). While you sleep and in split-screen they fade as usual; it changes only your own screen.
 [*] [b]Roofs above you[/b]: Hidden, See-through or Real roofs on the same page, See-through by default. Inside a building, in a basement or under a player-built structure, the game hides the floors above you. See-through draws their roofs as a faint outline so you can see the building's shape; only roofs are drawn, not the walls and floors upstairs. Real roofs draws them the normal way, solid and lit like the rest of the world: whatever is under them, such as zombies, gets covered, only the few roof squares in front of you stay see-through so you can still see yourself, and antennas and satellite dishes on the roof show up too. Real roofs switches to See-through by itself in a basement, under a structure that isn't enclosed as a room yet, or while you hold another tool's cursor (moving furniture, for example), and draws at most 7 floors up. It works only when one of the two roof options above is on, and follows its timing; both darken at night. Limits are under Known limitations.
-[*] [b]Roof display button[/b]: Roof display at the top of the Build Anything window and the roof helper opens a small window with the three roof options above, so you don't have to go back to the options page. It's the same setting as the options page and saves right away. In split-screen, Always show roofs on your level has no effect.
+[*] [b]Roof display button[/b]: Roof display at the top of the Build Anything window and the roof helper opens a small window with the three roof options above, so you don't have to go back to the options page. It's the same setting as the options page and saves right away. While the small window is open, that button shows no tooltip, so nothing covers the window. In split-screen, Always show roofs on your level has no effect.
 [*] [b]First time[/b]: after you enter the game the tiles are cataloged and the window shows Cataloging tiles N%, but you can already search what is done so far.
 [*] [b]Sort the tile catalog on first use[/b]: off by default in OPTIONS > MODS > Build Anything. Tick it and nothing is sorted when you enter the game; sorting starts the first time you open the build window (or pick up a build cursor, open the roof helper, the blueprint tile picker or the admin panel), taking a few seconds during which the game may feel less smooth. If you never use Build Anything in a session, nothing is sorted; this does not shorten the loading screen, and takes effect the next time you enter the game.
 [/list]
@@ -76,9 +76,9 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Several images on one square[/b]: a list pops up to choose from.
 [*] [b]Cancel the eyedropper[/b]: right-click, and the window comes back.
 [*] [b]Pick tile with a right-click[/b]: right-click the ground and choose Build Anything > Pick tile.
-[*] [b]What it lists[/b]: every image on that square, including overlays on the floor and on walls.
+[*] [b]What it lists[/b]: every image on that square, including overlays on the floor and on walls; ones you can build show readable names such as "kind: name", hover one to see its full tile name.
 [*] [b]Pick one[/b]: Build Anything opens with that item selected.
-[*] [b]Tiles you can't build[/b]: shown in red with "(can't build)" after the name, and hovering one tells you why.
+[*] [b]Tiles you can't build[/b]: shown in red by tile name with "(can't build)" after it, and hovering one tells you why.
 [*] [b]Gamepad[/b]: there is no eyedropper button, so use Pick tile from the right-click menu as before.
 [/list]
 [h3]Sources[/h3]
@@ -92,11 +92,12 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [h3]The grid[/h3]
 [list]
 [*] [b]Tiles per row[/b]: the Per row slider under the search bar sets 2 to 10, saved on your computer.
-[*] [b]Window size[/b]: widen the window and the cells widen with it.
+[*] [b]Window size[/b]: on a screen 1920 wide (1080p) or more it opens in the wide layout by default; widen the window and the cells widen with it.
 [*] [b]Names[/b]: up to two lines, showing the tileset and number.
 [*] [b]Double-click[/b]: double-clicking an item starts placing it, the same as selecting it and pressing Build; a single click only selects it and shows the details.
 [*] [b]Items you can't afford[/b]: the name is dimmed with a warning in the top right, and you can still select and build them.
 [*] [b]Items your skill is too low for[/b]: when the server turns on Require vanilla skill levels, they are dimmed with a warning too, and you can build them once you reach that level.
+[*] [b]Status bar legend[/b]: the status bar explains ⚠ (missing materials or skill, preview still works) and the lock (admins only or turned off) when it fits.
 [*] [b]Favorites[/b]: select an item and press Add to favorites, saved on your computer and kept across servers.
 [*] [b]Recently used[/b]: items you pressed Build on are listed under Recently used, up to 30, saved on your computer and kept after you restart the game.
 [/list]
@@ -106,13 +107,16 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Remove area[/b]: the same as right-click Build Anything > Dismantle an area..., see Dismantling. Hidden when you use a gamepad.
 [*] [b]Plan[/b]: while on, what you place is only added to the blueprint and not built; press again to stop planning. See Blueprints: planning. The button stays lit while planning.
 [*] [b]Undo last build[/b]: takes down the last batch you placed, see Quick pick bar and placing keys. Greyed out when there is nothing to take down.
-[*] [b]Narrow window[/b]: all four become icons, and hovering tells you which is which.
+[*] [b]FAQ, Manage[/b]: always at the right end of this row; Manage is for admins only.
+[*] [b]Narrow window[/b]: when the row doesn't fit, the whole row becomes icons (FAQ shows "?"), and hovering tells you which is which.
 [/list]
 [h3]Details[/h3]
 {{img:03-detail-en.jpg}}
 [list]
-[*] [b]Before you pick anything[/b]: the details show Getting started in four steps: pick a kind on the left, then a tile in the middle; its materials and tools are listed there, press Build; click the ground to place it, or hold and drag to place a row (with a gamepad: move the cursor with the D-pad, A places, LB/RB turn, B cancels); for a whole building, press Plan to draw a blueprint first, then Build from blueprint. Not shown in a narrow window.
-[*] [b]FAQ[/b]: FAQ below Getting started opens a small window with four short answers; Open the full guide opens this guide in Steam, or copies its link to your clipboard when the Steam overlay can't open.
+[*] [b]Before you pick anything[/b]: the details show Getting started in four steps: search by name, or pick a kind, then a tile; its materials and tools are listed there, press Build; click the ground to place it, or hold and drag to place a row (with a gamepad: move the cursor with the D-pad, A places, LB/RB turn, B cancels); for a whole building, press Plan to draw a blueprint first, then Build from blueprint. Not shown in a narrow window.
+[*] [b]FAQ[/b]: opens a small window with four short answers; Open the full guide opens this guide in Steam, or copies its link to your clipboard when the Steam overlay can't open.
+[*] [b]Missing first[/b]: the first line under the name says "Still missing: N. You can preview it anyway." or "Skill too low. You can preview it anyway."; then materials, tools and skill, the big picture, and below it the source, tile name, footprint, durability and capacity.
+[*] [b]Buttons below[/b]: only the ones the item can use; walls, for example, have no Same tile or On surface.
 [*] [b]Source[/b]: Source: mod name (tileset), and a long tileset name wraps instead of being cut off.
 [*] [b]Tile name[/b]: Tile: shows the full tile name, ready to copy when you report a problem or search.
 [*] [b]Footprint[/b]: how many squares it covers and how many facings it has.
@@ -267,7 +271,10 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Second row[/b]: the full set of the current item (see Full set).
 [*] [b]Switching[/b]: click a slot to switch to that item without closing the cursor; the facing, level, Same tile and On surface stay as they were.
 [*] [b]Build recipes[/b]: the recipe cursor has the bar too.
-[*] [b]Collapse[/b]: click the bar's title to fold it into one line, "Quick pick: current item", and click again to open it; dragging the title still moves the bar without folding it. Folded or open is saved on your own computer and stays after restarting the game.
+[*] [b]Width[/b]: follows whichever row has more items, and never goes past the edge of the screen.
+[*] [b]Slot names[/b]: short names; when two slots in the rows share a name, the tile number is added (for example "Wall 0" and "Wall 1"). Hover a slot for the full name.
+[*] [b]Short screens[/b]: when two rows don't fit, the bar shows one row with tabs to switch between Recently used and the same set, the set first; on a gamepad, LB/RB switch tabs.
+[*] [b]Collapse[/b]: press Collapse at the right end of the title bar (or click an empty part of the title) to fold it into one line, "Quick pick: current item"; while folded the button reads Expand. Dragging the title still moves the bar without folding it. Folded or open is saved on your own computer and stays after restarting the game.
 [*] [b]Gamepad[/b]: while placing, press the right stick (R3) to move into the bar (it opens first if folded), A to switch to that item, B to go back to the cursor; press R3 again in the bar to fold it and go back to the cursor.
 [/list]
 <!-- 圖：快選列收合成一條「Quick pick: 目前項目」 -->
@@ -500,7 +507,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Clear it first[/b]: tiles with furniture, walls, a built floor, things hung on the dirt walls, items on the ground or corpses aren't filled. Only tiles dug with this tool can be filled. Dismantling in the basement drops the materials at your feet, so pick them up too; Dismantle an area leaves lamps and other movable furniture alone, so take them with vanilla Pick Up.
 [*] [b]Entrances[/b]: clicking the entrance stairs or their opening on the ground fills the whole staircase and patches the opening with dirt; lay the old floor again yourself.
 [*] [b]Right-clicking from the ground[/b]: right-clicking the opening from the ground shows no menu (vanilla opens no menu on an empty tile). Click the opening with Fill Basement Tile, or go down and right-click in the basement.
-[*] [b]Fill Whole Basement[/b]: right-click inside the basement and choose Build Anything > Fill Whole Basement (N tiles) to fill everything from far to near. If any tile can't be filled when you start, nothing is touched and the reason is shown; once started, a blocked tile stops it there, and tiles already filled stay filled.
+[*] [b]Fill Whole Basement[/b]: right-click inside the basement and choose Build Anything > Fill Whole Basement (N tiles). A confirmation first shows how many tiles will be filled; press Fill in to fill everything from far to near. If any tile can't be filled when you start, nothing is touched and the reason is shown; once started, a blocked tile stops it there, and tiles already filled stay filled.
 [*] [b]The batch you just dug[/b]: Undo last build fills it back in, only the tiles that batch actually dug; extra entrance stairs added inside a dug basement aren't taken back, so dismantle them. Only the last batch from this session is remembered; after restarting the game use Fill Basement Tile.
 [*] [b]Materials[/b]: only time and shovel wear, with nothing back (digging took none); the entrance stairs refund like dismantling.
 [*] [b]Who can fill[/b]: the sandbox option Who can fill basements: Same as dismantling (default), Admins only or No one. It applies even when basement digging is off, so basements already dug can still be filled.
@@ -772,7 +779,7 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [h3]Wiring by hand[/h3]
 {{img:08-wiring-en.jpg}}
 [list]
-[*] [b]Open wiring mode[/b]: right-click the switch and choose Build Anything > Wiring....
+[*] [b]Open wiring mode[/b]: right-click the switch and choose Build Anything > Wiring...; the wiring panel opens on the right side of the screen.
 [*] [b]Outline colours and icons[/b]: green is this switch, yellow a wired light, white a light you can wire, grey a light on another switch. Each also gets an icon: a plug for this switch, a tick for wired, a plus for one you can wire, a lock for another circuit. The panel legend shows the same icons.
 [*] [b]Which one is picked[/b]: point at the image of a light or switch (a lamp head or a wall light counts) to pick it, and its square lights up; when you aren't pointing at anything you can wire, the square under the mouse is grey.
 [*] [b]Click a light[/b]: adds or removes it.
@@ -834,7 +841,7 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [*] [b]How[/b]: right-click any square and choose Build Anything > Dismantle an area..., hold the left button and drag a rectangle, then release to get a confirmation panel; right-click cancels.
 [*] [b]Range[/b]: the level you stand on, plus the roof and ceilings right above it.
 [*] [b]Two levels at once[/b]: standing downstairs, box the roof and ceilings, or box a second-floor floor and the things on it that Build Anything dismantles, and it all comes down in one go. Furniture taken apart the vanilla way drops its parts on the floor, so box that floor tile again after picking them up.
-[*] [b]Confirmation panel[/b]: two parts. The top lists what Build Anything built, how many of each kind, with boxes you can untick; the bottom covers things built in vanilla or other ways and what the map already had, with two boxes, Vanilla disassemble and Sledgehammer, both unticked by default. It also shows how many will be skipped and why, and how many need vanilla Pick Up. Nothing happens until you press Dismantle (N).
+[*] [b]Confirmation panel[/b]: two parts. The top lists what Build Anything built, how many of each kind, with boxes you can untick; the bottom covers things built in vanilla or other ways and what the map already had, with two boxes, Vanilla disassemble and Sledgehammer, both unticked by default. It also shows how many will be skipped and why, and how many need vanilla Pick Up. Nothing happens until you press Dismantle (N). When the text and boxes don't fit, that part scrolls, and Cancel and Dismantle (N) stay at the bottom.
 [*] [b]Vanilla disassemble[/b]: your character walks over and disassembles each one the vanilla way, with vanilla time, tools, skills and returns; the panel lists missing tools. Things you built whose details say "Vanilla dismantle" go this way too.
 [*] [b]Sledgehammer[/b]: needs a sledgehammer, smashes as in vanilla and returns nothing. Single doors, windows and curtains you built with Build Anything are queued here too. When the server doesn't allow sledgehammers, or only inside your own safehouse, the panel says so and those are skipped. As in vanilla, only tiles you can see are smashed: things behind a wall aren't listed, so walk closer until you can see them and select again.
 [*] [b]A window in a wall[/b]: when the box takes a wall and a window in it, the window is smashed first and the wall waits; the notice says part of it is left, so select the area again to continue.
@@ -879,7 +886,7 @@ Draw a whole building on the ground as a blueprint first (only a ghost, nothing 
 [/list]
 [h3]Toolbar[/h3]
 [list]
-[*] [b]Draw, Select, Erase[/b]: switch the tool.
+[*] [b]Draw, Select, Erase[/b]: switch the tool; the one in use is lit.
 [*] [b]Undo, Redo[/b]: Ctrl+Z and Ctrl+Y by default, up to 50 steps.
 [*] [b]Floors[/b]: Floor down and Floor up, or PgUp/PgDn, change the floor you draw on, shown as "Level N"; floors below are faded and floors above aren't drawn.
 [*] [b]Piece count[/b]: shows "N/4,096 pieces".
@@ -922,7 +929,8 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [*] [b]Direction[/b]: for Gable, pick Ridge east-west or Ridge north-south; for Shed, pick which way the low side faces: all four for 30-degree sets, only south or east for 45-degree sets.
 [*] [b]Gable walls[/b]: pick a wall set from Gable Walls to close the triangles at both ends of the roof; the default is None. Only Gable and Shed roofs get gable walls: with Hip or Flat the list is disabled, and your pick is kept for when you switch back. If that set isn't a complete gable set or its pitch doesn't match the roof, it goes back to None and says why; while the gable tiles are still loading, the panel asks you to wait before dragging.
 [*] [b]Full walls under the gable[/b]: with gable walls on, the middle of a 45-degree roof spanning 7 tiles or more, and the sides of a Shed roof where it steps up a level, get full walls copied from the house wall one level down on that edge, in the same color as the house. Where no house wall can be found along the whole edge, those tiles are left empty, and the panel and a notice say how many you need to wall yourself.
-[*] [b]Floor[/b]: the panel says "Roof on Level N"; change it with + and -. Roof pieces rest on the walls right below them, so on a taller house raise it to one level above the top walls (support rules: "Roofs" under Rules for each kind: stairs, ramps and roofs).
+[*] [b]Layout[/b]: the level and Roof display are at the top, the shape, direction, gable walls and notes in the middle (they scroll on a short screen), and the buttons that act, such as Build from blueprint, stay at the bottom.
+[*] [b]Floor[/b]: the top of the panel says "Roof on Level N"; change it with + and -. Roof pieces rest on the walls right below them, so on a taller house raise it to one level above the top walls (support rules: "Roofs" under Rules for each kind: stairs, ramps and roofs).
 [*] [b]Three steps[/b]: the panel lists them: drag over the house's footprint; let go to add it to the blueprint as one batch (not built yet, one Undo removes it); press Build from blueprint to pay and build.
 [*] [b]Drag an area[/b]: hold the left mouse button and drag over the house's footprint; every roof piece is drawn as a ghost, and the box by the mouse shows the shape, size, piece count and level. If the whole roof is already in the blueprint, it says so instead.
 [*] [b]Walls all around[/b]: if that level has walls all around the area, letting go first asks whether to Move to the level above or Keep on this level; a gamepad can pick too.
@@ -964,7 +972,7 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [/list]
 [h3]Materials tab[/h3]
 [list]
-[*] [b]Materials list[/b]: what the unbuilt pieces need together, with Need, Have and Short, short ones first; tools and build recipe materials are listed too. Have doesn't count nearby containers. With build cheat on it says no materials are used.
+[*] [b]Materials list[/b]: what the unbuilt pieces need together, with Need, Have and Short, short ones first; tools (marked Yes or No) and build recipe materials are listed too. The header says "Counts what you carry and what is on the ground nearby, not supply boxes." With build cheat on it says no materials are used.
 [*] [b]Pieces that can't be built[/b]: grouped by reason, for example short on materials, blocked, tile not available here or turned off by the server; press Show on a group and those pieces flash in the world. The grey group "Waiting for nearby pieces to be built first" needs no action: once the nearby pieces are in place, Build from blueprint carries on with them.
 [*] [b]Supply boxes[/b]: lists the boxes you picked, and Remove stops using one, see Blueprints: building from a blueprint and supply boxes.
 [*] [b]Enough for the whole thing?[/b]: each piece only checks itself; the materials list shows what the whole blueprint needs.
@@ -1023,10 +1031,11 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [*] [b]Backups[/b]: every blueprint has a .cfg backup with the same name next to it; if saving is cut off halfway, you still get a whole version back next time you load. If a rename is cut off halfway (a disconnect or crash), the blueprint is still found next time you load.
 [*] [b]File names[/b]: the file is named after the blueprint, so "Test house" is saved as "Test house.txt", and the selected blueprint shows its file name below. Characters the system can't use are dropped, and a 2, 3 and so on is added when the name is taken; if this computer can't keep names in other scripts (such as Chinese), only letters and numbers are used. Renaming renames the file too; files saved before keep their names and still load.
 [*] [b]Files you put in the folder yourself[/b]: names can use letters in any script, numbers, spaces and - _ ( ); names with a full stop or other symbols, or that are too long, aren't listed, and the title row says how many files weren't listed.
-[*] [b]The list[/b]: Name, Size, Pieces, Can't build, Last used; search by name, sort by Recently used, Name or Pieces.
-[*] [b]For each blueprint[/b]: Place, Share, Rename, Duplicate, Delete (asks first, with the name and piece count).
+[*] [b]Layout[/b]: whole-library buttons on top (New blank blueprint, Import, Capture a building, Open folder); the list on the left, the selected one on the right.
+[*] [b]The list[/b]: Name, Pieces, Last used (plus Size and Can't build on its own page); search by name, sort by Recently used, Name or Pieces.
+[*] [b]For each blueprint[/b]: select it to show Place, Share, Rename, Duplicate, Delete (asks first, with the name and piece count).
+[*] [b]Narrow screens[/b]: list and details take turns: Details opens one, Back to list (or Esc, gamepad B) returns.
 [*] [b]Names[/b]: up to 40 characters.
-[*] [b]Other buttons[/b]: Import, Open folder, Capture a building, New blank blueprint.
 [*] [b]New blank blueprint[/b]: if a blueprint is on the ground it asks first, saves and puts that one away (built pieces stay), then opens a blank one along with the build window. If the one on the ground has unsaved changes from planning, after you confirm you're asked Overwrite or Save as new, and the blank one opens once that's saved.
 [*] [b]The file of the one on the ground[/b]: renaming it renames the one on the ground; deleting it turns the one on the ground into an unsaved blueprint that gets a new file name when saved. Placing the same file again after its contents changed: if the one on the ground isn't being planned, the file's version replaces it and right-click leaves it where it was; while planning, placing it from the library moves the one on the ground (with unsaved changes you're asked Overwrite or Save as new first); placing it from Import does the same when no items were swapped, and with items swapped it asks first, and if you swap, the one on the ground is saved and put away and the new one is later saved under another file name.
 [/list]
@@ -1051,7 +1060,7 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [*] [b]Swap for...[/b]: each missing item can be swapped for one available here, all at once. Or leave them: you can still save and place it, and those pieces are marked as unbuildable.
 [*] [b]Keep it[/b]: Save to library, or Place it on the ground straight away. If the one on the ground has unsaved changes from planning, Place first asks whether to Overwrite that one or Save it as new.
 [*] [b]Asked before a library file is replaced[/b]: when a blueprint read from a file had items swapped with Swap for... (both Save to library and Place ask), or a share code you save to the library has the same name as exactly one blueprint there, you're asked Overwrite, Save as new or Cancel; Overwrite replaces that file, Save as new asks for a name. Otherwise it doesn't ask: an unchanged file is already in your library and isn't rewritten, and Place puts down the library's current version of it; a share code becomes a new blueprint; and a file that's being planned on the ground isn't asked about either, because it's never overwritten (see the next point).
-[*] [b]When the one on the ground uses the same file[/b]: with Save to library on a blueprint whose items you swapped, if the one on the ground is fixed in place, choosing Overwrite replaces it with what you saved; if it's being planned or being moved, you aren't asked and this is saved as a new blueprint instead, and the notice gives the new name. An unchanged file follows the previous point: no file is rewritten. For Place, see The file of the one on the ground in the library's button list above.
+[*] [b]When the one on the ground uses the same file[/b]: with Save to library on a blueprint whose items you swapped, if the one on the ground is fixed in place, choosing Overwrite replaces it with what you saved; if it's being planned or being moved, you aren't asked and this is saved as a new blueprint instead, and the notice gives the new name. An unchanged file follows the previous point: no file is rewritten. For Place, see The file of the one on the ground above.
 [/list]
 [h3]When a mod is updated or removed[/h3]
 [list]
@@ -1111,7 +1120,7 @@ Players who can change sandbox options can decide in game what every player can 
 [h3]Opening it[/h3]
 [list]
 [*] [b]Who sees it[/b]: players who can change sandbox options, that is admins in multiplayer and the host of a game hosted from the game, and you yourself in singleplayer.
-[*] [b]Where[/b]: the Manage button at the right end of the Per row slider row in the Build Anything window.
+[*] [b]Where[/b]: the Manage button at the far right of the Blueprints / Remove area row in the Build Anything window.
 [/list]
 [h3]Five pages[/h3]
 [list]
@@ -1145,7 +1154,7 @@ Players who can change sandbox options can decide in game what every player can 
 [/list]
 [h3]Applying[/h3]
 [list]
-[*] [b]Change, then apply[/b]: your changes stay in the panel until you press Apply, and Revert drops changes not applied yet.
+[*] [b]Change, then apply[/b]: your changes stay in the panel until you press Apply, and Revert drops changes not applied yet; when there are any, Revert asks first and says how many.
 [*] [b]Closing and reopening[/b]: changes not applied yet are kept until you press Revert.
 [*] [b]After applying[/b]: the server saves them, and every player's Build Anything follows within a few seconds.
 [*] [b]Changes by other admins[/b]: changes you have already received are kept; if two admins press Apply at almost the same time, the later one overwrites the earlier one.
