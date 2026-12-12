@@ -46096,6 +46096,15 @@ end)()
     fakeIni("slider|MinidoracatBuilderFor42|WindowOpacity|250\n")
     check(W.migrateOpacityIni() == 100, "migrateOpacityIni：slider 高於 100 夾成 100")
 
+    -- 42.23：原版選項主檔用 GameFile 讀；getFileReader 會先讀到本 MOD mod_storage 的同名私檔，不能用
+    fakeIni("slider|MinidoracatBuilderFor42|WindowOpacity|90\n")
+    local keepIni = W.iniLegacy
+    GameFile = { MOD_OPTIONS = { lines = function() return javaList({ "combobox|MinidoracatBuilderFor42|WindowOpacity|3" }) end } }
+    check(W.migrateOpacityIni() == 50, "migrateOpacityIni 42.23：讀 GameFile 的主檔（50），不讀同名私檔（90）")
+    GameFile.MOD_OPTIONS.lines = function() error("io") end
+    check(W.migrateOpacityIni() == 100, "migrateOpacityIni 42.23：主檔讀不了回預設 100、不改讀私檔")
+    GameFile, W.iniLegacy = nil, keepIni
+
     -- 2. 建選項端對端（暫時清除 B.Window 載入一次 Window.lua 驗證 addSlider 與遷移值）
     fakeIni("combobox|MinidoracatBuilderFor42|WindowOpacity|2\n")
     local sliders, descs, saves = {}, {}, 0
