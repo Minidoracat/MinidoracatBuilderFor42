@@ -1802,12 +1802,23 @@ function Panel:buildFoot(footY, footH, btnH)
     end
     local by = footH - btnH
     self.revertBtn = UI.Button.new({ x = 0, y = by, height = btnH, title = getText("IGUI_MBLD_Admin_Revert"), theme = theme,
-        target = self, onClick = function(t) t:reload() end })
+        target = self, onClick = function(t) t:askRevert() end })
     self.applyBtn = UI.Button.new({ x = 0, y = by, height = btnH, title = getText("IGUI_MBLD_Admin_Apply"),
         style = "primary", theme = theme, target = self, onClick = function(t) t:onApply() end })
     foot:addChild(self.revertBtn)
     foot:addChild(self.applyBtn)
     self:layoutFoot()
+end
+
+-- 「還原」：有還沒套用的草稿（self.n＝草稿項數）先問，按確認才丟掉；沒有就直接重讀。框開著時面板被換掉就不動
+function Panel:askRevert()
+    if self.n == 0 then return self:reload() end
+    self.UI.Dialog.show({ title = getText("IGUI_MBLD_Admin_RevertTitle"),
+        text = getText("IGUI_MBLD_Admin_RevertText", tostring(self.n)), confirmText = getText("IGUI_MBLD_Admin_Revert"),
+        cancelText = getText("UI_Cancel"), danger = true, opaque = true, theme = self.theme,
+        onResult = function(ok)
+            if ok and Admin.win == self then self:reload() end
+        end })
 end
 
 function Panel.new(UI, playerNum)

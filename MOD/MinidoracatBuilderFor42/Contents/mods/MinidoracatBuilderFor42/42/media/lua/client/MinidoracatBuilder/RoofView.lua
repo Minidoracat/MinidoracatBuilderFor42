@@ -116,13 +116,15 @@ local function buildPanel(UI, theme, pn, anchor)
     w = math.min(sw - 20, w)
     local innerW = w - 2 * PAD
 
-    local self = { UI = UI, pn = pn, theme = theme, font = font, fh = fh,
+    -- anchor＝開這個小窗的鈕（開著時收掉它的提示；Window.refreshKeyTips 看它決定要不要設回）
+    local self = { UI = UI, pn = pn, theme = theme, font = font, fh = fh, anchor = anchor,
         cbShow = cbShow, cbAlways = cbAlways, upperLabel = upperLabel }
     local win = UI.Window.new({ x = sx, y = 0, width = w, height = 100,
         title = getText("IGUI_MBLD_RoofView"), theme = theme, opaque = true,
         onClose = function(wnd)
             UI.Dropdown.close(wnd)
             if RV.panel == self then RV.panel = nil end
+            if anchor and anchor.setTooltip then anchor:setTooltip(RV.tip()) end
             -- 框架 close 只隱藏，重開建新的：從 UIManager 移除（UIManager.RemoveElement）
             wnd:removeFromUIManager()
         end })
@@ -205,6 +207,8 @@ local function buildPanel(UI, theme, pn, anchor)
     end
     win:setVisible(true)
     win:bringToTop()
+    -- 展開時來源鈕的提示會蓋住第一個選項：開著時收掉，關窗（onClose）再設回
+    if anchor and anchor.setTooltip then anchor:setTooltip(nil) end
     return self
 end
 

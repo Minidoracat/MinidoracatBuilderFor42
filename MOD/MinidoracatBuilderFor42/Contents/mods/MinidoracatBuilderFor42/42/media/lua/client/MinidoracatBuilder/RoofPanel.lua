@@ -16,7 +16,7 @@ local Roof, Messages = B.Roof, B.Messages
 
 local LOG = "[MinidoracatBuilderFor42] "
 local PAD, GAP = 8, 6
-RP.CAPS = { "window", "controls", "dropdown" }
+RP.CAPS = { "window", "controls", "dropdown", "scrollPanel" }
 -- 這次的選擇（關掉再開照舊）：pn、set（Roof.family）、shape、dir、gableTs（山牆圖塊組，"" 是不放）、gable（Roof.gableFamily）、
 -- gableWait（選了山牆但它的貼圖還沒載好，gable 還是 nil：排之前與面板每 0.5 秒再認一次）
 RP.st = { gableTs = "" }
@@ -438,7 +438,7 @@ function Panel.new(UI, pn)
         return true
     end
     self.win = win
-    -- 底層畫字（標籤、樓層、說明），先加：畫在控制項底下。長到整窗高、蓋住標題列，不收滑鼠：
+    -- 整窗一張底層面板畫樓層字與底部決定區的字，先加：畫在控制項底下。長到整窗高、蓋住標題列，不收滑鼠：
     -- 收了會吃掉關閉鈕與拖標題列（issue #15；子元件吃掉後視窗只收 onMouseDownOutside，UIElement.java:1069-1132）
     local body = ISPanel:new(0, 0, w, 100)
     body.wantMouseEvents = false
@@ -448,12 +448,19 @@ function Panel.new(UI, pn)
     win:addChild(body)
     self.body = body
 
-    local labW = 0
-    for _, k in ipairs({ "IGUI_MBLD_Roof_Shape", "IGUI_MBLD_Roof_Dir", "IGUI_MBLD_Roof_Gable" }) do
-        labW = math.max(labW, tm:MeasureStringX(font, getText(k)))
+    -- 頂列（固定）：「屋頂放在 N 樓」、-、+（直接改規劃的樓層），靠右「屋頂顯示」；一列放不下時「屋頂顯示」自己在上面一列
+    local function step(n)
+        local PM = B.PlanMode
+        if PM and PM.level and PM.level() then PM.setLevel(PM.level() + n) end
     end
-    local cx, cw = PAD + labW + GAP, w - 2 * PAD - labW - GAP
     local y = win:contentTop() + GAP
+    local down = UI.Button.new({ x = 0, y = y, title = "-", theme = theme, font = font, onClick = function() step(-1) end })
+    local up = UI.Button.new({ x = 0, y = y, title = "+", theme = theme, font = font, onClick = function() step(1) end })
+    -- 樓層字寬照最寬的樓層量（地下最深、最高層）：-、+ 不隨樓層左右跳
+    local lvW = 0
+    for _, z in ipairs({ -32, 31 }) do
+        lvW = math.max(lvW, tm:MeasureStringX(font, getText("IGUI_MBLD_Roof_Level", floorText(z))))
+    end
     local RV = B.RoofView
     if RV and RV.button then
         local rv = RV.button(UI, theme, pn, { x = PAD, y = y, font = font })
@@ -462,11 +469,40 @@ function Panel.new(UI, pn)
         rv:setX(w - PAD - rv.width)
         win:addChild(rv)
         self.roofViewBtn = rv
-        y = y + rv.height + GAP
+        if PAD + lvW + GAP + down.width + GAP + up.width + GAP + rv.width > w - PAD then y = y + rv.height + GAP end
     end
+    down:setX(math.min(PAD + lvW + GAP, w - PAD - up.width - GAP - down.width))
+    up:setX(down:getX() + down.width + GAP)
+    down:setY(y)
+    up:setY(y)
+    win:addChild(down)
+    win:addChild(up)
+    self.levelY = y + math.floor((up.height - fh) / 2)
+    y = y + up.height + GAP
+
+    -- 中段（捲動區）：形狀、方向、山牆與說明。底層面板畫標籤與說明（不收滑鼠：滾輪交給捲動區）；座標都是捲動區的內容座標，
+    -- 右邊留捲軸槽。下拉的清單是頂層 popup（Dropdown.lua:431-452），不會被捲動區裁掉；焦點進來時捲動區自己捲到看得見
+    local box = UI.ScrollPanel.new({ x = 0, y = y, width = w, height = fh, theme = theme })
+    win:addChild(box)
+    self.box, self.boxTop = box, y
+    local bw = box:contentWidth()
+    local inner = ISPanel:new(0, 0, bw, 100)
+    inner.wantMouseEvents = false
+    inner:initialise()
+    inner.background = false
+    inner.render = function() self:drawInner() end
+    box:addChild(inner)
+    self.inner = inner
+
+    local labW = 0
+    for _, k in ipairs({ "IGUI_MBLD_Roof_Shape", "IGUI_MBLD_Roof_Dir", "IGUI_MBLD_Roof_Gable" }) do
+        labW = math.max(labW, tm:MeasureStringX(font, getText(k)))
+    end
+    local cx, cw = PAD + labW + GAP, bw - PAD - labW - GAP
+    y = 0
     local function row(key, ctl)
         self.rows[#self.rows + 1] = { s = getText(key), y = y + math.floor((ctl.height - fh) / 2) }
-        win:addChild(ctl)
+        box:addChild(ctl)
         y = y + ctl.height + GAP
     end
     -- 形狀：一排鈕（RP.shapeButtons）。形狀、方向只有 RP.st 一份，改了叫建造視窗詳情重組（示範房跟著換）
@@ -474,7 +510,7 @@ function Panel.new(UI, pn)
         local W = B.Window
         if W and W.v then W.v.detailDirty = true end
     end
-    self.shapeBtns, self.shapeH = RP.shapeButtons(UI, theme, win, cx, y, cw, Roof.shapes(st.set), st.shape, function(id)
+    self.shapeBtns, self.shapeH = RP.shapeButtons(UI, theme, box, cx, y, cw, Roof.shapes(st.set), st.shape, function(id)
         RP.st.shape = id
         self:syncDirs()
         touch()
@@ -498,55 +534,37 @@ function Panel.new(UI, pn)
     self.gableHelp, self.gableHelpX, self.gableHelpY = wrap(UI, getText("IGUI_MBLD_Roof_GableHelp"), cw, font), cx, y - GAP
     y = y - GAP + #self.gableHelp * fh + GAP
 
-    -- 樓層：屋頂排在規劃樓層（PlanMode.level），上一層、下一層鈕直接改規劃的樓層
-    local function step(n)
-        local PM = B.PlanMode
-        if PM and PM.level and PM.level() then PM.setLevel(PM.level() + n) end
-    end
-    local down = UI.Button.new({ x = 0, y = y, title = "-", theme = theme, font = font, onClick = function() step(-1) end })
-    local up = UI.Button.new({ x = 0, y = y, title = "+", theme = theme, font = font, onClick = function() step(1) end })
-    up:setX(w - PAD - up.width)
-    down:setX(up:getX() - GAP - down.width)
-    win:addChild(down)
-    win:addChild(up)
-    self.levelY = y + math.floor((up.height - fh) / 2)
-    y = y + up.height + GAP
-
-    -- 說明：三個步驟（拖範圍、放開加進藍圖、照圖蓋），天花板那句（游標上不寫，只在這裡講一次；平頂不補天花板，那時不畫）與
-    -- 山牆認不出的那句（位置先留著，不重排）
-    local innerW = w - 2 * PAD
-    self.innerW = innerW
+    -- 說明：三個步驟（拖範圍、放開加進藍圖、照圖蓋），之後只排適用的（Panel:paras）：天花板那句（游標上不寫，只在這裡講一次；
+    -- 平頂不補天花板）、山牆認不出的那句、45 度沒配山牆
+    local pw = bw - PAD
     self.hint = {}
     for i = 1, 3 do
-        for _, line in ipairs(wrap(UI, getText("IGUI_MBLD_Roof_Step" .. i), innerW, font)) do self.hint[#self.hint + 1] = line end
+        for _, line in ipairs(wrap(UI, getText("IGUI_MBLD_Roof_Step" .. i), pw, font)) do self.hint[#self.hint + 1] = line end
     end
     self.hintY = y
-    y = y + #self.hint * fh + GAP
-    self.half = wrap(UI, getText("IGUI_MBLD_Roof_Warn_HALF"), innerW, font)
-    self.halfY = y
-    y = y + #self.half * fh + GAP
-    self.bad = wrap(UI, getText("IGUI_MBLD_Roof_Gable_Bad"), innerW, font)
-    self.badY = y
-    y = y + #self.bad * fh + GAP
+    self.half = wrap(UI, getText("IGUI_MBLD_Roof_Warn_HALF"), pw, font)
+    self.bad = wrap(UI, getText("IGUI_MBLD_Roof_Gable_Bad"), pw, font)
     -- 45 度雙斜、單斜沒放山牆：側面看得到空心（建築編輯器的 45 度房子都配山牆）
-    self.h45 = wrap(UI, getText("IGUI_MBLD_Roof_Hint45"), innerW, font)
-    self.h45Y = y
-    y = y + #self.h45 * fh + GAP
+    self.h45 = wrap(UI, getText("IGUI_MBLD_Roof_Hint45"), pw, font)
 
-    local drag = UI.Button.new({ x = PAD, y = y, width = innerW, title = getText("IGUI_MBLD_Roof_Drag"), style = "primary",
+    -- 底部決定區（固定，由上而下）：結果字、結果鈕（Panel:setStatus）、手把時一行說明、「拖出範圍」（一直在最底；Panel:fit）
+    local innerW = w - 2 * PAD
+    self.innerW = innerW
+    local drag = UI.Button.new({ x = PAD, y = 0, width = innerW, title = getText("IGUI_MBLD_Roof_Drag"), style = "primary",
         theme = theme, font = font, onClick = function() RP.drag(pn) end })
     if JoypadState.players[pn + 1] then
         drag:setEnabled(false)
         drag:setTooltip(getText("IGUI_MBLD_Roof_Drag_Pad"))
+        self.padLines = wrap(UI, getText("IGUI_MBLD_Roof_Drag_Pad"), innerW, font)
     end
     win:addChild(drag)
     self.drag = drag
-    y = y + drag.height + GAP
-    self.statusY, self.statusBtns = y, {} -- 結果列（Panel:setStatus）從這裡往下長
+    self.statusBtns = {}
     self.sy, self.sh = sy, sh
-    local h = math.min(sh - 40, y - GAP + PAD)
-    win:setHeight(h)
-    body:setHeight(h)
+    self.contentH = self:paras()
+    inner:setHeight(self.contentH)
+    self:fit()
+    local h = win.height
     win:setX(sx + math.floor((sw - w) / 2))
     -- 規劃工具列（PlanMode 的 Bar：畫面上方 y=8、標題加兩排按鈕，約 3 行高）每次重建都排到最上層。置中會碰到它時
     -- 放得下就排在它下面；放不下（960x540、字級 5）就讓本面板一直在最上層，免得形狀、方向下拉被蓋住
@@ -562,34 +580,73 @@ function Panel.new(UI, pn)
     return self
 end
 
+-- 說明段落只排適用的，從三步驟往下累加（不為看不到的段落留位置）：天花板那句不是平頂才有、山牆認不出（gableBad）、
+-- 45 度雙斜或單斜沒配山牆。記下各段的 y（nil＝不畫），回捲動區的內容總高
+function Panel:paras()
+    local st, fh = RP.st, self.fh
+    local y = self.hintY + #self.hint * fh + GAP
+    self.halfY, self.badY, self.h45Y = nil, nil, nil
+    if st.shape ~= "flat" then self.halfY, y = y, y + #self.half * fh + GAP end
+    if self.gableBad then self.badY, y = y, y + #self.bad * fh + GAP end
+    if st.set and st.set.fam == "45" and st.gableTs == "" and (st.shape == "gable" or st.shape == "shed") then
+        self.h45Y, y = y, y + #self.h45 * fh + GAP
+    end
+    return y - GAP
+end
+
+-- 排底部決定區、定視窗高：視窗照內容長高到畫面高減 40，再高就不長、改縮中段（中段可捲，決定區一直在視窗裡）。
+-- 超出畫面底就往上移
+function Panel:fit()
+    local win, fh, btns = self.win, self.fh, self.statusBtns
+    local d = self.drag.height
+    if self.status then d = d + #self.status * fh + GAP end
+    for i = 1, #btns do d = d + btns[i].height + GAP end
+    if self.padLines then d = d + #self.padLines * fh + GAP end
+    local view = self.contentH
+    local h = self.boxTop + view + GAP + d + PAD
+    local maxH = self.sh - 40
+    if h > maxH then
+        view = math.max(fh, view - (h - maxH))
+        h = self.boxTop + view + GAP + d + PAD
+    end
+    self.box:setHeight(view)
+    local y = self.boxTop + view + GAP
+    self.statusY = y
+    if self.status then y = y + #self.status * fh + GAP end
+    for i = 1, #btns do
+        btns[i]:setY(y)
+        y = y + btns[i].height + GAP
+    end
+    self.padY = y
+    if self.padLines then y = y + #self.padLines * fh + GAP end
+    self.drag:setY(y)
+    win:setHeight(h)
+    self.body:setHeight(h)
+    if win:getY() + h > self.sy + self.sh then win:setY(math.max(self.sy, self.sy + self.sh - h)) end
+    local F = self.UI.Focus
+    if F and F.invalidate then F.invalidate(win) end
+end
+
 -- 結果列：一段字（warn＝警告色）加最多兩顆整排寬的鈕（{ 標題, onClick }，第一顆是主鈕；有主鈕時「拖出範圍」退成一般鈕）。
--- text＝nil 收掉。視窗跟著長高、超出畫面就往上移；按鈕是一般框架鈕，手把照焦點走得到
+-- text＝nil 收掉。排在底部決定區（Panel:fit）；按鈕是一般框架鈕，手把照焦點走得到
 function Panel:setStatus(text, warn, ...)
     local a, b = ...
     local win, UI = self.win, self.UI
     for _, btn in ipairs(self.statusBtns) do win:removeChild(btn) end
     self.statusBtns, self.status, self.statusWarn = {}, nil, warn == true
-    local y = self.statusY
     if text then
         self.status = wrap(UI, text, self.innerW, self.font)
-        y = y + #self.status * self.fh + GAP
         for i, spec in ipairs({ a or false, b or false }) do
             if spec then
-                local btn = UI.Button.new({ x = PAD, y = y, width = self.innerW, title = spec[1], style = i == 1 and "primary" or nil,
+                local btn = UI.Button.new({ x = PAD, y = 0, width = self.innerW, title = spec[1], style = i == 1 and "primary" or nil,
                     theme = self.theme, font = self.font, onClick = spec[2] })
                 win:addChild(btn)
                 self.statusBtns[#self.statusBtns + 1] = btn
-                y = y + btn.height + GAP
             end
         end
     end
     self.drag:setStyle(a and "normal" or "primary")
-    local h = math.min(self.sh - 40, y - GAP + PAD)
-    win:setHeight(h)
-    self.body:setHeight(h)
-    if win:getY() + h > self.sy + self.sh then win:setY(math.max(self.sy, self.sy + self.sh - h)) end
-    local F = UI.Focus
-    if F and F.invalidate then F.invalidate(win) end
+    self:fit()
 end
 
 -- 形狀鈕亮起選著的那顆；方向下拉照目前的形狀換選項，沒有方向的（四坡、平頂）停用。山牆下拉只在雙斜、單斜可選（另兩種不放山牆，
@@ -605,44 +662,18 @@ function Panel:syncDirs()
     self.gableDD:setEnabled(st.shape == "gable" or st.shape == "shed")
 end
 
--- 每幀：只畫備好的字；樓層字只在樓層變了才重組；目錄整理狀態變了（開面板時還在整理、沙盒改了重整）重填山牆下拉
+local function lines(el, t, x, y, c, fh, font)
+    for i = 1, #t do el:drawText(t[i], x, y + (i - 1) * fh, c.r, c.g, c.b, 1, font) end
+end
+
+-- 每幀（整窗底層）：目錄整理狀態變了（開面板時還在整理、沙盒改了重整）重填山牆下拉；山牆再認；說明段落的總高變了才重設
+-- 捲動區內容高、重排視窗；畫樓層字（樓層變了才重組）、結果字、手把說明
 function Panel:draw()
     local cs = B.Catalog and B.Catalog.state
     if cs ~= self.catState then
         self.catState = cs
         self.gableDD:setOptions(gableOptions())
         self.gableDD:setSelected(RP.st.gableTs, true)
-    end
-    local c, font, b = self.theme.colors, self.font, self.body
-    for i = 1, #self.rows do
-        local r = self.rows[i]
-        b:drawText(r.s, PAD, r.y, c.text.r, c.text.g, c.text.b, 1, font)
-    end
-    local PM = B.PlanMode
-    local z = PM and PM.level and PM.level()
-    if z ~= self.z then
-        self.z = z
-        self.levelText = z and getText("IGUI_MBLD_Roof_Level", floorText(z)) or ""
-    end
-    b:drawText(self.levelText, PAD, self.levelY, c.text.r, c.text.g, c.text.b, 1, font)
-    local mc = c.textMuted
-    for i = 1, #self.hint do
-        b:drawText(self.hint[i], PAD, self.hintY + (i - 1) * self.fh, mc.r, mc.g, mc.b, 1, font)
-    end
-    for i = 1, #self.gableHelp do
-        b:drawText(self.gableHelp[i], self.gableHelpX, self.gableHelpY + (i - 1) * self.fh, mc.r, mc.g, mc.b, 1, font)
-    end
-    if RP.st.shape ~= "flat" then
-        for i = 1, #self.half do
-            b:drawText(self.half[i], PAD, self.halfY + (i - 1) * self.fh, mc.r, mc.g, mc.b, 1, font)
-        end
-    end
-    local sl = self.status
-    if sl then
-        local sc = self.statusWarn and c.warning or c.text
-        for i = 1, #sl do
-            b:drawText(sl[i], PAD, self.statusY + (i - 1) * self.fh, sc.r, sc.g, sc.b, 1, font)
-        end
     end
     -- 山牆的貼圖還沒載好（gableWait）：每 0.5 秒再認一次。選擇被再認改掉（認不出、坡度不同，退回不放；這裡或排之前的再認）
     -- 時下拉跟著換、顯示那句
@@ -656,17 +687,37 @@ function Panel:draw()
         self.gableTs = st.gableTs
         self.gableDD:setSelected(st.gableTs, true)
     end
-    local wc = c.warning
-    if self.gableBad then
-        for i = 1, #self.bad do
-            b:drawText(self.bad[i], PAD, self.badY + (i - 1) * self.fh, wc.r, wc.g, wc.b, 1, font)
-        end
+    local ch = self:paras()
+    if ch ~= self.contentH then
+        self.contentH = ch
+        self.inner:setHeight(ch)
+        self:fit()
     end
-    if st.set and st.set.fam == "45" and st.gableTs == "" and (st.shape == "gable" or st.shape == "shed") then
-        for i = 1, #self.h45 do
-            b:drawText(self.h45[i], PAD, self.h45Y + (i - 1) * self.fh, wc.r, wc.g, wc.b, 1, font)
-        end
+    local c, font, b, fh = self.theme.colors, self.font, self.body, self.fh
+    local PM = B.PlanMode
+    local z = PM and PM.level and PM.level()
+    if z ~= self.z then
+        self.z = z
+        self.levelText = z and getText("IGUI_MBLD_Roof_Level", floorText(z)) or ""
     end
+    b:drawText(self.levelText, PAD, self.levelY, c.text.r, c.text.g, c.text.b, 1, font)
+    if self.status then lines(b, self.status, PAD, self.statusY, self.statusWarn and c.warning or c.text, fh, font) end
+    if self.padLines then lines(b, self.padLines, PAD, self.padY, c.textMuted, fh, font) end
+end
+
+-- 每幀（捲動區底層）：標籤、山牆白話、說明段落（Panel:paras 排好的）
+function Panel:drawInner()
+    local c, font, b, fh = self.theme.colors, self.font, self.inner, self.fh
+    for i = 1, #self.rows do
+        local r = self.rows[i]
+        b:drawText(r.s, PAD, r.y, c.text.r, c.text.g, c.text.b, 1, font)
+    end
+    local mc, wc = c.textMuted, c.warning
+    lines(b, self.gableHelp, self.gableHelpX, self.gableHelpY, mc, fh, font)
+    lines(b, self.hint, PAD, self.hintY, mc, fh, font)
+    if self.halfY then lines(b, self.half, PAD, self.halfY, mc, fh, font) end
+    if self.badY then lines(b, self.bad, PAD, self.badY, wc, fh, font) end
+    if self.h45Y then lines(b, self.h45, PAD, self.h45Y, wc, fh, font) end
 end
 
 -- 開面板（同時只開一個，新的取代舊的）：認不出整套、沒有 addMany、沒有框架、建不起來、規劃開不了回 false（後三種跳通知）。

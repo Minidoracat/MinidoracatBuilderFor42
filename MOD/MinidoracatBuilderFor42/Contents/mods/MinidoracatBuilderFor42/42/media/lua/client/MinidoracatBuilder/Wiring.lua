@@ -581,6 +581,9 @@ local function buildPanel(m, UI)
     clear:setX(PAD + room.width + GAP)
     local total = PAD + room.width + GAP + clear.width + GAP + done.width + PAD
     if total > win.width then win:setWidth(total) end
+    -- 開在右邊（同 Indoor.lua 的使用者裁定）：左邊是原版的圖示欄，玩家站在畫面正中間，燈與開關在他附近
+    local sx = getPlayerScreenLeft(pn)
+    win:setX(math.max(sx, sx + getPlayerScreenWidth(pn) - win.width - 40))
     done:setX(win.width - PAD - done.width)
     for _, b in ipairs({ room, clear, done }) do b:setY(by) end
     local sTop, sh = getPlayerScreenTop(pn), getPlayerScreenHeight(pn)

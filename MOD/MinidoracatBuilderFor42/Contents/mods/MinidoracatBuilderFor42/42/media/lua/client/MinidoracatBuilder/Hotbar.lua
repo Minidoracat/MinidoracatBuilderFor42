@@ -4,9 +4,9 @@
 -- 框架 Window：一顯示就搶手把焦點（Widgets/Window.lua:331-352 的 onShown），這裡的游標要留著手把（A 蓋、B 取消），
 -- 所以實例上換回原版的 setVisible／addToUIManager；手把玩家在游標上按右搖桿（Cursor:onJoypadPressButton）才把焦點交給
 -- 快選列，A 換項目、B 交回游標。只服務一位玩家（最後開游標的那位）。
--- 收合：標題列按一下（沒拖動）或手把在快選列上再按右搖桿，收成只剩標題列（標題寫目前項目）；狀態記在本機檔
+-- 收合：標題列按一下（沒拖動）、標題列右端的收起鈕，或手把在快選列上再按右搖桿，收成只剩標題列（標題寫目前項目）；狀態記在本機檔
 -- Hotbar.FILE（跨存檔、跨伺服器同一個），第一次顯示才讀。框架 Window 沒有收合介面（只有防禦性的 isCollapsed），
--- 所以這裡自己調高度、隱藏兩排。
+-- 所以這裡自己調高度、隱藏兩排。寬照兩組較多的那組的格數（fit）；小畫面兩排放不下時改頁籤＋一排（layout）。
 MinidoracatBuilder = MinidoracatBuilder or {}
 local B = MinidoracatBuilder
 local Hotbar = B.Hotbar or {}
@@ -17,7 +17,8 @@ local LOG = "[MinidoracatBuilderFor42] "
 Hotbar.COLS = 10 -- 一排看得到幾格；多的用滾輪（或焦點移動）捲
 Hotbar.FILE = "MinidoracatBuilder/hotbar.txt" -- 一行 0（展開）或 1（收合）；讀不到當 0
 
-local hb -- 顯示中的快選列：{ win, pn, UI, fh, theme, colors, tex, label, rowY, rowOn, nRecent, set, cur, title, grids, under }
+local hb -- 顯示中的快選列：{ win, pn, UI, fh, tileW, tileH, theme, colors, tex, label, rowY, rowOn, nRecent, set, cur, title,
+-- grids, under, fold（收起鈕）, tabs／tab／single（一排模式） }
 local folded -- 收合中；nil＝還沒讀檔
 
 -- getFileReader／getFileWriter 的路徑相對 Zomboid/Lua，寫入時自動建資料夾（同 Window.lua 的一排幾格設定檔）
@@ -96,6 +97,27 @@ local function nameOf(name)
     return r and r.name or (B.Names and B.Names.of(name)) or name
 end
 
+-- 格名：短名；沒有原版譯名的短名是「圖塊組」換行「編號」，一行放不下，改成「種類 編號」（圖塊組寫在那一排的標題，
+-- 全名在提示、焦點說明與收合標題）
+local function shortOf(name)
+    local R = B.Recipes
+    local r = R and R.byId[name]
+    if r then return r.name end
+    local s = B.Names.short(name)
+    if not s:find("\n", 1, true) then return s end
+    local e, num = B.Entry.resolve(name), name:match("(%d+)$")
+    if e and num then return B.Names.kind(e.kind) .. " " .. num end
+    return (s:gsub("\n", " "))
+end
+
+-- 格上實際寫的字：兩排裡和別的項目同短名的（原版譯名相同，例如同一組門的幾個方向）接上圖號；「種類 編號」已經帶號的不重複接
+local function labelOf(name)
+    local s = shortOf(name)
+    local num = hb.dup[name] and name:match("_(%d+)$")
+    if num and not s:find(" " .. num .. "$") then s = s .. " " .. num end
+    return s
+end
+
 -- 格子：縮圖＋一行名稱（截好的字記著，不在每幀配置）
 local function drawTile(_, el, name, x, y, w, h)
     if not hb then return end -- 這一幀在 prerender 收掉（pump）之後，格子還會畫完這一幀
@@ -109,7 +131,7 @@ local function drawTile(_, el, name, x, y, w, h)
     end
     local s = hb.label[name]
     if s == nil then
-        s = hb.UI.Text.fit(nameOf(name), w - 4, UIFont.Small)
+        s = hb.UI.Text.fit(labelOf(name), w - 4, UIFont.Small)
         hb.label[name] = s
     end
     el:drawTextCentre(s, x + math.floor(w / 2), y + h - hb.fh - 4, c.text.r, c.text.g, c.text.b, 1, UIFont.Small)
@@ -154,33 +176,89 @@ end
 local function newGrid(UI, x, y, w, h, tileW)
     local g = UI.TileGrid.new({ x = x, y = y, width = w, height = h, tileW = tileW, tileH = h, theme = hb.theme,
         label = getText("IGUI_MBLD_Hotbar_Title"), drawTile = drawTile, onPick = pick,
-        tooltip = function(_, name) return nameOf(name) end })
+        tooltip = function(_, name) return nameOf(name) end, focusLabel = function(_, name) return nameOf(name) end })
     hb.win:addChild(g)
     return g
 end
 
+-- 寬跟項目數：至少 4 格（玩家畫面放不下時更少）、最多 Hotbar.COLS 格，多的照舊捲。寬變了以原中心重定 x、夾在玩家畫面內
+local function fit(n)
+    local pn, tileW, win = hb.pn, hb.tileW, hb.win
+    local sx, sw = getPlayerScreenLeft(pn), getPlayerScreenWidth(pn)
+    local maxCols = math.max(1, math.floor((sw - 16 - 12 - 2 * PAD) / tileW))
+    local cols = math.max(math.min(4, maxCols), math.min(n, Hotbar.COLS, maxCols))
+    local w = cols * tileW + 12 + 2 * PAD
+    if w == win.width then return end
+    local cx = win:getX() + win.width / 2
+    win:setWidth(w)
+    hb.under:setWidth(w)
+    for i = 1, 2 do hb.grids[i]:resize(w - 2 * PAD, hb.tileH) end
+    hb.fold:setX(w - hb.fold.width - 4)
+    win:setX(math.max(sx, math.min(sx + sw - w, math.floor(cx - w / 2))))
+end
+
+local layout
+
+-- 一排模式的頁籤（最近使用／整套）：用到才建，加在收起鈕之後（子元件順序 under、兩排、收起鈕、頁籤）。
+-- 預設整套，這次顯示期間記住玩家切到哪頁；手把 LB／RB 由框架切（視窗裡第一個 Tabs）
+local function tabsOf()
+    if not hb.tabs then
+        hb.tab = "set"
+        hb.tabs = hb.UI.Tabs.new({ x = PAD, y = 0, theme = hb.theme, selected = "set",
+            items = { { id = "recent", label = hb.recentText }, { id = "set", label = "" } },
+            onSelect = function(_, id)
+                if not hb then return end
+                hb.tab = id
+                layout()
+                local F = hb.UI.Focus
+                if F and F.invalidate then F.invalidate(hb.win) end
+            end })
+        hb.win:addChild(hb.tabs)
+    end
+    return hb.tabs
+end
+
 -- 排版：第一排只在最近用的有東西時排、第二排只在目前項目有同一套時排，收合時兩排都不排；一排都沒有就只剩標題列。
+-- 兩排疊起來超過玩家畫面高一半、而且兩組都有東西時，改成頁籤＋一排（540 高字級 1 的兩排是 0.40，字級 5 是 0.81）。
 -- 視窗高照排數，下緣不動（第一次貼在原版快捷列上面，玩家拖過就照拖到的位置）。
 -- 底層面板（under）收合時高 0 但不隱藏：每幀的檢查（pump）掛在它的 prerender，隱藏的元件不呼叫 prerender
 -- （UIElement.java:1603-1624）；框架 Window 沒關 renderClippedChildren，跑出視窗外的子元件照樣呼叫（:1607）
-local function layout()
+layout = function()
     local win, fh = hb.win, hb.fh
     local top = win:contentTop()
     local fold = Hotbar.collapsed()
     local y = top + GAP
     local rows = hb.grids
+    local pn = hb.pn
+    local has1, has2 = hb.nRecent > 0, hb.set ~= nil
+    local single = not fold and has1 and has2 and top + 2 * (fh + 2 + hb.tileH + GAP) + PAD > getPlayerScreenHeight(pn) * 0.5
+    hb.single = single
+    local tabs = single and tabsOf() or hb.tabs
+    if tabs then tabs:setVisible(single) end
+    local lab = fh + 2 -- 一排的標題（under 面板畫）；一排模式由頁籤代替
+    if single then
+        tabs:setItemLabel("set", getText(hb.set.button))
+        if tabs.setItemTooltip then tabs:setItemTooltip("set", hb.set.chip) end
+        tabs:setY(y)
+        y = y + tabs.height + GAP
+        lab = 0
+    end
     for i = 1, 2 do
         local g = rows[i]
-        local on = not fold and (i == 1 and hb.nRecent > 0 or i == 2 and hb.set ~= nil)
+        local on
+        if single then
+            on = (i == 1) == (hb.tab == "recent")
+        else
+            on = not fold and (i == 1 and has1 or i == 2 and has2)
+        end
         hb.rowOn[i] = on
         g:setVisible(on)
         if on then
             hb.rowY[i] = y - top -- 標籤畫在 under 面板上（從 contentTop 起）
-            g:setY(y + fh + 2)
-            y = y + fh + 2 + g.height + GAP
+            g:setY(y + lab)
+            y = y + lab + g.height + GAP
         end
     end
-    local pn = hb.pn
     local bottom = hb.placed and win:getY() + win.height
     if not bottom then
         local bar = getPlayerHotbar and getPlayerHotbar(pn)
@@ -192,12 +270,14 @@ local function layout()
     hb.under:setHeight(win.height - top)
     local title = hb.titleText
     if fold then
-        title = hb.UI.Text.fit(getText("IGUI_MBLD_Hotbar_Collapsed", nameOf(hb.cur)), win.width - 2 * PAD - 24, UIFont.Small)
+        title = hb.UI.Text.fit(getText("IGUI_MBLD_Hotbar_Collapsed", nameOf(hb.cur)),
+            win.width - 2 * PAD - 24 - hb.fold.width - GAP, UIFont.Small)
     end
     if title ~= hb.title then
         hb.title = title
         win:setTitle(title)
     end
+    hb.fold:setTitle(getText(fold and "IGUI_MBLD_Hotbar_Unfold" or "IGUI_MBLD_Hotbar_Fold"))
 end
 
 -- 收合／展開（標題列按一下、手把右搖桿）。記進 Hotbar.FILE；快選列開著就馬上重排。回收合了沒有
@@ -223,12 +303,22 @@ function Hotbar.refresh()
     local W = B.Window
     local set = W and W.setOf and W.setOf(cur)
     hb.set = set
+    local setItems = set and filtered(set.list) or {}
+    local seen, dup = {}, {}
+    for _, list in ipairs({ recent, setItems }) do
+        for _, name in ipairs(list) do
+            local s = shortOf(name)
+            local other = seen[s]
+            if other and other ~= name then dup[other], dup[name] = true, true end
+            seen[s] = name
+        end
+    end
+    hb.dup, hb.label = dup, {} -- 同名與否看兩排的組合，換了就重截
+    fit(math.max(#recent, #setItems))
+    hb.grids[2]:setItems(setItems)
     if set then
-        hb.grids[2]:setItems(filtered(set.list))
         select(hb.grids[2], cur)
         hb.setText = hb.UI.Text.fit(set.chip, hb.win.width - 2 * PAD, UIFont.Small)
-    else
-        hb.grids[2]:setItems({})
     end
     layout()
     local F = hb.UI.Focus
@@ -248,7 +338,7 @@ local function pump()
 end
 
 local function drawLabels(self)
-    if not hb then return end
+    if not hb or hb.single then return end
     local c = hb.colors.textMuted
     if hb.rowOn[1] then self:drawText(hb.recentText, PAD, hb.rowY[1], c.r, c.g, c.b, 1, UIFont.Small) end
     if hb.rowOn[2] then self:drawText(hb.setText, PAD, hb.rowY[2], c.r, c.g, c.b, 1, UIFont.Small) end
@@ -259,7 +349,7 @@ function Hotbar.show(playerNum)
     if hb and hb.pn ~= pn then Hotbar.hide() end
     if hb then return Hotbar.refresh() end
     local W = B.Window
-    local UI = W and W.ui and W.ui({ "window", "tileGrid", "textWrap" })
+    local UI = W and W.ui and W.ui({ "window", "tileGrid", "textWrap", "controls" })
     if not UI or not Hotbar.current(pn) then return end
     local fh = getTextManager():getFontHeight(UIFont.Small)
     local s = fh / 16
@@ -309,8 +399,9 @@ function Hotbar.show(playerNum)
         end
         if joy then return joy(self, button, joypadData) end
     end
-    hb = { win = win, pn = pn, UI = UI, fh = fh, theme = theme, colors = theme.colors, tex = {}, base = {}, label = {}, rowY = {},
-        rowOn = {}, nRecent = 0, title = title, titleText = title, recentText = getText("IGUI_MBLD_Cat_Recent") }
+    hb = { win = win, pn = pn, UI = UI, fh = fh, tileW = tileW, tileH = tileH, theme = theme, colors = theme.colors, tex = {},
+        base = {}, label = {}, dup = {}, rowY = {}, rowOn = {}, nRecent = 0, title = title, titleText = title,
+        recentText = getText("IGUI_MBLD_Cat_Recent") }
     -- 標題列以下：畫兩排的標題，prerender 是每幀的檢查（pump）。從 contentTop 起，不蓋住標題列（拖曳移動）
     local under = ISPanel:new(0, win:contentTop(), w, 10)
     under:initialise()
@@ -320,6 +411,17 @@ function Hotbar.show(playerNum)
     win:addChild(under)
     hb.under = under
     hb.grids = { newGrid(UI, PAD, 0, w - 2 * PAD, tileH, tileW), newGrid(UI, PAD, 0, w - 2 * PAD, tileH, tileW) }
+    -- 標題列右端的收起／展開鈕：寬照兩個標題較寬的那個定，換標題不跳；點了同右搖桿（拿著手把焦點就先交回游標）
+    local tm, top = getTextManager(), win:contentTop()
+    local foldText, unfoldText = getText("IGUI_MBLD_Hotbar_Fold"), getText("IGUI_MBLD_Hotbar_Unfold")
+    local bw = math.max(tm:MeasureStringX(UIFont.Small, foldText), tm:MeasureStringX(UIFont.Small, unfoldText)) + 20
+    hb.fold = UI.Button.new({ x = w - bw - 4, y = 2, width = bw, height = top - 4, title = foldText, style = "ghost",
+        theme = theme, onClick = function()
+            local F = UI.Focus
+            if F and F.holdsJoypad and F.holdsJoypad(win) then F.releaseJoypad(win) end
+            Hotbar.toggle()
+        end })
+    win:addChild(hb.fold)
     win:addToUIManager()
     Hotbar.refresh()
 end
@@ -343,6 +445,9 @@ function Hotbar.focus(playerNum)
     if Hotbar.collapsed() then Hotbar.toggle() end
     local F = hb.UI.Focus
     if F and F.takeJoypad then F.takeJoypad(hb.win, playerNum) end
+    -- 焦點由上而下走，第一個是標題列的收起鈕：落到第一個看得到的排，免得進來按 A 就收起
+    local g = hb.rowOn[1] and hb.grids[1] or hb.rowOn[2] and hb.grids[2]
+    if g and F and F.focusControl then F.focusControl(g, true) end
 end
 
 function Hotbar.visible()

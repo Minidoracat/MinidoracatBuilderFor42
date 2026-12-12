@@ -675,7 +675,9 @@ function Panel.new(UI, playerNum, list, cw, ch)
     local sx, sy = getPlayerScreenLeft(playerNum), getPlayerScreenTop(playerNum)
     local sw, sh = getPlayerScreenWidth(playerNum), getPlayerScreenHeight(playerNum)
     local w = math.min(sw - 40, math.floor(380 * s))
-    local innerW = w - 2 * PAD
+    -- 說明與勾選框放在捲動區（右邊留捲軸槽；同 Capture.lua），小畫面大字級時取消與拆除鈕照樣在底
+    local scroll = UI.ScrollPanel.new({ x = 0, y = 0, width = w, height = fh, theme = theme })
+    local innerW = scroll:contentWidth() - PAD
     local rows, boxes, y, maxSend = buildPanelBody(self, UI, theme, font, tm, fh, innerW, sum, cw, ch, list)
     -- 按鈕寬照最長的標題（全部勾選、取到上限時）定死：setTitle 不重算明示的寬度
     local btnH = fh + 10
@@ -695,7 +697,10 @@ function Panel.new(UI, playerNum, list, cw, ch)
     win:setHeight(h)
     win:setX(sx + math.floor((sw - w) / 2))
     win:setY(sy + math.floor((sh - h) / 2))
-    local body = ISPanel:new(0, top, w, y) -- 先加：畫在勾選框底下
+    scroll:setY(top)
+    scroll:setHeight(h - top - GAP - btnH - PAD)
+    win:addChild(scroll)
+    local body = ISPanel:new(0, 0, scroll:contentWidth(), y) -- 先加：畫在勾選框底下；不蓋到捲軸槽（滑鼠先問子元件）
     body:initialise()
     body.background = false
     body.render = function(el)
@@ -706,11 +711,8 @@ function Panel.new(UI, playerNum, list, cw, ch)
             end
         end
     end
-    win:addChild(body)
-    for _, box in ipairs(boxes) do
-        box:setY(top + box:getY())
-        win:addChild(box)
-    end
+    scroll:addChild(body)
+    for _, box in ipairs(boxes) do scroll:addChild(box) end
     local by = h - PAD - btnH
     self.goBtn = UI.Button.new({ x = w - PAD - goW, y = by, width = goW, height = btnH, title = goTitle, style = "danger",
         theme = theme, font = font, target = self, onClick = function(p) p:go() end })
@@ -733,7 +735,7 @@ function Area.confirm(playerNum, list, cw, ch)
         return false
     end
     local W = B.Window
-    local UI = W and W.ui({ "window", "controls", "textWrap" })
+    local UI = W and W.ui({ "window", "controls", "textWrap", "scrollPanel" })
     if UI == nil then
         Messages.toast(player, getText("IGUI_MBLD_NeedFramework"), getText("IGUI_MBLD_Title"))
         return false

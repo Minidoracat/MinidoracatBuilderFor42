@@ -215,24 +215,29 @@ end
 
 -- 子選單一列：能蓋的「種類：名稱」；同一件東西有能蓋的那一項時（開著的門、多格的其他格…）照樣能選，寫那一項的種類；
 -- 建造配方的圖寫「配方：配方名」；其他不能蓋的變紅、標籤後面加「（不能蓋）」、停上去寫原因（紅字是原版「不能選」的顏色，
--- ISContextMenu.lua:441-443）
+-- ISContextMenu.lua:441-443）。名稱用易讀名（Names.of；沒有原版譯名時拼成的名稱已經以種類開頭，就不再加種類），
+-- 完整圖塊名放在提示裡
 local function addPick(sub, playerNum, name)
     local r = Recipes.forSprite(playerNum, name)
     if r then
-        sub:addOption(getText("IGUI_MBLD_Menu_Named", getText("IGUI_MBLD_Recipe_Badge"), r.name), playerNum, Menu.pickTile, name)
+        local opt = sub:addOption(getText("IGUI_MBLD_Menu_Named", getText("IGUI_MBLD_Recipe_Badge"), r.name), playerNum,
+            Menu.pickTile, name)
+        tip(opt, name)
         return
     end
     local code, arg, alt = why(name)
     local e = not code and Entry.resolve(name) or (alt and Entry.resolve(alt))
-    local label = e and getText("IGUI_MBLD_Menu_Named", Names.kind(e.kind), name) or name
+    -- 挖掘借用的原版圖與封頂照原名：Names.of 會叫成挖掘項目的名稱，看起來像能挖
+    local raw = not e and (MinidoracatBuilder.Rules.DIG[name] or name == Entry.SEAL)
+    local label = raw and name or Names.of(name, e and e.kind)
+    if e then
+        local k = Names.kind(e.kind)
+        if label:sub(1, #k) ~= k then label = getText("IGUI_MBLD_Menu_Named", k, label) end
+    end
     local bad = code and not alt
     local opt = sub:addOption(bad and getText("IGUI_MBLD_Menu_NoBuild", label) or label, playerNum, Menu.pickTile, name)
-    if bad then
-        opt.notAvailable = true
-        local tip = ISWorldObjectContextMenu.addToolTip()
-        tip.description = MinidoracatBuilder.Window.whyText(code, arg, name)
-        opt.toolTip = tip
-    end
+    tip(opt, bad and MinidoracatBuilder.Window.whyText(code, arg, name) .. " <LINE> " .. name or name)
+    if bad then opt.notAvailable = true end
 end
 
 -- 選單接下來兩個 tick 再置頂一次（開著才做）。吸管放開時視窗同一幀回來（框架 setVisible → Focus.onFocus 置頂），
@@ -291,8 +296,10 @@ end
 -- 由遠到近、入口最後；帶 whole：照這個順序整座填不會切斷，Basement.fillPre 不逐格查連通），開始前有一格不能填就說第一個
 -- 原因、整座不送；都能填就排成手拖的一組（Queue.push 照 MaxCellsPerDrag 分批，伺服器逐格照現況全部重驗，施工中被拒就停在
 -- 那一格，已填的不回復）。at＝Menu.fillTarget 開選單時記下的整塊：選單開著時塊可能被併、被切、被填（tilesAt 給的是活的表，
--- 原地改），點下時重查，格子不同就請他重開選單，不帶過時的 whole（whole 會略過切斷的預檢）
-function Menu.fillAll(player, at)
+-- 原地改），點下時重查，格子不同就請他重開選單，不帶過時的 whole（whole 會略過切斷的預檢）。
+-- 填好的格子不能復原：檢查都過了先跳確認框寫出格數（沒帶 confirmed），按了確認再從頭跑一次（晚綁定，框開著時塊可能又變）
+function Menu.fillAll(player, at, ...)
+    local confirmed = ...
     local B, anchors = MinidoracatBuilder, {}
     local now = Menu.fillTarget(at.x, at.y, at.z)
     local same = now and now.n == at.n
@@ -305,7 +312,17 @@ function Menu.fillAll(player, at)
     for _, r in ipairs(B.Cursor.preview(player, Entry.DIG_FILL, 0, anchors, B.Materials.summary(player), nil, {})) do
         if r.code then return Messages.toast(player, Messages.refusal(r.code, r.extra)) end
     end
-    B.Queue.push(player, Entry.DIG_FILL, anchors)
+    if confirmed then return B.Queue.push(player, Entry.DIG_FILL, anchors) end
+    local UI = MinidoracatUI and MinidoracatUI.v1
+    if not (UI and UI.Dialog and UI.CAPABILITIES and UI.CAPABILITIES.dialog) then
+        return Messages.toast(player, getText("IGUI_MBLD_NeedFramework"), getText("IGUI_MBLD_Title"))
+    end
+    UI.Dialog.show({ title = getText("IGUI_MBLD_Menu_FillAll_Ask"),
+        text = getText("IGUI_MBLD_Menu_FillAll_AskText", tostring(now.n)), confirmText = getText("IGUI_MBLD_Menu_FillAll_Go"),
+        cancelText = getText("UI_Cancel"), danger = true, opaque = true, theme = UI.Theme.create({ variant = "dark" }),
+        onResult = function(ok)
+            if ok then MinidoracatBuilder.Menu.fillAll(player, at, true) end
+        end })
 end
 
 -- (x, y, z) 所在那一整塊：{ x, y, z, n＝格數, keys＝{ [格鍵] = true }（開選單當時的複本）, tiles＝活的表 }，不在地下室回 nil

@@ -381,23 +381,25 @@ function Panel.new(UI, pn)
     self.tabs:setY(top)
     win:addChild(self.tabs)
     -- 按鈕列（最下面）
-    local function button(key, style, fn)
-        local b = UI.Button.new({ x = 0, y = 0, title = getText(key), style = style, theme = theme, target = self, onClick = fn })
+    local function button(key, style, fn, ...)
+        local width = ...
+        local b = UI.Button.new({ x = 0, y = 0, width = width, title = getText(key), style = style, theme = theme, target = self,
+            onClick = fn })
         win:addChild(b)
         return b
     end
-    self.goBtn = button("IGUI_MBLD_Plan_Go", "primary", function(t) t:act("go") end)
+    -- 「照圖蓋」「暫停」「繼續」共用一顆：寬度照最長的那個明示（沒明示時框架 setTitle 會照新字重算寬，蓋到旁邊的鈕）
+    local goW = 0
+    for _, k in ipairs({ "IGUI_MBLD_Plan_Go", "IGUI_MBLD_Plan_Pause", "IGUI_MBLD_Plan_Resume" }) do
+        goW = math.max(goW, getTextManager():MeasureStringX(font, getText(k)) + 24)
+    end
+    self.goBtn = button("IGUI_MBLD_Plan_Go", "primary", function(t) t:act("go") end, goW)
     local moveBtn = button("IGUI_MBLD_Plan_Move", nil, function(t) t:act("move") end)
     local editBtn = button("IGUI_MBLD_Plan_Edit", nil, function(t) t:act("edit") end)
     self.saveBtn = button("IGUI_MBLD_Plan_Save", nil, function(t) t:act("save") end)
     local btns = { self.goBtn, moveBtn, editBtn, self.saveBtn,
         button("IGUI_MBLD_Lib_Title", nil, function(t) t:act("library") end),
-        button("IGUI_MBLD_Plan_Clear", "danger", function(t) t:act("clear") end) }
-    -- 「暫停」「繼續」比「照圖蓋」長時按鈕寬度照最長的那個，換字不擠
-    for _, k in ipairs({ "IGUI_MBLD_Plan_Pause", "IGUI_MBLD_Plan_Resume" }) do
-        local bw = getTextManager():MeasureStringX(font, getText(k)) + 24
-        if bw > self.goBtn.width then self.goBtn:setWidth(bw) end
-    end
+        button("IGUI_MBLD_Plan_Clear", nil, function(t) t:act("clear") end) }
     local by = h - PAD - L.flowHeight(btns, innerW)
     L.flow(btns, PAD, by, innerW)
     -- 狀態（三行）
@@ -536,6 +538,8 @@ local function drawTable(el)
     end
 end
 
+local function tipLabel(el) return el.tooltip end
+
 function Panel:buildMat(mat, groups, boxes)
     local UI, theme, box = self.UI, self.theme, self.matBox
     box:clearChildren()
@@ -558,14 +562,15 @@ function Panel:buildMat(mat, groups, boxes)
     add(tbl)
     self.matTail = L.textPanel(box, 0, 0, cw, theme, self.font)
     add(self.matTail)
-    self.groupRows = {}
+    self.groupRows, self.groupBtns = {}, {}
     for i, g in ipairs(groups) do
         local t = L.textPanel(box, 0, 0, cw, theme, self.font)
         local code = g.code
         local b = UI.Button.new({ x = 0, y = 0, title = getText("IGUI_MBLD_Plan_Where"), theme = theme, target = self,
             onClick = function(t2) t2:flashGroup(code) end })
         box:addChild(b)
-        self.groupRows[i] = t
+        b.focusLabel = tipLabel -- 有標題的鈕焦點說明不讀提示（框架 Focus 的 captionOf），手把焦點也要看得出是哪一組
+        self.groupRows[i], self.groupBtns[i] = t, b
         add(t)
         add(b)
     end
@@ -587,6 +592,7 @@ function Panel:fillMat(mat, groups, boxes)
     local head = {}
     if mat.cheat then head[#head + 1] = { getText("IGUI_MBLD_Plan_Cheat"), "textMuted" } end
     if #mat.rows == 0 and #mat.recipes == 0 then head[#head + 1] = { getText("IGUI_MBLD_Plan_NoMaterials"), "textMuted" } end
+    if #mat.rows > 0 then head[#head + 1] = { getText("IGUI_MBLD_Plan_MatScope"), "textMuted" } end
     L.setLines(self.matHead, head)
     local rows = {}
     if #mat.rows > 0 then
@@ -597,8 +603,9 @@ function Panel:fillMat(mat, groups, boxes)
         rows[#rows + 1] = { r[1], r[2], r[3], r[4] > 0 and r[4] or "-", tok = r[4] > 0 and "warning" or "text" }
     end
     for _, t in ipairs(mat.tools) do
-        rows[#rows + 1] = { getText("IGUI_MBLD_Plan_Tool", t[1]), nil, nil, t[2] and "-" or getText("IGUI_MBLD_Plan_ToolMissing"),
-            tok = t[2] and "text" or "warning" }
+        rows[#rows + 1] = { getText("IGUI_MBLD_Plan_Tool", t[1]), nil,
+            getText(t[2] and "IGUI_MBLD_Plan_ToolHave" or "IGUI_MBLD_Plan_ToolMissing"), nil,
+            tok = t[2] and "text" or "warning" } -- 有／沒有寫在「有」那欄（寫在「缺」欄會讀反）
     end
     for _, rc in ipairs(mat.recipes) do
         rows[#rows + 1] = { getText("IGUI_MBLD_Plan_Recipe", L.itemName(rc.id), tostring(rc.n)), tok = "textMuted" }
@@ -615,9 +622,10 @@ function Panel:fillMat(mat, groups, boxes)
     self.groups = groups
     for i, g in ipairs(groups) do
         if self.groupRows[i] then
-            -- 在等旁邊先蓋好的不是出錯：不用警告色
-            L.setLines(self.groupRows[i], { { getText("IGUI_MBLD_Plan_Group", tostring(g.n), g.text),
-                g.code == "WAIT" and "textMuted" or "warning" } })
+            -- 在等旁邊先蓋好的不是出錯：不用警告色。「在哪」鈕每組同名：提示（滑鼠停留、手把焦點都會顯示）寫是哪一組
+            local s = getText("IGUI_MBLD_Plan_Group", tostring(g.n), g.text)
+            L.setLines(self.groupRows[i], { { s, g.code == "WAIT" and "textMuted" or "warning" } })
+            self.groupBtns[i]:setTooltip(s)
         end
     end
     L.setLines(self.boxHead, { { #boxes > 0 and getText("IGUI_MBLD_Plan_Boxes", tostring(#boxes)) or getText("IGUI_MBLD_Plan_NoBoxes"),
@@ -682,7 +690,7 @@ function Panel:act(what)
     elseif what == "clear" and PM.clear then
         local plan = planOf()
         L.confirm(pn, { title = getText("IGUI_MBLD_Plan_ClearTitle", plan and plan.name or ""), text = getText("IGUI_MBLD_Plan_ClearText"),
-            ok = getText("IGUI_MBLD_Plan_Clear"), danger = true,
+            ok = getText("IGUI_MBLD_Plan_Clear"),
             onYes = function()
                 -- 確認框不擋畫面：框上寫的是原本那張，地上換了別張就不做；按確認的那一刻才看有沒有沒存的改動
                 -- （L.saveFirst）。存不了時地上那張照留，面板也留著

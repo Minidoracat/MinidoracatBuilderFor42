@@ -20232,8 +20232,32 @@ end)()
     local f = assert(io.open(MEDIA .. "/client/MinidoracatBuilder/Admin.lua", "rb"))
     local src = f:read("*a")
     f:close()
-    check(opened == true and kept == true and src:find("onClick = function(t) t:reload() end", 1, true) ~= nil,
-        "管理面板關掉再開：重讀時保留沒套用的草稿；「還原」鈕照舊丟掉草稿")
+    check(opened == true and kept == true and src:find("onClick = function(t) t:askRevert() end", 1, true) ~= nil,
+        "管理面板關掉再開：重讀時保留沒套用的草稿；「還原」鈕走 askRevert")
+    do -- 介面改版 1212：還原有草稿先問，確認才丟掉；沒有草稿直接重讀
+        local shown, reloads = nil, 0
+        local p = setmetatable({ n = 3, theme = {}, UI = { Dialog = { show = function(o) shown = o end } },
+            reload = function() reloads = reloads + 1 end }, Admin.Panel)
+        local realWin3, realGT = Admin.win, getText
+        getText = function(k, ...) local a = { ... } return #a > 0 and k .. "(" .. table.concat(a, ",") .. ")" or k end
+        Admin.win = p
+        p:askRevert()
+        local asked = shown and shown.danger == true and reloads == 0
+            and shown.text == "IGUI_MBLD_Admin_RevertText(3)"
+        shown.onResult(false)
+        local cancelKept = reloads == 0
+        shown.onResult(true)
+        check(asked and cancelKept and reloads == 1, "還原 1212：有 3 項草稿先開確認框（danger、寫項數），取消不動、確認才重讀")
+        shown = nil
+        p:askRevert()
+        Admin.win = {}
+        shown.onResult(true)
+        check(reloads == 1, "還原 1212：框開著時面板被換掉，確認也不重讀")
+        shown, p.n = nil, 0
+        p:askRevert()
+        check(shown == nil and reloads == 2, "還原 1212：沒有草稿直接重讀、不開框")
+        Admin.win, getText = realWin3, realGT
+    end
 
     -- C2：Admin.open 沒權限不叫 Catalog.need，有權限叫 1 次
     do
@@ -21454,6 +21478,11 @@ end)()
         function o.setVisible(self, v) self.visible = v end
         function o.setY(self, y) self.y = y end
         function o.getY(self) return self.y or 0 end
+        function o.setX(self, x) self.x = x end
+        function o.getX(self) return self.x or 0 end
+        function o.setWidth(self, w) self.width = w end
+        function o.setTitle(self, t) self.title = t end
+        function o.resize(self, w, h) self.width, self.height = w, h end
         function o.setHeight(self, h) self.height = h end
         function o.initialise() end
         function o.addToUIManager(self) self.added = true end
@@ -21467,9 +21496,10 @@ end)()
     ISPanel.setVisible = function(self, v) self.visible = v end
     ISPanel.addToUIManager = function(self) self.added = true end
     MinidoracatUI = { v1 = { API_MAJOR = 1, API_REVISION = 30,
-        CAPABILITIES = { window = true, tileGrid = true, textWrap = true },
+        CAPABILITIES = { window = true, tileGrid = true, textWrap = true, controls = true },
         Theme = { create = function() return { colors = { text = { r = 1, g = 1, b = 1 }, textMuted = { r = 1, g = 1, b = 1 } } } end },
         Text = { fit = function(s) return s end },
+        Button = { new = function(o) return el({ x = o.x, width = o.width, title = o.title }) end },
         Window = { new = function(opts)
             made = made + 1
             local w = el({ width = opts.width, height = opts.height })
@@ -21486,7 +21516,7 @@ end)()
             return g
         end } } }
     UIFont = UIFont or { Small = 0, Medium = 1 }
-    getTextManager = function() return { getFontHeight = function() return 16 end } end
+    getTextManager = function() return { getFontHeight = function() return 16 end, MeasureStringX = function(_, _, s) return #s * 7 end } end
     getPlayerScreenTop, getPlayerScreenLeft = function() return 0 end, function() return 0 end
     getPlayerScreenWidth, getPlayerScreenHeight = function() return 1920 end, function() return 1080 end
     W.setOf = function() return { list = { n = 1, "a_1" }, chip = "set" } end
@@ -23652,6 +23682,14 @@ end)()
     function E.setSelectedIndex(s, i) s.sel = i end
     function E.getSelected(s) return s.selected end
     function E.setSelected(s, id) s.selected = id end
+    function E.setStyle(s, v) s.style = v end
+    function E.setTooltip(s, t) s.tooltip = t end
+    -- 照引擎：prerender 一路叫到子元件，藏起來的子元件（和它底下的）不叫
+    function E.prerender(s)
+        for _, c in ipairs(s.children) do
+            if c.visible ~= false and c.prerender then c:prerender() end
+        end
+    end
     local function el(o)
         o.x, o.y, o.width, o.height = o.x or 0, o.y or 0, o.width or 60, o.height or 20
         o.children, o.visible, o.enabled = {}, true, true
@@ -23805,10 +23843,12 @@ end)()
         imp:setCode("junk")
         imp:check()
         check(imp.plan == nil and imp.err ~= nil and imp.storeBtn.enabled == false, "匯入框：壞的碼寫出原因、不能存")
+        check(imp.checkBtn.style == "primary" and imp.storeBtn.style ~= "primary", "匯入框 1212：沒結果時主鈕是「檢查」")
         imp:setCode(good)
         imp:check()
         check(imp.plan ~= nil and imp.err == nil and imp.storeBtn.enabled == true and #imp.box.children > 0,
             "反面：好的碼列出結果、可以存")
+        check(imp.storeBtn.style == "primary" and imp.checkBtn.style ~= "primary", "匯入框 1212：有結果時主鈕換成「存進藍圖庫」")
         L.closeImport()
         disk["MinidoracatBuilder/plans/bad.txt"] = nil
     end
@@ -23955,6 +23995,69 @@ end)()
         check(L.st.byFile["Delta.txt"] == nil and #L.v.list.items == 2 and L.usedAt("Delta.txt") == nil, "清單上刪除：確認後清單少一列")
     end
 
+    do -- 1212（oracle）：換頁的詳情頁把表頭藏起來；補檔頭由視窗的 prerender 驅動，詳情頁上照樣補（改名、複製後的新檔）
+        three()
+        local sw0, sh0 = getPlayerScreenWidth, getPlayerScreenHeight
+        getPlayerScreenWidth, getPlayerScreenHeight = function() return 420 end, function() return 600 end
+        L.close()
+        L.v = nil -- 照小畫面重建（不並排、換頁）
+        L.open(0)
+        local v = L.v
+        while L.pending() > 0 do v.win:prerender() end
+        v:select(v.list.items[1])
+        v:showPage("detail")
+        local listHidden = v.listEls[#v.listEls - 1].visible == false
+        L.touch(v.selected.file) -- 新檔名還沒有檔頭（reload／scan 後）
+        v:refreshDetail()
+        local grey = v.placeBtn.enabled == false
+        v.win:prerender()
+        check(v.page == "detail" and listHidden and grey and v.selected.head ~= nil and v.placeBtn.enabled == true,
+            "藍圖庫 1212：換頁的詳情頁（表頭藏著）照樣補檔頭，擺到地上變可按（" .. tostring(v.page) .. " "
+            .. tostring(listHidden) .. " " .. tostring(grey) .. " " .. tostring(v.placeBtn.enabled) .. "）")
+        getPlayerScreenWidth, getPlayerScreenHeight = sw0, sh0
+        L.close()
+        L.v = nil
+    end
+
+    do -- 1212 E2E：換頁版詳情頁的確認框用 B 關掉後（框架只設 activeRoot，F.root 不是藍圖庫）再按 B：回清單、焦點到表格；
+        -- 不是按鍵叫的回清單（詳情頁變成沒選）焦點不在這裡時不搶
+        three()
+        local sw0, sh0 = getPlayerScreenWidth, getPlayerScreenHeight
+        getPlayerScreenWidth, getPlayerScreenHeight = function() return 420 end, function() return 600 end
+        L.close()
+        L.v = nil
+        L.open(0)
+        local v = L.v
+        while L.pending() > 0 do v.win:prerender() end
+        local got
+        v.UI.Focus = { root = {}, invalidate = noop, focused = function() return nil end,
+            isKeyboardFocused = function() return false end,
+            focusControl = function(c) got = c return true end }
+        local res = {}
+        for i, root in ipairs({ {}, false }) do
+            v.UI.Focus.root = root or nil
+            v:select(v.list.items[1])
+            v:showPage("detail")
+            got = nil
+            local inDetail = v.page == "detail"
+            v.win.onEscape()
+            res[i] = inDetail and v.page == "list" and got == v.list
+        end
+        v:select(v.list.items[1])
+        v:showPage("detail")
+        got = nil
+        v.selected = nil
+        v:refreshDetail() -- 詳情頁沒選：不是按鍵叫的回清單
+        local noSteal = v.page == "list" and got == nil
+        v.UI.Focus = nil
+        check(res[1] and res[2], "藍圖庫 1212：換頁版詳情頁焦點不在藍圖庫（別的 root／nil）時按 Esc／B 回清單，焦點移到表格（"
+            .. tostring(res[1]) .. " " .. tostring(res[2]) .. "）")
+        check(noSteal, "反面：詳情頁變成沒選自己回清單時，焦點不在藍圖庫就不搶")
+        getPlayerScreenWidth, getPlayerScreenHeight = sw0, sh0
+        L.close()
+        L.v = nil
+    end
+
     do -- 1,000 個檔：打開時不讀檔頭，之後每幀最多 HEAD_MAX 個
         wipePlans()
         local text = PF.encode((sample("Many")))
@@ -23973,7 +24076,11 @@ end)()
             L.v:pump()
             frames = frames + 1
         end
-        check(heads == 1000 and frames == 40 and L.v.list.items[1].cells[3] == "10" and L.v.list.items[1].cells[4] == "7",
+        -- 1212：1280×720 字高 16 清單與詳情並排、只留部分欄（L.v.pick）；檔頭的值看 L.cells，清單照 pick 列片數
+        local it1 = L.v.list.items[1]
+        local full, shownPieces = L.cells(it1.e), nil
+        for k, c in ipairs(L.v.pick) do if c == 3 then shownPieces = it1.cells[k] end end
+        check(heads == 1000 and frames == 40 and full[3] == "10" and full[4] == "7" and shownPieces == "10",
             "補完 1,000 個檔頭（40 幀），列出片數與這裡不能蓋的片數")
         PF.head = real.head
         L.close()
@@ -24048,6 +24155,15 @@ end)()
         B.PlanMode.state = nil
         local v = P.v
         HARNESS_PLANPANEL = getmetatable(v) -- 檔尾 RevB 1130 段直接叫 Panel:refreshMap
+        -- 1212（oracle）：工具列的「有／沒有」寫在「有」那欄（第 3 欄），「缺」欄留空（寫在缺欄會讀反）
+        v:show("mat")
+        v:refresh()
+        v:fillMat({ rows = {}, recipes = {}, tools = { { "Hammer", true }, { "Saw", false } } }, {}, {})
+        local tr = v.matTable.rows
+        check(#tr == 2 and tr[1][3] == "IGUI_MBLD_Plan_ToolHave" and tr[1][4] == nil and tr[2][3] == "IGUI_MBLD_Plan_ToolMissing"
+            and tr[2][4] == nil and tr[2].tok == "warning",
+            "計畫面板 1212：工具列有就在「有」欄寫有、沒有寫沒有，「缺」欄空（" .. tostring(tr[1] and tr[1][3]) .. "／"
+            .. tostring(tr[2] and tr[2][3]) .. "／" .. tostring(tr[2] and tr[2][4]) .. "）")
         v:show("map")
         v:refreshMap()
         local cv = v.canvas
@@ -28176,6 +28292,7 @@ end)()
         function E.contentTop() return 24 end
         function E.setOptions(s, o) s.options = o end
         function E.setSelected(s, id) s.selected = id end
+        function E.setAlwaysOnTop(s, v) s.onTop = v end
         E.drawText = noop
         function E.close(s)
             s.visible = false
@@ -28193,7 +28310,12 @@ end)()
             Button = { new = function(o) return el({ title = o.title, onClick = o.onClick, active = o.active }) end },
             Dropdown = { new = function(o)
                 return el({ width = o.width, options = o.options, selected = o.selected, target = o.target, onChange = o.onChange })
-            end, close = noop } }
+            end, close = noop },
+            ScrollPanel = { new = function(o)
+                local b = el({ x = o.x, y = o.y, width = o.width, height = o.height })
+                b.contentWidth = function(s) return s.width - 12 end
+                return b
+            end } }
         B.Window.ui = function() return UI end
         ISPanel = { new = function(_, x, y, w, h) return el({ x = x, y = y, width = w, height = h }) end }
         local function shown()
@@ -28351,6 +28473,30 @@ end)()
         check(hipOk and gabOk, "屋頂（RoofPanel）面板開著 A 套、詳情對 B 套按形狀：預覽、放開照常，形狀與方向夾回 A 做得出的（雙斜 EW 按四坡："
             .. hipWhy .. "；四坡按雙斜：" .. gabWhy .. "）")
 
+        do -- 介面改版 1212：說明段落只排適用的。平頂不排天花板那句（halfY nil、內容變矮）；山牆認不出才有 badY
+            RP.open(0, "roofs_01_3")
+            local rp = RP.panel
+            for _, s in ipairs(rp.shapeBtns) do if s.id == "hip" then s.btn.onClick() end end
+            rp:draw()
+            local hipH, hipHalf, hipBad = rp.contentH, rp.halfY, rp.badY
+            for _, s in ipairs(rp.shapeBtns) do if s.id == "flat" then s.btn.onClick() end end
+            rp:draw()
+            local flatH, flatHalf, flatInner = rp.contentH, rp.halfY, rp.inner.height
+            rp.gableDD.onChange(rp.gableDD.target, "walls_exterior_roofs_30_01")
+            rp:draw()
+            check(hipHalf ~= nil and hipBad == nil and flatHalf == nil and flatH < hipH and flatInner == flatH
+                and rp.gableBad == true and rp.badY ~= nil and rp.contentH > flatH,
+                "屋頂（RoofPanel）1212：平頂不排天花板那句（內容高 " .. tostring(hipH) .. " → " .. tostring(flatH)
+                .. "）；山牆認不出才排那句（badY）")
+            -- fit 之後結果鈕在「拖出範圍」上面
+            rp:setStatus("IGUI_MBLD_Roof_Walled", true, { "A", noop }, { "B", noop })
+            local b1, b2, dr = rp.statusBtns[1], rp.statusBtns[2], rp.drag
+            check(b1 and b2 and b1.y + b1.height <= b2.y and b2.y + b2.height <= dr.y and dr.y + dr.height <= rp.win.height
+                and rp.box.y + rp.box.height <= rp.statusY,
+                "屋頂（RoofPanel）1212：結果鈕排在中段下面、「拖出範圍」上面，拖出範圍在最底、不超出視窗")
+            rp.win:close()
+        end
+
         -- RB8：手把玩家
         JoypadState = { players = { true } }
         toasts = {}
@@ -28361,6 +28507,26 @@ end)()
         check(o == nil and toasts[#toasts] == "IGUI_MBLD_Roof_Drag_Pad" and dragBtn and dragBtn.enabled == false
             and dragBtn.tooltip == "IGUI_MBLD_Roof_Drag_Pad", "屋頂（RoofPanel）✗ 手把：拖出範圍鈕停用並附說明；RP.drag 回 nil、跳通知")
         RP.panel.win:close()
+        do -- 介面改版 1212：960×540 字級 5（字高 38）手把、結果兩顆鈕：決定區都在畫面內，中段縮但至少一個字高（可捲）
+            local tm0, sw0, sh0 = getTextManager, getPlayerScreenWidth, getPlayerScreenHeight
+            getTextManager = function()
+                return { getFontHeight = function() return 38 end, MeasureStringX = function(_, _, s) return #s * 16 end }
+            end
+            getPlayerScreenWidth, getPlayerScreenHeight = function() return 960 end, function() return 540 end
+            RP.open(0, "roofs_01_3")
+            local rp = RP.panel
+            rp:setStatus("IGUI_MBLD_Roof_Walled", true, { "A", noop }, { "B", noop })
+            local wy, inside = rp.win.y, true
+            for _, b in ipairs({ rp.statusBtns[1], rp.statusBtns[2], rp.drag }) do
+                inside = inside and b ~= nil and wy + b.y >= 0 and wy + b.y + b.height <= 540
+            end
+            check(#rp.statusBtns == 2 and inside and rp.padLines ~= nil and rp.box.height >= 38
+                and rp.box.height <= rp.contentH and wy + rp.win.height <= 540,
+                "屋頂（RoofPanel）1212：960×540 字級 5 手把加兩顆結果鈕，「拖出範圍」與結果鈕都在畫面內、中段高 "
+                .. tostring(rp.box.height) .. " ≥ 一個字高（內容 " .. tostring(rp.contentH) .. "）")
+            rp.win:close()
+            getTextManager, getPlayerScreenWidth, getPlayerScreenHeight = tm0, sw0, sh0
+        end
 
         getSpecificPlayer, JoypadState, UIFont, getTextManager, ISPanel = realG.spec, realG.joy, realG.font, realG.tm,
             realG.panel
@@ -30148,6 +30314,10 @@ end)()
     function E.getItems(s) return s.items end
     function E.setSelectedIndex(s, i) s.sel = i end
     function E.getSelected(s) return s.selected end
+    function E.resize(s, w, h) s.width, s.height = w, h end
+    function E.setItemLabel(s, id, l) s.labels = s.labels or {}; s.labels[id] = l end
+    function E.setItemTooltip(s, id, l) s.tips = s.tips or {}; s.tips[id] = l end
+    function E.setStyle(s, v) s.style = v end
     local baseJoy, baseDown, baseUp = {}, 0, 0
     function E.onMouseDown() baseDown = baseDown + 1 return true end
     function E.onMouseUp() baseUp = baseUp + 1 return true end
@@ -30164,10 +30334,14 @@ end)()
         Theme = { create = function() return { colors = { text = col, textMuted = col, warning = col, success = col } } end },
         Text = { fit = function(s) return s end, wrap = function(s) return { s } end },
         Focus = { takeJoypad = function() focus.took = focus.took + 1 end,
-            releaseJoypad = function() focus.released = focus.released + 1 end, clear = noop, invalidate = noop },
+            releaseJoypad = function() focus.released = focus.released + 1 end, clear = noop, invalidate = noop,
+            focusControl = function(c) focus.ctl = c return true end, holdsJoypad = function() return focus.holds end },
+        Tabs = { new = function(o) local t = el({ x = o.x, height = 28, items = o.items, onSelect = o.onSelect, selected = o.selected })
+            t.isTabs = true return t end },
         Window = { new = function(o) return el({ x = o.x, y = o.y, width = o.width, height = o.height, title = o.title }) end },
-        TileGrid = { new = function(o) return el({ x = o.x, y = o.y, width = o.width, height = o.height, items = {} }) end },
-        Button = { new = function(o) return el({ title = o.title, target = o.target, onClick = o.onClick }) end },
+        TileGrid = { new = function(o) return el({ x = o.x, y = o.y, width = o.width, height = o.height, items = {}, drawTile = o.drawTile,
+            tipFn = o.tooltip, labelFn = o.focusLabel }) end },
+        Button = { new = function(o) return el({ x = o.x, y = o.y, width = o.width, height = o.height, title = o.title, target = o.target, onClick = o.onClick, style = o.style }) end },
         TextField = { new = function(o) -- 照框架 rev 28：setText 不叫兩個回呼、同步 onChange 的比對基準
             local f = el({ x = o.x, y = o.y, width = o.width, text = o.text or "", field = true, maxLength = o.maxLength,
                 onTextChange = o.onTextChange, onChange = o.onChange })
@@ -30191,7 +30365,9 @@ end)()
         local fakeCat = { state = "idle", need = function() catNeeds = catNeeds + 1 end }
         B.Catalog = fakeCat
         local cur, recent, set = "r_1", { n = 2, "r_1", "r_2" }, { list = { n = 1, "r_3" }, chip = "set" }
-        B.Recipes = { byId = { r_1 = { name = "One" }, r_2 = { name = "Two" }, r_3 = { name = "Three" } },
+        local byId = { r_1 = { name = "One" }, r_2 = { name = "Two" }, r_3 = { name = "Three" } }
+        for i = 4, 14 do byId["r_" .. i] = { name = "N" .. i } end
+        B.Recipes = { byId = byId,
             get = function() return {} end, icon = function() return nil end, cursor = function() return nil end }
         B.Recent.list = function() return recent end
         W.setOf = function() return set end
@@ -30285,6 +30461,102 @@ end)()
         recent, set = { n = 0 }, nil
         H.refresh()
         check(not g1.visible and not g2.visible and win.height == 24, "快選列：兩排都空只剩標題列")
+
+        do -- 介面改版 1212：寬跟項目數、夾回畫面、收起鈕、一排加頁籤、格名短名加圖號、手把預設焦點
+            local function many(k) local t = { n = k } for i = 1, k do t[i] = "r_" .. i end return t end
+            cur, recent, set = "r_1", { n = 1, "r_1" }, nil
+            H.refresh()
+            local cx = win.x + win.width / 2
+            check(win.width == 4 * 64 + 12 + 16 and g1.width == win.width - 16,
+                "快選列 1212：只有 1 項時寬 4 格（" .. win.width .. "）")
+            recent, set = many(3), { list = many(12), chip = "set", button = "IGUI_MBLD_Set" }
+            H.refresh()
+            check(win.width == 10 * 64 + 12 + 16 and math.abs(win.x + win.width / 2 - cx) <= 1 and g2.width == win.width - 16,
+                "快選列 1212：12 項時寬 10 格（上限），以原中心重定 x")
+            recent, set = many(6), { list = many(2), chip = "set", button = "IGUI_MBLD_Set" }
+            H.refresh()
+            check(win.width == 6 * 64 + 12 + 16, "快選列 1212：寬照兩組較多的那組（6 格）")
+            local btn = win.children[4]
+            check(btn and btn.style == "ghost" and btn.title == "IGUI_MBLD_Hotbar_Fold" and btn.x + btn.width <= win.width
+                and btn.y + btn.height <= 24, "快選列 1212：標題列右端有收起鈕（ghost），不超出標題列")
+            local realFit, fitW = UI.Text.fit, nil
+            UI.Text.fit = function(s, w) if s:find("Hotbar_Collapsed", 1, true) then fitW = w end return s end
+            focus.holds, focus.released = true, 0
+            btn.onClick()
+            check(H.collapsed() == true and btn.title == "IGUI_MBLD_Hotbar_Unfold" and focus.released == 1
+                and fitW and 8 + 16 + 6 + fitW <= btn.x - 4,
+                "快選列 1212：點收起鈕收合並交回手把；收合標題不蓋到收起鈕（截字寬 " .. tostring(fitW) .. "）")
+            focus.holds = false
+            btn.onClick()
+            UI.Text.fit = realFit
+            check(H.collapsed() == false and btn.title == "IGUI_MBLD_Hotbar_Fold", "快選列 1212：再點展開")
+            focus.ctl = nil
+            H.focus(0)
+            check(focus.ctl == g1, "快選列 1212：手把進來焦點落在第一排，不是收起鈕")
+            recent = { n = 0 }
+            H.refresh()
+            focus.ctl = nil
+            H.focus(0)
+            check(focus.ctl == g2, "快選列 1212：沒有最近用的，焦點落在第二排")
+            -- 格名：沒有原版譯名的短名（兩行）改「種類 編號」；提示與焦點說明是全名
+            local realNames, realResolve = B.Names, B.Entry.resolve
+            B.Names = { short = function(n) return n == "wx_64" and "Walls X\n#64" or "Chair" end, kind = function(k) return "K:" .. k end,
+                of = function(n) return "Full " .. n end }
+            B.Entry.resolve = function(n) return { kind = "wall", name = n } end
+            local realRules, realTex = B.Rules, getTexture
+            B.Rules, getTexture = { DIG = {}, treeSize = function() return nil end }, function() return nil end
+            local drawn
+            local canvas = { drawTextCentre = function(_, s) drawn = s end, drawTextureScaledAspect = noop }
+            g2.drawTile(nil, canvas, "wx_64", 0, 0, 60, 70)
+            local a = drawn
+            g2.drawTile(nil, canvas, "chair_3", 0, 0, 60, 70)
+            check(a == "K:wall 64" and drawn == "Chair" and g2.tipFn(nil, "wx_64") == "Full wx_64" and g2.labelFn(nil, "wx_64") == "Full wx_64",
+                "快選列 1212：格名短名加圖號（" .. tostring(a) .. "）；有譯名照短名；提示、焦點說明是全名")
+            -- 同名格加圖號（使用者審核頁選的）：兩排裡短名相同、項目不同的接 sprite 編號；只有一個不接；
+            -- 「種類 編號」本來帶號的不重複接；同一個項目同時在兩排不算同名；每次 refresh 重算
+            B.Names.short = function(n)
+                if n:find("^door_") then return "Door" end
+                if n == "chair_5" then return "Chair" end
+                if n == "lamp_9" then return "Lamp" end
+                return "W\n#" .. n:match("(%d+)$") -- wx_3、wy_3：沒有譯名，格名是「種類 3」
+            end
+            recent, set = { n = 4, "door_a_0", "chair_5", "lamp_9", "wx_3" }, { list = { n = 3, "door_a_1", "lamp_9", "wy_3" }, chip = "set" }
+            H.refresh()
+            local function label(n) drawn = nil; g2.drawTile(nil, canvas, n, 0, 0, 60, 70) return drawn end
+            local d0, d1, ch, lp, w3 = label("door_a_0"), label("door_a_1"), label("chair_5"), label("lamp_9"), label("wx_3")
+            check(d0 == "Door 0" and d1 == "Door 1", "快選列 1212：兩排裡同譯名的不同項目接圖號（" .. tostring(d0) .. "／" .. tostring(d1) .. "）")
+            check(ch == "Chair", "快選列 1212：✗ 只有一個的譯名不接圖號（" .. tostring(ch) .. "）")
+            check(w3 == "K:wall 3", "快選列 1212：✗ 「種類 編號」同名時不重複接號（" .. tostring(w3) .. "）")
+            check(lp == "Lamp", "快選列 1212：✗ 同一個項目同時在兩排不算同名（" .. tostring(lp) .. "）")
+            set = nil
+            H.refresh()
+            check(label("door_a_0") == "Door", "快選列 1212：組合變了重算，另一個同名的不在了就不接號（" .. tostring(drawn) .. "）")
+            B.Names, B.Entry.resolve, B.Rules, getTexture = realNames, realResolve, realRules, realTex
+            -- 小畫面：字級 5（格寬 152）、960×540
+            local realTM, realSW, realSH = getTextManager, getPlayerScreenWidth, getPlayerScreenHeight
+            getTextManager = function() return { getFontHeight = function() return 38 end, MeasureStringX = function(_, _, s) return #s * 7 end } end
+            getPlayerScreenWidth, getPlayerScreenHeight = function() return 960 end, function() return 540 end
+            recent, set = many(12), { list = many(14), chip = "set chip", button = "IGUI_MBLD_Set" }
+            reopen()
+            win = made[#made]
+            g1, g2 = win.children[2], win.children[3]
+            local tabs = win.children[5]
+            check(win.width == 6 * 152 + 12 + 16 and win.x >= 0 and win.x + win.width <= 960,
+                "快選列 1212：字級 5 在 960 寬不超出畫面（寬 " .. win.width .. "、x " .. win.x .. "）")
+            check(tabs and tabs.isTabs and tabs.visible and tabs.selected == "set" and tabs.labels.set == "IGUI_MBLD_Set"
+                and not g1.visible and g2.visible and win.height <= 540 * 0.5 + 1,
+                "快選列 1212：兩排放不下改一排＋頁籤，預設整套（高 " .. win.height .. "）")
+            tabs.onSelect(nil, "recent")
+            check(g1.visible and not g2.visible and g1.y == g2.y, "快選列 1212：切到最近使用換成第一排、同一個位置")
+            set = nil
+            H.refresh()
+            check(not tabs.visible and g1.visible and not g2.visible, "✗ 只有一組有東西不排頁籤")
+            getTextManager, getPlayerScreenWidth, getPlayerScreenHeight = realTM, realSW, realSH
+            recent, set = { n = 0 }, nil
+            reopen()
+            win = made[#made]
+            g1, g2 = win.children[2], win.children[3]
+        end
         -- C2 快選列 pump：展開叫 need、收合不叫、目錄狀態變了重排第二排、狀態項目沒變不重排
         cur, recent, set = "r_1", { n = 1, "r_1" }, nil
         fakeCat.state = "idle"
@@ -31021,7 +31293,7 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         getTexture = realTexD
         RoofM.family, RoofM.shapes, RoofM.layout = keepRoof.family, keepRoof.shapes, keepRoof.layout
         local wall = pick("walls_interior_house_01_1")
-        local setBack = v.setBtn.visible == true
+        local setBack = v.setBtn.visible == false and v.roofBtn.visible == false -- 1212：這裡湊不到整套，整套鈕不排
         local buildBack = v.buildBtn.style == "primary" and v.roofBtn.style == "normal" and v.buildBtn.title == "IGUI_MBLD_Build"
             and v.buildBtn.width == bwWide
         check(okAll and not noPanel and noPanelHidden and not notAvail and whyShown and asked == "roofs_01_3",
@@ -31033,7 +31305,7 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         check(okAll and iso and noRow, "屋頂詳情：預覽框畫示範房（iso）、✗ 沒有形狀鈕（形狀只在屋頂助手面板選）、認得出不寫原因")
         check(okAll and roofMain and buildBack,
             "屋頂詳情（1130 roofui）：認得出整套時屋頂助手是主鈕、建造退成一般鈕寫「建造（逐片）」，寬度不變；換到牆建造回主鈕、標題回「建造」")
-        check(okAll and not wall and setBack, "✗ 換到不是屋頂的項目：屋頂助手鈕收起、整套鈕回來")
+        check(okAll and not wall and setBack, "✗ 換到不是屋頂的項目：屋頂助手鈕收起；湊不到整套時整套鈕也不排（1212）")
         -- 貼圖遮罩還沒載好（available 回 false, true）：不記住，下一次重組詳情（約每秒）再判；載好了鈕就出現，不用換選擇
         local lateCalls, loaded = 0, false
         B.RoofPanel = stubRP({ available = function()
@@ -31153,6 +31425,52 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         W.turnHint = realTurn
         check(okAll and has(slideT, "IGUI_MBLD_Detail_SlidingDoorFrame") and doorT ~= ""
             and not doorT:find("SlidingDoorFrame", 1, true), "詳情：滑門寫出也能裝在牆頂橫條底下；一般的門不寫")
+        -- 1212 E2E：名稱下面「還缺 N 樣」＝缺的材料種數＋缺的工具數；都夠時不寫（Window 的 EMPTY 是 { n = 0 }，
+        -- pairs 它會多算一樣）
+        do
+            local M, C = B.Materials, B.Check
+            local realShort, realSkill, realS, realGT2 = M.short, C.skill, v.S, getText
+            local short = { nil, nil }
+            M.short = function() return short[1], short[2] end
+            C.skill = function() return nil end
+            getText = function(k, ...)
+                local a = { ... }
+                return #a > 0 and k .. "|" .. table.concat(a, ",") or k
+            end
+            -- 假框架的顏色全是同一張表：這段給警告色一張自己的，才分得出哪些字是警告色
+            local warnCol = { r = 1, g = 0, b = 0 }
+            rawset(v.colors, "warning", warnCol)
+            local function shortOps()
+                v.S = { cheat = false, items = {}, uses = {}, parts = {}, useParts = {} }
+                local ok0 = okAll
+                okAll = true
+                W.turnHint = function() return nil end
+                detail("walls_dt_01_0")
+                W.turnHint = realTurn
+                local ok1 = okAll
+                okAll = ok0 and ok1
+                if not ok1 then error("prepareDetail failed") end
+                local lines, warn = {}, 0
+                for i = 1, v.ops.n do
+                    local o = v.ops[i]
+                    if o.t == "text" and o.s:find("^IGUI_MBLD_Detail_Short") then lines[#lines + 1] = o.s end
+                    if o.t == "text" and o.c == warnCol then warn = warn + 1 end
+                end
+                return table.concat(lines, ";"), warn
+            end
+            local okS, noneL, noneW, twoL = pcall(function()
+                local a, b = shortOps()
+                short = { { ["Base.Plank"] = 2 }, { "Hammer" } }
+                local c = shortOps()
+                return a, b, c
+            end)
+            M.short, C.skill, v.S, getText = realShort, realSkill, realS, realGT2
+            rawset(v.colors, "warning", nil)
+            check(okS and noneL == "" and noneW == 0,
+                "詳情 1212：材料、工具、技能都夠：不寫「還缺 N 樣」、沒有警告色的字（" .. tostring(noneL) .. " " .. tostring(noneW) .. "）")
+            check(okS and twoL == "IGUI_MBLD_Detail_Short|2",
+                "詳情 1212：缺一樣材料＋缺一個工具：「還缺 2 樣」（" .. tostring(twoL) .. "）")
+        end
         -- 挖地下室三項的詳情：佔地照 Entry.cells 挖開的格子（入口往南 3×5、往東 5×3，格線只畫樓梯那一列和前方 3×2 的室，
         -- 地面的落腳處不算）；入口按旋轉鍵換成另一個方向的入口（配對面，Cursor:turn），所以寫兩個朝向和旋轉提示；
         -- 挖一格 1×1、一個朝向、不畫格線、不寫旋轉提示
@@ -31249,11 +31567,14 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
                 end
                 for _, size in ipairs({ { 1100, 700 }, { 700, 600 } }) do
                     place(size[1], size[2])
+                    -- 1212：其他種類（地板）的說明在材料、技能之後，大圖卡與灰字（佔地）之前
                     local fl = lines("floors_dt_01_0")
+                    local fn, fm, fs = at(fl, "IGUI_MBLD_Note_floor"), at(fl, "IGUI_MBLD_Detail_Materials"), nil
+                    for i, x in ipairs(fl) do if not fs and x:find("IGUI_MBLD_Detail_Size|", 1, true) == 1 then fs = i end end
                     layout[#layout + 1] = { mode = v.mode, s = digOk(S, "IGUI_MBLD_Note_digEntry", "IGUI_MBLD_Note_digCell"),
                         e = digOk(E, "IGUI_MBLD_Note_digEntry", "IGUI_MBLD_Note_digCell"),
                         c = digOk(C, "IGUI_MBLD_Note_digCell", "IGUI_MBLD_Note_digEntry"),
-                        floorLast = fl[#fl] == "IGUI_MBLD_Note_floor" }
+                        floorLast = fn ~= nil and fm ~= nil and fs ~= nil and fm < fn and fn < fs }
                 end
                 -- 回填不受 Basement Building 影響（DIG_BD 只擋挖）：裝了時寬版詳情只有挖的寫那句，回填不寫
                 B.Basement.bd = function() return true end
@@ -31291,7 +31612,7 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
             end
             check(okU3 and okAll and u3(1) and u3(2) and layout[1].mode ~= layout[2].mode,
                 "詳情（寬版、中版）：入口、挖一格各自的說明緊接在「挖開的地方不能填回」後面、材料前面，工具後寫鏟子會磨損；"
-                .. "其他種類（地板）的說明照舊在最後（" .. tostring(errU3) .. " "
+                .. "其他種類（地板）的說明在材料、技能之後、佔地之前（1212）（" .. tostring(errU3) .. " "
                 .. tostring(layout[1] and (layout[1].mode .. " " .. tostring(layout[1].s) .. " | " .. tostring(layout[1].c)))
                 .. " " .. tostring(layout[2] and (layout[2].mode .. " " .. tostring(layout[2].s))) .. "）")
             check(okU3 and narrow[2] and narrow[1].mode == "narrow" and not narrow[1].bd and narrow[2].bd and narrow[2].icon,
@@ -31393,7 +31714,9 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
                 local text = detail("dcb_shelf_01_0")
                 local bx = opOf("box")
                 o.start = b.visible == true and not b.active and opOf("tex") ~= nil and opOf("full") == nil
-                    and b.x + b.width == bx.w - 6 and b.y + b.height == bx.h - 6 and text:find("IGUI_MBLD_Detail_Capacity", 1, true) ~= nil
+                    -- 1212：大圖卡在技能之後（box 的 y 不是 0），切換鈕的底邊跟著 box 的 y 走
+                    and bx.y > 0 and b.x + b.width == bx.w - 6 and b.y + b.height == bx.y + bx.h - 6
+                    and text:find("IGUI_MBLD_Detail_Capacity", 1, true) ~= nil
                 W.toggleFull()
                 pick("dcb_shelf_01_0")
                 local f = opOf("full")
@@ -38295,12 +38618,12 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     B.Messages.toast = function(_, s) toasts[#toasts + 1] = tostring(s) end
     Q.push = function(_, _, anchors) pushedAll = #anchors return 1 end
     local at1 = Menu.fillTarget(X1, Y1 + 3, Z)
-    Menu.fillAll(nos, at1)
+    Menu.fillAll(nos, at1, true) -- 1212：第三參數 true＝已在確認框按了確認（確認框另測）
     local noTool, firstToast = pushedAll, toasts[1]
     local hasShovel = player({ id = 9608, x = X1 + 0.5, y = Y1 + 3.5, z = Z })
     local hs = hasShovel.inv:add(item("Base.Shovel", { DIG_GRAVE = true }))
     function hs:damageCheck() return false end
-    Menu.fillAll(hasShovel, at1)
+    Menu.fillAll(hasShovel, at1, true)
     Q.push, B.Messages.toast = keep[24], realToast
     check(noTool == -1 and firstToast ~= nil and firstToast:find("NO_TOOL", 1, true) ~= nil and pushedAll == 7,
         "右鍵回填整座：沒帶鏟子當場說 NO_TOOL、不排；帶著鏟子整座排 7 個錨點（" .. table.concat({ noTool,
@@ -38313,7 +38636,7 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         return realFP(pl, list, sprites, preview, ...)
     end
     Q.push = function() return 1 end
-    Menu.fillAll(hasShovel, at1)
+    Menu.fillAll(hasShovel, at1, true)
     local nW, sameW = #seenW, type(seenW[1]) == "table"
     for _, w in ipairs(seenW) do sameW = sameW and w == seenW[1] end
     seenW = {}
@@ -38341,12 +38664,12 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         Basement.add({ { XS, Y1 + 2 } })
         B.Messages.toast = function(_, s) staleToast = tostring(s) end
         Q.push = function() stalePush = true return 1 end
-        Menu.fillAll(hasShovel, atS)
+        Menu.fillAll(hasShovel, atS, true)
         local stalePushed = stalePush
         local atNow = Menu.fillTarget(XS, Y1, Z)
         B.Messages.toast = function(_, s) freshToast = tostring(s) end
         Q.push = function(_, _, anchors) freshSent = anchors return 1 end
-        Menu.fillAll(hasShovel, atNow)
+        Menu.fillAll(hasShovel, atNow, true)
         local all = { { XS, Y1 + 2 } }
         for _, c in ipairs(sCells) do all[#all + 1] = c end
         for _, c in ipairs(lCells) do all[#all + 1] = c end
@@ -38370,7 +38693,7 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         local atE2 = Menu.fillTarget(XE, Y1, Z)
         B.Messages.toast = function(_, s) swapToast = tostring(s) end
         Q.push = function() swapPush = true return 1 end
-        Menu.fillAll(hasShovel, atE)
+        Menu.fillAll(hasShovel, atE, true)
         Q.push, B.Messages.toast = keep[24], realToast
         Basement.remove(all)
         Basement.remove({ { XE, Y1 }, { XE, Y1 + 1 }, { XE + 1, Y1 } })
@@ -38382,6 +38705,32 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         check(atE and atE.n == 3 and atE2 and atE2.n == 3 and swapToast == "IGUI_MBLD_Menu_FillAll_Changed" and not swapPush,
             "右鍵回填整座：選單開著時格數不變但換了格，點下時也說請重開選單、不排（" .. table.concat({
             tostring(atE and atE.n), tostring(atE2 and atE2.n), tostring(swapToast), tostring(swapPush) }, " ") .. "）")
+    end
+    do -- 介面改版 1212：右鍵回填整座檢查都過先跳確認框（danger、寫格數），按確認才排；沒有框架的對話框說 NeedFramework、不排
+        local dialogs, pushedC, toastC = {}, -1, nil
+        local realUIc, realGT = MinidoracatUI, getText
+        getText = function(k, ...) local a = { ... } return #a > 0 and k .. "(" .. table.concat(a, ",") .. ")" or k end
+        MinidoracatUI = { v1 = { CAPABILITIES = { dialog = true }, Theme = { create = function() return {} end },
+            Dialog = { show = function(o) dialogs[#dialogs + 1] = o end } } }
+        Q.push = function(_, _, a) pushedC = #a return 1 end
+        B.Messages.toast = function(_, s) toastC = tostring(s) end
+        local atC = Menu.fillTarget(X1, Y1 + 3, Z)
+        Menu.fillAll(hasShovel, atC)
+        local d = dialogs[1]
+        local asked = #dialogs == 1 and d.danger == true and pushedC == -1
+        d.onResult(false)
+        local cancelKept = pushedC == -1
+        d.onResult(true)
+        -- 框寫的格數＝選單列「回填整座（N 格）」同數（開選單時整塊的格數 at.n），不是 fillOrder 後的錨點數
+        check(asked and cancelKept and pushedC > 1 and d.text == "IGUI_MBLD_Menu_FillAll_AskText(" .. atC.n .. ")"
+            and #dialogs == 1,
+            "右鍵回填整座 1212：先開確認框（danger、寫格數）、不排；取消不排；確認才整座排（" .. tostring(d and d.text)
+            .. " " .. pushedC .. "）")
+        pushedC, MinidoracatUI = -1, nil
+        Menu.fillAll(hasShovel, atC)
+        check(pushedC == -1 and toastC == "IGUI_MBLD_NeedFramework", "右鍵回填整座 1212：✗ 沒有框架的對話框：說需要框架、不排（"
+            .. tostring(toastC) .. "）")
+        MinidoracatUI, getText, Q.push, B.Messages.toast = realUIc, realGT, keep[24], realToast
     end
 
     -- 成本：右鍵回填整座 400 格（Basement.MAX）的預覽。門檻 20 ms＝桌面 Lua 量到 7 ms（帶 whole：不判切斷、整塊載入每塊掃一次）
@@ -38405,13 +38754,13 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     local t400 = math.huge
     for _ = 1, 3 do -- 取三次的最小值：單次會被系統排程或 GC 拖到剛好踩線（2026-11-28 同一份碼量到 20.000 ms）
         local t0 = os.clock()
-        Menu.fillAll(hasShovel, atB)
+        Menu.fillAll(hasShovel, atB, true)
         t400 = math.min(t400, os.clock() - t0)
     end
     -- 門檻看指令數（同回填預覽成本那項）；ms 只印
     local k400 = 0
     debug.sethook(function() k400 = k400 + 1 end, "", 1000)
-    Menu.fillAll(hasShovel, atB)
+    Menu.fillAll(hasShovel, atB, true)
     debug.sethook()
     Q.push = keep[24]
     -- 對照：同一座照 fillOrder 逐格預覽（planned 累加），帶 whole（不判切斷）與不帶（逐格查連通）每格的拒絕碼要一樣；不一樣就是
@@ -44108,10 +44457,18 @@ print("情境五十四：一區掃描（角落牆展開／整組去重／窗牆�
             end
             return b
         end },
+        ScrollPanel = { new = function(o)
+            local sp = { x = o.x, y = o.y, width = o.width, height = o.height, children = {}, scroll = true }
+            function sp:contentWidth() return self.width - 12 end
+            function sp:setY(v) self.y = v end
+            function sp:setHeight(v) self.height = v end
+            function sp:addChild(c) self.children[#self.children + 1] = c end
+            return sp
+        end },
         Window = { new = function(o)
             local w = { children = {} }
             function w:contentTop() return 24 end
-            function w:setHeight() end
+            function w:setHeight(v) self.height = v end
             function w:setX() end
             function w:setY() end
             function w:setVisible() end
@@ -44160,7 +44517,36 @@ print("情境五十四：一區掃描（角落牆展開／整組去重／窗牆�
         .. " mb=" .. tostring(p1.smashBox and p1.smashBox.enabled)
         .. " n=" .. tostring(sumBefore.n) .. " sc=" .. tostring(sumBefore.scrap)
         .. " fb=" .. tostring(furnBox ~= nil) .. " usc=" .. tostring(sumUnchecked.scrap) .. "）")
+    -- 介面改版 1212：說明（body）與勾選框都在捲動區裡；取消與拆除鈕是視窗的子元件、在捲動區下面、貼底
+    local function areaLayout(p)
+        local sp, inSp, btns = nil, {}, 0
+        for _, c in ipairs(p.win.children) do
+            if c.scroll then sp = c end
+            if c == p.goBtn then btns = btns + 1 end
+        end
+        if not sp then return false end
+        for _, c in ipairs(sp.children) do inSp[c] = true end
+        local allBoxes = #boxes > 0
+        for _, b in ipairs(boxes) do allBoxes = allBoxes and inSp[b] == true end
+        local body = sp.children[1]
+        return allBoxes and body and body.render ~= nil and btns == 1 and #p.win.children == 3
+            and sp.y + sp.height <= p.goBtn.y and p.goBtn.y + p.goBtn.height <= p.win.height, sp, body
+    end
+    check(areaLayout(p1), "一區拆除 1212：說明與勾選框在捲動區、取消與拆除鈕在捲動區下面、不超出視窗")
     p1.win:close()
+    do -- 小畫面：視窗高被畫面夾住，內容比捲動區高（要捲），鈕照樣在底
+        local realSH = getPlayerScreenHeight
+        getPlayerScreenHeight = function() return 220 end
+        boxes = {}
+        Area.confirm(0, list, 3, 1)
+        local ok, sp, body = areaLayout(Area.panel)
+        getPlayerScreenHeight = realSH
+        check(ok and Area.panel.win.height == 180 and body.h > sp.height,
+            "一區拆除 1212：小畫面（高 220）視窗夾在 180、內容比捲動區高（要捲），鈕照樣在底（"
+            .. tostring(Area.panel.win.height) .. " " .. tostring(body and body.h) .. "/" .. tostring(sp and sp.height) .. "）")
+        Area.panel.win:close()
+        boxes = {}
+    end
 
     -- 部分缺工具（1 件可拆 + 1 件缺工具）與 SmashOff / SmashHome 停用說明
     local oMapScrapOk = mk(sq3, sFurn)
@@ -44913,11 +45299,14 @@ end)()
             { value = "MinidoracatBuilder_LayerDown", key = 209, altCode = 0, shift = false, ctrl = false, alt = false },
         },
     }
-    local barBtns = {}
+    local barBtns, bars = {}, {}
     local noop = function() end
-    local E = { initialise = noop, setX = noop, setY = noop, getX = function() return 0 end, getY = function() return 0 end,
-        setHeight = noop, setVisible = noop, removeFromUIManager = noop, addToUIManager = noop,
+    local E = { initialise = noop, setHeight = noop, setVisible = noop, removeFromUIManager = noop, addToUIManager = noop,
         contentTop = function() return 24 end, drawText = noop }
+    function E.setX(s, v) s.x = v end
+    function E.setY(s, v) s.y = v end
+    function E.getX(s) return s.x or 0 end
+    function E.getY(s) return s.y or 0 end
     function E.addChild(s, c) s.children[#s.children + 1] = c end
     local function mkEl(o) o.children = {}; o.width = o.width or 40; o.height = o.height or 24; return setmetatable(o, { __index = E }) end
     ISPanel = { new = function(_, x, y, w, h) return mkEl({ x = x, y = y, width = w, height = h }) end }
@@ -44925,12 +45314,16 @@ end)()
     local fakeUI = {
         Theme = { create = function() return { colors = { text = col, warning = col } } end },
         Button = { new = function(o)
-            local b = mkEl({ title = o.title, tooltip = o.tooltip, onClick = o.onClick })
+            local b = mkEl({ title = o.title, tooltip = o.tooltip, onClick = o.onClick, style = o.style, active = o.active })
             barBtns[o.title] = b
             return b
         end },
-        Window = { new = function(o) return mkEl({ title = o.title, width = o.width, height = o.height }) end },
+        Window = { new = function(o) local w = mkEl({ title = o.title, width = o.width, height = o.height }) bars[#bars + 1] = w return w end },
     }
+    local sp = { getPlayerScreenLeft, getPlayerScreenTop, getPlayerScreenWidth, getPlayerScreenHeight }
+    local scrW = 1920
+    getPlayerScreenLeft, getPlayerScreenTop = function() return 0 end, function() return 0 end
+    getPlayerScreenWidth, getPlayerScreenHeight = function() return scrW end, function() return 1080 end
     UIFont = UIFont or { Small = 0 }
     KeybindId = KeybindId or { ROTATE_BUILDING = "Rotate" }
     getTextManager = function() return { getFontHeight = function() return 16 end, MeasureStringX = function(_, _, s) return #s * 7 end } end
@@ -44956,6 +45349,29 @@ end)()
         and barBtns.IGUI_MBLD_PlanDraw and barBtns.IGUI_MBLD_PlanDraw.tooltip == nil
         and barBtns.IGUI_MBLD_PlanDone and barBtns.IGUI_MBLD_PlanDone.tooltip == nil,
         "PlanMode 工具列：只有 6 顆有綁定的按鈕帶 Keys.tip，其餘不加")
+    -- 介面改版 1212：畫／選取／擦是 chip（框架只有 chip 畫選中）；畫面窄時換排；拖到畫面外的位置夾回玩家畫面
+    local function rowsOf(w)
+        local ys, n = {}, 0
+        for _, c in ipairs(w.children) do
+            if c.title and not ys[c.y] then ys[c.y], n = true, n + 1 end
+        end
+        return n
+    end
+    local wide = bars[#bars]
+    check(barBtns.IGUI_MBLD_PlanDraw.style == "chip" and barBtns.IGUI_MBLD_PlanSelect.style == "chip"
+        and barBtns.IGUI_MBLD_PlanErase.style == "chip" and barBtns.IGUI_MBLD_PlanDraw.active == true
+        and barBtns.IGUI_MBLD_PlanSelect.active == false
+        and barBtns.IGUI_MBLD_PlanUndo.style == nil,
+        "PlanMode 工具列 1212：畫／選取／擦是 chip、選著的亮；其他鈕不是 chip")
+    local wideRows = rowsOf(wide)
+    scrW = 300
+    wide:setX(5000) -- 玩家之前拖到右邊（換成小畫面後在畫面外）
+    PM.selectRect(50, 50, 50, 50) -- 選取清空：工具列重建（Bar.x 讀舊視窗的位置）
+    local narrow = bars[#bars]
+    check(narrow ~= wide and rowsOf(narrow) > wideRows and narrow.width <= 300 and narrow.x >= 0 and narrow.x + narrow.width <= 300,
+        "PlanMode 工具列 1212：畫面寬 300 換排（" .. wideRows .. " → " .. rowsOf(narrow) .. " 排、寬 " .. narrow.width
+        .. "），拖到畫面外的位置夾回（x " .. tostring(narrow.x) .. "）")
+    getPlayerScreenLeft, getPlayerScreenTop, getPlayerScreenWidth, getPlayerScreenHeight = sp[1], sp[2], sp[3], sp[4]
 
     -- Cursor.new 模式 2（規劃中、非規劃中都收：使用者 2026-12-03 planTop=yes）、AT_CELL、texts 標籤、PlanMode hook.label/commit
     local realHookLabel, realHookCommit = Cursor.hook.label, Cursor.hook.commit
@@ -45174,6 +45590,11 @@ end)()
             return mkEl({ width = o.width or 120, options = o.options, selected = o.selected, tooltip = o.tooltip,
                 onChange = o.onChange, height = 24 })
         end, close = noop },
+        ScrollPanel = { new = function(o)
+            local b = mkEl({ x = o.x, y = o.y, width = o.width, height = o.height })
+            b.contentWidth = function(s) return s.width - 12 end
+            return b
+        end },
     }
     B.Window = {
         options = { getOption = function(_, id) return opts[id] end },
@@ -45203,6 +45624,7 @@ end)()
         "RoofView.button：標題為屋頂顯示、說明不帶按鍵（按鍵寫在展開框「不拿工具也顯示」）")
     btn.onClick()
     local p1 = RV.panel
+    local tipOpen = btn.tooltip -- 1212：展開時來源鈕不帶提示（會蓋住第一個選項）
     check(p1 ~= nil and inUI[p1.win] and p1.cbShow.checked == true and p1.cbAlways.checked == false
         and p1.ddUpper.selected == 1 and #p1.ddUpper.options == 3 and p1.noteLines[1] == "IGUI_MBLD_RoofView_Note",
         "RoofView：點鈕開出展開框（2 勾選、3 項下拉、說明）")
@@ -45228,6 +45650,7 @@ end)()
     -- 再點按鈕關閉，且從 UIManager 移除；開著再 open 只留一個
     btn.onClick()
     check(RV.panel == nil and not inUI[p1.win], "RoofView：再點按鈕關閉並從 UIManager 移除")
+    check(tipOpen == nil and btn.tooltip == "IGUI_MBLD_RoofView_Tip", "RoofView 1212：展開時來源鈕沒有提示，關窗設回")
     RV.open(0, btn)
     local pA = RV.panel
     RV.open(0, btn)
@@ -45945,9 +46368,9 @@ end)()
     W.st.overlap = nil
     v.selName = "test_chair_w1_0"
     W.prepareDetail(v)
-    check(v.overBtn.enabled == true and v.onTopBtn.enabled == true
+    check(v.overBtn.enabled == true and v.onTopBtn.enabled == true and v.overBtn.visible == true and v.onTopBtn.visible == true
         and v.overBtn.active == false and v.onTopBtn.active == false,
-        "prepareDetail：家具預設兩顆 chip 都啟用且都未亮起")
+        "prepareDetail：家具預設兩顆 chip 都排出來、都啟用且都未亮起")
 
     W.toggleOverlap(true)
     W.prepareDetail(v)
@@ -45981,9 +46404,8 @@ end)()
     -- 不可疊種類與 MaxPerSquare=1 時停用
     v.selName = "test_wall_w1_0"
     W.prepareDetail(v)
-    check(v.overBtn.enabled == false and v.onTopBtn.enabled == false
-        and v.onTopBtn.tooltip == "IGUI_MBLD_Overlap_TipKind",
-        "prepareDetail：不可疊種類兩顆皆停用並帶 TipKind")
+    check(v.overBtn.visible == false and v.onTopBtn.visible == false,
+        "prepareDetail 1212：不可疊種類（牆）兩顆都不排（用不到的詳情鈕不排）")
 
     B.Place.maxPerSquare = function() return 1 end
     v.selName = "test_chair_w1_0"
@@ -46056,28 +46478,30 @@ end)()
     getCell = real.cell
 
     -- 5. 常見問題按鈕顯示與小視窗＋開不了時複製網址
-    v.win.width, v.win.height = 1100, 700
+    -- 1212：常見問題鈕搬到入口列右端，沒選、選了、窄版都看得到；窄版只放圖示，寫「?」。
+    -- 假框架的標題是鍵名（比譯文長），1100 寬放不下全部帶標題的入口，用 1400 寬驗帶標題那支
+    v.win.width, v.win.height = 1400, 700
     W.layout()
     v.selName = nil
     W.prepareDetail(v)
-    local faqShownEmpty = v.faqBtn.visible == true
+    local faqShownEmpty = v.faqBtn.visible ~= false and v.faqBtn.title == "IGUI_MBLD_Faq"
     v.selName = "test_chair_w1_0"
     W.prepareDetail(v)
-    local faqHiddenSel = v.faqBtn.visible == false
+    local faqShownSel = v.faqBtn.visible ~= false
     v.selName = nil
     v.win.width, v.win.height = 380, 400
     W.layout()
     W.prepareDetail(v)
-    local faqHiddenNarrow = v.faqBtn.visible == false
-    check(faqShownEmpty and faqHiddenSel and faqHiddenNarrow,
-        "v.faqBtn：沒選項目且非窄版顯示，選項目或窄版隱藏")
+    local faqNarrow = v.faqBtn.visible ~= false and v.faqBtn.title == "?" and v.faqBtn.fullTitle == "IGUI_MBLD_Faq"
+    check(faqShownEmpty and faqShownSel and faqNarrow,
+        "v.faqBtn 1212：入口列的常見問題鈕沒選、選了、窄版都看得到；窄版標題是「?」（" .. tostring(v.faqBtn.title) .. "）")
 
     dialogCalls = {}
     local dlg = W.openFaq()
     check(#dialogCalls == 1
         and dlg.title == "IGUI_MBLD_Faq"
         and dlg.confirmText == "IGUI_MBLD_Faq_Guide"
-        and dlg.cancelText == "UI_Close"
+        and dlg.cancelText == "IGUI_MBLD_Close"
         and dlg.modal == false
         and dlg.text == "IGUI_MBLD_Faq_Q1\nIGUI_MBLD_Faq_A1\n\nIGUI_MBLD_Faq_Q2\nIGUI_MBLD_Faq_A2\n\nIGUI_MBLD_Faq_Q3\nIGUI_MBLD_Faq_A3\n\nIGUI_MBLD_Faq_Q4\nIGUI_MBLD_Faq_A4",
         "W.openFaq：傳給 UI.Dialog.show 的 title/text/confirmText/cancelText/modal=false 正確")

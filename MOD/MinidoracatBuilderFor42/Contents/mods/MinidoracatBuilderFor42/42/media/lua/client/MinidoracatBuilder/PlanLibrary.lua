@@ -960,28 +960,32 @@ local function measure(font, s)
     return getTextManager():MeasureStringX(font, s)
 end
 
--- 欄位：名稱（彈性、截字）、大小、片數、這裡不能蓋、上次用（靠右）。窄到名稱放不下時拿掉「上次用」
-function Lib:columns(cw)
+-- 欄位：名稱（彈性、截字）、大小、片數、這裡不能蓋、上次用（靠右）。選用的 pick＝只留這幾欄（L.cells 的索引，第一個是名稱；
+-- 並排時只留名稱、片數、上次用）。窄到名稱放不下時拿掉最後一欄
+function Lib:columns(cw, ...)
+    local pick = (...) or { 1, 2, 3, 4, 5 }
     local f = self.font
     local function wid(title, sample) return math.max(measure(f, title), measure(f, sample)) + 12 end
-    local titles = { getText("IGUI_MBLD_Lib_ColName"), getText("IGUI_MBLD_Lib_ColSize"), getText("IGUI_MBLD_Lib_ColPieces"),
+    local all = { getText("IGUI_MBLD_Lib_ColName"), getText("IGUI_MBLD_Lib_ColSize"), getText("IGUI_MBLD_Lib_ColPieces"),
         getText("IGUI_MBLD_Lib_ColMissing"), getText("IGUI_MBLD_Lib_ColUsed") }
-    local ws = { 0, wid(titles[2], getText("IGUI_MBLD_Lib_SizeLv", "64", "64", "4")), wid(titles[3], "4096"),
-        wid(titles[4], "4096"), wid(titles[5], getText("IGUI_MBLD_Lib_DaysAgo", "30")) }
-    local count = 5
+    local allW = { 0, wid(all[2], getText("IGUI_MBLD_Lib_SizeLv", "64", "64", "4")), wid(all[3], "4096"),
+        wid(all[4], "4096"), wid(all[5], getText("IGUI_MBLD_Lib_DaysAgo", "30")) }
+    local titles, ws = {}, {}
+    for i, k in ipairs(pick) do titles[i], ws[i] = all[k], allW[k] end
+    local count = #pick
     local function nameW(k)
         local r = cw - 4
         for i = k, 2, -1 do r = r - ws[i] end
         return r - 6
     end
-    if nameW(5) < measure(f, "MMMMMMMMMM") then count = 4 end
+    if count > 2 and nameW(count) < measure(f, "MMMMMMMMMM") then count = count - 1 end
     local cols, r = {}, cw - 4
     for i = count, 2, -1 do
         cols[i] = { x = r, right = true }
         r = r - ws[i]
     end
     cols[1] = { x = 6, width = r - 12 }
-    self.titles, self.ncols = titles, count
+    self.titles, self.ncols, self.pick = titles, count, pick
     return cols
 end
 
@@ -1015,31 +1019,58 @@ function Lib.new(UI, pn)
     -- 用該玩家的畫面範圍（分割畫面，同 Admin.lua）；窄螢幕就照螢幕寬
     local sx, sy = getPlayerScreenLeft(pn), getPlayerScreenTop(pn)
     local sw, sh = getPlayerScreenWidth(pn), getPlayerScreenHeight(pn)
-    local w, h = math.min(sw - 20, math.floor(600 * s)), math.min(sh - 40, math.floor(640 * s))
+    local w, h = math.min(sw - 20, math.floor(760 * s)), math.min(sh - 40, math.floor(640 * s))
     local win = UI.Window.new({ x = sx + math.floor((sw - w) / 2), y = sy + math.floor((sh - h) / 2), width = w, height = h,
         title = getText("IGUI_MBLD_Lib_Title"), icon = "folder", theme = theme, opaque = true,
         onClose = function(wnd)
             UI.Dropdown.close(wnd)
             L.plansGone()
         end })
-    win.onEscape = function()
-        win:close()
+    win.onEscape = function() -- Esc／手把 B：詳情頁先回清單
+        if self.page == "detail" then self:showPage("list", true) else win:close() end
         return true
     end
     self.win = win
     local innerW = w - 2 * PAD
     local top = win:contentTop() + GAP
+    local function button(key, style, fn)
+        local b = UI.Button.new({ x = 0, y = 0, title = getText(key), style = style, theme = theme, target = self, onClick = fn })
+        win:addChild(b)
+        return b
+    end
+    -- 最上面：整個藍圖庫的操作（新的空白藍圖、匯入、框選現成房子、開資料夾）；換頁時這列以下到表格都只在清單頁
+    local globals = {}
+    if B.PlanMode and B.PlanMode.blank then
+        globals[#globals + 1] = button("IGUI_MBLD_Lib_New", nil, function(t) L.newBlank(t.pn) end)
+    end
+    globals[#globals + 1] = button("IGUI_MBLD_Lib_Import", nil, function(t) L.import(t.pn) end)
+    if B.Capture and B.Capture.start then
+        globals[#globals + 1] = button("IGUI_MBLD_Lib_Capture", nil, function(t)
+            closeAll()
+            B.Capture.start(t.pn)
+        end)
+    end
+    local canOpen = L.canOpenFolder()
+    if canOpen then globals[#globals + 1] = button("IGUI_MBLD_Lib_OpenFolder", nil, function() L.openFolder() end) end
+    local y = L.flow(globals, PAD, top, innerW) + GAP
+    local listEls = {}
+    for i, b in ipairs(globals) do listEls[i] = b end
+    if not canOpen then -- 不支援開資料夾的平台：寫出路徑
+        local p = L.textPanel(win, PAD, y, innerW, theme, font)
+        y = y + L.setLines(p, { { L.folderText(), "textMuted" } }) + GAP
+        listEls[#listEls + 1] = p
+    end
     -- 搜尋＋排序
     local opts = {}
     for i, id in ipairs(L.SORTS) do opts[i] = { id = id, label = getText("IGUI_MBLD_Lib_Sort_" .. id) } end
-    self.sortDD = UI.Dropdown.new({ x = 0, y = top, options = opts, selected = L.st.sort, theme = theme, target = self,
+    self.sortDD = UI.Dropdown.new({ x = 0, y = y, options = opts, selected = L.st.sort, theme = theme, target = self,
         onChange = function(_, id)
             L.st.sort = id
             L.st.dirty = true
             self.sortedAt = 0
         end })
     self.sortDD:setX(w - PAD - self.sortDD.width)
-    self.search = UI.TextField.new({ x = PAD, y = top, width = innerW - self.sortDD.width - GAP, text = L.st.query,
+    self.search = UI.TextField.new({ x = PAD, y = y, width = innerW - self.sortDD.width - GAP, text = L.st.query,
         placeholder = getText("IGUI_MBLD_Lib_Search"), clearButton = true, theme = theme,
         onChange = function(_, text)
             L.st.query = text or ""
@@ -1048,59 +1079,94 @@ function Lib.new(UI, pn)
         end })
     win:addChild(self.search)
     win:addChild(self.sortDD)
-    -- 按鈕（由下往上排）：整個藍圖庫的、選到那張的
-    local function button(key, style, fn)
-        local b = UI.Button.new({ x = 0, y = 0, title = getText(key), style = style, theme = theme, target = self, onClick = fn })
-        win:addChild(b)
-        return b
-    end
+    listEls[#listEls + 1] = self.search
+    listEls[#listEls + 1] = self.sortDD
+    local hy = y + math.max(self.search.height, self.sortDD.height) + GAP
+    -- 選到那張的按鈕：沒選時不顯示（refreshDetail）
     self.placeBtn = button("IGUI_MBLD_Lib_Place", "primary", function(t) t:act("place") end)
     self.shareBtn = button("IGUI_MBLD_Lib_Share", nil, function(t) t:act("share") end)
     self.renameBtn = button("IGUI_MBLD_Lib_Rename", nil, function(t) t:act("rename") end)
     self.copyBtn = button("IGUI_MBLD_Lib_Duplicate", nil, function(t) t:act("copy") end)
     self.delBtn = button("IGUI_MBLD_Lib_Delete", "danger", function(t) t:act("delete") end)
-    local planBtns = { self.placeBtn, self.shareBtn, self.renameBtn, self.copyBtn, self.delBtn }
-    local globals = { button("IGUI_MBLD_Lib_Import", nil, function(t) L.import(t.pn) end) }
-    if L.canOpenFolder() then globals[#globals + 1] = button("IGUI_MBLD_Lib_OpenFolder", nil, function() L.openFolder() end) end
-    if B.Capture and B.Capture.start then
-        globals[#globals + 1] = button("IGUI_MBLD_Lib_Capture", nil, function(t)
-            closeAll()
-            B.Capture.start(t.pn)
-        end)
+    self.planBtns = { self.placeBtn, self.shareBtn, self.renameBtn, self.copyBtn, self.delBtn }
+    local acts = { self.shareBtn, self.renameBtn, self.copyBtn }
+    -- 左表右詳情：右欄從表頭那一行起，至少要放 4 行說明＋擺到地上＋分享那列＋刪除；表格至少 3 列。放不下就同窗換頁
+    local listW = math.floor(innerW * 0.55)
+    local detailW = innerW - listW - GAP
+    local colMin = fh * 4 + GAP + self.placeBtn.height + GAP + L.flowHeight(acts, detailW) + GAP + self.delBtn.height
+    local split = detailW >= math.floor(220 * s)
+        and h >= hy + math.max(fh + colMin, fh * 2 + 2 + (fh + 8) * 3) + PAD
+    local bottom = h - PAD
+    local tableW, tableB, cx, cy, cw = innerW, bottom, PAD, nil, innerW
+    if split then
+        tableW, cx, cy, cw = listW, PAD + listW + GAP, hy + fh, detailW
+    else
+        self.viewBtn = button("IGUI_MBLD_Lib_View", "primary", function(t) t:showPage("detail", false) end)
+        self.viewBtn:setX(PAD)
+        self.viewBtn:setY(bottom - self.viewBtn.height)
+        tableB = self.viewBtn.y - GAP
+        listEls[#listEls + 1] = self.viewBtn
+        self.backBtn = button("IGUI_MBLD_Lib_Back", nil, function(t) t:showPage("list", false) end)
+        self.backBtn:setX(PAD)
+        self.backBtn:setY(top)
+        cy = top + self.backBtn.height + GAP
     end
-    if B.PlanMode and B.PlanMode.blank then
-        globals[#globals + 1] = button("IGUI_MBLD_Lib_New", nil, function(t) L.newBlank(t.pn) end)
-    end
-    local gy = h - PAD - L.flowHeight(globals, innerW)
-    L.flow(globals, PAD, gy, innerW)
-    local bottom = gy - GAP
-    if not L.canOpenFolder() then -- 不支援開資料夾的平台：寫出路徑
-        local p = L.textPanel(win, PAD, 0, innerW, theme, font)
-        local ph = L.setLines(p, { { L.folderText(), "textMuted" } })
-        p:setY(bottom - ph)
-        bottom = bottom - ph - GAP
-    end
-    local py = bottom - L.flowHeight(planBtns, innerW)
-    L.flow(planBtns, PAD, py, innerW)
-    -- 選到那張的說明（可捲動）
-    local detailH = fh * 5
-    local box = UI.ScrollPanel.new({ x = PAD, y = py - GAP - detailH, width = innerW, height = detailH, theme = theme })
+    -- 右欄（換頁時是詳情頁）由下往上：刪除靠右下、分享那列、擺到地上整欄寬，其餘高度給說明
+    self.delBtn:setX(cx + cw - self.delBtn.width)
+    self.delBtn:setY(bottom - self.delBtn.height)
+    local ay = self.delBtn.y - GAP - L.flowHeight(acts, cw)
+    L.flow(acts, cx, ay, cw)
+    self.placeBtn:setWidth(cw)
+    self.placeBtn:setX(cx)
+    self.placeBtn:setY(ay - GAP - self.placeBtn.height)
+    local box = UI.ScrollPanel.new({ x = cx, y = cy, width = cw, height = math.max(fh, self.placeBtn.y - GAP - cy), theme = theme })
     win:addChild(box)
+    self.box = box
     self.detail = L.textPanel(box, 0, 0, box:contentWidth(), theme, font)
     box._focusLabel = getText("IGUI_MBLD_Lib_Title") -- 說明區沒有控制項：手把把整塊當捲動目標
-    -- 欄位標題＋清單
-    local hy = top + math.max(self.search.height, self.sortDD.height) + GAP
-    local header = newPane(win, PAD, hy, innerW, fh * 2)
+    -- 計數＋欄位標題＋清單（計數那行可以畫過右欄上方的空位）
+    local header = newPane(win, PAD, hy, tableW, fh * 2)
     header.render = function(el) self:headerRender(el) end
-    header.prerender = function() self:pump() end -- 只在視窗開著時補檔頭
+    -- 只在視窗開著時補檔頭。掛在視窗上，不掛 header：換頁的詳情頁把 header 藏起來，引擎不叫藏起來的 prerender，
+    -- 改名、複製後的新檔就一直沒有檔頭、鈕全灰
+    local pre = win.prerender
+    win.prerender = function(wnd) pre(wnd) self:pump() end
     local ly = hy + fh * 2 + 2
-    self.list = UI.Table.new({ x = PAD, y = ly, width = innerW, height = math.max(fh * 3, box.y - GAP - ly),
+    self.list = UI.Table.new({ x = PAD, y = ly, width = tableW, height = math.max(fh * 3, tableB - ly),
         rowHeight = fh + 8, theme = theme,
         onSelect = function(_, item) self:select(item) end, onHighlight = function(_, item) self:select(item) end })
-    self.list.cols = self:columns(innerW - 12)
+    self.list.cols = self:columns(tableW - 12, split and { 1, 3, 5 } or nil)
     win:addChild(self.list)
+    listEls[#listEls + 1] = header
+    listEls[#listEls + 1] = self.list
+    self.listEls = listEls
+    if not split then self:showPage("list", false) end
     win:addToUIManager()
     return self
+end
+
+-- 換頁版面（放不下並排）：清單頁＝全庫操作、搜尋、表格、查看；詳情頁＝返回清單、說明與選到那張的按鈕。並排時 page 是 nil。
+-- 換頁後焦點框跟到新頁：詳情頁放「擺到地上」（還在讀檔頭、停用時放返回清單），清單頁放表格。
+-- byKey＝Esc／手把 B 叫的：一定是對這個視窗按的，焦點不在這裡也移過來（確認框用 B 關掉後，框架只設 activeRoot、不設 root）
+function Lib:showPage(page, byKey)
+    self.page = page
+    local list = page == "list"
+    for _, el in ipairs(self.listEls) do el:setVisible(list) end
+    self.backBtn:setVisible(not list)
+    self.box:setVisible(not list)
+    self:refreshDetail()
+    local F = self.UI.Focus
+    if not (F and F.invalidate) then return end
+    local mine = F.root == self.win
+    local ring = mine and F.isKeyboardFocused ~= nil and F.focused ~= nil and F.isKeyboardFocused(F.focused())
+    if byKey and not mine then mine, ring = true, true end
+    F.invalidate(self.win)
+    if not (mine and F.focusControl) then return end
+    if list then
+        F.focusControl(self.list, ring)
+    elseif not F.focusControl(self.placeBtn, ring) then
+        F.focusControl(self.backBtn, ring)
+    end
 end
 
 function Lib:pump()
@@ -1119,11 +1185,13 @@ function Lib:refreshRows()
     local rows = L.view()
     local items, pick = {}, nil
     local sel = self.selected and self.selected.file
+    local idx = self.pick
     for i, e in ipairs(rows) do
-        local cells = L.cells(e)
-        if self.ncols < 5 then cells[5] = nil end
-        items[i] = { cells = cells, tokens = { "text", "textMuted", "text", e.miss and e.miss > 0 and "warning" or "textMuted",
-            "textMuted" }, muted = e.bad ~= nil, e = e }
+        local full = L.cells(e)
+        local toks = { "text", "textMuted", "text", e.miss and e.miss > 0 and "warning" or "textMuted", "textMuted" }
+        local cells, tokens = {}, {}
+        for k = 1, self.ncols do cells[k], tokens[k] = full[idx[k]], toks[idx[k]] end
+        items[i] = { cells = cells, tokens = tokens, muted = e.bad ~= nil, e = e }
         if e.file == sel then pick = i end
     end
     self.list:setItems(items)
@@ -1137,12 +1205,25 @@ function Lib:select(item)
     self:refreshDetail()
 end
 
+-- 沒選時右欄只有「選一張藍圖看詳情」、單張的鈕不顯示；換頁時詳情頁上沒選到（刪掉了、重開）就回清單
 function Lib:refreshDetail()
     local e = self.selected
+    if not e and self.page == "detail" then return self:showPage("list", false) end
     L.setLines(self.detail, L.details(e))
     local ready = e ~= nil and e.head ~= nil
+    local show = e ~= nil and self.page ~= "list"
+    local moved = false
+    for _, b in ipairs(self.planBtns) do
+        if b:getIsVisible() ~= show then
+            b:setVisible(show)
+            moved = true
+        end
+    end
     for _, b in ipairs({ self.placeBtn, self.shareBtn, self.renameBtn, self.copyBtn }) do b:setEnabled(ready) end
     self.delBtn:setEnabled(e ~= nil)
+    if self.viewBtn then self.viewBtn:setEnabled(e ~= nil) end
+    local F = self.UI.Focus
+    if moved and F and F.invalidate then F.invalidate(self.win) end
 end
 
 -- 改名、複製、刪除之後：重列檔名（檔頭沿用快取），選到 file
@@ -1308,8 +1389,9 @@ function Imp.new(UI, pn)
             L.setLines(self.status, { { getText("IGUI_MBLD_Imp_CodeHint"), "textMuted" } }))
         y = y + th + GAP
     end
-    -- 第二列：資料夾裡的檔＋檢查
+    -- 第二列：資料夾裡的檔＋檢查（主鈕只有一顆：還沒有檢查結果時是「檢查」，有了換「存進藍圖庫」，見 Imp:render）
     local checkBtn = button("IGUI_MBLD_Imp_Check", "primary", function(t) t:check() end)
+    self.checkBtn = checkBtn
     local opts = {}
     local files, skipped = PlanFile.list()
     self.skipped = skipped or 0
@@ -1470,6 +1552,8 @@ function Imp:render()
     local plan = self.plan
     self.storeBtn:setEnabled(plan ~= nil)
     self.placeBtn:setEnabled(plan ~= nil)
+    self.checkBtn:setStyle(plan and "normal" or "primary")
+    self.storeBtn:setStyle(plan and "primary" or "normal")
     if (self.skipped or 0) > 0 then text({ { getText("IGUI_MBLD_Lib_Skipped", tostring(self.skipped)), "textMuted" } }) end
     if not plan then
         text({ { self.err or getText("IGUI_MBLD_Imp_Intro"), self.err and "warning" or "textMuted" } })

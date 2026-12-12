@@ -1829,7 +1829,9 @@ local function buildBar(UI)
     local function btn(key, fn, ...)
         local opts = (...) or {}
         local label = getText(key)
-        row[#row + 1] = UI.Button.new({ title = label, theme = theme, font = font, height = btnH, style = opts.style,
+        -- 畫／選取／擦帶 active：框架只有 chip 畫選中（Controls.lua 的 chip 分支）
+        row[#row + 1] = UI.Button.new({ title = label, theme = theme, font = font, height = btnH,
+            style = opts.style or (opts.active ~= nil and "chip" or nil),
             active = opts.active, tooltip = opts.bind and Keys.tip(label, opts.bind) or nil, onClick = function() fn() end })
     end
     -- 每幀照現況畫的文字（片數、樓層、選了幾片）：寬度照 sample 量
@@ -1885,6 +1887,24 @@ local function buildBar(UI)
         if S.home then btn("IGUI_MBLD_PlanHome", PM.placeHome) end
         btn("UI_Cancel", function() if S.drag then getCell():setDrag(nil, S.drag.player) end end)
     end
+    local pn = PM.playerNum or 0
+    local sx, sy = getPlayerScreenLeft(pn), getPlayerScreenTop(pn)
+    local sw, sh = getPlayerScreenWidth(pn), getPlayerScreenHeight(pn)
+    -- 小畫面大字級：一排比玩家畫面寬就往下換排（貪婪，至少一顆一排）
+    local fit = {}
+    for _, r in ipairs(rows) do
+        local cur, cw = {}, PAD * 2 - GAP
+        for _, el in ipairs(r) do
+            if #cur > 0 and cw + el.width + GAP > sw - 16 then
+                fit[#fit + 1] = cur
+                cur, cw = {}, PAD * 2 - GAP
+            end
+            cur[#cur + 1] = el
+            cw = cw + el.width + GAP
+        end
+        fit[#fit + 1] = cur
+    end
+    rows = fit
     local w = 0
     for _, r in ipairs(rows) do
         local rw = PAD
@@ -1918,10 +1938,12 @@ local function buildBar(UI)
         end
         y = y + btnH + GAP
     end
-    win:setHeight(y - GAP + PAD)
-    local sw = getCore():getScreenWidth()
-    win:setX(Bar.x or math.floor((sw - w) / 2))
-    win:setY(Bar.y or 8)
+    local h = y - GAP + PAD
+    win:setHeight(h)
+    -- 置中與上次拖到的位置都夾回玩家畫面（分割畫面、換列後變寬變高）
+    local x = Bar.x or sx + math.floor((sw - w) / 2)
+    win:setX(math.max(sx, math.min(x, sx + sw - w)))
+    win:setY(math.max(sy, math.min(Bar.y or sy + 8, sy + sh - h)))
     win:addToUIManager()
     Bar.win = win
 end
