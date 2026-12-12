@@ -24101,7 +24101,7 @@ end)()
         do -- 42.23：plans-used.txt 寫到新位置（mod_storage），讀時新位置沒有才讀舊的（disk＝舊的 Zomboid/Lua）
             local rw, rr, re, rt = getFileWriter, getFileReader, cacheFileExists, getText
             local newd, deletes = {}, 0
-            local drop, rStorage = false, getModStorage
+            local drop, rStorage, cut = false, getModStorage, nil
             getFileWriter = function(p, _, append)
                 if not append or newd[p] == nil then newd[p] = "" end
                 return { write = function(_, s) if not drop then newd[p] = newd[p] .. s end end, close = function() end }
@@ -24110,7 +24110,11 @@ end)()
                 if newd[p] == nil then return rr(p) end
                 local lines, i = {}, 0
                 for l in newd[p]:gmatch("[^\n]+") do lines[#lines + 1] = l end
-                return { readLine = function() i = i + 1 return lines[i] end, close = function() end }
+                return { readLine = function()
+                    i = i + 1
+                    if cut == i then return end -- Java 讀到一半出錯被吞掉：回 0 個值
+                    return lines[i]
+                end, close = function() end }
             end
             cacheFileExists = function(p) return newd[p] ~= nil or disk[p] ~= nil end
             getModStorage = function()
@@ -24140,6 +24144,10 @@ end)()
             check(L.markUsed("Alpha.txt", nil) == false and deletes == 1 and newd[USED] == "",
                 "42.23 最近用過：寫入被吞（剩 0 byte）回報沒存到，讀回比對不刪檔")
             drop, newd[USED] = false, before
+            cut = 2
+            check(L.loadUsed() == false and L.markUsed("Delta.txt", nil) == false and newd[USED] == before,
+                "42.23 最近用過：讀到一半出錯（readLine 回 0 個值）不當成檔尾：不收前半、不整份重寫")
+            cut = nil
             disk[USED], newd[USED] = "Alpha.txt\t100\nCharlie.txt\t300\n", nil
             check(L.loadUsed() == true and L.usedAt("Alpha.txt") == 100 and L.markUsed("Bravo.txt", nil) == true
                 and newd[USED]:find("#end\n$") ~= nil and disk[USED] == "Alpha.txt\t100\nCharlie.txt\t300\n",

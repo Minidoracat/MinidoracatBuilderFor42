@@ -56,8 +56,15 @@ function Favorites.storagePath(file)
     return root .. "/mod_storage/minidoracatbuilderfor42/" .. file
 end
 
+-- readLine 回幾個值：讀到檔尾回 1 個 nil；Java 讀到一半出錯（例如檔被關掉）被吞掉時回 0 個值，pcall 也照樣成功
+-- （MethodCaller.java:34-43；42.22.2、42.23 RC4 實測，家族 pitfalls.md「正常 EOF」）。呼叫要直接當最後一個參數傳進來
+local function oneValue(...)
+    return select("#", ...) == 1, (...)
+end
+
 -- 整個檔（路徑同 getFileReader）讀成一行一個的陣列，不建檔。回 行, true；沒有這個檔回 {}, false；
--- 檔案在卻打不開回 nil。cacheFileExists 要明確回 false 才算沒有檔：它丟錯被吞掉時回 nil，不能當成沒有檔去寫
+-- 檔案在卻打不開、或讀到一半出錯回 nil（不回讀到的前半，免得之後整份重寫時少了後半）。
+-- cacheFileExists 要明確回 false 才算沒有檔：它丟錯被吞掉時回 nil，不能當成沒有檔去寫
 -- （42.21 起都有，42.22 LuaManager.java:5568）。藍圖庫的 plans-used.txt 也用這個（PlanLibrary.loadUsed）
 function Favorites.readFile(file)
     local reader = getFileReader(file, false)
@@ -65,17 +72,22 @@ function Favorites.readFile(file)
         if cacheFileExists(file) == false then return {}, false end
         return nil
     end
-    local lines, line = {}, reader:readLine()
-    while line do
+    local lines = {}
+    while true do
+        local got, line = oneValue(reader:readLine())
+        if not got then
+            pcall(function() reader:close() end)
+            return nil
+        end
+        if line == nil then break end
         lines[#lines + 1] = line
-        line = reader:readLine()
     end
     reader:close()
     return lines, true
 end
 
 -- 讀得到的那份檔是 0 byte 嗎：另開位元組讀取（和 getFileReader 讀同一個檔，ModStorage.java:140-152），
--- 第一個 byte 是 -1（EOF）才算。readLine 一開始就出錯也回 nil、看起來和 0 行一樣，要靠這個分
+-- 第一個 byte 是 -1（EOF）才算。不靠 readLine 讀到 0 行判斷：檔不是空的卻讀到 0 行時（readFile 沒抓到的錯誤）不能刪
 local function zeroBytes(st, file)
     local input = st:dataInput(file)
     if not input then return false end
