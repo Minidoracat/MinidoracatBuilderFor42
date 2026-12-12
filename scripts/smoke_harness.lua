@@ -39234,6 +39234,7 @@ end)()
     local realSprite = Entry.sprite
     Entry.sprite = function() return nil end
     local early = Roof.vanillaStripped()
+    local plain = Roof.strippedTile("roofs_01_0") -- 原版沒被拿掉時，名稱對也不算
     -- 被拿掉的樣子：留著 BlockRain 旗標、沒有 RoofGroup 字串屬性（ShowRoof 的 tiledef）
     Entry.sprite = function(name)
         if name == "roofs_01_0" then return sprite(name, 1, { flags = { "BlockRain" } }) end
@@ -39249,7 +39250,7 @@ end)()
         and Roof.strippedTile("roofs_30_10_96")
     local no = Roof.strippedTile("roofs_06_0") or Roof.strippedTile("roofs_burnt_01_0") or Roof.strippedTile("roofs_30_11_0")
         or Roof.strippedTile("roofs_accents_01_13") or Roof.strippedTile("roofs_burnt_30_01_0") or Roof.strippedTile(nil)
-    check(yes and not no, "Roof.strippedTile：只認 roofs_01..05、roofs_30_01..10")
+    check(yes and not no and plain == false, "Roof.strippedTile：只認 roofs_01..05、roofs_30_01..10，原版沒被拿掉屬性時一律不算")
     -- PlanCheck.item：這些片原本 NO_KIND，改回 ROOF_STRIPPED；別的 NO_KIND 照舊
     require "MinidoracatBuilder/PlanCheck"
     local PC = B.PlanCheck
