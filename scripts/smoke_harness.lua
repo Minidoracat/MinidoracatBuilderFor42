@@ -100,8 +100,11 @@ end
 
 function table.isempty(t) return next(t) == nil end -- Kahlua TableLib 有（TableLib.java:76-78），標準 Lua 沒有
 local handlers = {}
+-- 引擎沒註冊的事件在 Events 裡是 nil（LuaEventManager.AddEvent 才建）。預設照 42.22：沒有 42.23 改名後的 DoBuilding 事件
+ABSENT_EVENTS = { OnDoTileBuilding_Keyboard = true, OnDoTileBuilding_Joypad = true }
 Events = setmetatable({}, {
     __index = function(t, name)
+        if ABSENT_EVENTS[name] then return nil end
         handlers[name] = handlers[name] or {}
         local ev = {
             Add = function(fn) table.insert(handlers[name], fn) end,
@@ -29032,6 +29035,28 @@ end)()
     fire("OnDoTileBuilding2", cur, true, 10, 10, 1, nil)
     Events.OnDoTileBuilding2.Remove(vanilla)
     check(seenInBuild == T.WestRoofB and same(types(), orig), "DoBuilding 時先換回，之後註冊的處理（原版補建格子、游標 render）讀到原型別")
+    -- 42.23：DoBuilding 的事件改名 _Keyboard／_Joypad，舊名在 Events 裡是 nil（42.23.0-rc4 LuaEventManager.java:647-649）。
+    -- 另起一份 MinidoracatBuilder 重載這個檔，看掛在哪；載完把它掛的全摘掉、換回原本的
+    do
+        local keepB, keepAbsent = MinidoracatBuilder, ABSENT_EVENTS
+        local before = {}
+        for n, l in pairs(handlers) do before[n] = #l end
+        ABSENT_EVENTS = { OnDoTileBuilding2 = true, OnDoTileBuilding3 = true }
+        rawset(Events, "OnDoTileBuilding2", nil)
+        rawset(Events, "OnDoTileBuilding3", nil)
+        MinidoracatBuilder = { Cursor = {} }
+        local ok, err = pcall(assert(loadfile(MEDIA .. "/client/MinidoracatBuilder/RoofShow.lua")))
+        local RS23 = MinidoracatBuilder.RoofShow
+        check(ok and hooked("OnDoTileBuilding_Keyboard", RS23.restore) and hooked("OnDoTileBuilding_Joypad", RS23.restore)
+            and (before.OnDoTileBuilding2 or 0) == #(handlers.OnDoTileBuilding2 or {}),
+            "42.23：換回掛在改名後的 OnDoTileBuilding_Keyboard／_Joypad，載入不出錯 " .. tostring(err))
+        for n, l in pairs(handlers) do
+            for i = #l, (before[n] or 0) + 1, -1 do table.remove(l, i) end
+        end
+        MinidoracatBuilder, ABSENT_EVENTS = keepB, keepAbsent
+        rawset(Events, "OnDoTileBuilding_Keyboard", nil)
+        rawset(Events, "OnDoTileBuilding_Joypad", nil)
+    end
 
     B.Cursor.beforeWorldRender(cur)
     check(sM:getType() == T.UNUSED10, "下一幀沿用清單再換")
