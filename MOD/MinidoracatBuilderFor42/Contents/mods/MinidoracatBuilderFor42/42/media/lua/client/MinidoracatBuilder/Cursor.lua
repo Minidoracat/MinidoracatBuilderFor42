@@ -1406,7 +1406,7 @@ end
 -- 每幀畫虛影：每格各自的 sprite 照 refresh 算好的染色與不透明度（可蓋白、不能蓋照原版紅、替換黃；ISBuildingObject.lua:576-580、
 -- IsoSprite.java:507-516），地框照玩家設定的好／壞色（ISBuildIsoEntity.lua:46-68）、中性灰或黃。沒有 sprite 的格子
 -- （NO_FACE、一區拆除、地下室入口的室）只畫地框。不配置 table／字串。
--- 開頭先比 getDrag：同一幀每個 OnDoTileBuilding2 處理器拿到同一個拖曳物件（IsoCell.java:2612），
+-- 開頭先比 getDrag：同一幀每個 OnDoTileBuilding2（42.23 改名 _Keyboard）處理器拿到同一個拖曳物件（IsoCell.java:2612），
 -- 已經關掉的游標可能被別的 MOD 再 render 一次，這時收掉自己的 UI 就走。
 function Cursor:render(x, y, z, square)
     if getCell():getDrag(self.player) ~= self then return self:hideUI() end

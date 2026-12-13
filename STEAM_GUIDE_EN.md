@@ -919,6 +919,7 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [list]
 [*] [b]How[/b]: select a sloped roof piece in the build window; the Full set button in the details becomes Roof helper and is the main button (icon only in a narrow window). Press it to open the Roof Helper panel. To place pieces one at a time, press Build piece by piece.
 [*] [b]Which roofs[/b]: any sloped roof has the button, but only 30-degree and 45-degree sets that can be recognized as a full set can use it. For sets that can't form a whole roof, or whose tiles are disabled by the server (for example 30-degree sets when the server turns ceilings off), it's greyed out and the details say why. Right after you join a game, the button may take a moment to appear.
+[*] [b]Using ShowRoof[/b]: leave it on to select vanilla sloped roofs and build from existing blueprints. If only the ceiling was built, build from the same blueprint again. Nearby sloped roofs on your level stay visible except in split-screen, where they fade as usual. Your settings still control roofs above you.
 [*] [b]Planning turns on[/b]: if you aren't planning yet, pressing it starts planning, and the roof goes one level above the one you stand on by default.
 [/list]
 [h3]The panel[/h3]

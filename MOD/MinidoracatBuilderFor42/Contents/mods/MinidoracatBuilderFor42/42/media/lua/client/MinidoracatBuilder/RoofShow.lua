@@ -2,9 +2,11 @@
 -- 玩家那一層不屬建築的屋頂片不再被淡到 0.05（淡出只認 WestRoofB/M/T，FBORenderCell.java:2196-2199）。
 -- 游標的 beforeWorldRender（FBORenderCell.java:279 → 4747-4775，早於 RenderTiles :286 裡算透明度）把附近屋頂 sprite 的型別換成
 -- 引擎沒用到的替身（IsoObjectType.java:17-18,32 只有定義），同一段世界繪製最後的 DoBuilding（:315 → IsoCell.java:2611
--- OnDoTileBuilding2）換回；換著的是 RenderTiles 與其後的 renderlast、砍樹記號（:286-314）。這個檔在 client 資料夾，比註冊原版
+-- OnDoTileBuilding2）換回；換著的是 RenderTiles 與其後的 renderlast、砍樹記號（:286-314）。42.23 兩個事件改名
+-- OnDoTileBuilding_Keyboard／_Joypad（42.23.0-rc4 IsoCell.java:1036,1040、FBORenderCell.java:219-251 先後不變），舊名不再註冊。
+-- 這個檔在 client 資料夾，比註冊原版
 -- DoTileBuilding 的 server 資料夾先載入（LuaManager.java:1246-1250、GameLoadingState.java:149），所以換回早於原版補建游標格子
--- （ISBuildingObject.lua:110-112）與游標 render；比這個檔更早註冊的其他 MOD 的 OnDoTileBuilding2 回呼會讀到替身（只在開著選項的
+-- （ISBuildingObject.lua:110-112）與游標 render；比這個檔更早註冊的其他 MOD 的同一事件回呼會讀到替身（只在顯示屋頂的
 -- 這台、那一幀）。OnPostRender、OnTickEvenPaused 是保底。
 -- 不能整段游標期間都換著：那時第一次踩上某棟房屋屋頂，屋頂修補找不到屋頂、不補地板，卻把房間記成已補過並存檔
 -- （IsoRoofFixer.java:86-104,297-300）。
@@ -303,8 +305,11 @@ local C = B.Cursor or {}
 B.Cursor = C
 function C.beforeWorldRender(self) RS.before(self.player) end
 
-Events.OnDoTileBuilding2.Add(RS.restore)
-Events.OnDoTileBuilding3.Add(RS.restore)
+-- compat-4222: 42.22 的 OnDoTileBuilding2／3；兩版各只掛一次，兩種名稱都不存在時仍報錯。
+local buildKeyboard = Events.OnDoTileBuilding_Keyboard or Events.OnDoTileBuilding2
+local buildJoypad = Events.OnDoTileBuilding_Joypad or Events.OnDoTileBuilding3
+buildKeyboard.Add(RS.restore)
+buildJoypad.Add(RS.restore)
 Events.OnPostRender.Add(rendered)
 Events.OnTickEvenPaused.Add(tick)
 Events.OnSave.Add(saving)
