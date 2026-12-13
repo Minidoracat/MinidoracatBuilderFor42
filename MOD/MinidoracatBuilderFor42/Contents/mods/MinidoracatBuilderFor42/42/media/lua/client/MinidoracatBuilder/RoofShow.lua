@@ -81,14 +81,21 @@ local function opt(id)
     return t ~= nil and t:getValue() == true
 end
 
--- 現在該不該讓 pn 那一層的屋頂不淡出：設定值（含切換鍵）、存檔中、睡著、分割畫面都在這裡判。idle＝不是游標叫的
--- （frame）。別的檔也可以叫（同一個開關與觸發條件）
+-- ShowRoof 只保留它改過的斜片，不替玩家開選項，也不連帶打開樓上的屋頂。
+local function mode(pn, idle)
+    if block then return nil end
+    local all = always or (not idle and opt("ShowRoofs"))
+    if not all and not B.showRoofTiles then return nil end
+    if idle or not all then
+        if getNumActivePlayers() > 1 then return nil end
+        local p = getSpecificPlayer(pn)
+        if not p or p:isAsleep() then return nil end
+    end
+    return all and "all" or "showroof"
+end
+
 function RS.wanted(pn, idle)
-    if block then return false end
-    if not idle then return always or opt("ShowRoofs") end
-    if not always or getNumActivePlayers() > 1 then return false end -- 分割畫面照原版（換回的順序沒驗）
-    local p = getSpecificPlayer(pn)
-    return p ~= nil and not p:isAsleep()
+    return mode(pn, idle) == "all"
 end
 
 -- 讀選項（進遊戲、套用選項）與按切換鍵時叫：只記值，真正的掛與摘在下一次 tick()
@@ -106,7 +113,7 @@ end
 
 local function scan(s, x, y, z)
     local list, orig, seen, n = {}, {}, {}, 0 -- 每次換一份：清單只有這一次附近的，走遠了不累積
-    local cell = getCell()
+    local cell, tiles, restored = getCell(), B.showRoofTiles, 0
     for i = x - R, x + R do
         for j = y - R, y + R do
             local sq = cell:getGridSquare(i, j, z)
@@ -117,13 +124,20 @@ local function scan(s, x, y, z)
                     local o = RS.slope(spr) -- 掃描前已換回（RS.before 開頭），不會收到自己留下的替身
                     if o and not seen[spr] and n < MAX then
                         n = n + 1
-                        list[n], orig[n], seen[spr] = spr, o, true
+                        -- 把補過的片排在前面。同一幀先畫 ShowRoof、再拿游標畫全部，只換清單長度，不重掃。
+                        local at = n
+                        if tiles and tiles[spr] then
+                            restored = restored + 1
+                            at = restored
+                            list[n], orig[n] = list[at], orig[at]
+                        end
+                        list[at], orig[at], seen[spr] = spr, o, true
                     end
                 end
             end
         end
     end
-    s.list, s.orig, s.n = list, orig, n
+    s.list, s.orig, s.total, s.restored = list, orig, n, restored
 end
 
 -- 載入 chunk 時串流執行緒算格子型別（IsoChunk.java:2398-2467，WorldStreamer.java:480），可能正好在換著的那段；
@@ -138,7 +152,8 @@ end
 -- 不能讓它們少傳第二個參數
 local function before(pn, idle)
     RS.restore() -- 上一段繪製沒走到 DoBuilding（游標指在地圖外）或分割畫面的另一位玩家
-    if not RS.wanted(pn, idle) then return false end
+    local show = mode(pn, idle)
+    if not show then return false end
     local p = getSpecificPlayer(pn)
     if not p then return false end
     local x, y, z = math.floor(p:getX()), math.floor(p:getY()), math.floor(p:getZ())
@@ -153,8 +168,10 @@ local function before(pn, idle)
         s.at, s.x, s.y, s.z, fresh = now, x, y, z, false
         scan(s, x, y, z)
     end
-    local restart = s.zs == nil -- 上一次換的層已經 flush 過（或第一次）：樓上的屋頂要當成重新開始、重標髒
-    s.used = true
+    local restart = not s.full
+    s.used = show
+    if show == "all" then s.full = true end
+    s.n = show == "all" and s.total or s.restored
     s.zs = s.zs or {}
     s.zs[z] = true
     if not hooked then
@@ -164,7 +181,7 @@ local function before(pn, idle)
     cur = s
     -- 樓上的屋頂「真的屋頂」同一個時機換上；它換過的層併進來，停的時候 flush 一起重畫
     local U = B.UpperRoofs
-    local zs = U and U.on(pn, idle, restart)
+    local zs = show == "all" and U and U.on(pn, idle, restart)
     if zs then for k in pairs(zs) do s.zs[k] = true end end
     for i = 1, s.n do s.list[i]:setTileType(SWAP[s.orig[i]]) end
     return true
@@ -208,16 +225,17 @@ local function flush(pn, s)
             end
         end
     end
-    s.zs = nil
+    s.zs, s.full = nil, nil
 end
 
 local function tick()
     RS.restore()
     block = false
     if anyHeld then held, anyHeld = {}, false end
-    if always ~= live then -- 選項關著時這四個事件沒有本模組的回呼
-        live = always
-        local f = always and "Add" or "Remove"
+    local needed = always or B.showRoofTiles ~= nil
+    if needed ~= live then
+        live = needed
+        local f = live and "Add" or "Remove"
         Events.OnTick[f](frame)
         Events.OnTickEvenPaused[f](paused)
         Events.OnRenderTick[f](RS.restore)
@@ -230,11 +248,9 @@ local function tick()
         Events.OnTickEvenPaused.Add(paused)
     end
     for pn, s in pairs(per) do
-        if s.used then
-            s.used = false
-        elseif s.zs then
-            flush(pn, s)
-        end
+        -- 全部切回只顯示 ShowRoof 時，其餘屋頂也要恢復原版淡出。
+        if s.zs and (not s.used or (s.full and s.used == "showroof")) then flush(pn, s) end
+        s.used = false
     end
 end
 

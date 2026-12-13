@@ -174,6 +174,9 @@ local function sprite(name, id, o)
             return keys[k] ~= nil
         end,
         get = function(_, k) return keys[k] end,
+        set = function(_, k, v)
+            if type(k) == "table" then flags[k.name] = true else keys[k] = v end
+        end,
         -- 引擎只收 0～127 的整數（PropertyContainer.initSurface）；假環境照數字讀
         getSurface = function() return tonumber(keys.Surface) or 0 end,
         getItemHeight = function() return tonumber(keys.ItemHeight) or 0 end,
@@ -182,6 +185,7 @@ local function sprite(name, id, o)
     function s:getName() return name end
     function s:getID() return id end
     function s:getType() return o.type or T.normal end
+    function s:setTileType(t) o.type = t end
     function s:hasNoTextures() return o.noTex == true end
     function s:getSpriteGrid() return self.grid end
     -- 貼圖與遮罩（Cursor.mirror）：o.mask(x, y) 回那一點透不透明，圖框 64×64；沒給就是沒有貼圖
@@ -10079,7 +10083,7 @@ print("情境三十八之二：2026-11-21 回饋：全高窗放進同形狀的�
     IsoWindow = realWindow
     check(made and bq.objects[1] == o1 and bq.objects[2] == o2 and bq.objects[3] == made and bq.objects[4] == o3,
         "蓋全高窗：插在同形狀的牆飾後面")
-    check(B.Entry.digest():sub(1, 4) == "r39:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
+    check(tonumber(B.Entry.digest():match("^r(%d+):")) > 39, "ShowRoof 相容前的視窗不得沿用舊規則送出請求")
 
     -- 預覽提醒 RAMP_EXIT：坡道頂的出口那條邊（這一層與上一層）要放會擋路的牆、門、窗框、柵欄時提醒；門框、柱子不擋路不提醒
     local function top(dir, id)
@@ -39225,6 +39229,62 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     undo()
 end)()
 
+-- ===== ShowRoof 與屋頂助手（issue #14） =====
+;(function()
+    local B = MinidoracatBuilder
+    require "MinidoracatBuilder/ShowRoofCompat"
+    local oldMap, oldOrder, oldMods, oldTiles = spriteMap, spriteOrder, modInfos, B.showRoofTiles
+    local oldServer = isServer
+    isServer = function() return false end
+    local function roof(name, flags, group)
+        return sprite(name, 1, { type = T.MAX, flags = flags or { "ForceAmbient", "BlockRain" },
+            keys = { SnowTile = "e_roof_snow_1_0", RoofGroup = group } })
+    end
+    local slope, shallow = roof("roofs_01_0"), roof("roofs_30_10_117")
+    local eave = roof("roofs_05_62", { "ForceAmbient" })
+    local flat, trim = roof("roofs_01_22", { "solidfloor" }), roof("roofs_02_50")
+    local hole, foreign, grouped = roof("roofs_01_106"), roof("roofs_01_2"), roof("roofs_01_3", nil, "9")
+    local blank, changed = roof("roofs_01_1", {}), roof("roofs_01_4", { "ForceAmbient" })
+    foreign:setTileType(T.wall)
+    world({ slope, shallow, eave, flat, trim, hole, foreign, grouped, blank, changed })
+    local function load()
+        for _, fn in ipairs(handlers.OnLoadedTileDefinitions) do
+            if debug.getinfo(fn, "S").source:find("ShowRoofCompat", 1, true) then fn(IsoSpriteManager.instance) end
+        end
+    end
+    modInfos = {}
+    load()
+    check(not B.showRoofTiles and slope:getType() == T.MAX and not slope:getProperties():has("RoofGroup"),
+        "沒啟用 ShowRoof：即使其他 MOD 拿掉相同屬性也不更動")
+    modInfos = { { id = "ShowRoof" } }
+    load()
+    local function restored()
+        return B.showRoofTiles and B.showRoofTiles[slope] and B.showRoofTiles[shallow] and not B.showRoofTiles[trim]
+            and slope:getType() == T.WestRoofT and slope:getProperties():get("RoofGroup") == "1"
+            and shallow:getType() == T.WestRoofT and not shallow:getProperties():has("RoofGroup")
+            and B.Rules.classify(slope) == "roof" and B.Rules.classify(shallow) == "roof"
+    end
+    check(restored(), "ShowRoof：45 度、30 度末張都取回真型別，30 度不憑空加群組")
+    check(eave:getProperties():get("RoofGroup") == "10" and eave:getProperties():has(F.isEave)
+        and not eave:getProperties():has(F.BlockRain) and eave:getType() == T.WestRoofT,
+        "ShowRoof：屋簷補回群組和屋簷旗標，不改擋雨")
+    check(flat:getType() == T.MAX and flat:getProperties():get("RoofGroup") == "1" and B.Rules.classify(flat) == "floor"
+        and trim:getType() == T.MAX and trim:getProperties():get("RoofGroup") == "4" and B.Rules.classify(trim) == "roof",
+        "ShowRoof：平頂仍是地板，只有群組的配件可蓋、不是斜片")
+    check(hole:getType() == T.MAX and blank:getType() == T.MAX and changed:getType() == T.MAX
+        and foreign:getType() == T.wall and grouped:getType() == T.MAX and grouped:getProperties():get("RoofGroup") == "9",
+        "ShowRoof：不補空位、空圖、擋雨不符或別人已改的型別與群組")
+    load()
+    check(restored(), "ShowRoof：重複觸發不丟失同層顯示名單")
+    isServer = function() return true end
+    local serverTile = roof("roofs_30_01_0")
+    world({ serverTile })
+    load()
+    check(B.Rules.classify(serverTile) == "roof" and not B.showRoofTiles, "ShowRoof：伺服器同樣認斜片，但不建繪製名單")
+    isServer = oldServer
+    spriteMap, spriteOrder, modInfos, B.showRoofTiles = oldMap, oldOrder, oldMods, oldTiles
+end)()
+
 -- ===== 屋頂頁籤 ShowRoof 提示（issue #14）：原版斜屋頂被拿掉屋頂屬性 =====
 ;(function()
     print("屋頂頁籤 ShowRoof 提示：代表圖還沒載入不記住；BlockRain 是旗標要用 IsoFlagType 查")
@@ -39588,6 +39648,35 @@ end)()
     inval = 0
     run("OnTickEvenPaused")
     check(inval == 0, "只重畫一次")
+
+    local oldUpper, calls = B.UpperRoofs, 0
+    RS.touch()
+    B.UpperRoofs = { on = function() calls = calls + 1 end, off = function() end }
+    B.showRoofTiles = { [A[3]] = true }
+    scans, now = 0, now + 600
+    frame()
+    check(not RS.wanted(0, true) and swapped({ A[3] }) and original({ A[1], A[2], A[4], A[5] }) and calls == 0,
+        "ShowRoof：兩選項關，只顯示修復片，不打開樓上或影響別的屋頂")
+    showRoofs.v = true
+    RS.before(0)
+    check(swapped(A) and scans == 1 and calls == 1, "ShowRoof：同幀拿游標可換全部、不重掃")
+    render()
+    check(original(A), "ShowRoof：畫完全部恢復真型別")
+    inval, showRoofs.v = 0, false
+    frame() render() frame()
+    check(inval > 0 and original({ A[1], A[2] }) and swapped({ A[3] }), "ShowRoof：全部切回局部會重畫")
+    inval = 0
+    render() frame()
+    check(inval == 0, "ShowRoof：持續只顯示修復片不會反覆重畫")
+    saveFn()
+    RS.before(0)
+    check(original(A), "ShowRoof：存檔縮圖不換型別")
+    render()
+    nPlayers = 2
+    frame()
+    check(original(A), "ShowRoof：分割畫面不強制換型別")
+    nPlayers, B.showRoofTiles, B.UpperRoofs = 1, nil, oldUpper
+    tickFn()
 
     for _, k in ipairs({ "301,300,0", "303,302,0", "401,300,0" }) do sqs[k] = nil end
     getCell, getSpecificPlayer, getTimestampMs, B.Window.options, FBORenderChunk = real.cell, real.spec, real.clock, real.opts, real.fbo
