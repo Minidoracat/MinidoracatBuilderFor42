@@ -384,7 +384,7 @@ local function setHover(m, s)
 end
 
 -- ---------------------------------------------------------------- 接線模式：游標
--- 原版 ISBuildingObject 的子類別（同 Cursor.lua）：引擎照常呼叫 isValid → render → 放開左鍵、或按下手把 A 時 tryBuild。
+-- 原版 ISBuildingObject 的子類別（同 Cursor.lua）：引擎照常呼叫 isValid → render → 放開左鍵或手把 A 時 tryBuild。
 -- 只用來選格子；右鍵、手把 B 照原版取消。點到物件時原版的開燈、開門由 onObjectLeftMouseButtonDown 擋（下方）。
 
 local WireCursor, Class = {}, nil

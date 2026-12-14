@@ -1417,7 +1417,7 @@ function Cursor:render(x, y, z, square)
     end
 end
 
--- 放開左鍵、或按下手把 A，而且至少一格可蓋（ISBuildingObject.lua:171-174）。只送可蓋的格子（含替換格）；缺料、擋住、
+-- 放開左鍵或手把 A（42.23 起原版放開才蓋，DoTileBuildingJoyPad），而且至少一格可蓋（ISBuildingObject.lua:171-174）。只送可蓋的格子（含替換格）；缺料、擋住、
 -- 沒有那一面的跳過；超過 MaxCellsPerDrag 的由 Queue.push 切成幾筆依序送。覆寫它就不經過原版 ISBuildAction；角色走過去
 -- 與排動作在 Client.build（伺服器收下才排）。前面還有排著的就接在後面（Queue）。
 -- 送出的每格順便記下各片的虛影（照那一格自己的面，同 refresh 的算法），還沒蓋好前照畫（Queue.draw）。

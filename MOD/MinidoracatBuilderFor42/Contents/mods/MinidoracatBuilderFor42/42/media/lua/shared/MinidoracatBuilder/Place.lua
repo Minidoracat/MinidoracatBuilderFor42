@@ -1776,7 +1776,7 @@ local function movedEntry(md)
 end
 
 -- 容器照地圖讀檔那樣在建好後補（CellLoader.java:341-342）：壁爐只在圖寫了 ContainerCapacity 時自己建（IsoFireplace.java:61-67），
--- 壁爐、洗衣機、烘衣機的 addToWorld 不呼叫上一層，AddSpecialObject 不會替它們建（IsoClothingWasher.java:52-55）。已有容器時不重建
+-- 壁爐的 addToWorld 不呼叫上一層（IsoFireplace.java:431-437）；洗衣機、烘衣機 42.23 起會呼叫（IsoClothingWasher.java:52-55）。已有容器時不重建
 local function newAppliance(c, cls)
     local obj = _G[cls].new(getCell(), c.sq, c.spr)
     obj:createContainersFromSpriteProperties()

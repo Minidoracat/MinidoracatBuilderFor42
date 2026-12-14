@@ -801,13 +801,22 @@ local function performed(a)
     return fine and done == true
 end
 
--- 一格動作的收尾（原版先收尾再通知，ISBuildingObject.lua:291-303）：還是這一排的這一格才記下結果
--- 42.23 的原版收尾另照當下材料重設 blockBuild（ISBuildingObject.lua:303-307）；這裡擋不擋由 gate 管（照圖蓋送的不擋，
--- 缺料交給建造動作回報成 short），換回原值，不然 sendable 的 isValid（ISBuildIsoEntity.lua:450）把缺料當成地形擋住
-local function cellDone(self, row, i)
+-- 動作收尾（本 MOD 開的配方游標實例都掛這支）：42.23 的原版收尾另照當下材料重設 blockBuild（ISBuildingObject.lua:303-307），
+-- 蓋掉 onStopCraft 剛照 gate 算的（規劃開著時不擋）。玩家的游標收尾後再照 gate 算一次；照圖蓋送的（mbldRun）不經 gate、
+-- 缺料交給建造動作回報成 short，換回原值，不然 sendable 的 isValid（ISBuildIsoEntity.lua:450）把缺料當成地形擋住
+local function actionDone(self)
     local block = self.blockBuild
     ISBuildingObject.onActionComplete(self)
-    self.blockBuild = block
+    if self.mbldRun then
+        self.blockBuild = block
+    else
+        gate(self, self.buildPanelLogic, self.character)
+    end
+end
+
+-- 一格動作的收尾（原版先收尾再通知，ISBuildingObject.lua:291-303）：還是這一排的這一格才記下結果
+local function cellDone(self, row, i)
+    actionDone(self)
     if rows[self.player] == row and row.i == i and not row.doneAt then
         row.doneAt, row.ok = getTimestampMs(), performed(row.action)
     end
@@ -1243,6 +1252,7 @@ function Recipes.build(pn, id)
         else
             o.render, o.tryBuild = singleRender, single
         end
+        o.onActionComplete = actionDone -- 拖一排的每格送前另換成 cellDone（send）
         gate(o, L, player)
         track(pn, o, L, player, mode)
     else

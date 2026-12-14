@@ -15576,6 +15576,12 @@ print("情境四十二：建造配方項目（2026-11-09 設計稿 4dy0caYOlmPY 
     check(w.mbldRow == true and w.blockAfterPlace == false and rawget(w, "render") ~= nil and rawget(w, "tryBuild") ~= nil
         and bar.mbldRow == nil and bar.blockAfterPlace == true and rawget(bar, "rotateMouse") == nil and rawget(bar, "tryBuild") ~= nil,
         "牆配方的游標掛上拖一排（只在實例上）、放下後不擋；集雨桶照原版一次一個、動作跑完才再放")
+    -- 一次一個的游標收尾也照 gate（42.23 原版收尾照材料重設 blockBuild，ISBuildingObject.lua:303-307，蓋掉規劃開著時不擋）
+    local realDone0 = ISBuildingObject.onActionComplete
+    ISBuildingObject.onActionComplete = function(self) realDone0(self) self.blockBuild = true end
+    bar:onActionComplete()
+    ISBuildingObject.onActionComplete = realDone0
+    check(bar.blockBuild == false, "集雨桶游標動作收尾：材料夠就不擋（照本工具的 gate，不照原版重設的）")
     getCell():setDrag(w, 0)
     BL = w.buildPanelLogic
     BL.poss = 3
@@ -15618,7 +15624,15 @@ print("情境四十二：建造配方項目（2026-11-09 設計稿 4dy0caYOlmPY 
     -- 那格還要真的出現（審查 1112 Codex R4：動作做完不代表 create 成功）
     local realIC = isClient
     isClient = function() return true end
+    -- 42.23 原版收尾另照當下材料重設 blockBuild（ISBuildingObject.lua:303-307）：玩家自己拖的一排收尾後照本工具的 gate
+    -- 算（材料剛用完就擋），不換回送之前的值（agy 審查 1215）
+    local realDone, wantCan = ISBuildingObject.onActionComplete, BL.cr.o.can
+    ISBuildingObject.onActionComplete = function(self) realDone(self) self.blockBuild = false end
+    BL.cr.o.can = false
     local a1 = finish(w, 50, 50, true)
+    ISBuildingObject.onActionComplete, BL.cr.o.can = realDone, wantCan
+    check(w.blockBuild == true, "拖一排的一格收尾：材料用完了，游標照 gate 擋住（不照原版、也不換回送之前的）")
+    w.blockBuild = false -- 材料回來（下次 follow 一秒一次重算，這裡直接接回後面的步驟）
     doing = false
     fire("OnTick")
     check(#tried == 1, "第一格伺服器回報完成、物件還沒到、動作還在佇列裡：先不送")
@@ -48696,7 +48710,7 @@ end)()
     for name, list in pairs(handlers) do
         if #list ~= (before[name] or 0) + (name == "OnTick" and 1 or 0) then added = false end
     end
-    check(added and S.on == true, "SeatFix(14)：載入只多掛一個 OnTick；42.22 啟用")
+    check(added and S.on == true, "SeatFix(14)：載入只多掛一個 OnTick；驗過的版本（42.23 以下）啟用")
 
     local LV = 3 * 0.8164967
     -- 照引擎：getWorldPos 回 (origin.x + (R·l).x, origin.z + (R·l).z, origin.y / 2.44949 + (R·l).y)（BaseVehicle.java:1886-1897）；
