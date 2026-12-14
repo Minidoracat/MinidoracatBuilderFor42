@@ -1,9 +1,8 @@
 -- 建造時顯示同層屋頂（ModOptions「ShowRoofs」，預設關）：拿著本工具的游標（建造、一區、框選、規劃、配方、接線）時，
 -- 玩家那一層不屬建築的屋頂片不再被淡到 0.05（淡出只認 WestRoofB/M/T，FBORenderCell.java:2196-2199）。
 -- 游標的 beforeWorldRender（FBORenderCell.java:279 → 4747-4775，早於 RenderTiles :286 裡算透明度）把附近屋頂 sprite 的型別換成
--- 引擎沒用到的替身（IsoObjectType.java:17-18,32 只有定義），同一段世界繪製最後的 DoBuilding（:315 → IsoCell.java:2611
--- OnDoTileBuilding2）換回；換著的是 RenderTiles 與其後的 renderlast、砍樹記號（:286-314）。42.23 兩個事件改名
--- OnDoTileBuilding_Keyboard／_Joypad（42.23.0-rc4 IsoCell.java:1036,1040、FBORenderCell.java:219-251 先後不變），舊名不再註冊。
+-- 引擎沒用到的替身（IsoObjectType.java:17-18,32 只有定義），同一段世界繪製最後的 DoBuilding（OnDoTileBuilding_Keyboard／
+-- _Joypad，42.23.0 IsoCell.java:1036,1040、FBORenderCell.java:219-251）換回；換著的是 RenderTiles 與其後的 renderlast、砍樹記號。
 -- 這個檔在 client 資料夾，比註冊原版
 -- DoTileBuilding 的 server 資料夾先載入（LuaManager.java:1246-1250、GameLoadingState.java:149），所以換回早於原版補建游標格子
 -- （ISBuildingObject.lua:110-112）與游標 render；比這個檔更早註冊的其他 MOD 的同一事件回呼會讀到替身（只在顯示屋頂的
@@ -305,11 +304,9 @@ local C = B.Cursor or {}
 B.Cursor = C
 function C.beforeWorldRender(self) RS.before(self.player) end
 
--- compat-4222: 42.22 的 OnDoTileBuilding2／3；兩版各只掛一次，兩種名稱都不存在時仍報錯。
-local buildKeyboard = Events.OnDoTileBuilding_Keyboard or Events.OnDoTileBuilding2
-local buildJoypad = Events.OnDoTileBuilding_Joypad or Events.OnDoTileBuilding3
-buildKeyboard.Add(RS.restore)
-buildJoypad.Add(RS.restore)
+-- 不存在時照樣在載入時報錯，不靠 pcall 吞（42.22 的舊名 OnDoTileBuilding2／3 已不註冊）
+Events.OnDoTileBuilding_Keyboard.Add(RS.restore)
+Events.OnDoTileBuilding_Joypad.Add(RS.restore)
 Events.OnPostRender.Add(rendered)
 Events.OnTickEvenPaused.Add(tick)
 Events.OnSave.Add(saving)

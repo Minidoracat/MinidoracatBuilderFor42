@@ -527,27 +527,12 @@ function Cursor:rotateMouse(x, y)
     end
 end
 
--- 手把 A（42.22.2）：原版 DoTileBuilding 對手把玩家不再讀建造鍵（ISBuildingObject.lua:114-126），A 只送到拖曳物件的
--- onJoypadPressButton（JoyPadSetup.lua:363-366），原版基底又不處理 A（:627-653；原版只有 ISMoveableCursor 自己接，
--- ISMoveableCursor.lua:1053-1057）。這裡照手把游標現在那一格（xJoypad…）重算可不可蓋、記成 square，再設建造旗標；
--- 下一幀 DoTileBuilding 照 square 那格呼叫 tryBuild（:133-136,171-174）。不沿用上一幀的 square／canBeBuild：方向鍵
--- 連跳和 A 落在同一次手把輪詢時（先跑方向、再掃按鍵，JoyPadSetup.lua:940-963）它們還是剛離開的那一格。
--- 那一格還沒建出來（原版下一幀才補）就不蓋。接線游標、配方項目開的原版游標實例共用（Wiring.lua、Recipes.lua）。
--- 42.21 的 DoTileBuilding 還會替手把讀建造鍵，放開 A 時自己蓋（那一版 ISBuildingObject.lua:114-121 的
--- isBuildButtonReleased）；這裡再設旗標會蓋兩次，所以 42.22 以前交回原版。讀碼推論，沒有在 42.21 實測
-function Cursor.padBuild(c)
-    local v = getCore():getGameVersion()
-    if v:getMajor() == 42 and v:getMinor() < 22 then return end
-    local sq = c.xJoypad and c.zJoypad and getCell():getGridSquare(c.xJoypad, c.yJoypad, c.zJoypad)
-    if not sq then return end
-    c.square = sq
-    c.canBeBuild = c:isValid(sq, c.north)
-    c.build = c.canBeBuild
-end
-
--- 手把：A 蓋；LB／RB 在有的朝向之間轉；X 換層（layerable）；B 取消、Y 回角色位置照原版（ISBuildingObject.lua:627-653）
+-- 手把：LB／RB 在有的朝向之間轉；X 換層（layerable）；B 取消、Y 回角色位置照原版（ISBuildingObject.lua:640-666）。
+-- A 蓋照原版：手把的建造鍵就是 A（CharacterInputComponent.java:386-396），42.23 的 DoTileBuilding 放開 A 時把 build 設成
+-- canBeBuild、同一次就 tryBuild（ISBuildingObject.lua:114-126,170-174）；基底的 onJoypadPressButton 不處理 A。
+-- 在介面上按下 A、游標出現後才放開不會蓋：介面有手把焦點時建造鍵靜音，放開那一幀還算靜音（JoyPadSetup.lua:634、
+-- TimedInputHandler.java:60-63）
 function Cursor:onJoypadPressButton(joypadIndex, joypadData, button)
-    if button == Joypad.AButton then return Cursor.padBuild(self) end
     if button == Joypad.RBumper then return self:turn(1) end
     if button == Joypad.LBumper then return self:turn(-1) end
     if button == Joypad.XButton and layerable(self.entry.kind) then
@@ -1449,8 +1434,8 @@ function Cursor:tryBuild(x, y, z)
         end
         return
     end
-    -- 傳進來的格子和上次算的不一樣就先照它重算。手把按 A 時 padBuild 已經照那一格算過、x／y 會相同；原版只換 x／y，
-    -- z 照這一幀的（ISBuildingObject.lua:133-136），按 A 之後換了層就會不同
+    -- 傳進來的格子和上次算的不一樣就先照它重算。原版放開時只換 x／y，z 照這一幀的（ISBuildingObject.lua:133-139），
+    -- 按住之後換了層就會不同
     if x ~= self.kx or y ~= self.ky or z ~= self.kz then
         local sq = getCell():getGridSquare(x, y, z)
         if not (sq and self:isValid(sq)) then return end

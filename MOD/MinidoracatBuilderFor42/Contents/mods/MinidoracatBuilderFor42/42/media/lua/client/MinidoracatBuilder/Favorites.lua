@@ -103,7 +103,7 @@ end
 -- 刻意清空的檔是 "#end"，不是 0 byte，不會讓舊檔回來。寫完讀回比對只用 readFile：比對失敗時不能刪檔
 function Favorites.readFirst(file)
     local lines, opened = Favorites.readFile(file)
-    if not opened or #lines > 0 or type(getModStorage) ~= "function" then return lines end
+    if not opened or #lines > 0 then return lines end
     local st = getModStorage()
     if not (st and zeroBytes(st, file)) then return nil end
     if st:delete(file) == true then

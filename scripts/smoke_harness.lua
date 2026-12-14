@@ -90,8 +90,8 @@ end
 function getText(key) return key end
 function getTextOrNull() return nil end
 function getRecipeDisplayName(name) return "R:" .. name end -- 標出有翻成配方顯示名稱
--- 遊戲版本（Cursor.padBuild 看）：預設 42.22，情境十八換成 42.21。全域：主函式的 local 已經到 200 個上限
-GAME_MINOR = 22
+-- 遊戲版本（SeatFix 看）：預設 42.23。全域：主函式的 local 已經到 200 個上限
+GAME_MINOR = 23
 function getCore()
     return { getGameVersion = function()
         return { getMajor = function() return 42 end, getMinor = function() return GAME_MINOR end }
@@ -100,8 +100,9 @@ end
 
 function table.isempty(t) return next(t) == nil end -- Kahlua TableLib 有（TableLib.java:76-78），標準 Lua 沒有
 local handlers = {}
--- 引擎沒註冊的事件在 Events 裡是 nil（LuaEventManager.AddEvent 才建）。預設照 42.22：沒有 42.23 改名後的 DoBuilding 事件
-ABSENT_EVENTS = { OnDoTileBuilding_Keyboard = true, OnDoTileBuilding_Joypad = true }
+-- 引擎沒註冊的事件在 Events 裡是 nil（LuaEventManager.AddEvent 才建）。照 42.23：DoBuilding 事件改名 _Keyboard／_Joypad，
+-- 舊名 OnDoTileBuilding2／3 不再註冊（LuaEventManager.java:647-649）
+ABSENT_EVENTS = { OnDoTileBuilding2 = true, OnDoTileBuilding3 = true }
 Events = setmetatable({}, {
     __index = function(t, name)
         if ABSENT_EVENTS[name] then return nil end
@@ -2505,22 +2506,18 @@ do
             end }
         getMyDocumentFolder = function() return "/Z" end
         fileExists = function(abs) return abs == "/Z/mod_storage/minidoracatbuilderfor42/" .. FILE and new[FILE] ~= nil end
-        local function reset(n, ol, engine42)
-            new, old, rc4, o = {}, {}, not engine42, { deletes = 0 }
+        local function reset(n, ol)
+            new, old, rc4, o = {}, {}, true, { deletes = 0 }
             new[FILE], old[FILE] = n, ol
-            getModStorage = (not engine42) and function() return ST end or nil
+            getModStorage = function() return ST end
             Fav.list, Fav.set = { n = 0 }, {}
             Fav.load()
         end
         local OLD2 = "a_1\nb_2\n#end\n"
 
-        reset(nil, OLD2, true) -- compat-4222: 42.22 的案例，穩定版後連同下面的檢查刪
-        local _, saved = Fav.toggle("c_3")
-        check(Fav.list.n == 3 and saved == true and old[FILE] == "a_1\nb_2\nc_3\n#end\n" and next(new) == nil,
-            "42.22：讀寫照舊都在 Zomboid/Lua，舊兩筆加一筆＝三筆")
         reset(nil, nil)
         check(next(new) == nil and next(old) == nil, "42.23 新裝：載入最愛不建檔（之前先開附加寫入，留下 0 byte 的檔）")
-        _, saved = Fav.toggle("x_1")
+        local _, saved = Fav.toggle("x_1")
         check(saved == true and new[FILE] == "x_1\n#end\n" and old[FILE] == nil, "42.23 新裝：加入後寫到新位置")
         reset(nil, OLD2)
         check(Fav.list.n == 2 and next(new) == nil, "42.23 只有舊檔：讀到舊兩筆，新位置不建檔")
@@ -2933,8 +2930,8 @@ do
         "一排逐格累計：木板 5、每格 2，前兩格可蓋，被擋的不扣，後兩格缺料")
     check(S.items["Base.Plank"] == 5, "累計只扣在副本，原摘要不動")
     Check.item = realItem
-    -- 手把 A（42.22.2）：原版 DoTileBuilding 對手把玩家不讀建造鍵（ISBuildingObject.lua:114-126），A 只送到游標的
-    -- onJoypadPressButton，原版基底又不處理 A：本工具的游標照手把現在那一格重算、記成 square，再設建造旗標
+    -- 手把 A（42.23）：原版 DoTileBuilding 放開 A 時自己設建造旗標、蓋（ISBuildingObject.lua:114-126）；按下 A 時游標
+    -- 不能再設旗標或重算（不然一次按放蓋兩次），交給不處理 A 的原版基底
     local realJoypad, realBase = Joypad, ISBuildingObject
     local baseCalls = 0
     Joypad = { AButton = 1, BButton = 2, XButton = 3, YButton = 4, LBumper = 5, RBumper = 6 }
@@ -2944,27 +2941,13 @@ do
         o.isValid = function(self, sq) self.asked = sq return valid end
         return setmetatable(o, { __index = Cursor })
     end
-    local oldSq, newSq = getCell():getGridSquare(58, 41, 0), getCell():getGridSquare(59, 41, 0)
-    local pad = padCursor(true, { square = oldSq, canBeBuild = false, xJoypad = 59, yJoypad = 41, zJoypad = 0 })
+    local oldSq = getCell():getGridSquare(58, 41, 0)
+    local pad = padCursor(true, { square = oldSq, canBeBuild = true, xJoypad = 59, yJoypad = 41, zJoypad = 0 })
     pad:onJoypadPressButton(0, {}, Joypad.AButton)
-    -- 方向鍵連跳和 A 同一次輪詢：square／canBeBuild 還是剛離開的那格（可蓋），手把已經到下一格（不可蓋）
-    local moved = padCursor(false, { square = oldSq, canBeBuild = true, xJoypad = 59, yJoypad = 41, zJoypad = 0 })
-    moved:onJoypadPressButton(0, {}, Joypad.AButton)
-    local gone = padCursor(true, { square = oldSq, canBeBuild = true, xJoypad = 59, yJoypad = 41, zJoypad = 5 })
-    gone:onJoypadPressButton(0, {}, Joypad.AButton)
-    check(pad.build == true and pad.canBeBuild == true and pad.square == newSq and pad.asked == newSq and baseCalls == 0,
-        "手把 A：照手把那一格重算，可蓋就記成要蓋的格子、設建造旗標（下一幀蓋）；A 不交給原版基底")
-    check(moved.build == false and moved.canBeBuild == false and moved.square == newSq and not gone.build
-        and gone.asked == nil, "手把 A：游標剛移走時不照上一格蓋（審查 1110 Grok）；那一格還沒建出來不蓋")
+    check(not pad.build and pad.square == oldSq and pad.asked == nil and baseCalls == 1,
+        "手把按下 A：不設建造旗標、不重算，交給原版基底（放開時原版才蓋，按放一次只蓋一次）")
     pad:onJoypadPressButton(0, {}, Joypad.BButton)
-    check(baseCalls == 1, "手把 B：照舊交給原版（取消游標）")
-    -- 42.21：原版 DoTileBuilding 還會替手把讀建造鍵、放開 A 時自己蓋，這裡不設旗標也不重算（不然蓋兩次）
-    GAME_MINOR = 21
-    local old = padCursor(true, { square = oldSq, canBeBuild = false, xJoypad = 59, yJoypad = 41, zJoypad = 0 })
-    old:onJoypadPressButton(0, {}, Joypad.AButton)
-    GAME_MINOR = 22
-    check(not old.build and old.square == oldSq and old.asked == nil and baseCalls == 1,
-        "42.21 的手把 A：不設建造旗標，交給原版讀建造鍵")
+    check(baseCalls == 2, "手把 B：照舊交給原版（取消游標）")
     Joypad, ISBuildingObject = realJoypad, realBase
 end
 
@@ -15478,29 +15461,8 @@ print("情境四十二：建造配方項目（2026-11-09 設計稿 4dy0caYOlmPY 
     check(o2 and o2.firstItem == "Base.Hammer" and o2.secondItem == nil and o2.equipBothHandItem == nil,
         "要拿在手上的工具照原版視窗：背包裡有的那件")
     check(o2 and drag[0] == o2 and o.replaced and ended == nil, "換成本 MOD 另一個游標：舊的不算結束，視窗不回來")
-    -- 手把 A（42.22.2）：原版 DoTileBuilding 不替手把讀建造鍵、原版配方游標也不處理 A；本 MOD 開的實例自己設建造旗標
-    local realJoypad = Joypad
-    Joypad = { AButton = 1, BButton = 2 }
-    local padSq = getCell():getGridSquare(58, 41, 0)
-    o2.xJoypad, o2.yJoypad, o2.zJoypad = 58, 41, 0
-    o2.isValid = function(_, sq) return sq == padSq end
-    o2:onJoypadPressButton(0, {}, Joypad.AButton)
-    local aBuild, aClass = o2.build, o2.classPressed
-    o2:onJoypadPressButton(0, {}, Joypad.BButton)
-    -- 油漆、壁紙游標：換了格，上一格選的第幾個物件要設回 1；沒換格照舊
-    o2.objectIndex, o2.currentSquare = 2, getCell():getGridSquare(57, 41, 0)
-    o2:onJoypadPressButton(0, {}, Joypad.AButton)
-    local movedIdx, movedSq = o2.objectIndex, o2.currentSquare
-    o2.objectIndex = 2
-    o2:onJoypadPressButton(0, {}, Joypad.AButton)
-    local stayIdx = o2.objectIndex
-    o2.objectIndex, o2.currentSquare = nil, nil
-    Joypad = realJoypad
-    check(aBuild == true and aClass == nil and o2.classPressed == 2 and rawget(o2, "onJoypadPressButton") ~= nil
-        and rawget(o2, "onJoypadPressButton") ~= ISBuildIsoEntity.onJoypadPressButton,
-        "配方游標的手把 A：設建造旗標（下一幀照它蓋）、不交回原版；B 照原版處理；只掛在這個實例上")
-    check(movedIdx == 1 and movedSq == padSq and stayIdx == 2,
-        "油漆、壁紙游標的手把 A：換了格，選第幾個物件設回 1；同一格照舊（審查 1110 第 2 輪 Codex）")
+    -- 手把 A（42.23）：原版 DoTileBuilding 放開 A 時自己蓋；本 MOD 開的實例不另接按鍵（按下也設旗標會蓋兩次）
+    check(rawget(o2, "onJoypadPressButton") == nil, "配方游標的手把按鍵照原版類別處理，實例上不另接")
     getCell():setDrag(nil, 0)
     check(ended == 0, "游標清掉（右鍵、手把 B）：視窗回來")
     fire("OnTick")
@@ -19558,6 +19520,16 @@ print("情境（排程與轉向）：配方項目照圖蓋（Recipes.runCells）
     local okB = R.runCells(P, rWall.id, { { 51, 41, 0, 2 }, { 52, 41, 0, 2 } }, keep)
     check(okB == true and sum and sum.placed == 0 and sum.why == "missing" and #tried == 7,
         "照圖蓋：第一格就被擋：當場收尾回 missing，不送")
+    -- 42.23 原版收尾另照當下材料重設 blockBuild（ISBuildingObject.lua:303-307；多人時背包可能還沒更新）
+    local realComplete = ISBuildingObject.onActionComplete
+    ISBuildingObject.onActionComplete = function(self) realComplete(self) self.blockBuild = true end
+    sum = nil
+    R.runCells(P, rWall.id, { { 53, 41, 0, 2 }, { 54, 41, 0, 2 } }, keep)
+    done(true)
+    if #queue > 0 then done(true) end
+    ISBuildingObject.onActionComplete = realComplete
+    check(sum and sum.placed == 2 and sum.why == nil and #tried == 9,
+        "照圖蓋：原版收尾把游標設成擋住也照送下一格（擋不擋是本工具管，缺料由建造動作回報），不誤報 missing")
     local fs = R.faces(rWall.id)
     check(R.tile(rWall.id, 2) == "qt_rwall_01_1" and R.tile(rWall.id, 1) == "qt_rwall_01_0" and R.tile(rWall.id, 3) == nil
         and R.tile(rPaint.id, 1) == nil and R.faceOf(rWall.id, "qt_rwall_01_0") == 1 and R.faceOf(rWall.id, "qt_x") == nil
@@ -24170,10 +24142,6 @@ end)()
                 and L.folderText() == "IGUI_MBLD_Lib_FolderPaths|/Z/mod_storage/minidoracatbuilderfor42/MinidoracatBuilder/plans|"
                     .. "/Z/Lua/MinidoracatBuilder/plans",
                 "42.23：不顯示開資料夾（showFolderInDesktop 只開存檔資料夾，開不了也不丟錯），改寫新舊兩個路徑")
-            getModStorage = nil -- compat-4222: 42.22 的開資料夾與路徑
-            check(L.canOpenFolder() and L.folder() == "/Z/Lua/MinidoracatBuilder/plans"
-                and L.folderText() == "IGUI_MBLD_Lib_FolderPath|/Z/Lua/MinidoracatBuilder/plans|nil",
-                "42.22：開資料夾照舊，路徑是 Zomboid/Lua 那個")
             getModStorage, getFileSeparator = function() return {} end, function() return "\\" end
             check(L.folder() == "/Z\\mod_storage\\minidoracatbuilderfor42\\MinidoracatBuilder\\plans"
                 and L.oldFolder() == "/Z\\Lua\\MinidoracatBuilder\\plans", "42.23 路徑：Windows 的分隔字元照 getFileSeparator")
@@ -24199,8 +24167,6 @@ end)()
             end
             check(houses() == "house.txt", "42.23 藍圖清單：只差大小寫的只列一次、留先列的（新位置）；不合規則的 .TXT 不佔位")
             getModStorage = rStorage
-            -- compat-4222: 42.22 的清單
-            check(houses() == "house.txt,House.txt", "42.22 藍圖清單：只有一個資料夾，只差大小寫的照舊都列")
             listFilesInZomboidLuaDirectory = rl
             for _, f in ipairs({ "house.txt", "house.cfg", "House.txt", "House.TXT" }) do disk["MinidoracatBuilder/plans/" .. f] = nil end
         end
@@ -29053,36 +29019,14 @@ end)()
     B.Cursor.beforeWorldRender(cur)
     check(sB:getType() == T.UNUSED9, "同一段繪製再叫一次照樣是換著的")
     -- 換回要排在原版 DoTileBuilding（server 資料夾，較晚註冊）前面：它會補建游標格子、叫游標 render
-    check(hooked("OnDoTileBuilding2", RS.restore) and hooked("OnDoTileBuilding3", RS.restore)
+    check(hooked("OnDoTileBuilding_Keyboard", RS.restore) and hooked("OnDoTileBuilding_Joypad", RS.restore)
         and mine("OnPostRender") ~= nil, "換回掛在 DoBuilding（滑鼠、手把）與世界畫完（OnPostRender，先記下這一幀有畫再換回）")
     local seenInBuild
     local vanilla = function() seenInBuild = sB:getType() end
-    Events.OnDoTileBuilding2.Add(vanilla)
-    fire("OnDoTileBuilding2", cur, true, 10, 10, 1, nil)
-    Events.OnDoTileBuilding2.Remove(vanilla)
+    Events.OnDoTileBuilding_Keyboard.Add(vanilla)
+    fire("OnDoTileBuilding_Keyboard", cur, true, 10, 10, 1, nil)
+    Events.OnDoTileBuilding_Keyboard.Remove(vanilla)
     check(seenInBuild == T.WestRoofB and same(types(), orig), "DoBuilding 時先換回，之後註冊的處理（原版補建格子、游標 render）讀到原型別")
-    -- 42.23：DoBuilding 的事件改名 _Keyboard／_Joypad，舊名在 Events 裡是 nil（42.23.0-rc4 LuaEventManager.java:647-649）。
-    -- 另起一份 MinidoracatBuilder 重載這個檔，看掛在哪；載完把它掛的全摘掉、換回原本的
-    do
-        local keepB, keepAbsent = MinidoracatBuilder, ABSENT_EVENTS
-        local before = {}
-        for n, l in pairs(handlers) do before[n] = #l end
-        ABSENT_EVENTS = { OnDoTileBuilding2 = true, OnDoTileBuilding3 = true }
-        rawset(Events, "OnDoTileBuilding2", nil)
-        rawset(Events, "OnDoTileBuilding3", nil)
-        MinidoracatBuilder = { Cursor = {} }
-        local ok, err = pcall(assert(loadfile(MEDIA .. "/client/MinidoracatBuilder/RoofShow.lua")))
-        local RS23 = MinidoracatBuilder.RoofShow
-        check(ok and hooked("OnDoTileBuilding_Keyboard", RS23.restore) and hooked("OnDoTileBuilding_Joypad", RS23.restore)
-            and (before.OnDoTileBuilding2 or 0) == #(handlers.OnDoTileBuilding2 or {}),
-            "42.23：換回掛在改名後的 OnDoTileBuilding_Keyboard／_Joypad，載入不出錯 " .. tostring(err))
-        for n, l in pairs(handlers) do
-            for i = #l, (before[n] or 0) + 1, -1 do table.remove(l, i) end
-        end
-        MinidoracatBuilder, ABSENT_EVENTS = keepB, keepAbsent
-        rawset(Events, "OnDoTileBuilding_Keyboard", nil)
-        rawset(Events, "OnDoTileBuilding_Joypad", nil)
-    end
 
     B.Cursor.beforeWorldRender(cur)
     check(sM:getType() == T.UNUSED10, "下一幀沿用清單再換")
@@ -39907,8 +39851,8 @@ end)()
     now = now + 500
     B.Cursor.beforeWorldRender({ player = 0 })
     check(swapped(A), "新選項開、舊選項關、拿著游標：beforeWorldRender 照樣換")
-    run("OnDoTileBuilding2")
-    check(original(A), "同一段繪製的 OnDoTileBuilding2 換回")
+    run("OnDoTileBuilding_Keyboard")
+    check(original(A), "同一段繪製的 OnDoTileBuilding_Keyboard 換回")
 
     -- 14. 兩位本機玩家
     nPlayers = 2
@@ -46265,20 +46209,16 @@ end)()
     end
 
     -- 1. W.migrateOpacityIni：舊 combobox 行 1/2/3、slider 夾限、混合以最後一行為準、缺檔回 100
+    -- 42.23 原版選項主檔照 GameFile.MOD_OPTIONS 讀（沒有檔時 lines() 回空清單，GameFile.java:42-57）；
+    -- getFileReader 會先讀到本 MOD mod_storage 的同名私檔，被讀到就不對
     local function fakeIni(content)
-        getFileReader = function(path, create)
-            check(path == "ModOptions.ini" and create == false, "migrateOpacityIni 讀 ModOptions.ini 且不建空檔")
-            if content == nil then return nil end
-            local lines, idx = {}, 0
-            for ln in (content .. "\n"):gmatch("(.-)\n") do
-                lines[#lines + 1] = ln
-            end
+        getFileReader = function() error("migrateOpacityIni 不能用 getFileReader 讀選項主檔") end
+        GameFile = { MOD_OPTIONS = { lines = function()
+            local lines = {}
+            for ln in ((content or "") .. "\n"):gmatch("(.-)\n") do lines[#lines + 1] = ln end
             if lines[#lines] == "" then lines[#lines] = nil end
-            return {
-                readLine = function() idx = idx + 1; return lines[idx] end,
-                close = function() end,
-            }
-        end
+            return javaList(lines)
+        end } }
     end
 
     fakeIni(nil)
@@ -46302,14 +46242,9 @@ end)()
     fakeIni("slider|MinidoracatBuilderFor42|WindowOpacity|250\n")
     check(W.migrateOpacityIni() == 100, "migrateOpacityIni：slider 高於 100 夾成 100")
 
-    -- 42.23：原版選項主檔用 GameFile 讀；getFileReader 會先讀到本 MOD mod_storage 的同名私檔，不能用
-    fakeIni("slider|MinidoracatBuilderFor42|WindowOpacity|90\n")
-    local keepIni = W.iniLegacy
-    GameFile = { MOD_OPTIONS = { lines = function() return javaList({ "combobox|MinidoracatBuilderFor42|WindowOpacity|3" }) end } }
-    check(W.migrateOpacityIni() == 50, "migrateOpacityIni 42.23：讀 GameFile 的主檔（50），不讀同名私檔（90）")
+    fakeIni("combobox|MinidoracatBuilderFor42|WindowOpacity|3\n")
     GameFile.MOD_OPTIONS.lines = function() error("io") end
-    check(W.migrateOpacityIni() == 100, "migrateOpacityIni 42.23：主檔讀不了回預設 100、不改讀私檔")
-    GameFile, W.iniLegacy = nil, keepIni
+    check(W.migrateOpacityIni() == 100, "migrateOpacityIni：主檔讀不了回預設 100、不改讀私檔")
 
     -- 2. 建選項端對端（暫時清除 B.Window 載入一次 Window.lua 驗證 addSlider 與遷移值）
     fakeIni("combobox|MinidoracatBuilderFor42|WindowOpacity|2\n")

@@ -1235,7 +1235,7 @@ end
 
 -- ===== 拖曳物件：擺放、搬、複製；手把的框選（滑鼠框選用 Cursor.startArea） =====
 -- 原版 ISBuildingObject 的子類別（同 Cursor：第一次用到才 derive，server 資料夾在 MP 客戶端比 client 晚載入）。
--- 引擎每幀呼叫 isValid → render，放開左鍵（手把 A 經 Cursor.padBuild）時 tryBuild；R 轉、右鍵或 B 取消（deactivate）。
+-- 引擎每幀呼叫 isValid → render，放開左鍵（手把 A）時 tryBuild；R 轉、右鍵或 B 取消（deactivate）。
 
 local Drag
 
@@ -1531,7 +1531,6 @@ local function dragClass()
     function Drag:tryBuild(x, y, z) PM.dragDrop(self, x, y, z) end
     function Drag:deactivate() PM.dragCancel(self) end
     function Drag:onJoypadPressButton(joypadIndex, joypadData, button)
-        if button == Joypad.AButton then return Cursor.padBuild(self) end
         if button == Joypad.RBumper or button == Joypad.LBumper then return PM.dragRotate(self) end
         if button == Joypad.XButton and self.kind == "place" and S.home then return PM.placeHome() end
         ISBuildingObject.onJoypadPressButton(self, joypadIndex, joypadData, button)

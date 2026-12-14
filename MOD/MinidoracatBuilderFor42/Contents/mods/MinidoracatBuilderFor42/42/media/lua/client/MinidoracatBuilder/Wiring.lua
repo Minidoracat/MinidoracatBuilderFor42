@@ -437,10 +437,9 @@ function WireCursor:deactivate()
     if m and m.cursor == self then Wiring.close() end
 end
 
--- 手把：A 加入或移除（照手把那一格重算 hover 再設建造旗標，下一幀原版 DoTileBuilding 呼叫 tryBuild；42.22 起它不替手把
--- 讀建造鍵，見 Cursor.padBuild）、X 接同一房間、Y 回角色位置、B 離開（原版）；LB／RB 不轉向
+-- 手把：A 加入或移除（放開 A 時原版 DoTileBuilding 呼叫 tryBuild，見 Cursor:onJoypadPressButton）、X 接同一房間、
+-- Y 回角色位置、B 離開（原版）；LB／RB 不轉向
 function WireCursor:onJoypadPressButton(joypadIndex, joypadData, button)
-    if button == Joypad.AButton then return B.Cursor.padBuild(self) end
     if button == Joypad.XButton then
         Wiring.op("room")
         return

@@ -986,6 +986,11 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [*] [b]Click a tile[/b]: its pieces flash in the world; on a gamepad, move with the D-pad and press A.
 [*] [b]Very large blueprints[/b]: switch to one block per 2×2 tiles when drawing gets slow.
 [/list]
+[h3]When a mod is updated or removed[/h3]
+[list]
+[*] [b]Notice[/b]: when a mod the blueprint on the ground uses isn't enabled, lost tiles in an update, or the server turned some items off, you get one notice with the reason when you join; open the blueprint panel to see which pieces.
+[*] [b]Only once[/b]: it only appears when more pieces can't be built than last time.
+[/list]
 === 🧰 Blueprints: building from a blueprint and supply boxes
 {{img:20-autobuild-en.jpg}}
 [h3]Build from blueprint[/h3]
@@ -1028,11 +1033,11 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [h3]Blueprint library[/h3]
 [list]
 [*] [b]Open[/b]: press Blueprints in the build window when no blueprint is on the ground (the build window closes); the Plan Blueprint toolbar and the blueprint panel have Library too.
-[*] [b]Where they are kept[/b]: each blueprint is a file on your computer, shared by every save and every server; Open folder opens the blueprint folder. There's no limit on how many.
+[*] [b]Where they are kept[/b]: each blueprint is a file on your computer, shared by every save and every server, with no limit on how many. The top of the library shows the folders: Zomboid/mod_storage/minidoracatbuilderfor42/MinidoracatBuilder/plans for yours, Zomboid/Lua/MinidoracatBuilder/plans for ones from game 42.22 and earlier. Both are listed; the first wins when a name is in both, and an old one you save again goes to the first.
 [*] [b]Backups[/b]: every blueprint has a .cfg backup with the same name next to it; if saving is cut off halfway, you still get a whole version back next time you load. If a rename is cut off halfway (a disconnect or crash), the blueprint is still found next time you load.
 [*] [b]File names[/b]: the file is named after the blueprint, so "Test house" is saved as "Test house.txt", and the selected blueprint shows its file name below. Characters the system can't use are dropped, and a 2, 3 and so on is added when the name is taken; if this computer can't keep names in other scripts (such as Chinese), only letters and numbers are used. Renaming renames the file too; files saved before keep their names and still load.
 [*] [b]Files you put in the folder yourself[/b]: names can use letters in any script, numbers, spaces and - _ ( ); names with a full stop or other symbols, or that are too long, aren't listed, and the title row says how many files weren't listed.
-[*] [b]Layout[/b]: whole-library buttons on top (New blank blueprint, Import, Capture a building, Open folder); the list on the left, the selected one on the right.
+[*] [b]Layout[/b]: whole-library buttons on top (New blank blueprint, Import, Capture a building) with the blueprint folders below them; the list on the left, the selected one on the right.
 [*] [b]The list[/b]: Name, Pieces, Last used (plus Size and Can't build on its own page); search by name, sort by Recently used, Name or Pieces.
 [*] [b]For each blueprint[/b]: select it to show Place, Share, Rename, Duplicate, Delete (asks first, with the name and piece count).
 [*] [b]Narrow screens[/b]: list and details take turns: Details opens one, Back to list (or Esc, gamepad B) returns.
@@ -1045,8 +1050,8 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [*] [b]Share code[/b]: pick one and press Share; the share code is copied to the clipboard, so just paste it to your friend.
 [*] [b]Share codes older versions can't read[/b]: when a blueprint has On surface pieces, its share code and file use a new format, and an older Build Anything says "This was saved by a newer version of Build Anything." Once your friend updates the mod, it reads fine. Blueprints without such pieces are unchanged and older versions still read them.
 [*] [b]Include the position?[/b]: blueprints with a saved position ask first; with it, a friend on the same map can put it back in the same spot.
-[*] [b]Long share codes[/b]: over 2,000 characters chat apps may cut it off, so you're told to send the file instead, with Open folder at hand.
-[*] [b]Sending the file[/b]: send the .txt file (named after the blueprint) from your blueprint folder, and your friend puts it in theirs; the .cfg is a backup and isn't needed.
+[*] [b]Long share codes[/b]: over 2,000 characters chat apps may cut it off, so you're told to send the file instead, with the blueprint folders shown.
+[*] [b]Sending the file[/b]: send the .txt file (named after the blueprint) from your blueprint folder, and your friend puts it in theirs (the mod_storage one); the .cfg is a backup and isn't needed.
 [/list]
 [h3]Import[/h3]
 <!-- 圖：匯入框貼上分享碼、按「檢查」後的結果 -->
@@ -1062,11 +1067,6 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [*] [b]Keep it[/b]: Save to library, or Place it on the ground straight away. If the one on the ground has unsaved changes from planning, Place first asks whether to Overwrite that one or Save it as new.
 [*] [b]Asked before a library file is replaced[/b]: when a blueprint read from a file had items swapped with Swap for... (both Save to library and Place ask), or a share code you save to the library has the same name as exactly one blueprint there, you're asked Overwrite, Save as new or Cancel; Overwrite replaces that file, Save as new asks for a name. Otherwise it doesn't ask: an unchanged file is already in your library and isn't rewritten, and Place puts down the library's current version of it; a share code becomes a new blueprint; and a file that's being planned on the ground isn't asked about either, because it's never overwritten (see the next point).
 [*] [b]When the one on the ground uses the same file[/b]: with Save to library on a blueprint whose items you swapped, if the one on the ground is fixed in place, choosing Overwrite replaces it with what you saved; if it's being planned or being moved, you aren't asked and this is saved as a new blueprint instead, and the notice gives the new name. An unchanged file follows the previous point: no file is rewritten. For Place, see The file of the one on the ground above.
-[/list]
-[h3]When a mod is updated or removed[/h3]
-[list]
-[*] [b]Notice[/b]: when a mod the blueprint on the ground uses isn't enabled, lost tiles in an update, or the server turned some items off, you get one notice with the reason when you join; open the blueprint panel to see which pieces.
-[*] [b]Only once[/b]: it only appears when more pieces can't be built than last time.
 [/list]
 === 🧰 Blueprints: capturing a building
 {{img:23-capture-en.jpg}}
@@ -1316,7 +1316,7 @@ end)
 [*] [b]Undo last build[/b]: only remembers the last batch you placed yourself in this session, and forgets it when you restart the game.
 [*] [b]Blueprint size[/b]: up to 64 tiles per side, 4 floors and 4,096 pieces.
 [*] [b]When planning saves[/b]: only on Done, Save, Put away and placing (and Move while planning: a blueprint that was never saved is saved straight away; a saved one with changes is saved the way you choose, Overwrite or Save as new); Hide doesn't save, and Cancel drops unsaved changes. If the game crashes in between, the unsaved part is lost.
-[*] [b]Deleted blueprints leave tiny files[/b]: the game can't really delete files, so deleting or renaming leaves a marker file of about 20 bytes and its .cfg backup in the blueprint folder; the library doesn't list them, and a new blueprint with the same name reuses them. To clear them, delete them by hand from Open folder.
+[*] [b]Deleted blueprints leave tiny files[/b]: the game can't really delete files, so deleting or renaming leaves a marker file of about 20 bytes and its .cfg backup in the blueprint folder; the library doesn't list them, and a new blueprint with the same name reuses them. Delete blueprints in the library, not by removing marker files from the folder yourself: an older blueprint with the same name saved by an older game version would come back.
 [*] [b]A share code you just copied won't paste[/b]: switch to another window and back to the game, then press Paste from clipboard again.
 [*] [b]Skipped when building from a blueprint[/b]: wall paint, wallpaper and plaster; pieces two or more floors away from you (go there and press it again).
 [*] [b]Build recipes from a blueprint[/b]: don't fetch materials from supply boxes, nor missing tools.
@@ -1478,7 +1478,7 @@ You can add the mod mid-save. When you remove it, everything you built stays, bu
 [h3]How do I give a house I built to a friend?[/h3]
 [list]
 [*] Press Capture a building in the library, select it and save it as a blueprint, then press Share and send the share code; your friend copies it, presses Import in their library, then Paste from clipboard and Check, then saves it to the library or places it straight away.
-[*] If the share code is too long, send the file instead: find the .txt file with Open folder (it's named after the blueprint; the .cfg with the same name is a backup and isn't needed), and your friend puts it in their blueprint folder and picks it in Import.
+[*] If the share code is too long, send the file instead: find the .txt file in the blueprint folder shown in the library (it's named after the blueprint; the .cfg with the same name is a backup and isn't needed), and your friend puts it in their blueprint folder and picks it in Import.
 [*] If your friend lacks a mod you used, Import lists which one, and the missing items can be swapped for others.
 [/list]
 [h3]Why did building from a blueprint stop?[/h3]

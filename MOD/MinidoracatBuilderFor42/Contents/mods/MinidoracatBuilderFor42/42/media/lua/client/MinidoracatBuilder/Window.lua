@@ -4433,18 +4433,13 @@ end
 -- 原版選項檔 Zomboid/Lua/ModOptions.ini 的讀取器。42.23 原版改用 GameFile.MOD_OPTIONS 讀寫這個主檔（PZAPI/ModOptions.lua），
 -- getFileReader 卻會先讀本 MOD 自己的 mod_storage 裡同名的私檔（ModStorage.java:140-152），所以改讀 GameFile
 local function modOptionsReader()
-    if GameFile and GameFile.MOD_OPTIONS then
-        local ok, list = pcall(function() return GameFile.MOD_OPTIONS:lines() end)
-        if not (ok and list) then return nil end
-        local i = -1
-        return { readLine = function()
-            i = i + 1
-            if i < list:size() then return list:get(i) end
-        end, close = function() end }
-    end
-    -- compat-4222: 42.22 沒有 GameFile，getFileReader 只讀 Zomboid/Lua
-    local ok, reader = pcall(getFileReader, "ModOptions.ini", false)
-    return ok and reader or nil
+    local ok, list = pcall(function() return GameFile.MOD_OPTIONS:lines() end)
+    if not (ok and list) then return nil end
+    local i = -1
+    return { readLine = function()
+        i = i + 1
+        if i < list:size() then return list:get(i) end
+    end, close = function() end }
 end
 
 -- 建選項前讀 ModOptions.ini 舊的 combobox 行並換算百分比：在主選單直接按套用也不會把舊設定寫回 100
@@ -4657,7 +4652,7 @@ if first then
     if news and news.WhatsNew then
         news.WhatsNew.register({
             modId = "MinidoracatBuilderFor42",
-            since = "1.14.1",
+            since = "1.14.2",
             name = "UI_MinidoracatBuilder_Options",
             text = "IGUI_MBLD_WhatsNew",
         })

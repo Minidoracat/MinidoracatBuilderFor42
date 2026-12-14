@@ -491,21 +491,6 @@ function Recipes.cursor(pn)
     return nil
 end
 
--- 手把 A（42.22.2）：原版 DoTileBuilding 對手把玩家不讀建造鍵（ISBuildingObject.lua:114-126），A 只送到拖曳物件的
--- onJoypadPressButton（JoyPadSetup.lua:363-366）；ISBuildIsoEntity 沒有自己的，ISPaintCursor／ISPaperCursor 把 A 交回
--- 不處理 A 的基底（:627-653），所以原版建造選單用手把也蓋不下去。照本工具的游標處理（Cursor.padBuild：照手把那格重算
--- 再設建造旗標，下一幀 DoTileBuilding 呼叫 tryBuild）；只掛在本 MOD 開的實例上（同 deactivate，不改原版類別），其他鍵
--- 照該類別原本的處理
-local function joypadPress(self, joypadIndex, joypadData, button)
-    if button ~= Joypad.AButton then return self.mbldPress(self, joypadIndex, joypadData, button) end
-    -- 油漆、壁紙游標選的是格上第幾個物件（objectIndex），只在 render 換格時設回 1（ISPaintCursor.lua:101-104、
-    -- ISPaperCursor.lua:94-97）；A 比 render 早，換了格先照它設回去，不然拿上一格的第幾個去新格找物件
-    local sq = self.objectIndex and self.xJoypad and self.zJoypad
-        and getCell():getGridSquare(self.xJoypad, self.yJoypad, self.zJoypad)
-    if sq and sq ~= self.currentSquare then self.objectIndex, self.currentSquare = 1, sq end
-    return MinidoracatBuilder.Cursor.padBuild(self)
-end
-
 -- ===== 取代前一排的提示（使用者 2026-10-29：配方拖一排照舊取代前一排，放開前提示會取消前一排剩下的 N 格。
 -- 2026-11-16 起圖塊項目再拖一排改成接在後面蓋（queue=append，Queue.lua），配方拖一排與拆除照舊清佇列、取消排著的）=====
 -- 原版游標沒有本工具的標籤框，配方游標另外在滑鼠右下（手把：游標那格）畫同一句（IGUI_MBLD_Replace），上面先列預覽提醒
@@ -817,8 +802,12 @@ local function performed(a)
 end
 
 -- 一格動作的收尾（原版先收尾再通知，ISBuildingObject.lua:291-303）：還是這一排的這一格才記下結果
+-- 42.23 的原版收尾另照當下材料重設 blockBuild（ISBuildingObject.lua:303-307）；這裡擋不擋由 gate 管（照圖蓋送的不擋，
+-- 缺料交給建造動作回報成 short），換回原值，不然 sendable 的 isValid（ISBuildIsoEntity.lua:450）把缺料當成地形擋住
 local function cellDone(self, row, i)
+    local block = self.blockBuild
     ISBuildingObject.onActionComplete(self)
+    self.blockBuild = block
     if rows[self.player] == row and row.i == i and not row.doneAt then
         row.doneAt, row.ok = getTimestampMs(), performed(row.action)
     end
@@ -1283,7 +1272,6 @@ function Recipes.build(pn, id)
     end
     o.mbldRecipe = true
     o.deactivate = deactivate
-    o.mbldPress, o.onJoypadPressButton = o.onJoypadPressButton, joypadPress
     -- 換掉本工具的舊游標不算結束：W.build 剛把視窗收起
     local C = MinidoracatBuilder.Cursor
     local old = Recipes.cursor(pn) or (C and C.get and C.get(pn))

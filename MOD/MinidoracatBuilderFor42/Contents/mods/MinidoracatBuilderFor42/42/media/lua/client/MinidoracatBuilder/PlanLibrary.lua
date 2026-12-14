@@ -174,10 +174,6 @@ end
 
 -- 42.23 起檔案 API 寫進 Zomboid/mod_storage/minidoracatbuilderfor42/，讀時那裡沒有同名檔才讀舊的 Zomboid/Lua/，
 -- 列資料夾兩邊合併（ModStorage.java:162-189,217-233）。舊版存的藍圖不搬：改過、存過才寫到新位置
-function L.newStorage()
-    return type(getModStorage) == "function"
-end
-
 local function folderIn(mid)
     if type(getMyDocumentFolder) ~= "function" or type(getFileSeparator) ~= "function" then return nil end
     local ok, root = pcall(getMyDocumentFolder)
@@ -188,53 +184,30 @@ end
 
 -- 藍圖資料夾（新存的檔）的絕對路徑：getMyDocumentFolder＝Zomboid 資料夾（Core.java:1251-1253）
 function L.folder()
-    if not L.newStorage() then return folderIn("Lua") end -- compat-4222: 42.22 只有 Zomboid/Lua 一個位置
     return folderIn("mod_storage/minidoracatbuilderfor42")
 end
 
--- 42.23 起舊版存的藍圖所在（Zomboid/Lua），42.22 的 L.folder 就是這裡
+-- 舊版（42.22 以前）存的藍圖所在
 function L.oldFolder()
     return folderIn("Lua")
 end
 
 -- 42.23 的 showFolderInDesktop 只開存檔資料夾底下（FileRoot.SAVES.resolve，LuaManager.java:7352-7373），藍圖的兩個位置
--- 都不在裡面、會被擋，pcall 卻照樣成功：不顯示按鈕、改寫路徑。
--- 42.22 只開允許的前綴底下、而且已存在的資料夾（LuaManager.java:7369-7393，ZomboidFileSystem.java:1457-1470；
--- 前綴含 Zomboid 資料夾，:65-71）
+-- 都不在裡面、會被擋，pcall 卻照樣成功：沒有開資料夾按鈕，改寫出兩個路徑。留著回 false 給共用 E2E 情境問
 function L.canOpenFolder()
-    if L.newStorage() then return false end
-    -- compat-4222: 以下只有 42.22 走得到（開資料夾按鈕）
-    if type(showFolderInDesktop) ~= "function" or L.folder() == nil then return false end
-    if type(isDesktopOpenSupported) == "function" then
-        local ok, yes = pcall(isDesktopOpenSupported)
-        return ok and yes == true
-    end
-    return true
+    return false
 end
 
 function L.folderText()
-    if not L.newStorage() then -- compat-4222: 42.22 只有一個位置
-        return getText("IGUI_MBLD_Lib_FolderPath", L.folder() or "Zomboid/Lua/MinidoracatBuilder/plans")
-    end
     return getText("IGUI_MBLD_Lib_FolderPaths",
         L.folder() or "Zomboid/mod_storage/minidoracatbuilderfor42/MinidoracatBuilder/plans",
         L.oldFolder() or "Zomboid/Lua/MinidoracatBuilder/plans")
 end
 
+-- 開不了資料夾：通知寫出兩個路徑，回 false
 function L.openFolder()
-    if not L.canOpenFolder() then
-        L.tell(L.folderText())
-        return false
-    end
-    -- compat-4222: 以下只有 42.22 走得到（42.23 canOpenFolder 回 false）。
-    -- 還沒有藍圖檔時資料夾可能還不存在（第一次存檔才建），引擎遇到不存在的資料夾什麼都不做
-    if L.st and #L.st.files == 0 then
-        L.tell(getText("IGUI_MBLD_Lib_FolderEmpty", L.folder()))
-        return false
-    end
-    local ok = pcall(showFolderInDesktop, L.folder())
-    if not ok then L.tell(L.folderText()) end
-    return ok
+    L.tell(L.folderText())
+    return false
 end
 
 -- 開工作坊頁：Steam 版、遮罩開著才有作用（LuaManager.java:9382-9389；原版 MissedModsPanel.lua:34）
@@ -757,18 +730,16 @@ function L.placeFile(file, pn, ...)
     return L.placePlan(plan, pn, live, load)
 end
 
--- 分享碼放進剪貼簿；太長時提示改傳檔案（附「開資料夾」）；放不進剪貼簿時開一個框讓玩家自己複製。回 code, copied
+-- 分享碼放進剪貼簿；太長時提示改傳檔案（寫出藍圖資料夾路徑）；放不進剪貼簿時開一個框讓玩家自己複製。回 code, copied
 function L.share(plan, withPos, pn)
     local code = PlanFile.share(plan, withPos)
     local copied = L.copy(code)
     if plan.file then L.markUsed(plan.file, nil) end
     if #code > L.SHARE_LONG then
-        local canDir = L.canOpenFolder() -- compat-4222: 42.23 一律 false（寫出路徑、只有一個確定鈕）
         L.confirm(pn, { title = getText("IGUI_MBLD_Lib_LongTitle", tostring(#code)),
             text = getText(copied and "IGUI_MBLD_Lib_LongCopied" or "IGUI_MBLD_Lib_LongNotCopied", plan.file or "-")
-                .. (canDir and "" or ("\n" .. L.folderText())),
-            ok = getText(canDir and "IGUI_MBLD_Lib_OpenFolder" or "UI_Ok"), cancel = getText("UI_Close"), single = not canDir,
-            onYes = function() if canDir then L.openFolder() end end })
+                .. "\n" .. L.folderText(),
+            ok = getText("UI_Ok"), cancel = getText("UI_Close"), single = true })
     elseif copied then
         L.tell(getText("IGUI_MBLD_Lib_Copied", tostring(#code)))
     else
@@ -1062,13 +1033,10 @@ function Lib.new(UI, pn)
             B.Capture.start(t.pn)
         end)
     end
-    local canOpen = L.canOpenFolder()
-    -- compat-4222: 開資料夾按鈕只有 42.22 有
-    if canOpen then globals[#globals + 1] = button("IGUI_MBLD_Lib_OpenFolder", nil, function() L.openFolder() end) end
     local y = L.flow(globals, PAD, top, innerW) + GAP
     local listEls = {}
     for i, b in ipairs(globals) do listEls[i] = b end
-    if not canOpen then -- 不支援開資料夾的平台：寫出路徑
+    do -- 開不了資料夾（42.23）：寫出兩個路徑
         local p = L.textPanel(win, PAD, y, innerW, theme, font)
         y = y + L.setLines(p, { { L.folderText(), "textMuted" } }) + GAP
         listEls[#listEls + 1] = p
