@@ -162,6 +162,7 @@ end
 function Runner.codeText(code, ...)
     local extra = ...
     if Messages.CODES[code] then return Messages.refusal(code, extra) end
+    if code == "ROOF_STRIPPED" then return getText("IGUI_MBLD_Why_ROOF_STRIPPED") end -- 與藍圖庫匯入摘要同一句（Why_＋PlanCheck 細節碼）
     code = tostring(code)
     return getTextOrNull("IGUI_MBLD_RunSkip_" .. code) or getTextOrNull("IGUI_MBLD_Refuse_" .. code)
         or getText("IGUI_MBLD_Refuse_Other", code)
@@ -177,6 +178,7 @@ local function leftCode(p, state, detail)
     if state == "short" then return detail or "NO_MATERIAL", nil end
     if state == "ok" or state == nil then return nil, nil end
     if state == "blocked" and detail then return detail, nil end
+    if state == "closed" and detail == "ROOF_STRIPPED" then return detail, nil end -- PlanCheck.item：說出是別的 MOD 拿掉屬性
     return string.upper(state), nil -- MISSING、OFF、CLOSED、FAR
 end
 

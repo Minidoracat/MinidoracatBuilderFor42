@@ -91,6 +91,7 @@ function PlanCheck.item(id)
         st, code = "missing", "UNKNOWN"
     else
         code, arg = Entry.why(id)
+        if code == "NO_KIND" and B.Roof and B.Roof.strippedTile(id) then code = "ROOF_STRIPPED" end
         st = OFF[code] and "off" or "closed"
     end
     itemMemo[id] = { st, code, arg }

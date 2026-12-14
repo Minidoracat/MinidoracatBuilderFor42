@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Builder 專屬的靜態檢查：scripts/verify_mod.py 第 19 項會呼叫；單獨跑 `python scripts/verify_local.py`。
-三項：管理面板規則頁的標籤寬（下面）、種類頁地下室那列的短句放得下（check_dig_note）、地下室土牆的圖塊補丁檔與
-scripts/gen_basement_tiles.py 的輸出相同（check_tiles）。固定參數傳齊、Steam 指南長度是 verify_mod.py 的第 1c、9b 項。
+管理面板規則頁的標籤寬（下面）、種類頁地下室那列的短句放得下（check_dig_note）、地下室土牆補丁與 ShowRoof 相容表
+對照原版圖塊（check_tiles）。固定參數傳齊、Steam 指南長度是 verify_mod.py 的第 1c、9b 項。
 
 管理面板規則頁的選項名稱放得下（client/MinidoracatBuilder/Admin.lua 的 Panel:buildRules，字型 UIFont.Small）：
   數字列（SliderRow）標籤寬 floor(cw*0.45)；下拉列 cw - floor(cw*0.45) - GAP；勾選列照 E2E admin-mp 的估計 cw - 28。
@@ -13,6 +13,7 @@ scripts/gen_basement_tiles.py 的輸出相同（check_tiles）。固定參數傳
   實例：ES、PT 的「最遠建造距離」舊譯 336、348 px，上限 302，0.2.0 起被截，到 2026-11-01 跑 E2E 才看到。
 """
 import importlib.util
+import itertools
 import json
 import os
 import re
@@ -37,6 +38,47 @@ def line_height(path):
 
 
 TILES_TITLE = "地下室土牆的圖塊補丁檔＝scripts/gen_basement_tiles.py 的輸出"
+ROOF_TITLE = "ShowRoof 相容表與原版屋頂定義相符"
+
+
+def check_roofs(gen):
+    steep = [f"roofs_{i:02}" for i in range(1, 6)]
+    shallow = [f"roofs_30_{i:02}" for i in range(1, 11)]
+    sets = gen.read_tilesets(gen.VANILLA, set(steep + shallow))
+    rows = []
+    for name in steep + shallow:
+        tiles = [(i, dict(raw)) for i, raw in enumerate(sets[name][-1])]
+        parts = [(i, p) for i, p in tiles if {"WestRoofT", "RoofGroup", "isEave"} & p.keys()]
+        if name in shallow:
+            if [i for i, p in parts] != [i for i in range(120) if i % 8 < 6] or any(
+                not {"WestRoofT", "BlockRain", "ForceAmbient"} <= p.keys()
+                or {"RoofGroup", "isEave", "solidfloor"} & p.keys() for _, p in parts
+            ):
+                print(f"  FAIL  {ROOF_TITLE}：{name} 的 30 度排法或屬性變了")
+                return 1
+            continue
+        for group, pieces in itertools.groupby(parts, key=lambda pair: pair[1].get("RoofGroup")):
+            mask = ""
+            for i, p in pieces:
+                if not mask:
+                    start = i
+                if "isEave" in p:
+                    kind = "e"
+                elif "WestRoofT" in p:
+                    kind = "T" if "BlockRain" in p else "t"
+                else:
+                    kind = "f" if "solidfloor" in p else "g"
+                mask += "." * (i - start - len(mask)) + kind
+            value = json.dumps(group) if group else "nil"
+            rows.append(f'    {{ "{name}", {start}, {value}, "{mask}" }},')
+    path = os.path.join(os.path.dirname(gen.OUT), "lua", "shared", "MinidoracatBuilder", "ShowRoofCompat.lua")
+    expected = "local rows = {\n" + "\n".join(rows) + "\n}"
+    with open(path, encoding="utf-8") as fh:
+        if expected not in fh.read():
+            print(f"  FAIL  {ROOF_TITLE}：請核對 45 度圖塊差異及 ShowRoof 版本\n{expected}")
+            return 1
+    print(f"  PASS  {ROOF_TITLE}")
+    return 0
 
 
 def check_tiles():
@@ -44,7 +86,7 @@ def check_tiles():
     gen = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gen)
     if not os.path.isfile(gen.VANILLA):
-        print(f"  SKIP  {TILES_TITLE} — 找不到原版圖塊定義 {gen.VANILLA}（設定 PZ_PATH）")
+        print(f"  SKIP  {TILES_TITLE}、{ROOF_TITLE} — 找不到原版圖塊定義 {gen.VANILLA}（設定 PZ_PATH）")
         return 0
     with open(gen.OUT, "rb") as fh:
         same = fh.read() == gen.build()
@@ -52,7 +94,7 @@ def check_tiles():
         print(f"  FAIL  {TILES_TITLE}\n        原版磚牆屬性變了，或補丁檔被手改：重跑 python scripts/gen_basement_tiles.py 再看差異")
         return 1
     print(f"  PASS  {TILES_TITLE}")
-    return 0
+    return check_roofs(gen)
 
 
 def check_rules():

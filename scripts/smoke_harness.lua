@@ -177,6 +177,9 @@ local function sprite(name, id, o)
             return keys[k] ~= nil
         end,
         get = function(_, k) return keys[k] end,
+        set = function(_, k, v)
+            if type(k) == "table" then flags[k.name] = true else keys[k] = v end
+        end,
         -- 引擎只收 0～127 的整數（PropertyContainer.initSurface）；假環境照數字讀
         getSurface = function() return tonumber(keys.Surface) or 0 end,
         getItemHeight = function() return tonumber(keys.ItemHeight) or 0 end,
@@ -185,6 +188,7 @@ local function sprite(name, id, o)
     function s:getName() return name end
     function s:getID() return id end
     function s:getType() return o.type or T.normal end
+    function s:setTileType(t) o.type = t end
     function s:hasNoTextures() return o.noTex == true end
     function s:getSpriteGrid() return self.grid end
     -- 貼圖與遮罩（Cursor.mirror）：o.mask(x, y) 回那一點透不透明，圖框 64×64；沒給就是沒有貼圖
@@ -10230,7 +10234,7 @@ print("情境三十八之二：2026-11-21 回饋：全高窗放進同形狀的�
     IsoWindow = realWindow
     check(made and bq.objects[1] == o1 and bq.objects[2] == o2 and bq.objects[3] == made and bq.objects[4] == o3,
         "蓋全高窗：插在同形狀的牆飾後面")
-    check(B.Entry.digest():sub(1, 4) == "r39:", "放置規則改了：設定摘要換版（舊視窗的請求回 STALE，不會兩端判斷不一）")
+    check(tonumber(B.Entry.digest():match("^r(%d+):")) > 39, "ShowRoof 相容前的視窗不得沿用舊規則送出請求")
 
     -- 預覽提醒 RAMP_EXIT：坡道頂的出口那條邊（這一層與上一層）要放會擋路的牆、門、窗框、柵欄時提醒；門框、柱子不擋路不提醒
     local function top(dir, id)
@@ -24386,6 +24390,16 @@ end)()
             and mat.short["Base.Plank"] == 3 and mat.short["Base.Nails"] == nil and mat.missTools[1] == "Hammer",
             "蓋不了的片照原因分組（片多的在前）；缺料只算缺的")
         check(P.flash(groups[1].pieces) == 4 and flashed == 4, "點一組：那幾片都閃")
+        -- issue #14：原版斜屋頂被別的 MOD 拿掉屬性的片自成一組、寫出原因；同色的其他不開放片照舊「這張不開放建造」
+        local strip
+        Plan.each(pl, function(p) if not strip and pl.items[p.it].id == "shut_01_0" then strip = p end end)
+        pieceState[strip] = { "closed", "ROOF_STRIPPED" }
+        local byCode = {}
+        for _, gr in ipairs(P.groups(mat)) do byCode[gr.code] = gr end
+        pieceState[strip] = { "closed", "DISABLED_TILESET" }
+        check(byCode.closed and byCode.closed.n == 3 and byCode.closed.text == "IGUI_MBLD_Plan_Grp_closed"
+            and byCode.ROOF_STRIPPED and byCode.ROOF_STRIPPED.n == 1 and byCode.ROOF_STRIPPED.text == "code:ROOF_STRIPPED",
+            "藍圖面板：被拿掉屋頂屬性的原版斜屋頂另成一組、原因句走 Runner.codeText（這段的替身）；其他不開放的照舊")
         local g = P.grid(pl, 0)
         check(#g.fine == 30 and g.counts.blocked == 7 and g.counts.short == 1 and g.counts.done == 1 and g.counts.ok == 1,
             "平面圖：一格一塊，圖例每種狀態有片數")
@@ -25448,11 +25462,11 @@ end)()
     end
     -- 假的 PlanMode、PlanCheck：狀態照 S 表
     local OX, OY = 100, 100
-    local S, at, touched, cleared, clearOk, shift, editing = {}, {}, 0, 0, true, 0, false
+    local S, at, touched, cleared, clearOk, shift, editing = {}, {}, 0, 0, true, 0, false -- S.detail[p]：細節碼（區域變數已滿 200）
     local pl
     B.PlanCheck = {
         resolve = function(p) local it = pl.items[p.it]; return it and it.id, p.x + OX, p.y + OY, p.z, p.d, p.o, p.w end,
-        state = function(p) return S[p] end,
+        state = function(p) return S[p], S.detail and S.detail[p] end,
         touch = function() touched = touched + 1 end,
         counts = function()
             local n, d = 0, 0
@@ -26482,6 +26496,18 @@ end)()
         RC.list, ISBuildIsoEntity, ISPaintCursor, BuildLogic, getCell = keep.list, keep.isb, keep.paint, keep.bl, keep.cell
         JoypadState, ISInventoryPaneContextMenu, WallCoveringType = keep.joy, keep.menu, keep.wct
         B.Recipes = nil
+    end
+
+    -- issue #14：沒裝 ShowRoof 時排好的原版斜屋頂帶到裝了的世界，總結寫出是別的 MOD 拿掉屬性；其他不開放的照舊 CLOSED
+    do
+        newPlan()
+        local pStrip, pShut = put("rn_roof", 0, 0, 1), put("rn_roof", 1, 0, 1)
+        S[pStrip], S[pShut], S.detail = "closed", "closed", { [pStrip] = "ROOF_STRIPPED", [pShut] = "NO_KIND" }
+        local s0, c0 = R.start(K)
+        local sumS = R.summary()
+        check(s0 == nil and c0 == "NOTHING" and sumS.blocked.ROOF_STRIPPED == 1 and sumS.blocked.CLOSED == 1
+            and R.codeText("ROOF_STRIPPED") == "IGUI_MBLD_Why_ROOF_STRIPPED",
+            "照圖蓋總結：被拿掉屋頂屬性的原版斜屋頂寫出原因，其他不開放的照舊「不能蓋這一項」（" .. tostring(c0) .. "）")
     end
 
     -- 除錯重新載入 Runner.lua：不重複掛事件
@@ -36887,6 +36913,10 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
         sp = getSpecificPlayer, cm = ISContextMenu, wcm = ISWorldObjectContextMenu, targets = Menu.targets,
         tiles = Menu.tiles, boxes = Menu.planBoxes, flags = IsoRegions.getSquareFlags }
     local regions, made, kill, fl = {}, {}, false, {}
+    local originalWorld = getWorld
+    local building, grid = nil, {}
+    function grid:getAssociatedBuildingAt(x, y) return building end
+    getWorld = function() return { getMetaGrid = function() return grid end } end
     -- 封頂與一種木地板放進圖表（補封頂先問 Entry.why(SEAL)、藍圖同格的木地板要解析得到）
     local keepMap, keepOrder, tiles = spriteMap, spriteOrder, {}
     for i, s in ipairs(spriteOrder) do tiles[i] = s end
@@ -36912,7 +36942,7 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     -- st＝room／dry／open：引擎的 isInARoom、isOutside；mapRoom＝地圖原本房子的格子（字串＝房名）
     local function cell(x, y, z, o)
         o = o or {}
-        local s = square(x, y, z, { floor = o.floor, flags = o.flags, stairs = o.stairs })
+        local s = square(x, y, z, o)
         made[#made + 1] = x .. "," .. y .. "," .. z
         function s:HasStairsNorth() return o.stairs == true end
         function s:HasStairsWest() return false end
@@ -37030,6 +37060,44 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     check(has(Lf, "IGUI_MBLD_Indoor_In") == "ok" and not has(Lf, "IGUI_MBLD_Indoor_FillAll")
         and not has(Lf, "IGUI_MBLD_Indoor_Cells") and not has(Lf, "IGUI_MBLD_Indoor_Missing"),
         "室內檢查：每格都蓋住的封閉區：算室內，不列缺格")
+    do
+        local function sound(s, suffix)
+            return has(Indoor.lines(Indoor.check(s)), "IGUI_MBLD_Indoor_Sound" .. suffix)
+        end
+        local s = cell(185, 185, 0, { st = "room", flags = { WallWTrans = true } })
+        building = { isUserDefined = function() return false end }
+        check(sound(s, "Shared") and sound(s, "Unknown") and not sound(s, "Wall"),
+            "雨聲：沒有房間卻關聯地圖建物；鄰格未載入不猜牆款")
+        regions["185,185,1"] = region(18, true, 1, 1)
+        local up = cell(185, 185, 1, { st = "room", flags = { solidfloor = true } })
+        check(sound(up, "Shared"), "雨聲：加蓋樓層下方沒有房間，仍提示貼牆")
+        local map = cell(185, 185, 0, { st = "room", mapRoom = true })
+        check(not sound(map, "Shared") and not sound(up, "Shared"), "雨聲：地圖屋內和它上方的加蓋不報共牆")
+        building = nil
+        cell(185, 184, 0, { st = "open" })
+        cell(184, 185, 0, { st = "open" })
+        cell(186, 185, 0, { st = "open" })
+        local doors = {}
+        cell(185, 186, 0, { st = "open", flags = { DoorWallN = true }, doors = doors })
+        s = cell(185, 185, 0, { st = "room", flags = { WallWTrans = true } })
+        check(sound(s, "Wall") and sound(s, "Frame") and not sound(s, "Unknown") and not sound(s, "Shared"),
+            "雨聲：西側傳聲牆和南側空門框同時提示，不把獨立屋當共牆")
+        local opened = false
+        doors[GridSquareEdgeFacingDirection.NORTH_SOUTH] = { IsOpen = function() return opened end }
+        check(not sound(s, "Frame") and not sound(s, "Open"), "雨聲：補上關著的門後不再報空框")
+        opened = true
+        check(sound(s, "Open") and not sound(s, "Frame"), "雨聲：同方向開門和空框分開提示")
+        cell(185, 186, 0, { st = "room", flags = { DoorWallN = true }, doors = doors })
+        cell(184, 185, 0, { st = "room" })
+        check(not sound(s, "Wall") and not sound(s, "Open"), "雨聲：室內隔間不報外牆或外門")
+        cell(184, 185, 0, { st = "open" })
+        local wall = sprite("solid", 1)
+        s = cell(185, 185, 0, { st = "room", wallW = wall, flags = { WallW = true, WallWTrans = true } })
+        check(not sound(s, "Wall"), "雨聲：實牆上疊傳聲牆圖不誤報")
+        wall:getProperties():set(IsoFlagType.SpearOnlyAttackThrough)
+        check(sound(s, "Wall"), "雨聲：實牆本身帶穿透旗標才提示")
+        regions["185,185,1"] = nil
+    end
     -- 已算室內但沒蓋滿（單機蓋住至少一半就建房間，P7c）：寫「已經算室內、還有 N 格沒蓋」，不寫「再蓋 N 格才算」
     regions["186,185,0"] = region(12, true, 2, 1)
     regions["187,185,0"] = regions["186,185,0"]
@@ -37228,6 +37296,7 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     check(items["Base.Plank"] == 1 and items["Base.Nails"] == 1 and nItems == 2, "補封頂的成本：每格木板 1、釘子 1")
     for _, k in ipairs(made) do squares[k] = nil end
     IsoRegions.getIsoWorldRegion, getSandboxOptions, B.Messages.toast, B.PlanMode = keep.reg, keep.sb, keep.toast, keep.pm
+    getWorld = originalWorld
     IsoRegions.getSquareFlags = keep.flags
     getSpecificPlayer, ISContextMenu, ISWorldObjectContextMenu = keep.sp, keep.cm, keep.wcm
     Menu.targets, Menu.tiles, Menu.planBoxes = keep.targets, keep.tiles, keep.boxes
@@ -39477,6 +39546,62 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     undo()
 end)()
 
+-- ===== ShowRoof 與屋頂助手（issue #14） =====
+;(function()
+    local B = MinidoracatBuilder
+    require "MinidoracatBuilder/ShowRoofCompat"
+    local oldMap, oldOrder, oldMods, oldTiles = spriteMap, spriteOrder, modInfos, B.showRoofTiles
+    local oldServer = isServer
+    isServer = function() return false end
+    local function roof(name, flags, group)
+        return sprite(name, 1, { type = T.MAX, flags = flags or { "ForceAmbient", "BlockRain" },
+            keys = { SnowTile = "e_roof_snow_1_0", RoofGroup = group } })
+    end
+    local slope, shallow = roof("roofs_01_0"), roof("roofs_30_10_117")
+    local eave = roof("roofs_05_62", { "ForceAmbient" })
+    local flat, trim = roof("roofs_01_22", { "solidfloor" }), roof("roofs_02_50")
+    local hole, foreign, grouped = roof("roofs_01_106"), roof("roofs_01_2"), roof("roofs_01_3", nil, "9")
+    local blank, changed = roof("roofs_01_1", {}), roof("roofs_01_4", { "ForceAmbient" })
+    foreign:setTileType(T.wall)
+    world({ slope, shallow, eave, flat, trim, hole, foreign, grouped, blank, changed })
+    local function load()
+        for _, fn in ipairs(handlers.OnLoadedTileDefinitions) do
+            if debug.getinfo(fn, "S").source:find("ShowRoofCompat", 1, true) then fn(IsoSpriteManager.instance) end
+        end
+    end
+    modInfos = {}
+    load()
+    check(not B.showRoofTiles and slope:getType() == T.MAX and not slope:getProperties():has("RoofGroup"),
+        "沒啟用 ShowRoof：即使其他 MOD 拿掉相同屬性也不更動")
+    modInfos = { { id = "ShowRoof" } }
+    load()
+    local function restored()
+        return B.showRoofTiles and B.showRoofTiles[slope] and B.showRoofTiles[shallow] and not B.showRoofTiles[trim]
+            and slope:getType() == T.WestRoofT and slope:getProperties():get("RoofGroup") == "1"
+            and shallow:getType() == T.WestRoofT and not shallow:getProperties():has("RoofGroup")
+            and B.Rules.classify(slope) == "roof" and B.Rules.classify(shallow) == "roof"
+    end
+    check(restored(), "ShowRoof：45 度、30 度末張都取回真型別，30 度不憑空加群組")
+    check(eave:getProperties():get("RoofGroup") == "10" and eave:getProperties():has(F.isEave)
+        and not eave:getProperties():has(F.BlockRain) and eave:getType() == T.WestRoofT,
+        "ShowRoof：屋簷補回群組和屋簷旗標，不改擋雨")
+    check(flat:getType() == T.MAX and flat:getProperties():get("RoofGroup") == "1" and B.Rules.classify(flat) == "floor"
+        and trim:getType() == T.MAX and trim:getProperties():get("RoofGroup") == "4" and B.Rules.classify(trim) == "roof",
+        "ShowRoof：平頂仍是地板，只有群組的配件可蓋、不是斜片")
+    check(hole:getType() == T.MAX and blank:getType() == T.MAX and changed:getType() == T.MAX
+        and foreign:getType() == T.wall and grouped:getType() == T.MAX and grouped:getProperties():get("RoofGroup") == "9",
+        "ShowRoof：不補空位、空圖、擋雨不符或別人已改的型別與群組")
+    load()
+    check(restored(), "ShowRoof：重複觸發不丟失同層顯示名單")
+    isServer = function() return true end
+    local serverTile = roof("roofs_30_01_0")
+    world({ serverTile })
+    load()
+    check(B.Rules.classify(serverTile) == "roof" and not B.showRoofTiles, "ShowRoof：伺服器同樣認斜片，但不建繪製名單")
+    isServer = oldServer
+    spriteMap, spriteOrder, modInfos, B.showRoofTiles = oldMap, oldOrder, oldMods, oldTiles
+end)()
+
 -- ===== 屋頂頁籤 ShowRoof 提示（issue #14）：原版斜屋頂被拿掉屋頂屬性 =====
 ;(function()
     print("屋頂頁籤 ShowRoof 提示：代表圖還沒載入不記住；BlockRain 是旗標要用 IsoFlagType 查")
@@ -39486,6 +39611,7 @@ end)()
     local realSprite = Entry.sprite
     Entry.sprite = function() return nil end
     local early = Roof.vanillaStripped()
+    local plain = Roof.strippedTile("roofs_01_0") -- 原版沒被拿掉時，名稱對也不算
     -- 被拿掉的樣子：留著 BlockRain 旗標、沒有 RoofGroup 字串屬性（ShowRoof 的 tiledef）
     Entry.sprite = function(name)
         if name == "roofs_01_0" then return sprite(name, 1, { flags = { "BlockRain" } }) end
@@ -39496,6 +39622,24 @@ end)()
     check(early == false and late == true,
         "Roof.vanillaStripped：代表圖沒載入回 false 且不記住；有 BlockRain 旗標、沒有 RoofGroup 回 true（"
         .. tostring(early) .. "," .. tostring(late) .. "）")
+    -- 15 組原版斜屋頂才算；燒毀版、裝飾、別的編號不算（issue #14 實機：roofs_burnt_* 沒被拿掉）
+    local yes = Roof.strippedTile("roofs_01_0") and Roof.strippedTile("roofs_05_23") and Roof.strippedTile("roofs_30_01_0")
+        and Roof.strippedTile("roofs_30_10_96")
+    local no = Roof.strippedTile("roofs_06_0") or Roof.strippedTile("roofs_burnt_01_0") or Roof.strippedTile("roofs_30_11_0")
+        or Roof.strippedTile("roofs_accents_01_13") or Roof.strippedTile("roofs_burnt_30_01_0") or Roof.strippedTile(nil)
+    check(yes and not no and plain == false, "Roof.strippedTile：只認 roofs_01..05、roofs_30_01..10，原版沒被拿掉屬性時一律不算")
+    -- PlanCheck.item：這些片原本 NO_KIND，改回 ROOF_STRIPPED；別的 NO_KIND 照舊
+    require "MinidoracatBuilder/PlanCheck"
+    local PC = B.PlanCheck
+    local keep = { Entry.resolve, Entry.sprite, Entry.why }
+    Entry.resolve = function() return nil end
+    Entry.sprite = function(name) return sprite(name, 1, {}) end
+    Entry.why = function() return "NO_KIND" end
+    local s1, c1 = PC.item("roofs_01_0")
+    local s2, c2 = PC.item("roofs_burnt_01_0")
+    Entry.resolve, Entry.sprite, Entry.why = keep[1], keep[2], keep[3]
+    check(s1 == "closed" and c1 == "ROOF_STRIPPED" and s2 == "closed" and c2 == "NO_KIND",
+        "PlanCheck.item：被拿掉屬性的原版斜屋頂回 ROOF_STRIPPED，其他 NO_KIND 照舊（" .. tostring(c1) .. "," .. tostring(c2) .. "）")
 end)()
 
 -- ===== 不拿建造工具也顯示同層屋頂（RoofShow 的 ShowRoofsAlways） =====
@@ -39821,6 +39965,35 @@ end)()
     inval = 0
     run("OnTickEvenPaused")
     check(inval == 0, "只重畫一次")
+
+    local oldUpper, calls = B.UpperRoofs, 0
+    RS.touch()
+    B.UpperRoofs = { on = function() calls = calls + 1 end, off = function() end }
+    B.showRoofTiles = { [A[3]] = true }
+    scans, now = 0, now + 600
+    frame()
+    check(not RS.wanted(0, true) and swapped({ A[3] }) and original({ A[1], A[2], A[4], A[5] }) and calls == 0,
+        "ShowRoof：兩選項關，只顯示修復片，不打開樓上或影響別的屋頂")
+    showRoofs.v = true
+    RS.before(0)
+    check(swapped(A) and scans == 1 and calls == 1, "ShowRoof：同幀拿游標可換全部、不重掃")
+    render()
+    check(original(A), "ShowRoof：畫完全部恢復真型別")
+    inval, showRoofs.v = 0, false
+    frame() render() frame()
+    check(inval > 0 and original({ A[1], A[2] }) and swapped({ A[3] }), "ShowRoof：全部切回局部會重畫")
+    inval = 0
+    render() frame()
+    check(inval == 0, "ShowRoof：持續只顯示修復片不會反覆重畫")
+    saveFn()
+    RS.before(0)
+    check(original(A), "ShowRoof：存檔縮圖不換型別")
+    render()
+    nPlayers = 2
+    frame()
+    check(original(A), "ShowRoof：分割畫面不強制換型別")
+    nPlayers, B.showRoofTiles, B.UpperRoofs = 1, nil, oldUpper
+    tickFn()
 
     for _, k in ipairs({ "301,300,0", "303,302,0", "401,300,0" }) do sqs[k] = nil end
     getCell, getSpecificPlayer, getTimestampMs, B.Window.options, FBORenderChunk = real.cell, real.spec, real.clock, real.opts, real.fbo

@@ -278,6 +278,16 @@ function Roof.vanillaStripped()
     return stripped
 end
 
+-- 這張是不是被拿掉屋頂屬性的那 15 組原版斜屋頂（roofs_01..05、roofs_30_01..10）。沒裝那類 MOD 時排好的藍圖帶到裝了的世界，
+-- 這些片 Entry.why 回 NO_KIND、照圖蓋跳過（issue #14 實機 i14-showroof1）；PlanCheck 用它改寫成看得懂的原因
+function Roof.strippedTile(id)
+    if type(id) ~= "string" or not Roof.vanillaStripped() then return false end
+    local n = tonumber(id:match("^roofs_0(%d)_%d+$"))
+    if n then return n >= 1 and n <= 5 end
+    n = tonumber(id:match("^roofs_30_(%d%d)_%d+$"))
+    return n ~= nil and n >= 1 and n <= 10
+end
+
 -- 山牆：牆的圖塊組（ts＝圖塊組名，例 walls_exterior_roofs_30_01）認不認得出一整套山牆片。回 { fam, ts, base } 或 nil。
 -- 有貼圖還沒載好時回 nil, true、不快取
 function Roof.gableFamily(ts)
