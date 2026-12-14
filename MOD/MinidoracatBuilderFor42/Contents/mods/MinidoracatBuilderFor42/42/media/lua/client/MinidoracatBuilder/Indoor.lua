@@ -99,6 +99,60 @@ local function greenhouse(s)
     return def ~= nil and string.contains(string.lower(def:getName() or ""), "greenhouse")
 end
 
+-- 音效另判室外（42.22.2 FMODAmbientWallLevelData.java:183-202）。只查點到的格子：
+-- 地圖房間的關聯範圍比牆多一格；下方有房間時，屋頂上的加蓋不適用。
+local function checkSoundTile(res, sq)
+    if sq:getRoom() or res.outside then return end
+    local grid = getWorld():getMetaGrid()
+    if not grid then res.soundUnknown = true return end
+    local b = grid:getAssociatedBuildingAt(res.x, res.y)
+    if not b or b:isUserDefined() then return end
+    local cell = getCell()
+    local missing = false
+    for z = res.z - 1, 0, -1 do
+        local below = cell:getGridSquare(res.x, res.y, z)
+        if not below then missing = true
+        elseif below:getRoom() then return end
+    end
+    if missing then res.soundUnknown = true else res.soundShared = true end
+end
+
+-- 只提示本區臨外的牆和門，不把室內隔間、窗或疊在實牆上的裝飾算進去。
+-- 先看同方向實牆，再看轉角、門片（FMODAmbientWallLevelData.java:110-181）。
+local F = IsoFlagType
+local function checkSoundEdge(res, s, other, d)
+    if not s or not other then res.soundUnknown = true return end
+    if not other:isOutside() or other:isInARoom() then return end
+    local north = d >= 3
+    local edge = (d == 1 or d == 3) and other or s -- 東、南的邊在鄰格
+    if edge:has(north and F.WallN or F.WallW) then
+        local wall = edge:getWall(north)
+        if wall then
+            local p = wall:getProperties()
+            if p:has(north and F.HoppableN or F.HoppableW) or p:has(F.SpearOnlyAttackThrough) then
+                res.soundWall = true
+            end
+            return
+        end
+    end
+    if edge:has(F.WallNW) or edge:has(north and F.WindowN or F.WindowW) then return end
+    local frame = edge:has(north and F.DoorWallN or F.DoorWallW)
+        or edge:has(north and "DoorWallNTrans" or "DoorWallWTrans")
+        or edge:has(north and IsoObjectType.doorFrN or IsoObjectType.doorFrW)
+    if frame or edge:has(north and F.doorN or F.doorW) then
+        local door = edge:getDoor(north and GridSquareEdgeFacingDirection.NORTH_SOUTH or GridSquareEdgeFacingDirection.EAST_WEST)
+        if door then
+            if door:IsOpen() then res.soundOpen = true end
+        elseif frame then
+            res.soundFrame = true
+        else
+            res.soundUnknown = true
+        end
+    elseif edge:has(north and F.WallNTrans or F.WallWTrans) or edge:has("WallNWTrans") then
+        res.soundWall = true
+    end
+end
+
 -- 查 sq 所在的區域。回 { x, y, z, under（地下：ours／room／wait／adopt／none，見下）, enclosed, inroom、outside（這格在客戶端的引擎實際值）,
 -- mp、srvIn、srvOutside（多人：照伺服器規則算的這格）, kill（沙盒「室內作物死亡」）, greenhouse（原版作物的溫室，多人只認
 -- 地圖房間：伺服器不替自建房建房間）, size, roof（引擎的格數與蓋住格數）,
@@ -136,6 +190,7 @@ function Indoor.check(sq)
     local opt = getSandboxOptions():getOptionByName("KillInsideCrops")
     res.kill = opt ~= nil and opt:getValue() == true
     res.greenhouse = (not res.mp or res.map) and greenhouse(sq)
+    if res.inroom then checkSoundTile(res, sq) end
     -- 沒圍起來的區域漏到外面（探針 P7 缺一片牆時 5,178 格），格數沒有意義，不逐格查
     if not res.enclosed then return res end
     res.size, res.roof = r:getSquareSize(), r:getRoofCnt()
@@ -181,16 +236,19 @@ function Indoor.check(sq)
         for d = 1, 4 do
             local nx, ny = cx + DX[d], cy + DY[d]
             local k = nx .. "," .. ny
-            if not seen[k] then
-                seen[k] = true
+            if seen[k] == nil then
                 local nr = IsoRegions.getIsoWorldRegion(nx, ny, z)
-                if nr and nr:getID() == id then
+                seen[k] = nr ~= nil and nr:getID() == id
+                if seen[k] then
                     queue[#queue + 1] = nx
                     queue[#queue + 1] = ny
                 end
             end
+            -- 凹角的兩條外邊共用一個鄰格，格子只查一次區域，邊要各看一次。
+            if res.inroom and not seen[k] then checkSoundEdge(res, s, cell:getGridSquare(nx, ny, z), d) end
         end
     end
+    if res.inroom and (res.room + res.dry + res.open < res.size) then res.soundUnknown = true end
     return res
 end
 
@@ -305,6 +363,13 @@ function Indoor.lines(res)
         inroom, outside = res.srvIn, res.srvOutside
     else
         add(inroom and "ok" or "bad", state(inroom, outside))
+    end
+    if res.inroom then
+        if res.soundShared then add("note", "IGUI_MBLD_Indoor_SoundShared") end
+        if res.soundWall then add("note", "IGUI_MBLD_Indoor_SoundWall") end
+        if res.soundOpen then add("note", "IGUI_MBLD_Indoor_SoundOpen") end
+        if res.soundFrame then add("note", "IGUI_MBLD_Indoor_SoundFrame") end
+        if res.soundUnknown or res.big or not res.enclosed then add("note", "IGUI_MBLD_Indoor_SoundUnknown") end
     end
     if res.enclosed and not res.big then
         if res.mp and res.inroom ~= res.srvIn and left > 0 then

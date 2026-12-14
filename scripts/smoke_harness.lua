@@ -36664,6 +36664,10 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
         sp = getSpecificPlayer, cm = ISContextMenu, wcm = ISWorldObjectContextMenu, targets = Menu.targets,
         tiles = Menu.tiles, boxes = Menu.planBoxes, flags = IsoRegions.getSquareFlags }
     local regions, made, kill, fl = {}, {}, false, {}
+    local originalWorld = getWorld
+    local building, grid = nil, {}
+    function grid:getAssociatedBuildingAt(x, y) return building end
+    getWorld = function() return { getMetaGrid = function() return grid end } end
     -- 封頂與一種木地板放進圖表（補封頂先問 Entry.why(SEAL)、藍圖同格的木地板要解析得到）
     local keepMap, keepOrder, tiles = spriteMap, spriteOrder, {}
     for i, s in ipairs(spriteOrder) do tiles[i] = s end
@@ -36689,7 +36693,7 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     -- st＝room／dry／open：引擎的 isInARoom、isOutside；mapRoom＝地圖原本房子的格子（字串＝房名）
     local function cell(x, y, z, o)
         o = o or {}
-        local s = square(x, y, z, { floor = o.floor, flags = o.flags, stairs = o.stairs })
+        local s = square(x, y, z, o)
         made[#made + 1] = x .. "," .. y .. "," .. z
         function s:HasStairsNorth() return o.stairs == true end
         function s:HasStairsWest() return false end
@@ -36807,6 +36811,44 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     check(has(Lf, "IGUI_MBLD_Indoor_In") == "ok" and not has(Lf, "IGUI_MBLD_Indoor_FillAll")
         and not has(Lf, "IGUI_MBLD_Indoor_Cells") and not has(Lf, "IGUI_MBLD_Indoor_Missing"),
         "室內檢查：每格都蓋住的封閉區：算室內，不列缺格")
+    do
+        local function sound(s, suffix)
+            return has(Indoor.lines(Indoor.check(s)), "IGUI_MBLD_Indoor_Sound" .. suffix)
+        end
+        local s = cell(185, 185, 0, { st = "room", flags = { WallWTrans = true } })
+        building = { isUserDefined = function() return false end }
+        check(sound(s, "Shared") and sound(s, "Unknown") and not sound(s, "Wall"),
+            "雨聲：沒有房間卻關聯地圖建物；鄰格未載入不猜牆款")
+        regions["185,185,1"] = region(18, true, 1, 1)
+        local up = cell(185, 185, 1, { st = "room", flags = { solidfloor = true } })
+        check(sound(up, "Shared"), "雨聲：加蓋樓層下方沒有房間，仍提示貼牆")
+        local map = cell(185, 185, 0, { st = "room", mapRoom = true })
+        check(not sound(map, "Shared") and not sound(up, "Shared"), "雨聲：地圖屋內和它上方的加蓋不報共牆")
+        building = nil
+        cell(185, 184, 0, { st = "open" })
+        cell(184, 185, 0, { st = "open" })
+        cell(186, 185, 0, { st = "open" })
+        local doors = {}
+        cell(185, 186, 0, { st = "open", flags = { DoorWallN = true }, doors = doors })
+        s = cell(185, 185, 0, { st = "room", flags = { WallWTrans = true } })
+        check(sound(s, "Wall") and sound(s, "Frame") and not sound(s, "Unknown") and not sound(s, "Shared"),
+            "雨聲：西側傳聲牆和南側空門框同時提示，不把獨立屋當共牆")
+        local opened = false
+        doors[GridSquareEdgeFacingDirection.NORTH_SOUTH] = { IsOpen = function() return opened end }
+        check(not sound(s, "Frame") and not sound(s, "Open"), "雨聲：補上關著的門後不再報空框")
+        opened = true
+        check(sound(s, "Open") and not sound(s, "Frame"), "雨聲：同方向開門和空框分開提示")
+        cell(185, 186, 0, { st = "room", flags = { DoorWallN = true }, doors = doors })
+        cell(184, 185, 0, { st = "room" })
+        check(not sound(s, "Wall") and not sound(s, "Open"), "雨聲：室內隔間不報外牆或外門")
+        cell(184, 185, 0, { st = "open" })
+        local wall = sprite("solid", 1)
+        s = cell(185, 185, 0, { st = "room", wallW = wall, flags = { WallW = true, WallWTrans = true } })
+        check(not sound(s, "Wall"), "雨聲：實牆上疊傳聲牆圖不誤報")
+        wall:getProperties():set(IsoFlagType.SpearOnlyAttackThrough)
+        check(sound(s, "Wall"), "雨聲：實牆本身帶穿透旗標才提示")
+        regions["185,185,1"] = nil
+    end
     -- 已算室內但沒蓋滿（單機蓋住至少一半就建房間，P7c）：寫「已經算室內、還有 N 格沒蓋」，不寫「再蓋 N 格才算」
     regions["186,185,0"] = region(12, true, 2, 1)
     regions["187,185,0"] = regions["186,185,0"]
@@ -37005,6 +37047,7 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     check(items["Base.Plank"] == 1 and items["Base.Nails"] == 1 and nItems == 2, "補封頂的成本：每格木板 1、釘子 1")
     for _, k in ipairs(made) do squares[k] = nil end
     IsoRegions.getIsoWorldRegion, getSandboxOptions, B.Messages.toast, B.PlanMode = keep.reg, keep.sb, keep.toast, keep.pm
+    getWorld = originalWorld
     IsoRegions.getSquareFlags = keep.flags
     getSpecificPlayer, ISContextMenu, ISWorldObjectContextMenu = keep.sp, keep.cm, keep.wcm
     Menu.targets, Menu.tiles, Menu.planBoxes = keep.targets, keep.tiles, keep.boxes
