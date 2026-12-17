@@ -12,6 +12,7 @@ require "MinidoracatBuilder/Names"
 require "MinidoracatBuilder/Messages"
 require "MinidoracatBuilder/Client"
 require "MinidoracatBuilder/Area"
+require "MinidoracatBuilder/RepairMenu"
 require "MinidoracatBuilder/Recipes"
 require "MinidoracatBuilder/Indoor"
 
@@ -378,7 +379,7 @@ function Menu.fill(playerNum, context, worldobjects, test)
         local opt = context:addOption(getText("IGUI_MBLD_Menu_Area"), playerNum, Area.start)
         if cancel then tip(opt, cancel) end
     end
-    if n == 0 and #tiles == 0 then return addArea() end
+
     local cancels = cancel and (" <LINE> " .. cancel) or ""
     local label = getText("IGUI_MBLD_Menu_Dismantle")
     local into = context
@@ -393,6 +394,7 @@ function Menu.fill(playerNum, context, worldobjects, test)
     for _, t in ipairs(targets) do addOne(into, named(t), player, t, cancels) end
     for _, t in ipairs(others) do addOther(into, named(t), t) end
     if canArea then addArea() end
+    B.RepairMenu.add(context, player, targets, others, canArea, cancel, highlight, tip)
     local swaps = {}
     for _, t in ipairs(targets) do
         if swappable(t) then swaps[#swaps + 1] = t end

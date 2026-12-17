@@ -478,20 +478,34 @@ end
 -- 全部格子。S＝Materials.summary 的結果；multiplier 省略時用沙盒 CostMultiplier。回 missing, tools, total, skill
 -- （missing、tools 同 Materials.short；skill＝技能不夠時 { perk, level, have }；建造作弊時都夠，樹除外：作弊時不能種，回 total nil）。
 -- 項目解析不了（不存在、不能蓋、被管理員關掉）回 nil, nil, nil：total 是 nil 就是不能蓋，不是夠料。
+-- 選用尾參 entry＝呼叫端已解好的 Entry.resolve(name)（省一次解析）；need＝呼叫端留著的需求記錄：同一份設定下和玩家無關的
+-- 部分（total、技能門檻 perk／level、tree），空表進來就算好填上，有 total 就照它判、不再解析與算成本（設定變了由呼叫端丟掉）
+local NO_LEVELS = {}
 function Check.affordable(S, name, ...)
-    local multiplier = ...
-    local entry = Entry.resolve(name)
-    if not entry then return nil, nil, nil end
-    local sprites = {}
-    for j, o in ipairs(Entry.cells(entry.spr)) do sprites[j] = o[4] end
-    local total = Cost.sum(Policy.costs(entry.kind, sprites, multiplier or setting("CostMultiplier", 1), entry.spr, entry.name))
+    local multiplier, entry, need = ...
+    if not (need and need.total) then
+        entry = entry or Entry.resolve(name)
+        if not entry then return nil, nil, nil end
+        local sprites = {}
+        for j, o in ipairs(Entry.cells(entry.spr)) do sprites[j] = o[4] end
+        local total = Cost.sum(Policy.costs(entry.kind, sprites, multiplier or setting("CostMultiplier", 1), entry.spr, entry.name))
+        local perk, level = Check.skill(nil, entry.kind, entry.spr, NO_LEVELS, entry.name) -- 只拿門檻
+        need = need or {}
+        need.perk, need.level, need.tree, need.total = perk, level, entry.kind == "tree", total
+    end
+    local total = need.total
     if S.cheat then
-        if entry.kind == "tree" then return nil, nil, nil end -- Check.item 的 TREE_CHEAT
+        if need.tree then return nil, nil, nil end -- Check.item 的 TREE_CHEAT
         return nil, nil, total
     end
     local missing, tools = Materials.short(S, total)
-    local perk, level, have, enough = Check.skill(S.player, entry.kind, entry.spr, S.levels, entry.name)
-    return missing, tools, total, (perk and not enough) and { perk = perk, level = level, have = have } or nil
+    local perk, level, skill = need.perk, need.level, nil
+    if perk then -- 夠不夠同 Check.skill 後半
+        local player = S.player
+        local have = (S.levels and S.levels[perk]) or (player and player:getPerkLevel(Perks.FromString(perk))) or 0
+        if not (have >= level or (player ~= nil and Materials.cheat(player))) then skill = { perk = perk, level = level, have = have } end
+    end
+    return missing, tools, total, skill
 end
 
 return Check

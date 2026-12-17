@@ -76,15 +76,26 @@ end
 
 -- "ok"｜"missing"｜"off"｜"closed", 細節碼, 參數（Entry.why 的 arg：關掉的種類、MOD、圖塊組）。照沙盒摘要快取
 function PlanCheck.item(id)
+    if isRecipe(id) then
+        local R = recipesOf()
+        local r = R and R.get and R.get(id)
+        if not r then return "missing", "UNKNOWN" end
+        -- 角色、學過的配方與技能階級不在沙盒摘要裡，沿用配方頁的快取。
+        local pn = B.PlanMode and B.PlanMode.playerNum or 0
+        if R.shown(pn).set[id] then return "ok" end
+        if not Entry.kindOn(r.kind, Entry.settings()) then return "off", "DISABLED_KIND", r.kind end
+        if r.tile then
+            local why, detail = Entry.why(r.tile)
+            if why == "DISABLED_ITEM" or why == "DISABLED_KIND" then return "off", why, detail end
+            if r.hideRecipe then return "closed", "RECIPE_TILE" end
+        end
+        return "closed", "ENTITY", r.name
+    end
     syncMemo()
     local m = itemMemo[id]
     if m then return m[1], m[2], m[3] end
     local st, code, arg
-    if isRecipe(id) then
-        local R = recipesOf()
-        local r = R and R.get and R.get(id)
-        if r then st = "ok" else st, code = "missing", "UNKNOWN" end
-    elseif Entry.resolve(id) then
+    if Entry.resolve(id) then
         -- 只給管理員而自己不是：歸「關掉」那組（同色、不另設圖例），細節碼 ADMIN_ONLY 給原因句
         if Entry.resolve(id).admin and not isAdmin() then st, code = "off", "ADMIN_ONLY" else st = "ok" end
     elseif not Entry.sprite(id) then
@@ -449,15 +460,15 @@ local DRAIN = 256
 local RING = 12
 local function requeue(kind)
     local old = cur.rq
-    local rq = { i = 1, ring = 0, all = old and old.all, mat = old and old.mat, far = old and old.far }
+    local rq = { i = 1, ring = 0, all = old and old.all, mat = old and old.mat, far = old and old.far, recipes = old and old.recipes }
     rq[kind] = true
     cur.rq = rq
 end
 
--- 重排的判斷式同原本三種：沙盒變了全部、材料變了 ok／short／SKILL／DARK（作弊開關也算材料變了，所以 TREE_CHEAT 一起重排）、走開了 far
+-- 清單換階或學會配方時，連原先不在清單上的片也要重查；一般背包變動不用掃那些片。
 local function wantRq(r, _, rq)
     local s = r.s
-    return rq.all or (rq.far and s == "far")
+    return rq.all or (rq.far and s == "far") or (rq.recipes and isRecipe(r.id))
         or (rq.mat and (s == "ok" or s == "short" or r.c == "SKILL" or r.c == "DARK" or r.c == "TREE_CHEAT"))
 end
 
@@ -673,11 +684,12 @@ function PlanCheck.supportAt(map, piece) return topNeed(map[Place.key(piece.x, p
 
 local function judge(player, r, sq, needTop)
     local id, x, y, z, d = r.id, r.x, r.y, r.z, r.d
+    local recipe = isRecipe(id)
     local ist, icode = PlanCheck.item(id)
+    if recipe and ist ~= "missing" then cur.recipes = true end -- 隱藏的配方也可能因學會或升級而出現
     if ist ~= "ok" then return ist, icode end
-    if isRecipe(id) then
+    if recipe then
         local R = recipesOf()
-        cur.recipes = true -- 這張圖有配方片：changed 開始每秒 Recipes.refresh
         local rec = R.get(id)
         if rec.cover then return "blocked", "COVER" end -- 牆面油漆、壁紙、灰泥：照圖蓋不了，要自己用原版游標
         if not Check.inReach(player, x, y, z) then return "far", "TOO_FAR" end
@@ -783,7 +795,11 @@ local function compareMaterials(player)
     -- 呼叫，關著時沒人呼叫：拿到的工具、材料會一直判成缺，所以判過配方片的圖在這裡補
     local gen = cur.rGen
     if cur.recipes then
-        local _, _, n = recipesOf().refresh(player:getPlayerNum())
+        local _, sig, n = recipesOf().refresh(player:getPlayerNum())
+        if cur.rSig ~= sig then
+            cur.rSig = sig
+            requeue("recipes")
+        end
         gen = n
     end
     if gen ~= cur.rGen or not Materials.same(cur.S, S) then

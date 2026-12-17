@@ -576,19 +576,22 @@ end
 -- ----- 種類頁：照建造視窗的頁籤分組 -----
 
 -- 種類頁一列的名稱。挖掘開著也挖不了（土牆圖塊沒載入）時接原因：先短句（檔號與 console.txt，預設寬度放得下），
--- 再接全文；全文放不下時列被截字，滑鼠停在列上就看得到整句（NavList 截字提示）。裝了 Basement Building 時接 DIG_BD 那句
+-- 再接全文；全文放不下時列被截字，滑鼠停在列上就看得到整句（NavList 截字提示）。裝了 Basement Building 時接 DIG_BD 那句。
+-- 這頁只管圖塊，數字標「圖塊」（建造視窗的總數另含配方，使用者裁定 split）；接原因的地下室列仍用短的「名稱（數字）」，
+-- 標了「圖塊」短句在西、葡、法、德、土、波文放不下（verify_local 的 check_dig_note 量的就是這個寫法）
 function Admin.kindLabel(k, n)
     local label = Names.kind(k)
-    if n then label = counted(label, n) end
+    local note
     if k == "dig" and B.Basement then
         local sep = getText("IGUI_MBLD_Sep")
         if not B.Basement.patched() then
-            label = label .. sep .. getText("IGUI_MBLD_Admin_DigPatch") .. sep .. getText("IGUI_MBLD_Why_DIG_PATCH")
+            note = sep .. getText("IGUI_MBLD_Admin_DigPatch") .. sep .. getText("IGUI_MBLD_Why_DIG_PATCH")
         elseif B.Basement.bd() then
-            label = label .. sep .. getText("IGUI_MBLD_Refuse_DIG_BD")
+            note = sep .. getText("IGUI_MBLD_Refuse_DIG_BD")
         end
     end
-    return label
+    if n then label = note and counted(label, n) or getText("IGUI_MBLD_Admin_KindTiles", label, tostring(n)) end
+    return note and label .. note or label
 end
 
 function Panel:kindItem(k)

@@ -126,11 +126,10 @@ local function wiredText(r)
         text = getText("IGUI_MBLD_Wire_AutoNoNew", tostring(#r.l))
     elseif r.full then
         text = getText("IGUI_MBLD_Wire_AutoFull", tostring(B.Check.maxLights()))
-    elseif r.later then
-        text = getText("IGUI_MBLD_Wire_AutoNone")
     else
-        text = getText("IGUI_MBLD_Wire_AutoNoneManual")
+        text = getText(r.later and "IGUI_MBLD_Wire_AutoNone" or "IGUI_MBLD_Wire_AutoNoneManual")
     end
+    if r.mapRoom then text = text .. " " .. getText("IGUI_MBLD_Wire_MapRoom") end
     if (r.taken or 0) > 0 then text = text .. " " .. getText("IGUI_MBLD_Wire_Taken", tostring(r.taken)) end
     if (r.skipped or 0) > 0 then text = text .. " " .. getText("IGUI_MBLD_Wire_Skipped", tostring(r.skipped)) end
     return text

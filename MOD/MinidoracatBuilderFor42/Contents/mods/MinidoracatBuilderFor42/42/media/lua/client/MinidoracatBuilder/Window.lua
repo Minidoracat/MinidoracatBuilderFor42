@@ -925,13 +925,14 @@ function W.categories(tab)
             end
         end
     end
-    local want, rcN, rcList = {}, {}, {}
+    local want, rcN, rcList, recipeN, tileTotal = {}, {}, {}, {}, total
     for _, k in ipairs(kinds) do want[k] = true end
     local shown = Recipes.shown(W.playerNum).list
     for i = 1, shown.n do
         local r = shown[i]
         if want[r.kind] and (src == "all" or r.source == src) then
             kindN[r.kind] = (kindN[r.kind] or 0) + 1
+            recipeN[r.kind] = (recipeN[r.kind] or 0) + 1
             total = total + 1
             local f = r.family
             if f then
@@ -945,14 +946,19 @@ function W.categories(tab)
     -- 最愛、最近使用的數量＝這個頁籤、來源下列得出來的（檔裡有、這個伺服器沒有的不算）
     local mine = { { id = "fav", label = counted(getText("IGUI_MBLD_Cat_Fav"), W.mineCount(Favorites.list, kinds)), icon = "markerStar" },
         { id = "recent", label = counted(getText("IGUI_MBLD_Cat_Recent"), W.mineCount(W.st.recent, kinds)), icon = "clock" } }
-    local kindItems = { { id = "all", label = counted(getText("IGUI_MBLD_Cat_All"), total) } }
+    -- 管理頁也要列出停用的圖塊，不能用管理頁數字推算目前可見的配方數。
+    local function category(id, title, n, recipes)
+        return { id = id, label = counted(title, n),
+            breakdown = getText("IGUI_MBLD_CountBreakdown", tostring(n - recipes), tostring(recipes)) }
+    end
+    local kindItems = { category("all", getText("IGUI_MBLD_Cat_All"), total, total - tileTotal) }
     -- 選著的種類（或它的子種類）有算好的子種類：縮排列在它下面；攤平成下拉時寫「種類 · 子種類」（flat），收合也看得出是哪一種
     local openK = W.catKind(W.st.cat or "all")
     local subs = openK and subsOf(W.v, openK, W.st.source)
     for _, k in ipairs(kinds) do
         if kindN[k] then
             local kl = Names.kind(k)
-            kindItems[#kindItems + 1] = { id = "k:" .. k, label = counted(kl, kindN[k]) }
+            kindItems[#kindItems + 1] = category("k:" .. k, kl, kindN[k], recipeN[k] or 0)
             if k == openK and subs then
                 for _, it in ipairs(subs.items) do
                     local sl = W.subLabel(it.id)
@@ -1107,6 +1113,30 @@ local function shortErr(name, err)
     shortErrLogged = true
     print(LOG .. "cost check failed for " .. tostring(name) .. ": " .. tostring(err))
 end
+-- 需求記錄：同一份設定下和玩家無關的部分（Check.affordable 的 need：合計成本、技能門檻、是不是樹，加上只給管理員）照簽章
+-- 共用一份（不存每項一份：三萬多項太佔記憶體）。v.needs＝名稱 → 記錄、v.needOf＝簽章 → 記錄，設定摘要變了和 v.mat 一起丟
+-- （W.syncSettings）。夠不夠記在 v.enough（記錄 → 結果），只對同一份材料摘要（v.enoughS）有效：摘要換了整張重來，每種需求
+-- 在新摘要上至少真的判一次，Materials.same 才讀得到該比的鍵。回填（DIG_FILL）照 WhoCanFill（不在設定摘要裡），不進快取
+local OFF, BAD = { code = "off" }, { code = true }
+local ADMIN = { admin = true }
+local function needKey(rec)
+    local t, parts = rec.total, {}
+    for ft, n in pairs(t.items) do parts[#parts + 1] = ft .. "=" .. tostring(n) .. (t.strict[ft] and "!" or "") end
+    for key, n in pairs(t.uses) do parts[#parts + 1] = "u:" .. key .. "=" .. tostring(n) end
+    for _, tool in ipairs(t.tools) do parts[#parts + 1] = "t:" .. tool end -- 只看缺不缺，缺的工具清單順序不影響
+    -- 一件的種類很少；插入排序不會走 Kahlua 的遞迴排序。
+    for i = 2, #parts do
+        local value, j = parts[i], i
+        while j > 1 and parts[j - 1] > value do
+            parts[j] = parts[j - 1]
+            j = j - 1
+        end
+        parts[j] = value
+    end
+    return table.concat(parts, ";") .. "|" .. tostring(rec.perk) .. ":" .. tostring(rec.level) .. "|"
+        .. tostring(rec.admin) .. "|" .. tostring(rec.tree)
+end
+
 -- 回 true（缺料、技能不夠、解析不了）、false（能蓋），或 "admin"（只給管理員、自己不是）、"off"（管理員單張關掉，
 -- Items 的 off）：這兩種不是缺料，方格畫鎖頭、提示說原因
 local function isShort(S, name)
@@ -1116,17 +1146,53 @@ local function isShort(S, name)
         if not ok then shortErr(name, valid) end
         return not (ok and valid and can)
     end
-    local e, code = Entry.resolve(name)
-    if not e and code == "DISABLED" then return "off" end
-    if e and B.Policy.locked(e, getSpecificPlayer(W.playerNum)) then return "admin" end
+    local v = W.v
+    local cache = v ~= nil and name ~= Entry.DIG_FILL
+    local needs = cache and v.needs
+    if cache and not needs then
+        needs = {}
+        v.needs, v.needOf = needs, {}
+    end
+    local rec, e = needs and needs[name], nil
+    if not rec then
+        local code
+        e, code = Entry.resolve(name)
+        rec = not e and (code == "DISABLED" and OFF or BAD) or e.admin and ADMIN or {}
+        if needs then needs[name] = rec end
+    end
+    if rec.code ~= nil then return rec.code end
+    if rec.admin and B.Policy.locked(rec, getSpecificPlayer(W.playerNum)) then return "admin" end
+    if rec == ADMIN then
+        rec = { admin = true }
+        if needs then needs[name] = rec end
+    end
     local C = B.Check
     if not (C and C.affordable) then return false end
-    local ok, missing, tools, total, skill = pcall(C.affordable, S, name)
+    local enough = cache and v.enough
+    if cache and v.enoughS ~= S then
+        enough = {}
+        v.enough, v.enoughS = enough, S
+    end
+    if enough and enough[rec] ~= nil then return enough[rec] end
+    local fresh = rec.total == nil
+    local ok, missing, tools, total, skill = pcall(C.affordable, S, name, nil, e, rec)
     if not ok then
         shortErr(name, missing)
         return true
     end
-    return total == nil or missing ~= nil or tools ~= nil or skill ~= nil
+    local d = total == nil or missing ~= nil or tools ~= nil or skill ~= nil
+    if needs and fresh and rec.total then
+        local key = needKey(rec)
+        local same = v.needOf[key]
+        if same then
+            rec = same
+            needs[name] = same
+        else
+            v.needOf[key] = rec
+        end
+    end
+    if enough then enough[rec] = d end
+    return d
 end
 W.isShort = isShort
 
@@ -1558,10 +1624,14 @@ local function prepareEmpty(v)
     local Text = v.UI.Text
     v.emptyTitle = Text.wrap(title, w, v.font)
     v.emptyHint = hint and Text.wrap(hint, w, v.font) or nil
-    v.emptyY = math.floor(grid.height * 0.25)
-    local lines = #v.emptyTitle + (v.emptyHint and #v.emptyHint or 0)
     local b = v.clearBtn
-    b:setVisible(q ~= "")
+    local room = grid.height - (q ~= "" and (b.height + 16) or 0)
+    local lines = #v.emptyTitle + (v.emptyHint and #v.emptyHint or 0)
+    if lines * (v.fh + 2) > room then
+        v.emptyHint, lines = nil, #v.emptyTitle
+    end
+    v.emptyY = math.max(0, math.min(math.floor(grid.height * 0.25), room - lines * (v.fh + 2)))
+    b:setVisible(q ~= "" and not v.page)
     b:setX(grid:getX() + math.floor((grid.width - b.width) / 2))
     b:setY(grid:getY() + v.emptyY + lines * (v.fh + 2) + 16)
 end
@@ -2142,9 +2212,9 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
         end
     end
     -- 蓋好後的耐久（Place.durabilityOf：和 Place.build 同一份數字；nil＝殭屍本來就不打，不寫）
-    local hp, proofed = B.Place.durabilityOf(e.kind, e.spr)
+    local hp, proofed, skilled = B.Place.durabilityOf(e.kind, e.spr, pl)
     if hp then
-        local hk = proofed and "IGUI_MBLD_Detail_HealthProof" or "IGUI_MBLD_Detail_Health"
+        local hk = proofed and "IGUI_MBLD_Detail_HealthProof" or skilled and "IGUI_MBLD_Detail_HealthSkill" or "IGUI_MBLD_Detail_Health"
         for _, line in ipairs(Text.wrap(getText(hk, tostring(math.floor(hp))), dw, v.font)) do
             text(ops, line, 0, y, c.textMuted, v.font)
             y = y + lh
@@ -2222,6 +2292,7 @@ local function detailRow(v, ops, e, total, missing, tools)
     local thumb = dh - 8
     local tex, base = texOf(v, e.name)
     if tex then
+        add(ops, { t = "box", x = 0, y = 4, w = thumb, h = thumb, c = c.border })
         if base then
             add(ops, { t = "layer", base = base, tex = tex, x = 0, y = 4, w = thumb, h = thumb })
         else
@@ -2236,8 +2307,14 @@ local function detailRow(v, ops, e, total, missing, tools)
     local refund = Cost.refund and Cost.refund(e.kind, e.spr)
     if (refund == "none" or refund == "chop") and e.name ~= Entry.DIG_FILL then
         local s = getText(e.kind == "dig" and "IGUI_MBLD_RefundShort_dig" or "IGUI_MBLD_RefundShort_" .. refund)
-        add(ops, { t = "textR", s = s, x = dw, y = y, c = c.warning, f = v.font })
-        nameW = nameW - getTextManager():MeasureStringX(v.font, s) - GAP
+        local sw = getTextManager():MeasureStringX(v.font, s)
+        if nameW - sw - GAP >= fh * 2 then
+            add(ops, { t = "textR", s = s, x = dw, y = y, c = c.warning, f = v.font })
+            nameW = nameW - sw - GAP
+        else
+            add(ops, { t = "icon", key = "warning", x = dw - 16, y = y + math.floor((fh - 16) / 2), size = 16, c = c.warning })
+            nameW = nameW - 20
+        end
     end
     text(ops, Text.fit(Names.of(e.name, e.kind), nameW, v.font), x, y, c.text, v.font)
     local fw, fd = footprint(e.spr, e.kind)
@@ -2361,9 +2438,13 @@ local function recipeFull(v, ops, r, need, short)
     end
     if r.info then
         y = para(v, ops, getText("IGUI_MBLD_Detail_Size", tostring(fw), tostring(fd), tostring(faces)), 0, y, dw, c.textMuted)
-        -- 別的 MOD 的配方腳本可能缺欄位：讀不到就不寫。配方蓋的是原版物件，防殭屍沙盒不管它，一律用 Health 那句
-        local okH, hp = pcall(Recipes.health, W.playerNum, r)
-        if okH and hp then y = para(v, ops, getText("IGUI_MBLD_Detail_Health", tostring(math.floor(hp))), 0, y, dw, c.textMuted) end
+        -- 配方的不可破壞設定來自作者，不是自由建造的防殭屍沙盒。
+        local okH, hp, proof = pcall(Recipes.health, W.playerNum, r)
+        if okH and proof then
+            y = para(v, ops, getText("IGUI_MBLD_Detail_Unbreakable"), 0, y, dw, c.textMuted)
+        elseif okH and hp then
+            y = para(v, ops, getText("IGUI_MBLD_Detail_Health", tostring(math.floor(hp))), 0, y, dw, c.textMuted)
+        end
         -- 容量照圖塊屬性、不套倍率（配方蓋的是原版物件，Place.fitContainers 不管）；成品不一定是這些圖時 Recipes.sprites 回 nil
         local okS, sprs = pcall(Recipes.sprites, r)
         local cap = okS and sprs and capacityText(sprs, true, getSpecificPlayer(W.playerNum))
@@ -2378,7 +2459,10 @@ local function recipeRow(v, ops, r, need, short)
     local dw, dh = v.detail.width, v.detailBox.height
     local thumb = dh - 8
     local tex = texOf(v, r.id)
-    if tex then add(ops, { t = "tex", tex = tex, x = 0, y = 4, w = thumb, h = thumb }) end
+    if tex then
+        add(ops, { t = "box", x = 0, y = 4, w = thumb, h = thumb, c = c.border })
+        add(ops, { t = "tex", tex = tex, x = 0, y = 4, w = thumb, h = thumb })
+    end
     local x = thumb + GAP
     local Text = v.UI.Text
     local y = math.floor((dh - 2 * fh - 4) / 2)
@@ -2408,13 +2492,20 @@ local function placeButtons(v)
     local x, y, w, h, btnH = v.areaX, v.areaY, v.areaW, v.areaH, v.buildBtn.height
     local over, roof = v.rowOver == true, v.rowRoof == true
     local set = roof or v.rowSet == true
+    local show, narrow = v.page ~= "filters", v.mode == "narrow"
+    v.detailBox:setVisible(show)
+    v.buildBtn:setVisible(show)
+    v.favBtn:setVisible(show)
+    v.readBtn:setVisible(narrow and not v.page)
+    if not show then over, roof, set = false, false, false end
     v.overBtn:setVisible(over)
     v.onTopBtn:setVisible(over)
     v.roofBtn:setVisible(roof)
     v.setBtn:setVisible(set and not roof)
     v.qTileset:setVisible(v.quick)
     v.qSource:setVisible(v.quick)
-    if v.mode ~= "narrow" then
+    if not show then return end
+    if not narrow or v.page == "detail" then
         local by = y + h - btnH
         -- 最愛按鈕至少放得下較長的標題（v.favW），建造按鈕拿剩下的，不小於自己的標題寬
         local bw = math.min(w - GAP - v.buildW, math.max(math.floor((w - GAP) / 2), v.favW))
@@ -2465,14 +2556,23 @@ local function placeButtons(v)
         v.detailBox:setHeight(math.max(btnH, top - GAP - y))
     else
         local by = y + math.floor((h - btnH) / 2)
-        local bx = x + w - v.buildW
+        -- 最長語系也要留縮圖和兩行文字；放不下的標題由框架截字並顯示完整提示。
+        local iconsW = ((set and 1 or 0) + (over and 2 or 0)) * (btnH + GAP)
+        local limit = math.floor((w - iconsW - h - 3 * v.fh - 4 * GAP) / 3)
+        local buildW, favW = math.min(v.buildW, limit), math.min(v.favW, limit)
+        local bx = x + w - buildW
         v.buildBtn:setX(bx)
         v.buildBtn:setY(by)
-        v.buildBtn:setWidth(v.buildW)
-        local left = bx - GAP - v.favW
+        v.buildBtn:setWidth(buildW)
+        local left = bx - GAP - favW
         v.favBtn:setX(left)
         v.favBtn:setY(by)
-        v.favBtn:setWidth(v.favW)
+        v.favBtn:setWidth(favW)
+        local readW = math.min(v.readW, limit)
+        left = left - GAP - readW
+        v.readBtn:setX(left)
+        v.readBtn:setY(by)
+        v.readBtn:setWidth(readW)
         -- 「整套」（或屋頂助手）在最愛左邊、「放到檯面上」「同格放置」再往左，都只有圖示（標題在 prepareDetail 清掉）
         local icons = { set and v.setBtn, set and v.roofBtn, over and v.onTopBtn, over and v.overBtn }
         for i = 1, 4 do
@@ -2531,11 +2631,13 @@ local function prepareDetail(v)
         local F = v.UI.Focus
         if F and F.invalidate then F.invalidate(v.win) end
     end
-    local h = v.detailBox.height -- 面板高＝內容高（至少可視高）：捲動容器照子元件下緣量捲動範圍
+    local h = v.detailBox.height -- 捲動容器照子元件下緣量捲動範圍
+    local summary = v.mode == "narrow" and v.page ~= "detail"
+    v.readBtn:setEnabled(name ~= nil)
     if r then
         local need
         need, short = recipeNeeds(r)
-        if v.mode == "narrow" then
+        if summary then
             recipeRow(v, ops, r, need, short)
         else
             h = math.max(h, recipeFull(v, ops, r, need, short))
@@ -2545,7 +2647,7 @@ local function prepareDetail(v)
         local _, skillOk = skillInfo(e) -- 技能不夠也算「還缺」，和方格的缺料標示一樣（isShort）
         short = v.S ~= nil and (missing ~= nil or tools ~= nil or skillOk == false)
         if B.Policy.locked(e, getSpecificPlayer(W.playerNum)) then short = "admin" end
-        if v.mode == "narrow" then
+        if summary then
             detailRow(v, ops, e, total, missing, tools)
         else
             h = math.max(h, detailFull(v, ops, e, total, costs, missing, tools))
@@ -2555,7 +2657,7 @@ local function prepareDetail(v)
         -- 名稱（窄版一行）＋為什麼不能蓋，兩行；「建造」不能按的原因只寫在這裡，不能截掉
         local code, arg = Entry.why(name)
         local why = code and W.whyText(code, arg, name) or getText("IGUI_MBLD_Detail_Gone")
-        local y = para(v, ops, Names.of(name), 0, 0, v.detail.width, v.colors.text, v.mode == "narrow" and 1 or 2)
+        local y = para(v, ops, Names.of(name), 0, 0, v.detail.width, v.colors.text, summary and 1 or 2)
         h = math.max(h, para(v, ops, why, 0, y, v.detail.width, v.colors.warning, math.huge)) -- 詳情會捲動，原因不截
     elseif v.mode ~= "narrow" then -- 沒選：四步上手清單（窄版的選取列空著就好）
         local dw, c = v.detail.width, v.colors
@@ -2598,10 +2700,10 @@ local function prepareDetail(v)
     v.buildBtn:setEnabled(e ~= nil or r ~= nil)
     local set = v.setInfo
     local key = set and set.button or "IGUI_MBLD_Set"
-    v.setBtn:setTitle(v.mode == "narrow" and "" or getText(key))
+    v.setBtn:setTitle(summary and "" or getText(key))
     v.setBtn:setTooltip(getText(key .. "_Tip"))
     v.setBtn:setEnabled(set ~= nil)
-    v.roofBtn:setTitle(v.mode == "narrow" and "" or getText("IGUI_MBLD_Entry_Roof"))
+    v.roofBtn:setTitle(summary and "" or getText("IGUI_MBLD_Entry_Roof"))
     v.roofBtn:setEnabled(v.roofOn == true)
     v.roofBtn:setTooltip(getText(v.roofWhy or "IGUI_MBLD_Entry_Roof_Tip")) -- 窄版沒有詳情欄，原因只看得到這裡
     -- 認得出整套的屋頂：「屋頂助手」是主鈕，「建造」退成一般鈕、標題寫明是逐片蓋（寬度照排版給的設回去，同最愛鈕）
@@ -2615,10 +2717,10 @@ local function prepareDetail(v)
     -- 大於 1）、不在「換成」條件下才能按（規劃中照樣可用）。窄版只有圖示
     local max = P.maxPerSquare()
     local can = kindOk and max > 1 and W.st.replace == nil
-    v.overBtn:setTitle(v.mode == "narrow" and "" or v.overTitle)
+    v.overBtn:setTitle(summary and "" or v.overTitle)
     v.overBtn:setEnabled(can)
     v.overBtn:setActive(can and W.st.overlap == true)
-    v.onTopBtn:setTitle(v.mode == "narrow" and "" or v.onTopTitle)
+    v.onTopBtn:setTitle(summary and "" or v.onTopTitle)
     v.onTopBtn:setEnabled(can)
     v.onTopBtn:setActive(can and W.st.overlap == 2)
     local offTip = max <= 1 and getText("IGUI_MBLD_Overlap_TipOff") or nil
@@ -2641,6 +2743,26 @@ local function prepareDetail(v)
     v.qSource:setTooltip(digTip or src == "vanilla" and getText("IGUI_MBLD_Admin_VanillaSource") or nil)
 end
 W.prepareDetail = prepareDetail -- 離線測試用（同 W.runSubs）
+
+-- 兩個窄版子頁共用原窗。不要重設清單、選取或搜尋；離開時焦點回到原控制項。
+local function showPage(v, page)
+    local prev, F = v.page, v.UI.Focus
+    -- 滑鼠點進來不亮鍵盤焦點框，否則來源的焦點說明會蓋住下面幾個篩選。
+    local ring = F and F.isKeyboardFocused and F.isKeyboardFocused(F.focused())
+    v.UI.Dropdown.close(v.win)
+    v.page = page
+    W.layout()
+    if prev == "detail" or page == "detail" then
+        v.detailBox:setYScroll(0)
+        v.detailDirty = false
+        prepareDetail(v)
+    end
+    if F and F.focusControl then
+        local target = page == "detail" and v.detailBox or page == "filters" and v.source
+            or prev == "filters" and v.filtersBtn or v.grid
+        if not F.focusControl(target, ring) and page == "detail" then F.focusControl(v.fullBtn, ring) end
+    end
+end
 
 -- 手把右搖桿捲詳情（使用者 2026-10-30 選）。框架只在焦點落在捲動容器裡或捲動目標上時捲（Focus.lua:1310-1323,1372），
 -- 焦點在方格時不捲，這裡補上；焦點在詳情或左邊分類（navBox 裡的 NavList）時交給框架，不重複捲。門檻、速度同框架
@@ -2673,6 +2795,7 @@ function W.syncSettings(v)
         -- 成本倍率可能變了：缺料標示全部重算（材料摘要沒變也要，Materials.same 管不到成本）
         -- 材料分類照成本怎麼收（照配方收、硬核耗材），一起清
         v.S, v.dim, v.dimN, v.sumAt, v.mat = nil, {}, 0, 0, {}
+        v.needs, v.needOf, v.enough, v.enoughS = nil, nil, nil, nil -- 需求記錄（isShort）：成本、技能門檻、分級都可能變
         v.rot, v.rotN = {}, 0 -- 關掉的種類或來源變了：另一面可能不能蓋了
         W.restartReplace(v) -- 成本倍率、關掉的種類或來源變了：同材料的款式重算
     end
@@ -2770,14 +2893,19 @@ function W.pump(panel)
         end
         if okR and sig ~= v.recipeSig then W.refreshCatalog(v) end
     end
-    if v.detailDirty then
+    if v.page == "detail" and not v.selName then showPage(v, nil) end
+    if v.healthRevision ~= Recipes.healthRevision then
+        v.healthRevision = Recipes.healthRevision
+        if v.selName and Recipes.byId[v.selName] then v.detailDirty = true end
+    end
+    if v.detailDirty and v.page ~= "filters" then
         v.detailDirty = false
         prepareDetail(v)
     end
     v.pad = W.usingPad()
     if v.pad then padScroll(v) end
     v.padPicked = v.pad and W.st.picked or nil
-    prepareVisible(v)
+    if not v.page then prepareVisible(v) end
     if v.aff then runAffordable(v) end
     if v.rep then runReplace(v) end
     -- 換了展開的種類（W.setCat）：這一幀才重排左欄；子種類分批算
@@ -2793,17 +2921,21 @@ function W.drawStatus(panel)
     if not (v and v.statusText) then return end
     local c = v.colors.textMuted
     panel:drawText(v.statusText, 0, 2, c.r, c.g, c.b, c.a or 1, v.font)
-    if v.pad then
-        panel:drawTextRight(v.padHint, panel.width, 2, c.r, c.g, c.b, c.a or 1, v.font)
-    end
-    -- 圖例：方格右上 ⚠（缺料、技能不夠，仍可預覽）與鎖頭（管理員限定、單張關掉），同 W.drawTile 的顏色。整段放不下
-    -- （窄版、手把提示占了右邊）就不畫，不截字
-    if not v.statusLegend then return end
-    if v.statusWOf ~= v.statusText then -- 計數字串變了才重量
+    if v.statusWOf ~= v.statusText then
         v.statusWOf, v.statusW = v.statusText, getTextManager():MeasureStringX(v.font, v.statusText)
     end
+    local avail = panel.width
+    if v.pad and v.page ~= "filters" then
+        local hint, hw = v.padHint, v.padHintW
+        if v.page == "detail" then hint, hw = v.padRead, v.padReadW
+        elseif v.UI.Focus.focused() == v.readBtn then hint, hw = v.padDetail, v.padDetailW end
+        if v.statusW + GAP + hw <= avail then
+            panel:drawTextRight(hint, avail, 2, c.r, c.g, c.b, c.a or 1, v.font)
+            avail = avail - hw - GAP
+        end
+    end
+    if not v.statusLegend or v.page then return end
     local x = v.statusW + 2 * GAP
-    local avail = panel.width - (v.pad and (v.padHintW + GAP) or 0)
     if x + 2 * (16 + 4) + v.legWarnW + 2 * GAP + v.legLockW > avail then return end
     local wc, iy = v.colors.warning, math.max(0, math.floor((v.fh - 16) / 2) + 2)
     v.UI.Icons.draw(panel, "warning", x, iy, 16, wc, 1)
@@ -2850,7 +2982,7 @@ function W.drawDetail(panel)
             elseif t == "icon" then
                 v.UI.Icons.draw(panel, o.key, o.x, o.y, o.size, c, 1)
             elseif t == "box" then
-                panel:drawRectBorder(o.x, o.y, o.w, o.h, c.a or 1, c.r, c.g, c.b)
+                panel:drawRect(o.x, o.y, o.w, o.h, 1, c.r, c.g, c.b)
             elseif t == "grid" then -- mask：只畫這些格（列 × cols ＋ 欄），沒有就整個長方形
                 for r = 0, o.rows - 1 do
                     for k = 0, o.cols - 1 do
@@ -2874,6 +3006,8 @@ function W.drawTile(v, el, name, x, y, w, h, state)
     -- 缺料的格子照樣能選、能按建造，不是停用：縮圖只淡一點、名稱用次要字色（原本 0.45 與
     -- textDisabled 量到 1.83:1、3.45:1）。缺料靠右上的警告圖示標（設計稿）
     local a = dim and 0.8 or 1
+    local bg = c.border
+    el:drawRect(x + 4, y + 4, w - 8, v.iconH, 1, bg.r, bg.g, bg.b)
     if base and tex then
         W.drawLayered(el, base, tex, x + 4, y + 4, w - 8, v.iconH, a)
     elseif tex then
@@ -2900,6 +3034,8 @@ function W.drawTile(v, el, name, x, y, w, h, state)
     if dim then
         -- 只給管理員、單張關掉的畫鎖頭（不是缺料，備料也蓋不了）；缺料畫警告
         local wc, icon = c.warning, d == true and "warning" or "lock"
+        local dark = c.surface
+        el:drawRect(x + w - 20, y + 2, 18, 18, 1, dark.r, dark.g, dark.b)
         if not v.UI.Icons.draw(el, icon, x + w - 18, y + 2, 16, wc, 1) then
             el:drawText("!", x + w - 10, y + 2, wc.r, wc.g, wc.b, 1, v.font)
         end
@@ -2956,6 +3092,7 @@ end
 function W.refreshTabs(v)
     local s = Entry.settings()
     local tip = v.UI.CAPABILITIES.tabsItemTooltip == true and getText("IGUI_MBLD_TabOff_Tip") or nil
+    local opts = { { id = "all", label = getText("IGUI_MBLD_Tab_all") } }
     for i = 2, #W.TABS do
         local id, on = W.TABS[i], false
         for _, k in ipairs(W.TAB_KINDS[id]) do
@@ -2965,11 +3102,16 @@ function W.refreshTabs(v)
             end
         end
         v.tabs:setItemEnabled(id, on)
+        if on then opts[#opts + 1] = { id = id, label = getText("IGUI_MBLD_Tab_" .. id) } end
         if tip then v.tabs:setItemTooltip(id, not on and tip or nil) end
         if not on and W.st.tab == id then
             W.st.tab = "all"
             v.tabs:setSelected("all", true)
         end
+    end
+    if v.tabMenu then
+        v.tabMenu:setOptions(opts)
+        v.tabMenu:setSelected(W.st.tab, true)
     end
 end
 
@@ -3161,6 +3303,7 @@ function W.openSet()
     local v, st = W.v, W.st
     local set = v and v.setInfo
     if not set then return end
+    v.page = nil
     set.prev = st.set and st.set.prev or { tab = st.tab, cat = st.cat, source = st.source, query = st.query }
     st.set, st.replace, v.rep = set, nil, nil
     st.tab, st.cat, st.source, st.query, v.typedAt = "all", "all", "all", "", nil
@@ -3255,10 +3398,12 @@ end
 function W.refreshCats(v)
     local st = W.st
     local groups = W.categories(st.tab)
+    if v.tabMenu then v.tabMenu:setSelected(st.tab, true) end
     local ck, sub = W.catKind(st.cat or "all")
     local flat, found, kindFound = {}, false, false
     for _, g in ipairs(groups) do
         for _, it in ipairs(g.items) do
+            if it.breakdown then it.label = it.label .. getText("IGUI_MBLD_Sep") .. it.breakdown end
             flat[#flat + 1] = { id = it.id, label = it.flat or it.label }
             if it.id == st.cat then found = true end
             if ck and it.id == "k:" .. ck then kindFound = true end
@@ -3442,8 +3587,8 @@ function W.pickSwap(playerNum, obj)
         -- 挖掘三項借用的原版圖：點到的是地圖上的東西，不是要挖；封頂只由補封頂放（同 Menu 的 why）
         if B.Rules.DIG[name] or name == Entry.SEAL then return nil end
         local code, _, alt = Entry.why(name)
-        if not code then return name end
-        if alt then return alt end
+        local spr = (not code or alt) and Entry.sprite(alt or name)
+        if spr and not spr:hasNoTextures() then return alt or name end
         local r = Recipes.forSprite(playerNum, name)
         return r and r.id or nil
     end
@@ -3837,6 +3982,68 @@ function W.placeGrid(v, x, y, w, h)
     end
 end
 
+-- 保留查詢、兩層分類和入口；其餘原控制項移入同窗，不另存一份篩選狀態。
+local function compactHeader(v, inner, top, rowH, pick)
+    local h = math.max(v.cat.height, v.filtersBtn.height)
+    local x, y = PAD, top + rowH + GAP
+    local pw = pick and v.pickBtn.width + GAP or 0
+    v.pickBtn:setY(top)
+    v.search:setY(top)
+    local right = PAD + inner
+    for i = #v.entry, 1, -1 do
+        local b = v.entry[i]
+        if b.on then
+            local btn = b.btn
+            btn:setTitle(b.short or "")
+            btn:setWidth(btn.height)
+            if b.right then
+                right = right - btn.width - GAP
+                btn:setX(right + GAP)
+                btn:setY(top)
+            end
+        end
+    end
+    local fx = right - v.filtersBtn.width
+    v.filtersBtn:setX(fx)
+    v.filtersBtn:setY(top)
+    if v.chip:getIsVisible() then
+        v.chip:setWidth(math.min(v.chip.width, math.floor(inner / 3)))
+        fx = fx - v.chip.width - GAP
+        v.chip:setX(fx)
+        v.chip:setY(top)
+    end
+    v.search:setWidth(fx - PAD - pw - GAP)
+    local tw = math.floor(inner * 0.26)
+    v.tabMenu:setX(x)
+    v.tabMenu:setY(y)
+    v.tabMenu:setWidth(tw)
+    x = x + tw + GAP
+    local edge = PAD + inner
+    for i = #v.entry, 1, -1 do
+        local b = v.entry[i]
+        if b.on and not b.right then
+            edge = edge - b.btn.width
+            b.btn:setX(edge)
+            b.btn:setY(y)
+            edge = edge - GAP
+        end
+    end
+    v.cat:setX(x)
+    v.cat:setY(y)
+    v.cat:setWidth(edge - x)
+    return y + h + GAP
+end
+
+local function filterPage(v, inner, y)
+    for _, b in ipairs({ v.source, v.material, v.only, v.rowSlider, v.opacitySlider }) do
+        b:setX(PAD)
+        b:setY(y)
+        y = y + b.height + GAP
+    end
+    v.source:setWidth(inner)
+    v.roofNote:setY(y)
+end
+
 function W.layout()
     local v = W.v
     if not v then return end
@@ -3851,6 +4058,7 @@ function W.layout()
     v.mode = mode
     local inner = ww - 2 * PAD
     local y = win:contentTop() + GAP
+    local top, sh = y, getPlayerScreenHeight(W.playerNum)
     -- 條件鈕（換成 W.openReplace、整套 W.openSet，一次只開一個）：搜尋列上方一列；寬度照標題、放不下就截字
     local rp, set, chip = W.st.replace, W.st.set, v.chip
     chip:setVisible(rp ~= nil or set ~= nil)
@@ -3895,11 +4103,10 @@ function W.layout()
     local md = v.material
     local mx = PAD + pr.width + GAP + (cbRowS and (cbW + GAP) or 0)
     local mdRowS = PAD + inner - mx >= md.width
-    -- 不透明度滑桿（W.setOpacity）：非窄版且右邊還有位置時靠右排，放不下就隱藏
+    -- 不透明度優先排在材料旁邊，放不下再借用兩組工具鈕之間的空位。
     local opS = v.opacitySlider
     local leftEnd = mdRowS and (mx + md.width + GAP) or mx
-    local opOn = mode ~= "narrow" and (PAD + inner - leftEnd >= opS.width)
-    opS:setVisible(opOn)
+    local opOn = PAD + inner - leftEnd >= opS.width
     local hS = cbRowS and math.max(pr.height, v.only.height) or pr.height
     if mdRowS then hS = math.max(hS, md.height) end
     if opOn then hS = math.max(hS, opS.height) end
@@ -3945,6 +4152,12 @@ function W.layout()
             end
         end
     end
+    if not opOn and ex + opS.width <= PAD + inner - rw then
+        opOn = true
+        eh = math.max(eh, opS.height)
+        opS:setX(PAD + inner - rw - opS.width)
+        opS:setY(y + math.floor((eh - opS.height) / 2))
+    end
     local rx = PAD + inner - rw + GAP -- 靠右那組從右邊界往左排、彼此照順序由左而右
     for _, b in ipairs(v.entry) do
         if b.on and b.right then
@@ -3958,11 +4171,17 @@ function W.layout()
     v.tabs:setX(PAD)
     v.tabs:setY(y)
     local h2 = v.tabs.height
-    local catW = inner - v.tabs.width - GAP
+    local foldTabs = v.tabs.width > inner
+    local tabW = foldTabs and math.floor(inner * 0.36) or v.tabs.width
+    local catW = inner - tabW - GAP
+    v.tabMenu:setX(PAD)
+    v.tabMenu:setY(y)
+    v.tabMenu:setWidth(tabW)
+    if foldTabs then h2 = v.tabMenu.height end
     local catRow2 = mode ~= "wide" and catW >= math.floor(140 * s)
     v.cat:setVisible(mode ~= "wide")
     if catRow2 then
-        v.cat:setX(PAD + v.tabs.width + GAP)
+        v.cat:setX(PAD + tabW + GAP)
         v.cat:setY(y)
         v.cat:setWidth(catW)
         h2 = math.max(h2, v.cat.height)
@@ -4006,8 +4225,48 @@ function W.layout()
     v.status:setY(wh - PAD - statusH)
     v.status:setWidth(inner - 16) -- 右下角留給縮放把手
     v.status:setHeight(statusH)
-    local bodyH = math.max(40, wh - PAD - statusH - GAP - y)
     local btnH = v.buildBtn.height
+    local rowHt = math.max(2 * v.fh + 8, btnH + 8)
+    local footer = PAD + statusH + GAP
+    local narrow = mode == "narrow"
+    local fixed = footer + (narrow and rowHt + GAP or 0)
+    local compact = narrow and y + fixed + v.tileH > sh
+    if v.compact ~= compact then v.UI.Dropdown.close(win) end
+    v.compact = compact
+    if compact then
+        y = compactHeader(v, inner, top, rowH, pick)
+        foldTabs = true
+    end
+    local minH = math.min(sh, y + fixed + v.tileH)
+    win.minHeight = math.min(sh, math.max(math.floor(320 * s), minH))
+    if wh < minH or wh > sh then
+        win:setHeight(math.min(sh, math.max(wh, minH)))
+        return W.layout()
+    end
+    if not narrow or (not compact and v.page == "filters") then v.page = nil end
+    local list, filters = not v.page, v.page == "filters"
+    v.backBtn:setVisible(not list)
+    v.filtersBtn:setVisible(compact and list)
+    local showFilters = filters or (list and not compact)
+    v.source:setVisible(showFilters)
+    v.material:setVisible(showFilters)
+    v.only:setVisible(showFilters)
+    v.rowSlider:setVisible(showFilters)
+    opS:setVisible(showFilters and (filters or opOn))
+    v.tabs:setVisible(list and not foldTabs)
+    v.tabMenu:setVisible(list and foldTabs)
+    v.cat:setVisible(list and mode ~= "wide")
+    v.search:setVisible(list)
+    note:setVisible(v.roofNoteOn and showFilters)
+    if not list then
+        v.pickBtn:setVisible(false)
+        chip:setVisible(false)
+        for _, b in ipairs(v.entry) do b.btn:setVisible(false) end
+        v.backBtn:setX(PAD)
+        v.backBtn:setY(top)
+        if filters then filterPage(v, inner, top + v.backBtn.height + GAP) end
+    end
+    local bodyH = wh - footer - y
     local gx, gw, gh = PAD, inner, bodyH
     v.navBox:setVisible(mode == "wide")
     if mode == "wide" then
@@ -4024,6 +4283,8 @@ function W.layout()
     if mode ~= "narrow" then
         local dw = mode == "wide" and math.max(math.floor(220 * s), math.floor(inner * 0.28))
             or math.max(math.floor(200 * s), math.floor(inner * 0.38))
+        -- 預留兩顆按鈕換標題後的寬度；翻譯再長也保留一半給圖塊。
+        dw = math.max(dw, math.min(v.favW + GAP + v.buildW, math.floor((gw - GAP) / 2)))
         gw = gw - dw - GAP
         local dx = PAD + inner - dw
         v.areaX, v.areaY, v.areaW, v.areaH = dx, y, dw, bodyH
@@ -4031,27 +4292,21 @@ function W.layout()
         v.detailBox:setY(y)
         v.detailBox:setWidth(dw)
     else
-        local rowHt = math.max(math.floor(56 * s), 2 * v.fh + 12, btnH + 8)
         gh = bodyH - rowHt - GAP
         local ry = y + gh + GAP
+        if v.page == "detail" then
+            ry = top + v.backBtn.height + GAP
+            rowHt = wh - footer - ry
+        end
         v.areaX, v.areaY, v.areaW, v.areaH = PAD, ry, inner, rowHt
         v.detailBox:setX(PAD)
         v.detailBox:setY(ry)
+        v.detailBox:setWidth(inner)
         v.detailBox:setHeight(rowHt)
     end
     placeButtons(v)
-    -- 最小尺寸也要放得下一整排格子：多了滑桿那一列、格子多一行名稱以後，窄版在 320×縮放的最小高度只剩 68 px
-    -- （E2E ui-mp `builder-ui-1029c` minSize，一格 104）。差多少就把最小高度加多少，視窗比它矮就拉高再排一次。
-    -- 不拉過畫面高（框架只夾位置不夾大小：1280×720 字級 5 撐到 800，底下的詳情與建造鈕在畫面外），夾住時格子變矮、照樣捲；
-    -- 畫面連一格縮圖高都留不下（960×540 字級 5：上面幾列加詳情列就超過畫面）才照舊拉高
-    if gh < v.tileH then
-        local want, sh = wh + v.tileH - gh, getPlayerScreenHeight(W.playerNum)
-        if sh - (wh - gh) >= v.iconH then want = math.min(want, sh) end
-        win.minHeight = math.max(win.minHeight, want)
-        win:setHeight(win.minHeight)
-        if win.height ~= wh then return W.layout() end
-    end
     W.placeGrid(v, gx, y, gw, gh)
+    v.grid:setVisible(list)
     v.detailDirty = true
     prepareEmpty(v)
     local F = v.UI.Focus
@@ -4100,8 +4355,17 @@ function W.create(UI)
     if UI.CAPABILITIES.opaqueWindow == true and (W.alpha or 1) >= 1 then opts.opaque = true end
     local win = UI.Window.new(opts)
     win.onEscape = function()
-        win:close()
+        if v.page then showPage(v, nil) else win:close() end
         return true
+    end
+    win.onFocusShoulder = function(_, delta)
+        if not v.page then v.tabs:selectRelative(delta) end
+    end
+    win.onJoypadDirDown = function(self, data)
+        local F = UI.Focus
+        if v.mode == "narrow" and not v.page and v.selName and st.picked == v.selName and F.focused() == v.grid
+            and F.focusControl(v.readBtn, true) then return end
+        UI.Window.onJoypadDirDown(self, data)
     end
     win.onJoypadDown = W.onJoypadDown
     v.win = win
@@ -4138,6 +4402,11 @@ function W.create(UI)
         tooltip = getText("IGUI_MBLD_Pick_Tip"), onClick = function() MinidoracatBuilder.Window.startPick() end })
     win:addChild(v.pickBtn)
     win:addChild(v.search)
+    v.filtersBtn = UI.Button.new({ x = PAD, y = 0, width = sh, height = sh, title = "", icon = "sliders", theme = theme,
+        tooltip = getText("IGUI_MBLD_Filters_View"), onClick = function() showPage(v, "filters") end })
+    v.filtersBtn.fullTitle = getText("IGUI_MBLD_Filters_View")
+    win:addChild(v.filtersBtn)
+    v.backBtn = button(v, getText("IGUI_MBLD_Lib_Back"), nil, function() showPage(v, nil) end)
     v.source = UI.Dropdown.new({ x = 0, y = 0, width = 160, options = { { id = "all", label = getText("IGUI_MBLD_Source_All") } },
         selected = "all", maxRows = 12, theme = theme, target = v,
         onChange = function(_, id) MinidoracatBuilder.Window.setSource(id) end })
@@ -4227,7 +4496,10 @@ function W.create(UI)
     v.tabs = UI.Tabs.new({ x = PAD, y = 0, items = tabItems, selected = st.tab, theme = theme, target = v,
         onSelect = function(_, id) MinidoracatBuilder.Window.onTab(v, id) end })
     win:addChild(v.tabs)
-    win.minWidth = math.max(win.minWidth, v.tabs.width + 2 * PAD) -- 頁籤不縮字，放不下會畫出框外（SH/AdminPanel.lua:311）
+    win.minWidth = math.max(win.minWidth, math.min(v.tabs.width + 2 * PAD, sw - 40))
+    v.tabMenu = UI.Dropdown.new({ x = PAD, y = 0, width = 160, options = tabItems, selected = st.tab, maxRows = #tabItems,
+        theme = theme, tooltip = getText("IGUI_MBLD_Category"), onChange = function(_, id) v.tabs:setSelected(id) end })
+    win:addChild(v.tabMenu)
     v.cat = UI.Dropdown.new({ x = 0, y = 0, width = 160, options = { { id = "all", label = getText("IGUI_MBLD_Cat_All") } },
         selected = "all", maxRows = 12, theme = theme, target = v,
         onChange = function(_, id) MinidoracatBuilder.Window.setCat(id) end })
@@ -4285,6 +4557,13 @@ function W.create(UI)
         onClick = function() MinidoracatBuilder.Window.openRoof() end })
     v.roofBtn:setVisible(false)
     win:addChild(v.roofBtn)
+    v.readBtn = UI.Button.new({ x = 0, y = 0, title = getText("IGUI_MBLD_Detail_Open"), icon = "document", theme = theme,
+        onClick = function() if v.selName then showPage(v, "detail") end end })
+    v.readBtn.fullTitle = getText("IGUI_MBLD_Detail_Open")
+    v.readBtn:fitWidth()
+    v.readW = v.readBtn.width
+    v.readBtn:setEnabled(false)
+    win:addChild(v.readBtn)
     -- 最愛按鈕寬度照兩種標題較長的那個（窄版要固定寬）
     v.favBtn = button(v, getText("IGUI_MBLD_Fav_Remove"), nil, function() MinidoracatBuilder.Window.toggleFavorite() end)
     local favW = v.favBtn.width
@@ -4299,6 +4578,8 @@ function W.create(UI)
     v.buildW = math.max(buildW, v.buildBtn.width)
     v.padHint = getText("IGUI_MBLD_PadHint")
     v.padHintW = tm:MeasureStringX(font, v.padHint)
+    v.padRead, v.padDetail = getText("IGUI_MBLD_PadRead"), getText("IGUI_MBLD_PadDetail")
+    v.padReadW, v.padDetailW = tm:MeasureStringX(font, v.padRead), tm:MeasureStringX(font, v.padDetail)
     -- 狀態列圖例（W.drawStatus）：方格右上 ⚠ 與鎖頭的意思，字與寬量一次
     v.legWarn, v.legLock = getText("IGUI_MBLD_Status_LegendWarn"), getText("IGUI_MBLD_Status_LegendLock")
     v.legWarnW, v.legLockW = tm:MeasureStringX(font, v.legWarn), tm:MeasureStringX(font, v.legLock)
@@ -4410,6 +4691,11 @@ function W.onClosed()
             saveModOptions()
         end
         v.UI.Dropdown.close(v.win) -- 只關這個視窗的下拉（ARCH §3.17）
+        if v.page then
+            v.page = nil
+            v.detailBox:setYScroll(0)
+            W.layout()
+        end
     end
 end
 
@@ -4652,7 +4938,7 @@ if first then
     if news and news.WhatsNew then
         news.WhatsNew.register({
             modId = "MinidoracatBuilderFor42",
-            since = "1.14.2",
+            since = "1.15.0",
             name = "UI_MinidoracatBuilder_Options",
             text = "IGUI_MBLD_WhatsNew",
         })

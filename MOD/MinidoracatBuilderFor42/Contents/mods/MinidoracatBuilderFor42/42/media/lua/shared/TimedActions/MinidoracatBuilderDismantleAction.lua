@@ -128,6 +128,9 @@ function MinidoracatBuilderDismantleAction:getDuration()
     if S then return S.dismantleDuration(self.character, self.n, self.i) end
     if self.character:isTimedActionInstant() then return 1 end
     local it = pending(self)
+    if it and it.route == "repair" then
+        return MinidoracatBuilder.Client.still(it) and MinidoracatBuilder.Entry.duration(it.kind, self.character) or 1
+    end
     local r = wireRoute(it)
     if r == "h" then
         -- 原版大鎚的時間只看角色（ISDestroyStuffAction:getDuration）：角落牆第二面排隊時還不存在，也照這個算

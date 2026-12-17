@@ -516,10 +516,19 @@ local function settle(b, code, args)
     b.left = b.left - 1
     if code then
         b.skipped[code] = (b.skipped[code] or 0) + 1
-        b.lastSkip = args
+        if b.repair then
+            b.reasons = b.reasons or {}
+            b.reasons[code] = args
+        else
+            b.lastSkip = args
+        end
         return
     end
     b.done = b.done + 1
+    if args and args.paid then
+        b.paid = b.paid or {}
+        for ft, n in pairs(args.paid) do b.paid[ft] = (b.paid[ft] or 0) + n end
+    end
     for ft, c in pairs(args and args.refund or {}) do b.refund[ft] = (b.refund[ft] or 0) + c end
 end
 
@@ -558,7 +567,7 @@ local function finish(b, ...)
     if Client.pendingUnbuild ~= b then return end
     Client.pendingUnbuild = nil
     local s = { done = b.done, total = b.total, skipped = b.skipped, refund = b.refund, stopped = b.left > 0,
-        refused = refused, res = b.result }
+        refused = refused, res = b.result, reasons = b.reasons, paid = b.paid }
     if b.onDone then b.onDone(s) else tell(b, s) end
 end
 
@@ -839,17 +848,8 @@ local function confirmLast(player, items, onDone)
         end })
 end
 
--- 拆一串（一區拆除，或右鍵拆一件）：items[i] = { x, y, z, name（sprite 名稱）, kind, north（Entry.edgeNorth：在格邊上
--- 動手的那條邊是不是北邊，其他 nil）, own（同一件各片所在的格子，走路時不站上去）, route = "builder"（本工具拆）
--- | "scrap" | "s"（原版拆解／拆卸，obj＝物件） | "h"（原版大鎚）, obj }，照拆的順序。
--- 全部照順序送一筆拆除請求，伺服器收下後照 items 的順序排動作。
--- 全部輪完、被拒或停下時呼叫 onDone({ done, total, skipped = { [碼] = 件數 }, refund = { [fullType] = 件數 }, stopped,
--- refused＝整筆被拒的碼或 nil, res = { [items 的那一項] = true（拆好）或跳過的碼；沒輪到的沒有 } })；沒給 onDone 時自己跳通知。
--- 會清掉玩家目前排著的動作、取代還沒輪完的建造或拆除。回 nonce；有最後一座入口樓梯時先跳確認框（confirmLast）、回 nil。
--- confirmed＝確認框按了確認（不再問）
-function Client.dismantleMany(player, items, ...)
-    local onDone, confirmed = ...
-    if not confirmed and lastEntry(items) and confirmLast(player, items, onDone) then return nil end
+-- 拆除和修理共用排隊及逐件回覆。指令分開，舊伺服器不會把修理當成拆除。
+local function sendMany(player, items, onDone, repair)
     lastNonce = lastNonce % 2000000000 + 1
     local n = lastNonce
     local list, index, t, r, hasR = {}, {}, {}, {}, false
@@ -865,7 +865,7 @@ function Client.dismantleMany(player, items, ...)
         end
     end
     local b = { n = n, list = list, index = index, items = items, player = player, done = 0, skipped = {}, refund = {},
-        total = #items, left = #items, got = 0, res = {}, result = {}, after = {}, late = {}, onDone = onDone,
+        total = #items, left = #items, got = 0, res = {}, result = {}, after = {}, late = {}, onDone = onDone, repair = repair,
         at = getTimestampMs() }
     -- 拆除照「停下」處理：圖塊建造排著的全部取消（選單、一區拆除放開前已寫出會取消幾格，Cursor.cancels）
     local Q = MinidoracatBuilder.Queue
@@ -880,11 +880,30 @@ function Client.dismantleMany(player, items, ...)
     local args = hasR and { n = n, t = t, r = r } or { n = n, t = t }
     Client.sent() -- 同建造：伺服器限流照請求數算
     if isClient() then
-        sendClientCommand(player, MODULE, "dismantle", args)
+        sendClientCommand(player, MODULE, repair and "repair" or "dismantle", args)
     else
-        MinidoracatBuilder.Server.dismantleIntent(player, args) -- 單機：當場回覆（Server.send 直接呼叫 onServerCommand）
+        MinidoracatBuilder.Server.dismantleIntent(player, args, repair)
     end
     return n
+end
+
+-- 拆一串（一區拆除，或右鍵拆一件）：items[i] = { x, y, z, name（sprite 名稱）, kind, north（Entry.edgeNorth：在格邊上
+-- 動手的那條邊是不是北邊，其他 nil）, own（同一件各片所在的格子，走路時不站上去）, route = "builder"（本工具拆）
+-- | "scrap" | "s"（原版拆解／拆卸，obj＝物件） | "h"（原版大鎚）, obj }，照拆的順序。
+-- 全部照順序送一筆拆除請求，伺服器收下後照 items 的順序排動作。
+-- 全部輪完、被拒或停下時呼叫 onDone({ done, total, skipped = { [碼] = 件數 }, refund = { [fullType] = 件數 }, stopped,
+-- refused＝整筆被拒的碼或 nil, res = { [items 的那一項] = true（拆好）或跳過的碼；沒輪到的沒有 } })；沒給 onDone 時自己跳通知。
+-- 會清掉玩家目前排著的動作、取代還沒輪完的建造或拆除。回 nonce；有最後一座入口樓梯時先跳確認框（confirmLast）、回 nil。
+-- confirmed＝確認框按了確認（不再問）
+function Client.dismantleMany(player, items, ...)
+    local onDone, confirmed = ...
+    if not confirmed and lastEntry(items) and confirmLast(player, items, onDone) then return nil end
+    return sendMany(player, items, onDone, false)
+end
+
+-- 只送已確認的修理目標；回報另帶實扣材料和每種跳過原因的明細。
+function Client.repairMany(player, items, onDone)
+    return sendMany(player, items, onDone, true)
 end
 
 -- 拆 obj（本 MOD 蓋的那件，Dismantle.kindOf 是 kind；own＝同一件各片所在的格子）
@@ -912,7 +931,12 @@ local function onUnbuild(cmd, args)
     if cmd == "dismantleRefused" then
         ISTimedActionQueue.clear(b.player) -- MP 的 Reject 已清過（再清無害），單機要在這裡清
         if args.code ~= "PERM_DENIED" then -- Safehouse 拒絕時自己推了通知（同 Cursor 的 tell）
-            Messages.toast(b.player, Messages.unbuildRefusal(args.code, args), getText("IGUI_MBLD_NotRemoved"))
+            if b.repair then
+                local text = args.code == "INTERNAL" and getText("IGUI_MBLD_Repair_Failed") or Messages.refusal(args.code, args)
+                Messages.toast(b.player, text, getText("IGUI_MBLD_Repair_Title"))
+            else
+                Messages.toast(b.player, Messages.unbuildRefusal(args.code, args), getText("IGUI_MBLD_NotRemoved"))
+            end
         end
         return finish(b, args.code)
     end

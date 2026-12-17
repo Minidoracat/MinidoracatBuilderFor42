@@ -370,6 +370,38 @@ local function family(kind, spr)
     if kind == "floor" and GROUND[mt] then return "ground", mt, false end
     return "wood", mt, false
 end
+-- 牆類耐久的原版階表（Place 的 durability 用；和成本同一套族別）：scripts/generated/entities/walls（42.22.2 與 42.23 RC4 相同），
+-- 每階 { 需求等級, health, skillBaseHealth }。窗框、柱子照同族的牆（原版磚、金屬、石窗框是 300×等級＋400，比牆硬；木柱
+-- 只有 50）；表裡沒有的族照木頭
+local TIERS = {
+    wall = {
+        wood = { { 2, 450, 20 }, { 4, 550, 20 }, { 6, 650, 20 } }, -- WoodenWallLvl1-3
+        masonry = { { 2, 500, 70 }, { 5, 800, 70 } }, -- BrickWallLvl1-2（磚、空心磚、混凝土、陶瓷）
+        Stone = { { 2, 0, 400 } }, -- StoneWall
+        metal = { { 3, 700, 20 }, { 5, 800, 20 } }, -- MetalWallLvl1-2
+        log = { { 0, 500, 50 } }, -- LogWall（不要技能，經驗給木工）
+    },
+    fence = {
+        wood = { { 3, 250, 20 }, { 5, 350, 20 }, { 7, 450, 20 } }, -- WoodFenceLvl1-3
+        masonry = { { 5, 400, 50 } }, -- BrickFenceLvl2（石頭的也照它）
+        metal = { { 3, 250, 20 }, { 5, 450, 20 } }, -- MetalFenceLvl1-2
+        tall = { { 3, 400, 50 } }, -- MetalBigWireFence（金屬高柵欄，TallHoppable）
+    },
+}
+TIERS.windowFrame, TIERS.post = TIERS.wall, TIERS.wall
+-- 回 階表, 算等級的技能 ID（材質族的，不看「需要技能」開關）；不是牆類、玻璃（原版沒有同材質）回 nil
+function Cost.tiersOf(kind, spr)
+    local tiers = TIERS[kind]
+    if not tiers then return nil end
+    local fam, mt = family(kind, spr)
+    if mt == "Glass" then return nil end
+    local p = spr:getProperties()
+    local row = mt == "Stone" and tiers.Stone
+        or fam == "metal" and (p:has(IsoFlagType.TallHoppableN) or p:has(IsoFlagType.TallHoppableW)) and tiers.tall
+        or tiers[fam]
+    if row then return row, PERK[fam] end
+    return tiers.wood, PERK.wood
+end
 
 -- 照種類的基本價：回 base, 實際照哪一族收（這個材質沒有對應的配方時照木頭，例：磚造家具）
 local function basePrice(kind, p, fam, mt)
@@ -612,7 +644,8 @@ function Cost.of(kind, spr, multiplier)
             perkOf[PIPE] = false
         end
     end
-    -- 電器費（照拆解價或基本價都收）：照倍率算進 items，另記在 fee，Place 不寫進 buildMaterials（拆了不退）
+    -- 電器費：照倍率算進 items，另記在 fee，Place 不寫進 buildMaterials（拆了不退）。elec 只在照拆解價收時成立，
+    -- 那時 m 已夾到 1 以上，所以倍率 0 也收 1 個；使用者 2026-12-13 裁定保留，不改成照倍率（沙盒說明有寫）
     if elec then
         items[ESCRAP] = (items[ESCRAP] or 0) + 1
         mark(perkOf, ESCRAP, "Electricity")

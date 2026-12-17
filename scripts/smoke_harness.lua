@@ -1831,8 +1831,8 @@ do
     check(sink.set.setIsThumpable == true and sink.set.setMaxHealth == 50 and sink.set.setHealth == 50
         and sink.set.setThumpDmg == 1 and sink.set.setBlockAllTheSquare == true,
         "會擋路的物件：殭屍打得壞，血量 50（沒寫搬運重量、沒有材質倍率）、一隻就能打、整格擋住")
-    check(w.set.setIsThumpable == true and w.set.setMaxHealth == 450 and w.set.setThumpDmg == nil
-        and w.set.setBlockAllTheSquare == false, "牆照舊：450 血、打的門檻不變、不整格擋")
+    check(w.set.setIsThumpable == true and w.set.setMaxHealth == 490 and w.set.setThumpDmg == nil
+        and w.set.setBlockAllTheSquare == false, "零級木牆：490 血、打的門檻不變、不整格擋")
     world({ wallN, solidS, crateS, sinkS, sprite("fence_test_01_0", 958, { flags = { "HoppableW", "solid" } }),
         sprite("wood_test_01_0", 954, { flags = { "solidtrans" }, keys = { Material = "Wood", PickUpWeight = "40" } }),
         sprite("top_test_01_0", 955, { flags = { "solid" }, keys = { IsTableTop = "" } }),
@@ -1863,13 +1863,13 @@ do
             and o.set.setBlockAllTheSquare == true, t[4] .. "帶 solid：照原版打得壞，血量 100、thumpDmg 維持預設 8、整格擋住")
     end
     local fo = put(38, 72, "fence_test_01_0")
-    check(fo and fo.set.setIsThumpable == true and fo.set.setMaxHealth == 300 and fo.set.setThumpDmg == nil
-        and fo.set.setBlockAllTheSquare == false, "帶 solid 的柵欄（格邊種類）：照固定 300 血，不套家具、不整格擋")
+    check(fo and fo.set.setIsThumpable == true and fo.set.setMaxHealth == 310 and fo.set.setThumpDmg == nil
+        and fo.set.setBlockAllTheSquare == false, "帶 solid 的柵欄（格邊種類）：最低 310 血，不套家具、不整格擋")
     -- 柱子（WallSE；使用者 2026-10-31 拆成新種類）：照原版補的轉角柱，轉角＋不可穿過（不然殭屍把它當這一格的西牆打；
     -- 可穿過的話原生尋路會把同一格的牆也當成打不了）
     local po = put(39, 74, "post_test_01_0")
-    check(po and po.set.setCorner == true and po.set.setMaxHealth == 450 and po.set.setCanPassThrough == false
-        and w.set.setCorner == false, "柱子：轉角、不可穿過、450 血（照原版 addCorner）；牆不是轉角")
+    check(po and po.set.setCorner == true and po.set.setMaxHealth == 490 and po.set.setCanPassThrough == false
+        and w.set.setCorner == false, "柱子：轉角、不可穿過、490 血（照原版 addCorner）；牆不是轉角")
 end
 square(48, 53, 0, { noReach = true })
 ok, cmd, a = build(Q, 12, "solid_01_0", { 48, 53, 0 })
@@ -2694,7 +2694,7 @@ do
             nav = { setGroups = noop, setSelected = noop }, cat = { setOptions = noop, setSelected = noop },
             -- 搜完整圖塊名時頁籤、來源也換成「全部」（Window.lua syncJump）
             tabs = { setSelected = noop, setItemEnabled = noop }, source = { setOptions = noop, setSelected = noop },
-            clearBtn = { setVisible = noop, setX = noop, setY = noop, width = 10 } }
+            clearBtn = { setVisible = noop, setX = noop, setY = noop, width = 10, height = 24 } }
         local function idx(name)
             for i = 1, grid.items.n do if grid.items[i] == name then return i end end
         end
@@ -3678,6 +3678,193 @@ local function dismantleScenario()
         return lastSent()
     end
     local wallS = sprite("dw_01_0", 2201, { keys = { WallN = "" } })
+    -- 修理走真請求、逐件 timed action 的完成端。材料從玩家身上扣，不碰原退料表。
+    do
+        local R = MinidoracatBuilder.Repair
+        local oldMap, oldOrder = spriteMap, spriteOrder
+        world({ wallS })
+        local sq, sq2 = engineSq(68, 70, 0), engineSq(68, 71, 0)
+        local p = hammerer(2261, 68.5, 70.5, sq)
+        local id = wallS:getName()
+        local function damaged(at)
+            local o = ours(at, wallS, { ["Base.Plank"] = "7" })
+            o.name, o.hp = id, 225
+            function o:isThumpable() return self.thump ~= false end
+            function o:getMaxHealth() return 450 end
+            function o:getHealth() return self.hp end
+            function o:setHealth(hp) self.hp = hp end
+            return o
+        end
+        local u, v = damaged(sq), damaged(sq2)
+        local function start(n, t, r)
+            sent = {}
+            Server.dismantleIntent(p, { n = n, t = t or { 68, 70, 0, id }, r = r }, true)
+            return select(2, lastSent()).code
+        end
+        local function finish(n, i)
+            Server.dismantle(p, n, i or 1)
+            return select(2, lastSent())
+        end
+        local function pay(n)
+            for ft, count in pairs(n.items) do p.inv:AddItems(ft, count) end
+        end
+        check(start(1, nil, { [1] = "h" }) == "BAD_REQUEST" and start(2, nil, { [1] = "s" }) == "BAD_REQUEST"
+            and has(sq, u), "修理不能帶任何拆除路線")
+        local _, _, cost = R.check(p, u, true)
+        local full = Cost.of("wall", wallS, 1)
+        local half = cost ~= nil
+        for ft, n in pairs(full.items) do half = half and cost.items[ft] == math.ceil(n / 2) end
+        check(half and R.kindOf(u) == "wall", "受損一半的牆：逐項向上取整，舊牆照原本上限")
+        do
+            local first = sprite("dw_01_1", 2293, { keys = { WallN = "" } })
+            local raw, sm = sb.Items, getScriptManager
+            world({ first, wallS })
+            fakeGrid(2, 1, { { first, wallS } })
+            getScriptManager = function() return { FindItem = function(_, ft) return ft == "Base.Plank" and {} end } end
+            sb.Items = "dw_01_1|Base.Plank:12"
+            local _, _, partCost = R.check(p, u, true)
+            sb.Items = "dw_01_1|off"
+            local off = R.check(p, u, true)
+            sb.Items, getScriptManager, wallS.grid = raw, sm, nil
+            world({ wallS })
+            check(partCost and partCost.items["Base.Plank"] == 3 and off == "DISABLED",
+                "修理兩格牆的第二格：整組 12 塊、這格損傷一半收 3 塊，停用原點也不能修")
+        end
+        start(3)
+        check(finish(3).code == "NO_MATERIAL" and u.hp == 225, "缺料不修，不移除物件")
+        pay(cost)
+        local hammer = p.inv.items[1]
+        p.inv:Remove(hammer)
+        start(4)
+        check(finish(4).code == "NO_TOOL" and u.hp == 225, "修理必須帶建造工具")
+        p.inv:add(hammer)
+        start(5)
+        p.pos.x = 80.5
+        check(finish(5).code == "TOO_FAR" and u.hp == 225, "動手前走遠：伺服器重算距離")
+        p.pos.x = 68.5
+        do
+            local set, consume = u.setHealth, Materials.consume
+            local function unchanged(n)
+                start(n)
+                local result = finish(n)
+                if result.code ~= "INTERNAL" or u.hp ~= 225 then return false end
+                for ft, count in pairs(cost.items) do
+                    if p.inv:count(ft) ~= count then return false end
+                end
+                return true
+            end
+            function u:setHealth(hp)
+                self.hp = hp
+                if hp == 450 then error("injected health sync failure") end
+            end
+            check(unchanged(50), "修理寫入後同步失敗：恢復受損值，材料不扣")
+            local savedPrint, errors = print, {}
+            print = function(line) errors[#errors + 1] = tostring(line) end
+            function u:setHealth(hp)
+                self.hp = hp
+                error(hp == 450 and "injected initial sync" or "injected rollback sync")
+            end
+            local restored = unchanged(52)
+            print = savedPrint
+            local log = table.concat(errors, " ")
+            check(restored and log:find("injected initial sync") and log:find("injected rollback sync"),
+                "修理回復時同步也失敗：保留原錯誤和回復錯誤，背包不變")
+            u.setHealth = set
+            Materials.consume = function() error("injected failure before first removal") end
+            check(unchanged(51), "修理開始扣料時失敗：不可免費補滿")
+            Materials.consume = consume
+        end
+        start(6)
+        sb.ZombieProof = true
+        check(R.kindOf(u) == nil and finish(6).code == "CHANGED" and u.hp == 225, "打不壞：不列也不能趁排隊修理")
+        sb.ZombieProof = nil
+        start(7)
+        u.name = "map wall"
+        check(finish(7).code == "CHANGED" and u.hp == 225 and R.kindOf(u) == nil, "只有記號的地圖牆不能修理")
+        u.name = id
+        start(8)
+        sq.objects = {}
+        local fresh = damaged(sq)
+        check(Server.dismantleDuration(p, 8, 1) == 1, "修理綁定物件消失：同格有同款新件也不空等")
+        check(finish(8).code == "CHANGED" and fresh.hp == 225, "同格同款已換件：不修、不扣、不拆")
+        start(9, { 68, 70, 0, id, 68, 71, 0, id })
+        fresh.hp = 450
+        local time = Server.dismantleDuration(p, 9, 1)
+        fresh.hp = 225
+        local paid = finish(9).paid
+        local once = not Server.dismantle(p, 9, 1)
+        local skipped = finish(9, 2).code
+        local exact = paid ~= nil
+        for ft, n in pairs(cost.items) do exact = exact and paid[ft] == n and p.inv:count(ft) == 0 end
+        check(time > 1 and exact and once and fresh.hp == 450 and has(sq, fresh) and fresh.mats["Base.Plank"] == "7"
+            and skipped == "NO_MATERIAL" and v.hp == 225 and has(sq2, v) and not R.kindOf(fresh),
+            "批次：第一件實扣一次、補滿不改帳，重送不生效；缺料的下一件保留")
+        local other = engineSq(69, 70, 0, { owner = "someone" })
+        local owned = damaged(other)
+        start(10, { 69, 70, 0, id })
+        check(finish(10).code == "SAFEHOUSE" and owned.hp == 225, "不能修別人的安全屋")
+        sb.CostMultiplier = 0
+        start(11, { 68, 71, 0, id })
+        finish(11)
+        sb.CostMultiplier = nil
+        check(v.hp == 450 and has(sq2, v), "零倍率不扣材料，仍修到原上限")
+        local pc = player({ id = 2262, cheat = true, here = sq2, x = 68.5, y = 71.5 })
+        v.hp = 12
+        Server.dismantleIntent(pc, { n = 12, t = { 68, 71, 0, id } }, true)
+        Server.dismantle(pc, 12, 1)
+        check(v.hp == 450 and #pc.inv.items == 0 and v.mats["Base.Plank"] == "7", "建造作弊：修理不新增退料、不變更上限")
+        local prev = sb.Items
+        sb.Items = id .. "|admin"
+        v.hp = 225
+        check(R.check(p, v, true) == "ADMIN_ONLY", "管理員限定的牆不開放一般玩家修理")
+        sb.Items = id .. "|off"
+        check(R.check(p, v, false) == "DISABLED", "停用項目不能修理")
+        sb.Items = prev
+        local metal = sprite("b3_metal_01_0", 2292, { keys = { WallW = "", MaterialType = "Metal" } })
+        world({ wallS, metal })
+        local mo = ours(sq2, metal, {})
+        mo.name = metal:getName()
+        function mo:isThumpable() return true end
+        function mo:getMaxHealth() return 1000 end
+        function mo:getHealth() return 500 end
+        local was = sb.RecipeMaterials
+        sb.RecipeMaterials = true
+        local _, _, need = R.check(p, mo, true)
+        sb.RecipeMaterials = was
+        check(need and need.uses[Cost.TORCH] == 3 and need.uses[Cost.RODS] == 3 and #need.tools == 2,
+            "原版用料：半血金屬牆扣 3 次噴槍和 3 次焊條，工具仍要兩種")
+        -- 完成端若已扣了第一件才丟例外，不可白補血，也不能告訴玩家未扣料。
+        mo.hp = 500
+        function mo:getHealth() return self.hp end
+        function mo:setHealth(n) self.hp = n end
+        sb.RecipeMaterials = true
+        local box, previousPrint, audit = inventory(), print
+        box.getSomeTypeEval, box.getAllTag, box.getAllType = box.getSomeTypeEvalRecurse, box.getAllTagRecurse, box.getAllTypeRecurse
+        function box:isLockedToCharacter() return false end
+        local holder = { getContainerCount = function() return 1 end, getContainerByIndex = function() return box end,
+            getObjectIndex = function() return 0 end }
+        sq.objects[#sq.objects + 1] = holder
+        for ft, count in pairs(need.items) do box:AddItems(ft, count) end
+        print = function(line)
+            if tostring(line):find("BOX TAKE", 1, true) then audit = line end
+            previousPrint(line)
+        end
+        local torch = p.inv:add(item(Cost.TORCH, { BLOW_TORCH = true }))
+        local rods = p.inv:add(item(Cost.RODS))
+        torch.uses, rods.uses = 6, 6
+        p.inv:add(item("Base.WeldingMask", { WELDING_MASK = true }))
+        local remove, removed = sendRemoveItemFromContainer, nil
+        sendRemoveItemFromContainer = function(_, it) removed = it; error("injected first removal failure") end
+        start(13, { 68, 71, 0, mo.name })
+        local failed = finish(13)
+        print = previousPrint
+        check(audit and audit:find("failed planned=68,70,0:", 1, true) and not audit:find(" from="),
+            "臨箱取料中斷：標記失敗及原預取位置，不把預計扣料列成實扣")
+        sendRemoveItemFromContainer, sb.RecipeMaterials = remove, was
+        check(failed.code == "INTERNAL" and removed and not removed:getContainer() and mo.hp == 500
+            and torch.uses == 6 and rods.uses == 6, "修理扣到第一件才中斷：回報失敗、恢復耐久、未用的耗材次數不動")
+        spriteMap, spriteOrder = oldMap, oldOrder
+    end
     local floorS = sprite("df_01_0", 2202, { flags = { "solidfloor" } })
     local boxS = sprite("db_01_0", 2203, { keys = { container = "" } })
     local chairS = sprite("dc_01_0", 2204, { keys = { IsMoveAble = "" } })
@@ -5006,11 +5193,13 @@ local function circuitScenario()
     Circuits.placed(P10, { O.SWP1 })
     O.SWP1.on = false
     O.SWP2 = light(127, 101, swS, "ours")
+    at(127, 101).room = { getLightSwitches = function() return javaList({ O.SWP1, O.SWP2 }) end,
+        getRoomDef = function() return "pair" end, getName = function() return "kitchen" end }
     sent = {}
     Circuits.placed(P10, { O.SWP2 })
     r = last()
     HARNESS_TOGGLES = 0
-    check(r.auto == "switch" and r.jx == 125 and r.id ~= nil and nS(r) == 2 and nL(r) == 0 and r.later == true
+    check(r.auto == "switch" and r.jx == 125 and r.id ~= nil and nS(r) == 2 and nL(r) == 0 and r.later == true and r.mapRoom
         and O.SWP2.on == false and act(P10, O.SWP2) == "orig" and HARNESS_TOGGLES == 1,
         "同一間兩個開關都沒有燈：配成一條沒有燈的線路、狀態對齊，按了照原版")
     -- 房間 11：配不成（另一個開關在別人的安全屋）→ 兩組開關，later＝false；之後放的燈不自動接，告訴放的人原因
@@ -5112,6 +5301,11 @@ local function circuitScenario()
     Circuits.placed(P, { O.SWN })
     check(last().code == "NOT_ENCLOSED" and ask(P, O.SWN).id == nil and act(P, O.SWN) == "orig",
         "室外放開關：NOT_ENCLOSED，沒有線路、按了照原版")
+    local swSquare = O.SWN:getSquare()
+    swSquare.room, rooms["103,101,0"] = {}, 376
+    local alone = wire(P, "room", O.SWN)
+    swSquare.room = nil
+    check(alone.code == nil and alone.n == 0 and alone.mapRoom, "手動接同一房間：沒有接上燈的地圖房間也有原版切換說明")
     rooms["103,101,0"] = 7
     r = wire(P, "room", O.SWN)
     check(r.code == nil and r.jx == 100 and nS(r) == 3 and r.id == id1, "封好後按「接同一房間」：併進房間裡的線路（雙切）")
@@ -5650,6 +5844,23 @@ local function circuitScenario()
         Wiring.onServerCommand("circuit", args, PB)
         return toldW
     end
+    do
+        room(316, 116, 118, 105, 107)
+        local sq = at(117, 106)
+        local sw = light(117, 106, swS, "ours")
+        local function place(map, user)
+            sq.room, sq.userRoom = map and {} or nil, user
+            toldW = nil
+            Circuits.placed(P, { sw })
+            return toldW
+        end
+        local base = "IGUI_MBLD_Wire_AutoNone"
+        check(place(true, false) == base .. " IGUI_MBLD_Wire_MapRoom" and place(true, true) == base
+            and place(false, false) == base and notice({ auto = "switch", n = 0, mapRoom = true }) ==
+                "IGUI_MBLD_Wire_AutoNoneManual IGUI_MBLD_Wire_MapRoom", "地圖房屋沒接燈才說明原版切換；自建和無房間的提示不變")
+        fire("OnObjectAboutToBeRemoved", sw)
+        sq.objects = {}
+    end
     check(notice({ auto = "lamp", miss = "FULL" }) == "IGUI_MBLD_Wire_LampMiss"
         and notice({ auto = "lamp", id = 1 }) == "IGUI_MBLD_Wire_LampJoined"
         and notice({ auto = "switch", n = 0, l = { { x = 1, y = 1, z = 0, e = "a" } } }) == "IGUI_MBLD_Wire_AutoNoNew"
@@ -5658,6 +5869,10 @@ local function circuitScenario()
         "自動接線的通知：沒接上寫原因、線路已有燈寫現況、只有一組開關時才說之後會試著自動接")
     check(notice({ auto = "switch", n = 0, l = {}, full = true, later = false }) == "IGUI_MBLD_Wire_AutoFull",
         "自動接線：房間裡的線路燈已滿、沒併進去：說明原因與之後手動接")
+    check(notice({ auto = "switch", jx = 125, jy = 101, l = {}, mapRoom = true }) ==
+            "IGUI_MBLD_Wire_AutoJoined IGUI_MBLD_Wire_MapRoom" and
+        notice({ auto = "switch", full = true, mapRoom = true }) == "IGUI_MBLD_Wire_AutoFull IGUI_MBLD_Wire_MapRoom",
+        "零燈雙切、線路已滿沒接上：照樣說明地圖房間燈")
     -- 框架缺 textWrap（接線面板一定用 UI.Text.wrap）：說要更新框架、不開面板，原本的接線模式不動
     local realMUI, realSpecW = MinidoracatUI, getSpecificPlayer
     MinidoracatUI = { v1 = { API_MAJOR = 1, API_REVISION = 99, CAPABILITIES = { window = true, controls = true } } }
@@ -7111,10 +7326,10 @@ print("情境二十七：沙盒「殭屍打不壞」「殭屍敲不破門」「�
     sb.ZombieProof = true
     local W, S, Fe = put(1, "zp_wall_01_0", 91, 91), put(2, "zp_sink_01_0", 92, 95), put(3, "zp_fence_01_0", 95, 91)
     -- 記號＝PROOF 減「原本可打 1＋原本 thumpDmg 是 1 再加 2」：牆、柵欄 PROOF−1，家具 PROOF−3
-    check(W and W.set.setIsThumpable == false and W.set.setThumpDmg == PROOF - 1 and W.set.setMaxHealth == 450
+    check(W and W.set.setIsThumpable == false and W.set.setThumpDmg == PROOF - 1 and W.set.setMaxHealth == 490
         and S and S.set.setIsThumpable == false and S.set.setThumpDmg == PROOF - 3 and S.set.setMaxHealth == 50
-        and Fe and Fe.set.setIsThumpable == false and Fe.set.setThumpDmg == PROOF - 1 and Fe.set.setMaxHealth == 300,
-        "殭屍打不壞（建造）：牆、會擋路的家具、柵欄不給打、thumpDmg 最大（記下原本的樣子）；耐久照舊（450、50、300）")
+        and Fe and Fe.set.setIsThumpable == false and Fe.set.setThumpDmg == PROOF - 1 and Fe.set.setMaxHealth == 310,
+        "殭屍打不壞（建造）：牆、會擋路的家具、柵欄不給打、thumpDmg 最大（記下原本的樣子）；耐久照材質（490、50、310）")
     sb.ZombieProof = nil
     local W2, S2 = put(4, "zp_wall_01_0", 92, 91), put(5, "zp_sink_01_0", 94, 95)
     check(W2 and W2.set.setIsThumpable == true and W2.set.setThumpDmg == nil
@@ -7122,10 +7337,10 @@ print("情境二十七：沙盒「殭屍打不壞」「殭屍敲不破門」「�
         "關掉後新蓋的照原版：牆打得壞、thumpDmg 不改；家具一隻殭屍就能打（thumpDmg 1）")
 
     -- 2026-11-21 回饋 F5e：詳情的耐久（Place.durabilityOf）和實際蓋出來的同一份數字；第二個值是目前沙盒下殭屍打不打得壞
-    local function dur(spr, kind) return Place.durabilityOf(kind or Rules.classify(spr), spr) end
+    local function dur(spr, kind) return Place.durabilityOf(kind or Rules.classify(spr), spr, P) end
     local function pair(a, b) return tostring(a) .. "/" .. tostring(b) end
     check(pair(dur(wallS)) == pair(W.set.setMaxHealth, false) and pair(dur(sinkS)) == pair(S.set.setMaxHealth, false)
-        and pair(dur(fenceS)) == pair(Fe.set.setMaxHealth, false), "詳情耐久：牆、家具、柵欄和實際蓋出來的一樣（450、50、300），選項關著打得壞")
+        and pair(dur(fenceS)) == pair(Fe.set.setMaxHealth, false), "詳情耐久：牆、家具、柵欄和實際蓋出來的一樣（490、50、310），選項關著打得壞")
     sb.ZombieProof = true
     check(select(2, dur(wallS)) == true and select(2, dur(sinkS)) == true and select(2, dur(doorS, "door")) == false,
         "詳情耐久：「殭屍打不壞」開著，牆、家具標成打不壞；門不受這個選項影響")
@@ -7138,6 +7353,77 @@ print("情境二十七：沙盒「殭屍打不壞」「殭屍敲不破門」「�
     check(pair(dur(doorS, "window")) == "50/false" and dur(frameS, "doorFrame") == nil and dur(floorS, "floor") == nil
         and pair(dur(lampS, "light")) == "100/false" and dur(dimS, "light") == nil,
         "詳情耐久：窗 50；門框、地板、不擋路的燈殭屍本來就不打（不寫耐久）；擋路的燈 100")
+    do
+        local m0, o0 = spriteMap, spriteOrder
+        local woodW = sprite("walls_exterior_wooden_01_1", 92401, { flags = { "WallN" },
+            keys = { WallN = "", Material = "Wood", Material2 = "Nails", MaterialType = "Wood" } })
+        local brickW = sprite("walls_exterior_house_01_1", 92402, { flags = { "WallN" }, keys = { WallN = "", MaterialType = "Brick" } })
+        local stoneW = sprite("walls_exterior_house_02_1", 92403, { flags = { "WallN" }, keys = { WallN = "", MaterialType = "Stone" } })
+        local metalW = sprite("walls_garage_01_3", 92404, { flags = { "WallN" },
+            keys = { WallN = "", Material = "MetalPlates", Material2 = "MetalPlates", MaterialType = "Metal_Light" } })
+        local logW = sprite("walls_logs_19", 92405, { flags = { "WallN" }, keys = { WallN = "", MaterialType = "Wood_Solid" } }) -- Cost MATERIAL 標成 Log
+        local woodF = sprite("fencing_01_5", 92406, { flags = { "HoppableN" }, keys = { HoppableN = "", Material = "Wood", Material2 = "Nails" } })
+        local barsF = sprite("fencing_01_1", 92407, { flags = { "HoppableN" }, keys = { HoppableN = "", Material = "MetalBars" } })
+        local wireT = sprite("fencing_01_56", 92408, { flags = { "TallHoppableN" },
+            keys = { TallHoppableN = "", Material = "MetalWire", Material2 = "MetalWire" } })
+        local stoneF = sprite("fencing_01_104", 92409, { flags = { "HoppableN" }, keys = { HoppableN = "", Material = "Stone" } })
+        local glassF = sprite("location_shop_mall_01_25", 92410, { flags = { "HoppableN" }, keys = { HoppableN = "", MaterialType = "Glass" } })
+        local woodP = sprite("walls_exterior_wooden_01_3", 92411, { flags = { "WallSE" },
+            keys = { WallSE = "", Material = "Wood", Material2 = "Nails" } })
+        world({ woodW, brickW, stoneW, metalW, logW, woodF, barsF, wireT, stoneF, glassF, woodP })
+        local function lv(perk, n) return player({ perks = { ["perk:" .. perk] = n } }) end
+        local function hp(s, kind, who)
+            local h, _, sk = Place.durabilityOf(kind, s, who)
+            return tostring(h) .. "/" .. tostring(sk)
+        end
+        local WW, MS, MW = "Woodwork", "Masonry", "MetalWelding"
+        check(hp(woodW, "wall", lv(WW, 0)) == "490/true" and hp(woodW, "wall", lv(WW, 4)) == "630/true"
+            and hp(woodW, "wall", lv(WW, 5)) == "650/true" and hp(woodW, "wall", lv(WW, 6)) == "770/true"
+            and hp(woodW, "wall", lv(WW, 10)) == "850/true",
+            "B1 木牆照建造者木工跳原版的階：0 級照需求 2 級 490、4 級 Lvl2 630、5 級 650、6 級 Lvl3 770、10 級 850（上限）")
+        check(hp(brickW, "wall", lv(MS, 0)) == "640/true" and hp(brickW, "wall", lv(MS, 4)) == "780/true"
+            and hp(brickW, "wall", lv(MS, 5)) == "1150/true" and hp(brickW, "wall", lv(MS, 10)) == "1500/true"
+            and hp(stoneW, "wall", lv(MS, 0)) == "800/true" and hp(stoneW, "wall", lv(MS, 10)) == "4000/true",
+            "B1 磚牆照石工：0 級 640、4 級 780、5 級跳 Lvl2 1150、10 級 1500；石牆照 StoneWall 400×等級，0 級照需求 2 級 800、10 級 4000")
+        check(hp(metalW, "wall", lv(MW, 0)) == "760/true" and hp(metalW, "wall", lv(MW, 5)) == "900/true"
+            and hp(metalW, "wall", lv(MW, 10)) == "1000/true" and hp(metalW, "wall", lv(WW, 10)) == "760/true"
+            and hp(logW, "wall", lv(WW, 0)) == "500/true" and hp(logW, "wall", lv(WW, 10)) == "1000/true",
+            "B1 金屬牆照金工 760／900／1000，木工 10 級不算；原木牆照 LogWall 500＋50×木工")
+        check(hp(woodF, "fence", lv(WW, 0)) == "310/true" and hp(woodF, "fence", lv(WW, 5)) == "450/true"
+            and hp(woodF, "fence", lv(WW, 7)) == "590/true" and hp(woodF, "fence", lv(WW, 10)) == "650/true"
+            and hp(barsF, "fence", lv(MW, 0)) == "310/true" and hp(barsF, "fence", lv(MW, 5)) == "550/true"
+            and hp(barsF, "fence", lv(MW, 10)) == "650/true" and hp(wireT, "fence", lv(MW, 0)) == "550/true"
+            and hp(wireT, "fence", lv(MW, 10)) == "900/true" and hp(stoneF, "fence", lv(MS, 0)) == "650/true"
+            and hp(stoneF, "fence", lv(MS, 10)) == "900/true",
+            "B1 柵欄：木 310–650、金屬矮 310–650、金屬高（TallHoppable）550–900、石矮柵欄照磚柵欄 650–900")
+        check(hp(woodP, "post", lv(WW, 10)) == "850/true" and hp(brickW, "windowFrame", lv(MS, 10)) == "1500/true"
+            and hp(glassF, "fence", lv(MW, 10)) == "300/nil",
+            "B1 柱子、窗框照同族的牆（不用原版木柱 50、磚窗框 300×等級＋400）；玻璃欄杆原版沒有同材質，照固定 300、不隨技能")
+        check(hp(woodW, "wall") == "450/nil" and hp(woodF, "fence") == "300/nil" and hp(woodP, "post") == "450/nil"
+            and hp(woodW, "stairs", lv(WW, 10)) == "450/nil",
+            "B1 沒有建造者（換回舊件、三參數的 Place.build）照原本固定值、不標隨技能；樓梯不在牆類，照舊 450")
+        -- 實蓋：maxHealth 照建造者；原地換款的 c.wear 照新上限的比例（Server.complete 給）
+        local sq1, sq2 = square(377, 377, 0), square(378, 377, 0)
+        Place.build("wall", { { sq = sq1, spr = brickW, cost = { items = {} } } }, {}, lv(MS, 5))
+        Place.build("wall", { { sq = sq2, spr = brickW, cost = { items = {} }, wear = 0.5 } }, {}, lv(MS, 10))
+        local b1, b2 = sq1.objects[1], sq2.objects[1]
+        check(b1 and b1.set.setMaxHealth == 1150 and b1.set.setHealth == 1150
+            and b2 and b2.set.setMaxHealth == 1500 and b2.set.setHealth == 750,
+            "B1 Place.build 帶建造者：磚牆石工 5 級蓋出 1150／1150；換款剩一半的照新上限給 750")
+        spriteMap, spriteOrder = m0, o0
+    end
+    -- Place.protected：本 MOD 照「殭屍打不壞」改過的 IsoThumpable（thumpDmg ≥ PROOF−3）；修理用，唯讀
+    do
+        local keepI = instanceof
+        instanceof = function(o, cls) return cls == "IsoThumpable" and type(o) == "table" and o.set ~= nil end
+        local function fake(d) return { set = { setThumpDmg = d }, getThumpDmg = function(self) return self.set.setThumpDmg or 8 end } end
+        local before = W.set.setThumpDmg
+        check(Place.protected(W) == true and Place.protected(W2) == false and Place.protected(fake(PROOF - 3)) == true
+            and Place.protected(fake(PROOF - 4)) == false and Place.protected(fake(1)) == false
+            and Place.protected({ getThumpDmg = function() return PROOF end }) == false and W.set.setThumpDmg == before,
+            "Place.protected：打不壞開著蓋的（PROOF−1）、記號 PROOF−3 是；選項關著蓋的、PROOF−4、thumpDmg 1、不是 IsoThumpable 的不是；不改物件")
+        instanceof = keepI
+    end
 
     -- 門：記號一律寫；「殭屍敲不破門」打開時耐久 10 億，關著不改
     local doors = {}
@@ -8760,6 +9046,20 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
     for ft, v in pairs(pay) do if P.inv:count(ft) ~= v then kept = false end end
     check(not okX and aX.code == "INTERNAL" and has(FS, OX) and #FS.objects == 1 and kept and next(here.dropped) == nil
         and #xpLog == 0, "替換時舊的移不掉：INTERNAL、新的收回、舊的留著、不扣料不退料不給經驗")
+    do
+        FS.transmitRemoveItemFromSquare = base
+        OX.hp = 413
+        function OX:getMaxHealth() return 850 end
+        local Place = MinidoracatBuilder.Place
+        local original = Place.clearDirt
+        Place.clearDirt = function() error("after removing the previous wall") end
+        nonce = nonce + 1
+        local okR, _, r = build(P, nonce, "cs_wall_02_1", { 116, 113, 0 })
+        Place.clearDirt = original
+        local old = named(FS, "cs_wall_01_1")
+        check(not okR and r.code == "INTERNAL" and old and old ~= OX and old.set.setMaxHealth == 850 and old.set.setHealth == 413
+            and #FS.objects == 1, "替換撤回：照舊牆原上限與剩餘耐久還原，不重算也不補滿")
+    end
     P.inv = inventory()
     P.inv:add(item("Base.Hammer", { HAMMER = true }))
     -- 地板：蓋新的時舊片已被 Place.clearFloor 拆掉，之後出錯 → 收回新的、照原圖與原退料蓋回舊的（地板帳本照舊）
@@ -9488,6 +9788,48 @@ print("情境三十五：硬核（需要技能、原版材料）、同一套的�
         "affordable 也看技能：料和工具都夠、石工 1 仍回技能不夠（要 2、有 1）；選項關著、升到 2、建造作弊都沒有")
     check(not Materials.same(SL, SL2) and Materials.same(SL2, Materials.summary(LV)),
         "技能等級變了摘要比對就不一樣（缺料標示要重算）；沒變照樣一樣")
+    do
+        local need = {}
+        local _, _, nt1, nsk1 = Check.affordable(SL, "hc_brick_01_1", nil, Entry.resolve("hc_brick_01_1"), need)
+        local _, _, nt2, nsk2 = Check.affordable(SL2, "hc_brick_01_1", nil, nil, need)
+        local _, _, nt3, nsk3 = Check.affordable(Materials.summary(C), "hc_brick_01_1", nil, nil, need)
+        check(need.total == nt1 and nt2 == nt1 and nt3 == nt1 and need.perk == "Masonry" and need.level == 2
+            and nsk1 and nsk1.level == 2 and nsk1.have == 1 and nsk2 == nil and nsk3 == nil,
+            "affordable 帶 need：填好成本與技能門檻；同一份 need 換摘要照摘要判（石工 1 不夠、2 夠、作弊照回成本）")
+        -- 視窗的需求記錄（W.isShort）：同價的兩面牆共用一份；換了材料摘要重判（升到石工 2 就能蓋）；只給管理員每次照玩家判
+        local Wn, Pol = MinidoracatBuilder.Window, MinidoracatBuilder.Policy
+        local v0, isAdmin0 = Wn.v, Pol.isAdmin
+        Wn.v = {}
+        local okW, w = pcall(function()
+            local o = {}
+            o.s1 = Wn.isShort(SL, "hc_brick_01_1")
+            o.s0 = Wn.isShort(SL, "hc_brick_01_0")
+            o.shared = Wn.v.needs["hc_brick_01_0"] == Wn.v.needs["hc_brick_01_1"]
+            o.up = Wn.isShort(SL2, "hc_brick_01_1")
+            local rec = Wn.v.needs["hc_brick_01_1"]
+            rec.admin = true
+            Pol.isAdmin = function() return false end
+            o.locked = Wn.isShort(SL2, "hc_brick_01_1")
+            Pol.isAdmin = function() return true end
+            o.unlocked = Wn.isShort(SL2, "hc_brick_01_1")
+            rec.admin = nil
+            Wn.v = {}
+            local rules = sb.Items
+            sb.Items = "hc_brick_01_0|admin;hc_brick_01_1|admin"
+            Pol.isAdmin = function() return false end
+            local locked = Wn.isShort(SL2, "hc_brick_01_0") == "admin" and Wn.isShort(SL2, "hc_brick_01_1") == "admin"
+            local marker = Wn.v.needs["hc_brick_01_1"]
+            Pol.isAdmin = function() return true end
+            local same = marker == Wn.v.needs["hc_brick_01_0"]
+            local available = Wn.isShort(SL2, "hc_brick_01_0")
+            sb.Items = rules
+            check(locked and same and marker.total == nil and available == false, "管理員解鎖時才建立個別需求，不改共用標記")
+            return o
+        end)
+        Wn.v, Pol.isAdmin = v0, isAdmin0
+        check(okW and w.s1 == true and w.s0 == true and w.shared and w.up == false and w.locked == "admin" and w.unlocked == false,
+            "視窗需求記錄：同價共用一份；換摘要重判（石工 1 缺、2 夠）；只給管理員每次照玩家判 " .. tostring(not okW and w or ""))
+    end
     -- 審查第 5 輪 R5-2：藍圖檢查、游標問的是 Check.item；它判技能時要照摘要讀（記下讀過的技能），之後只升技能、
     -- 背包沒變，摘要比對才看得出來（藍圖上技能不夠的片靠這個重算）
     lvOpts.perks["perk:Masonry"] = 1
@@ -15142,10 +15484,10 @@ print("情境四十二：建造配方項目（2026-11-09 設計稿 4dy0caYOlmPY 
             getFace = function(_, f) return faces[f] end }
     end
     local infos = { info(rWall, { "rcp_walls_01_0" }, 1, 1), info(rFrame, { "rcp_walls_01_8" }, 1, 1),
-        info(rBarrel, { "rcp_barrel_01_0", "rcp_barrel_01_1" }, 2, 1), info(rFloor, { "rcp_floor_01_0" }, 1, 1),
-        info(rLearn, { "rcp_metal_01_0" }, 1, 1), info(rTier, { "rcp_walls_01_4" }, 1, 1), info(rMod, { "neat_bench_01_0" }, 1, 1) }
+        info(rBarrel, { "rcp_barrel_01_0", "rcp_barrel_01_1" }, 2, 1), info(rFloor, { "rcp_floor_01_0", "rcp_barrel_01_1", "rcp_barrel_01_1" }, 1, 1),
+        info(rLearn, { "rcp_metal_01_0", "rcp_barrel_01_1" }, 1, 1), info(rTier, { "rcp_walls_01_4" }, 1, 1), info(rMod, { "neat_bench_01_0" }, 1, 1) }
     SpriteConfigManager.GetObjectInfoList = function() return javaList(infos) end
-    local all = { rWall, rFrame, rBarrel, rFloor, rLearn, rTier, rPaint, rOdd, rMod }
+    local all = { rWall, rFrame, rBarrel, rLearn, rFloor, rTier, rPaint, rOdd, rMod }
     local invVer = 1 -- 容器裡的東西每變一次加一；每個 logic 記自己看過的版本（setContainers 回有沒有變）
     BuildLogic = { new = function(player)
         local L = { player = player, listeners = {} }
@@ -15277,10 +15619,11 @@ print("情境四十二：建造配方項目（2026-11-09 設計稿 4dy0caYOlmPY 
     Names.reset()
 
     local A = Recipes.all()
+    check(A.n == #all - 1, "九種配方中只略過沒有圖塊、也不是牆面的 Mystery；有圖塊代表的地板仍保留候選")
     local byId = Recipes.byId
     local barrel = byId["recipe:Base.RainCollector_Tarp"]
-    check(A.n == 7 and barrel and barrel.kind == "furniture" and barrel.source == "vanilla" and not barrel.cover
-        and Recipes.bySprite["rcp_barrel_01_1"] == barrel,
+    check(barrel and barrel.kind == "furniture" and barrel.source == "vanilla" and not barrel.cover
+        and Recipes.forSprite(0, "rcp_barrel_01_1") == barrel,
         "掃描：ID 是 recipe:＋配方全名；集雨桶分不出種類放家具；配方的每一張圖都對得到它")
     check(byId["recipe:Base.WoodWall"].kind == "wall" and byId["recipe:Base.WoodWall"].family == "rcp_walls"
         and byId["recipe:Base.WoodFrame"].kind == "windowFrame",
@@ -15288,8 +15631,54 @@ print("情境四十二：建造配方項目（2026-11-09 設計稿 4dy0caYOlmPY 
     check(byId["recipe:Base.PaintWall"].cover and byId["recipe:Base.PaintWall"].kind == "wallOverlay"
         and byId["recipe:Neat.Bench"].source == "Neat_Building",
         "牆面油漆（沒有圖塊設定、有牆面參數）放牆面疊圖；MOD 的配方來源記那個 MOD")
-    check(byId["recipe:Base.WoodFloor"] == nil and byId["recipe:Base.Mystery"] == nil,
-        "反面：主圖本工具目錄已經列了的地板配方不另列（使用者選 tile）；沒有圖塊設定又不是牆面的不列")
+    do
+        local rFloorRow = byId["recipe:Base.WoodFloor"]
+        require "MinidoracatBuilder/Capture"
+        require "MinidoracatBuilder/PlanCheck"
+        check(select(2, B.PlanCheck.item(rFloorRow.id)) == "RECIPE_TILE", "藍圖：目錄只列地板圖塊時，告知換用圖塊，不是沒學會")
+        check(rFloorRow and not Recipes.shown(0).set[rFloorRow.id]
+            and byId["recipe:Base.Mystery"] == nil,
+            "反面：主圖本工具目錄已經列了的地板配方不另列（使用者選 tile）；沒有圖塊設定又不是牆面的不列")
+        local floor = B.Entry.sprite(rFloorRow.tile)
+        local texture = floor.hasNoTextures
+        floor.hasNoTextures = function() return true end
+        rFloorRow.tileDigest = nil
+        Recipes.refresh(0)
+        check(Recipes.forSprite(0, rFloorRow.tile) == rFloorRow, "主圖無貼圖不在目錄：保留有圖示的原版配方")
+        local swap, oldMenu, picked = W.swapTo, B.Menu
+        B.Menu = oldMenu or {}
+        W.swapTo = function(_, id) picked = id end
+        W.pickSwap(0, { getSprite = function() return floor end })
+        B.Menu, W.swapTo = oldMenu, swap
+        local noTex = B.Capture.scan(5, 5, 5, 5, 0).res
+        B.Capture.tile(noTex, rFloorRow.tile, 5, 5, 0, 0)
+        check(picked == rFloorRow.id and noTex.n == 1 and noTex.pieces[1].id == picked,
+            "無貼圖的地板：吸管和框選都取可見配方，不收目錄沒有的圖塊")
+        check(Recipes.forSprite(0, "rcp_barrel_01_1") == barrel, "三份配方共圖：主候選未學會，先選不用圖塊替代的配方")
+        floor.hasNoTextures, rFloorRow.tileDigest = texture, nil
+        Recipes.refresh(0)
+        local prev = sb.Items
+        sb.DisabledTilesets = "rcp_floor_01"
+        local floorShownOff = Recipes.shown(0).set[rFloorRow.id] ~= nil
+        rFloorRow.learn = true
+        Recipes.refresh(0)
+        check(B.PlanCheck.item(rFloorRow.id) == "closed", "關閉圖塊組不代表配方關閉：未學會時不是管理員禁建")
+        rFloorRow.learn = false
+        sb.Items = "rcp_floor_01_0|off"
+        local bothOff = B.Entry.why(rFloorRow.tile) == "DISABLED_ITEM" and not Recipes.shown(0).set[rFloorRow.id]
+        local ok, why = Recipes.runCells(P, rFloorRow.id, { { 5, 5, 0, 1 } }, function() end)
+        check(not ok and why == "UNKNOWN" and not Recipes.build(0, rFloorRow.id) and not Recipes.forSprite(0, rFloorRow.tile),
+            "單張已關：照圖蓋、快選與吸管都不能啟動同圖配方")
+        sb.DisabledTilesets = ""
+
+        local res = B.Capture.scan(5, 5, 5, 5, 0).res
+        B.Capture.tile(res, rFloorRow.tile, 5, 5, 0, 0)
+        check(res.n == 0 and B.PlanCheck.item(rFloorRow.id) == "off", "停用的地板不會由框選存成配方，舊藍圖也不能照圖蓋")
+        check(bothOff and not Recipes.shown(0).set[rFloorRow.id], "單張停用不能由配方繞過，圖塊組同時關閉也一樣")
+        sb.Items = prev
+        check(floorShownOff and not Recipes.shown(0).set[rFloorRow.id],
+            "圖塊組開關不管配方（使用者選 kinds）：主圖的圖塊組關掉、目錄不列那張圖時改列配方；打開後又只列圖塊")
+    end
 
     local shown = Recipes.shown(0)
     check(shown.list.n == 5 and not shown.set["recipe:Base.MetalWall"] and not shown.set["recipe:Base.WoodWallLvl2"]
@@ -15302,6 +15691,7 @@ print("情境四十二：建造配方項目（2026-11-09 設計稿 4dy0caYOlmPY 
     rLearn.o.learned = true
     invVer = invVer + 1
     local moved, sig2, gen1 = Recipes.refresh(0)
+    check(Recipes.forSprite(0, "rcp_barrel_01_1").id == "recipe:Base.MetalWall", "共用圖：學會新配方後按目前可見優先序重選")
     local movedAgain, _, gen2 = Recipes.refresh(0)
     check(moved == true and sig2 ~= sig and Recipes.shown(0).set["recipe:Base.MetalWall"] and movedAgain == false,
         "Recipes.refresh：容器裡的東西變了回 true、沒變回 false；學會了就列出來、sig 跟著變")
@@ -15362,6 +15752,13 @@ print("情境四十二：建造配方項目（2026-11-09 設計稿 4dy0caYOlmPY 
     check(recG and ids["r:Outdoors"] == "IGUI_MBLD_Count(IGUI_MBLD_Cat_Recipe(Outdoors),1)" and ids["r:Furniture"]
         and kindsG.items[1].label == "IGUI_MBLD_Count(IGUI_MBLD_Cat_All,3)",
         "分類：多一組原版分類（配方：戶外），全部的數量算進配方")
+    check(kindsG.items[1].breakdown == "IGUI_MBLD_CountBreakdown(1,2)",
+        "家具明細：一張椅子圖塊、兩張配方（長椅與集雨箱）")
+    W.st.source = "Neat_Building"
+    local neatOnly = W.categories("furniture")[2].items[1]
+    check(neatOnly.label == "IGUI_MBLD_Count(IGUI_MBLD_Cat_All,1)" and neatOnly.breakdown == "IGUI_MBLD_CountBreakdown(0,1)",
+        "只選 Neat Building 的家具：配方一張、圖塊零張，不從管理總數倒推")
+    W.st.source = "all"
     local hasNeat = false
     for _, o in ipairs((W.sources())) do if o.id == "Neat_Building" then hasNeat = true end end
     check(hasNeat, "來源下拉：只有配方的 MOD 也列出")
@@ -15854,6 +16251,34 @@ print("情境四十二：建造配方項目（2026-11-09 設計稿 4dy0caYOlmPY 
     check(keep1 and sent1 and Recipes.row(0) == nil,
         "第二位玩家的圖塊請求只放掉他自己的那排，第一位的照樣送下一格；第一位自己的請求才放掉他的（審查 1112 Codex）")
     Client.pending = nil
+    -- MP：收尾到下一次 tick 之間、物件同步之前，排進來的動作都可能已經被取消。
+    isClient = function() return true end
+    for _, when in ipairs({ "收尾時", "等物件時" }) do
+        clearSq(40, 42, 57)
+        local before, notices = #tried, #toasts2
+        dragRow(w, 40, 57, 42)
+        local queue = qOf(P)
+        local act = queue[1]
+        if when == "收尾時" then queue[2] = eat end
+        act.forced = true
+        act.onDone(w)
+        unqueue(act)
+        if when == "等物件時" then
+            queue[1] = eat
+            fire("OnTick")
+        end
+        ISTimedActionQueue.clear(P)
+        doing = false
+        fire("OnTick")
+        local waitingForWall = Recipes.row(0) ~= nil and #toasts2 == notices
+        place(40, 57, "rcp_walls_01_0")
+        fire("OnTick")
+        fire("OnTick")
+        check(waitingForWall and #tried == before + 1 and Recipes.row(0) == nil and #toasts2 == notices + 1
+            and toasts2[#toasts2] == "IGUI_MBLD_Interrupted|IGUI_MBLD_Stopped(1,3)",
+            "多人連建：" .. when .. "插入進食再取消，等第一格確認才報 1／3 一次，不送第二格")
+    end
+    isClient = realIC
     -- 審查 1112 Codex：一排進行中角色死了、或那個座位換了角色：放掉那排，不替舊角色再送
     clearSq(40, 42, 58)
     dragRow(w2, 40, 58, 42)
@@ -16005,6 +16430,79 @@ print("情境四十二：建造配方項目（2026-11-09 設計稿 4dy0caYOlmPY 
         and Recipes.health(0, rec({ hp = 150, onCreate = "BuildRecipeCode.windowGlass.OnCreate" })) == nil
         and Recipes.health(0, rec({ hp = 150, onCreate = "OtherMod.Thing.OnCreate" })) == nil,
         "配方耐久：普通牆（OnCreate 沿用施工那件）照算；玻璃窗（OnCreate 換成窗，實際 50）和別的 MOD 的 OnCreate 不寫")
+    do
+        local nbWall = rec({ hp = 150, onCreate = "NB_BuildRecipeCode.NewWall.OnCreate" })
+        check(Recipes.health(0, nbWall) == 150 + 200 + 300 and Recipes.sprites(nbWall) == nil,
+            "配方耐久：Neat Building 的 NewWall（先跑原版 fenceOrWall，不改剛蓋那件）照原版公式寫；成品圖、容量照舊不推算")
+    end
+    -- 2026-12-14 決定稿第三題 approve：自訂配方由提供者回報耐久（Recipes.addHealth）；包成函式，外層 local 已近 200 上限
+    ;(function()
+        local realPrint, logs, realSP = print, {}, getSpecificPlayer
+        print = function(s)
+            if s:find("recipe health ", 1, true) then logs[#logs + 1] = s else realPrint(s) end
+        end
+        local seen, pA, pB = {}, { id = "A" }, { id = "B" }
+        getSpecificPlayer = function(pn) return pn == 0 and pA or pB end
+        local mode = "hp"
+        local function gate(recipe, player)
+            seen.recipe, seen.player = recipe, player
+            if mode == "hp" then return player == pA and 190 or 95, false
+            elseif mode == "proof" then return nil, true
+            elseif mode == "unknown" then return nil
+            elseif mode == "boom" then error("provider exploded")
+            end
+            return mode[1], mode[2]
+        end
+        local rev0 = Recipes.healthRevision
+        local G = "TestMod.Gate.OnCreate"
+        local badArgs = not Recipes.addHealth(nil, gate) and not Recipes.addHealth("", gate)
+            and not Recipes.addHealth(G, "gate") and not Recipes.addHealth(G, nil)
+        local noBuiltin = not Recipes.addHealth("BuildRecipeCode.fenceOrWall.OnCreate", gate)
+            and not Recipes.addHealth("NB_BuildRecipeCode.NewWall.OnCreate", gate)
+        check(badArgs and noBuiltin and Recipes.healthRevision == rev0
+            and Recipes.health(0, rec({ hp = 150, onCreate = "BuildRecipeCode.fenceOrWall.OnCreate" })) == 150 + 200 + 300,
+            "配方耐久提供者：名稱或函式不對、撞內建（原版 OnCreate、NB NewWall）都拒絕，版次不動，內建照原版公式")
+        local first = Recipes.addHealth(G, gate)
+        local rev1 = Recipes.healthRevision
+        local again = Recipes.addHealth(G, gate)
+        local other = Recipes.addHealth(G, function() return 1, false end)
+        local nearMiss = rec({ hp = 150, onCreate = G .. " " })
+        check(first and rev1 == rev0 + 1 and again and Recipes.healthRevision == rev1 and not other
+            and Recipes.health(0, nearMiss) == nil and #logs > 0,
+            "配方耐久提供者：新登記成功且版次加一；同名同函式重登冪等不加版次；同名別的函式拒絕並寫診斷；名稱精確比對")
+        logs = {}
+        -- 實際自訂配方可能是 isThumpable=false 或照家具放的：有提供者就照它，不看腳本欄位
+        local r = rec({ hp = 150, thump = false, prop = true, onCreate = G })
+        local hA, pfA = Recipes.health(0, r)
+        local argsOk = seen.recipe == r.recipe and seen.player == pA
+        local hB, pfB = Recipes.health(1, r)
+        argsOk = argsOk and seen.player == pB
+        local okW, wh, wp = pcall(Recipes.health, 0, r)
+        check(hA == 190 and pfA == false and argsOk and hB == 95 and pfB == false and seen.player == pA
+            and okW and wh == 190 and wp == false and Recipes.sprites(r) == nil,
+            "配方耐久提供者：收 CraftRecipe 與查看的角色、每次照當下角色問不快取；回 hp, false 原樣交出（pcall 也拿得到兩個值）；成品圖不推算")
+        mode = "proof"
+        local h1, p1 = Recipes.health(0, r)
+        mode = "unknown"
+        local h2, p2 = Recipes.health(0, r)
+        check(h1 == nil and p1 == true and h2 == nil and p2 == nil and #logs == 0,
+            "配方耐久提供者：打不壞回 nil, true；未知回 nil 且不寫診斷")
+        local bad = { { 0, false }, { -5, false }, { 1.5, false }, { "300", false }, { math.huge, false }, { 0 / 0, false },
+            { 300, true }, { 300, nil }, { nil, "yes" }, { nil, false } }
+        local allNil = true
+        for _, b in ipairs(bad) do
+            mode = b
+            local h, p = Recipes.health(0, r)
+            if h ~= nil or p ~= nil then allNil = false end
+        end
+        mode = "boom"
+        local okB, hb, pb = pcall(Recipes.health, 0, r)
+        local named = 0
+        for _, l in ipairs(logs) do if l:find(G, 1, true) then named = named + 1 end end
+        check(allNil and okB and hb == nil and pb == nil and named == 3,
+            "配方耐久提供者：回傳不合約定（0、負數、小數、字串、無限、NaN、hp 配 true 或 nil、proof 不是布林）或丟錯都當未知、錯誤不外漏；同一名稱診斷最多 3 次")
+        print, getSpecificPlayer = realPrint, realSP
+    end)()
     getSandboxOptions = realSandbox
 
     getSpecificPlayer, getCell, SpriteConfigManager.GetObjectInfoList, getText = realSpecific, realCell, realInfos, realGetText
@@ -20302,8 +20800,9 @@ end)()
     local realTargets, realTiles, realCheck = Menu.targets, Menu.tiles, B.Dismantle.check
     local realOf, realRepl, realCancels = B.Names.of, B.Dismantle.replaceableOld, B.Cursor.cancels
     Menu.targets = function()
-        return { { obj = {}, kind = "wall", name = "ok_0" }, { obj = {}, kind = "fence", name = "bad_0" } },
-            { { obj = {}, kind = "furniture", name = "chair_0", route = "pickup" } }
+        local plain = { hasModData = function() return false end }
+        return { { obj = plain, kind = "wall", name = "ok_0" }, { obj = plain, kind = "fence", name = "bad_0" } },
+            { { obj = plain, kind = "furniture", name = "chair_0", route = "pickup" } }
     end
     Menu.tiles = function() return {} end
     B.Dismantle.check = function(_, kind) if kind == "fence" then return "NOT_EMPTY" end return nil end
@@ -21705,7 +22204,7 @@ end)()
         reader = getFileReader, writer = getFileWriter, list = listFilesInZomboidLuaDirectory, tilesets = sb.DisabledTilesets,
         maxDrag = sb.MaxCellsPerDrag, recipes = B.Recipes }
     clockStep = 0
-    B.Recipes = { get = function() return nil end, all = function() end, bySprite = {} } -- 沒有配方：不觸發掃描
+    B.Recipes = { get = function() return nil end, forSprite = function() end } -- 沒有配方：不觸發掃描
     -- 本段自己的圖（名稱不和別段重複）
     world({ sprite("pcw_01_0", 1301, { flags = { "WallN" }, keys = { WallN = "" } }),
         sprite("pcf_01_0", 1302, { flags = { "solidfloor" } }),
@@ -22033,8 +22532,9 @@ end)()
     Plan.remove(pl, { dWall })
     -- 配方片：照 Recipes.tile 那一面的圖認蓋好；換了面（植入：另一面也算就抓得到）不算
     local noRecipes = B.Recipes
-    B.Recipes = { get = function(id) return id == "recipe:Base.PcWall" and { id = id } or nil end, all = function() end,
-        bySprite = {}, tile = function(_, d)
+    B.Recipes = { get = function(id) return id == "recipe:Base.PcWall" and { id = id, kind = "wall" } or nil end, all = function() end,
+        shown = function() return { set = { ["recipe:Base.PcWall"] = true } } end,
+        forSprite = function() end, tile = function(_, d)
             if d == 3 then return "pcw_01_0", 1, 0 end -- 左上那格空著的面：圖在錨點東邊一格
             if d == 4 then return "pcw_01_0", 40, 40 end
             return d == 1 and "pcw_01_0" or "pcx_01_0"
@@ -22101,6 +22601,26 @@ end)()
     check(toolS == "short" and toolC == "NO_MATERIAL" and sameSec == "short" and st(rTool) == "ok" and before >= 1,
         "配方缺工具標 NO_MATERIAL；拿到後下一次比摘要時 Recipes.refresh、變成能蓋（視窗關著也一樣；refresh "
         .. tostring(probe.calls) .. " 次）")
+    do
+        local function nextSummary()
+            clockStep = PC.SUMMARY_MS
+            getTimestampMs()
+            clockStep = 0
+            PC.tick(K)
+            PC.tick(K)
+        end
+        B.Recipes.state = function() return probe.skilled, true end
+        B.Recipes.shown = function() return { set = { ["recipe:Base.PcWall"] = probe.learned } } end
+        B.Recipes.refresh = function() return false, probe.learned and "1:1" or "0:0", probe.gen end
+        nextSummary()
+        check(st(rTool) == "closed" and codeOf(rTool) == "ENTITY", "藍圖：配方換出清單，原先能蓋的片改成關閉")
+        probe.learned = true
+        nextSummary()
+        check(st(rTool) == "blocked" and codeOf(rTool) == "SKILL", "藍圖：學會配方但技能不足，只有清單改變仍更新原因")
+        probe.skilled, probe.gen = true, probe.gen + 1
+        nextSummary()
+        check(st(rTool) == "ok", "藍圖：配方技能達標，不必重新放藍圖就能蓋")
+    end
     Plan.remove(pl, { rTool })
     Plan.remove(pl, { rOff, rFar })
     Plan.remove(pl, { rDone, rTurned })
@@ -26375,6 +26895,8 @@ end)()
         RC.list = RC.list or { n = 0 }
         RC.byId[STAIR] = { id = STAIR, kind = "stairs", name = "S", info = { getFace = function() return face end }, recipe = REC }
         RC.byId[PAINT] = { id = PAINT, kind = "wallOverlay", name = "P", cover = true, recipe = REC }
+        RC.list = { n = 2, RC.byId[STAIR], RC.byId[PAINT] }
+        RC.gen = RC.gen + 1
         WallCoveringType = { WALLPAPER = {}, PAINT_THUMP = { toString = function() return "paintThump" end } }
         local LFN = { canPerformCurrentRecipe = function() return true end, isCraftActionInProgress = function() return false end,
             getWallCoveringParams = function() return { actionType = WallCoveringType.PAINT_THUMP } end }
@@ -26473,6 +26995,7 @@ end)()
         drag = {}
         for i = #handlers.OnTick, nTick0 + 1, -1 do pcall(handlers.OnTick[i]) end
         RC.byId[STAIR], RC.byId[PAINT] = nil, nil
+        RC.gen = RC.gen + 1
         RC.list, ISBuildIsoEntity, ISPaintCursor, BuildLogic, getCell = keep.list, keep.isb, keep.paint, keep.bl, keep.cell
         JoypadState, ISInventoryPaneContextMenu, WallCoveringType = keep.joy, keep.menu, keep.wct
         B.Recipes = nil
@@ -30625,8 +31148,9 @@ end)()
         local cur, recent, set = "r_1", { n = 2, "r_1", "r_2" }, { list = { n = 1, "r_3" }, chip = "set" }
         local byId = { r_1 = { name = "One" }, r_2 = { name = "Two" }, r_3 = { name = "Three" } }
         for i = 4, 14 do byId["r_" .. i] = { name = "N" .. i } end
-        B.Recipes = { byId = byId,
-            get = function() return {} end, icon = function() return nil end, cursor = function() return nil end }
+        local allowed = byId
+        B.Recipes = { byId = byId, shown = function() return { set = allowed } end,
+            get = function(id) return byId[id] end, icon = function() return nil end, cursor = function() return nil end }
         B.Recent.list = function() return recent end
         W.setOf = function() return set end
         local function reopen() -- 重開遊戲：模組重新載入（收合狀態要重讀檔）
@@ -30647,6 +31171,11 @@ end)()
         local g1, g2 = win.children[2], win.children[3]
         check(H.collapsed() == false and g1.visible and g2.visible and win.height > 24 and win.title == "IGUI_MBLD_Hotbar_Title",
             "快選列：沒有 hotbar.txt 當展開，兩排都排")
+        allowed = { r_1 = byId.r_1, r_3 = byId.r_3 }
+        H.refresh()
+        check(#g1.items == 1 and g1.items[1] == "r_1" and #g2.items == 1, "快選列：停用後從最近使用移除，不影響同套可用配方")
+        allowed = byId
+        H.refresh()
         local openH, bottom = win.height, win.y + win.height
         check(H.toggle() == true and not g1.visible and not g2.visible and win.height == 24 and win.y + win.height == bottom
             and win.title == "IGUI_MBLD_Hotbar_Collapsed(One)" and disk[HOTBAR] == "1\n",
@@ -31444,14 +31973,31 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
             if o.y < v.rowSlider.y then row = "row1" elseif o.y < v.tabs.y then row = "slider" end
             return row, ww - PAD - (o.x + o.width)
         end
+        do
+            local fav, build = v.favW, v.buildW
+            v.favW, v.buildW = 145, 124
+            for _, width in ipairs({ 902, 640 }) do
+                place(width, 700)
+                check(v.favBtn.width >= v.favW and v.buildBtn.width >= v.buildW
+                    and v.favBtn.x + v.favBtn.width < v.buildBtn.x and v.buildBtn.x + v.buildBtn.width <= width - PAD
+                    and v.grid.x + v.grid.width < v.favBtn.x,
+                    "最愛與建造完整並排，格子不重疊：" .. width .. " px")
+            end
+            v.favW = 240
+            place(560, 700)
+            check(v.grid.width >= v.detailBox.width, "中版長標題不擠掉半數以上的格子區")
+            v.favW, v.buildW = 72, 72
+            place(902, 700)
+            check(v.grid.width > v.detailBox.width and v.detailBox.width < 275, "短標題不多佔圖塊空間")
+            v.favW, v.buildW = fav, build
+        end
         local r1, m1 = place(1100, 700)
         local r2, m2 = place(700, 400)
         local r3, m3 = place(380, 400)
         check(r1 == "row1" and r2 == "slider" and r3 == "row4" and m1 >= 6 and m2 >= 6 and m3 >= 6,
             "只看能蓋的：三種排法右邊都留至少 6 px（" .. r1 .. " " .. m1 .. "、" .. r2 .. " " .. m2 .. "、" .. r3 .. " " .. m3 .. "）")
 
-        -- 視窗不拉過畫面高（1128：1280×720 字級 5 原本撐到 800）：留得下一格縮圖高就夾在畫面高，建造鈕在畫面裡、格子照樣有一格
-        -- 縮圖高；連一格縮圖高都留不下才照舊拉到放得下一排（植入：不看畫面一律拉高、或一律夾住）
+        -- 頂部放不下就收合，不能拿選取列和整排方格去換高度。
         local realSH, min0 = getPlayerScreenHeight, v.win.minHeight
         local function fit(sh)
             getPlayerScreenHeight = function() return sh end
@@ -31460,11 +32006,18 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
             return v.win.height, v.detailBox.y - 6 - v.grid.y, v.buildBtn.y + v.buildBtn.height -- 6＝Window.lua 的 GAP
         end
         local hA, gA, bA = fit(380)
-        local hB, gB = fit(330)
+        local hB, gB, bB = fit(330)
+        check(hA <= 380 and bA <= 380 and gA >= v.tileH and hB <= 330 and bB <= 330 and gB >= v.tileH,
+            "矮畫面能讀一整格和操作建造鈕：380 高 " .. hA .. "/" .. gA .. "、330 高 " .. hB .. "/" .. gB)
+        v.filtersBtn.onClick()
+        local filters = v.source.visible and v.material.visible and v.rowSlider.visible and v.only.visible
+            and v.opacitySlider.visible and not v.grid.visible and not v.buildBtn.visible
+        v.win:onEscape()
+        check(filters and v.grid.visible and v.filtersBtn.visible and v.buildBtn.visible
+            and not v.material.visible and not v.source.visible and not v.only.visible
+            and not v.rowSlider.visible and not v.opacitySlider.visible,
+            "矮畫面篩選頁可操作原控制項，Esc 回同窗目錄時五個篩選都收起")
         getPlayerScreenHeight, v.win.minHeight = realSH, min0
-        check(hA == 380 and bA <= 380 and gA >= v.iconH and gA < v.tileH and hB > 380 and gB >= v.tileH,
-            "視窗高：畫面 380 夾在 380、建造鈕底 " .. bA .. "、格子 " .. gA .. "（縮圖 " .. v.iconH .. "）；畫面 330 照舊拉到 "
-                .. hB .. "、格子 " .. gB .. "（一格 " .. v.tileH .. "）")
 
         -- 屋頂助手鈕：選著屋頂就有（占整套鈕的位置），RoofPanel.available 回 true 才能按；認不出時詳情與提示寫原因
         world({ sprite("roofs_01_3", 9903, { type = T.WestRoofB, keys = { RoofGroup = "1" } }),
@@ -31646,15 +32199,19 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         end
         local realProof, realTurn = sb.ZombieProof, W.turnHint
         W.turnHint = function() return nil end -- 假環境沒有 KeybindId（旋轉鍵提示不是這裡要驗的）
+        local getPlayer0, carpenter, recipes = getSpecificPlayer, player(), B.Recipes.list
+        B.Recipes.list = { n = 0 } -- 這組只提供圖塊，沒有建造配方的 ObjectInfo
+        getSpecificPlayer = function() return carpenter end
         sb.ZombieProof = false
         local wallT, floorT, winT = detail("walls_dt_01_0"), detail("floors_dt_01_0"), detail("fixtures_dt_01_8")
         sb.ZombieProof = true
         local wallP = detail("walls_dt_01_0")
         sb.ZombieProof, W.turnHint = realProof, realTurn
+        getSpecificPlayer, B.Recipes.list = getPlayer0, recipes
         -- 這段的 getText 只回鍵（數字已在情境二十七的 durabilityOf 驗）：整行比對，Health 才不會配到 HealthProof
         local has = function(s, key, ...) return ("\n" .. s .. "\n"):find("\n" .. getText(key, ...) .. "\n", 1, true) ~= nil end
-        check(okAll and has(wallT, "IGUI_MBLD_Detail_Health", "450") and has(wallP, "IGUI_MBLD_Detail_HealthProof", "450")
-            and not has(wallP, "IGUI_MBLD_Detail_Health", "450"), "詳情：牆寫蓋好後的耐久；殭屍打不壞開著時換成打不壞那句")
+        check(okAll and has(wallT, "IGUI_MBLD_Detail_HealthSkill", "490") and has(wallP, "IGUI_MBLD_Detail_HealthProof", "490")
+            and not has(wallP, "IGUI_MBLD_Detail_HealthSkill", "490"), "詳情：牆寫蓋好後的耐久；殭屍打不壞開著時換成打不壞那句")
         check(okAll and floorT ~= "" and not floorT:find("Detail_Health", 1, true), "詳情：地板殭屍不打，不寫耐久")
         check(okAll and has(winT, "IGUI_MBLD_Detail_WindowFrame_wallOverlay") and not has(wallT, "IGUI_MBLD_Detail_WindowFrame_wallOverlay"),
             "詳情：8 號全高窗指出它要配同形狀的牆飾（牆不寫）")
@@ -32418,6 +32975,7 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
     local realPatched, gt = B.Basement.patched, getText
     getText = function(k, a, b)
         if k == "IGUI_MBLD_Count" then return a .. "(" .. b .. ")" end
+        if k == "IGUI_MBLD_Admin_KindTiles" then return a .. "(" .. b .. " tiles)" end
         if k == "IGUI_MBLD_Sep" then return " | " end
         return k
     end
@@ -32428,13 +32986,14 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
     B.Basement.patched, getText = realPatched, gt
     check(noteOff == "IGUI_MBLD_Kind_dig(3) | IGUI_MBLD_Admin_DigPatch | IGUI_MBLD_Why_DIG_PATCH"
         and noteNoCount == "IGUI_MBLD_Kind_dig | IGUI_MBLD_Admin_DigPatch | IGUI_MBLD_Why_DIG_PATCH"
-        and noteWall == "IGUI_MBLD_Kind_wall(2)" and noteOn == "IGUI_MBLD_Kind_dig(3)",
+        and noteWall == "IGUI_MBLD_Kind_wall(2 tiles)" and noteOn == "IGUI_MBLD_Kind_dig(3 tiles)",
         "管理面板種類頁：土牆圖塊沒載入時地下室那列是「名稱 · 短句 · 全文」，載入了只有名稱 " .. noteOff)
     -- 裝了 Basement Building（Basement.bd）：地下室那列接 DIG_BD 那句（和詳情同一句）；圖塊沒載入時照舊只說補丁
     do
         local realBd = B.Basement.bd
         getText = function(k, a, b)
             if k == "IGUI_MBLD_Count" then return a .. "(" .. b .. ")" end
+            if k == "IGUI_MBLD_Admin_KindTiles" then return a .. "(" .. b .. " tiles)" end
             if k == "IGUI_MBLD_Sep" then return " | " end
             return k
         end
@@ -32444,7 +33003,7 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
         B.Basement.patched = function() return false end
         local bdOff = B.Admin.kindLabel("dig", 3)
         B.Basement.patched, B.Basement.bd, getText = realPatched, realBd, gt
-        check(bdOn == "IGUI_MBLD_Kind_dig(3) | IGUI_MBLD_Refuse_DIG_BD" and wallBd == "IGUI_MBLD_Kind_wall(2)"
+        check(bdOn == "IGUI_MBLD_Kind_dig(3) | IGUI_MBLD_Refuse_DIG_BD" and wallBd == "IGUI_MBLD_Kind_wall(2 tiles)"
             and bdOff == "IGUI_MBLD_Kind_dig(3) | IGUI_MBLD_Admin_DigPatch | IGUI_MBLD_Why_DIG_PATCH",
             "管理面板種類頁：裝了 Basement Building 時地下室那列接 DIG_BD 那句；圖塊沒載入時只說補丁；別的種類不接 " .. tostring(bdOn))
     end
@@ -34300,7 +34859,10 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
                 getTileInfo = function(_, _, y) local n = rows[y + 1] return n and { getSpriteName = function() return n end } end }
         end
         local faces = { [1] = face({ "carpentry_02_98", "carpentry_02_97", "carpentry_02_96" }) }
-        local r = { id = R.PREFIX .. "Base.Wood_Stairs", info = { getFace = function(_, f) return faces[f] end } }
+        local r = { id = R.PREFIX .. "Base.Wood_Stairs", kind = "stairs", info = { getFace = function(_, f) return faces[f] end } }
+        local oldPlayer, builder = getSpecificPlayer, player({ id = 7702 })
+        getSpecificPlayer = function() return builder end
+        R.gen = R.gen + 1
         local keepL, keepId, keepBy = R.list, R.byId, R.bySprite
         R.list, R.byId, R.bySprite = { n = 1, r }, { [r.id] = r }, {}
         for _, n in ipairs(STAIR) do R.bySprite[n] = r end
@@ -34315,6 +34877,8 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
         R.list, R.byId, R.bySprite = { n = 0 }, {}, {}
         local noR = grab(OUT)
         R.list, R.byId, R.bySprite = keepL, keepId, keepBy
+        R.gen = R.gen + 1
+        getSpecificPlayer = oldPlayer
         local p1 = withR.pieces[1]
         check(BM.has(IN, TY + 1, -1) and not BM.has(OUT, TY + 1, -1) and inside.n == 0 and inside.skipped == 3
             and (inside.skipZ[-1] or {}).LUA == 3 and withR.n == 1 and p1.id == r.id and p1.y == TY + 3 and p1.z == -1
@@ -34515,6 +35079,11 @@ end)()
     RR.list, RR.byId = { n = 0 }, {}
     for id, inf in pairs(infos) do RR.byId[id] = { id = id, info = inf, recipe = cr, kind = "furniture", name = id } end
     RR.byId[WALLR].kind, RR.byId[DOORR].kind, RR.byId[DBLR].kind = "wall", "door", "door"
+    for id, row in pairs(RR.byId) do
+        RR.list.n = RR.list.n + 1
+        RR.list[RR.list.n] = row
+    end
+    RR.gen = RR.gen + 1
     B.Recipes = setmetatable({ state = function() return true, true end, dark = function() return false end,
         refresh = function() return false, "", 0 end, all = function() end, bySprite = {}, cursor = function() return nil end },
         { __index = RR })
@@ -35122,6 +35691,7 @@ end)()
 
     for i = 0, 143 do squares[(300 + i % 12) .. "," .. (300 + math.floor(i / 12)) .. ",0"] = nil end
     B.Recipes, RR.list, RR.byId = keep.recipes, keep.list, keep.byId
+    RR.gen = RR.gen + 1
     getSpecificPlayer, getCell, getText = keep.spec, keep.cell, keep.text
     ISBuildIsoEntity, ISBuildingObject, BuildLogic, ISTimedActionQueue = keep.ibe, keep.ibo, keep.logic, keep.taq
     spriteMap, spriteOrder, clockStep = keep.map, keep.order, keep.step
@@ -43045,6 +43615,7 @@ print("情境（卡 #190 第 3 則）：藍圖材料頁的配方列照原版只�
         return { items = setmetatable({}, { __index = function() return 0 end }), uses = {}, tools = {}, cheat = true }
     end
     B.Recipes = { get = function(id) if id == RID then return { id = id } end end,
+        shown = function() return { set = { [RID] = true } } end,
         needs = function() return { items = { { name = "Plank", need = 4, have = 1 } }, tools = {} } end }
     local pl = Plan.new("c190")
     Plan.add(pl, 0, 0, 0, 0, 0, Plan.item(pl, RID))
@@ -45046,6 +45617,93 @@ print("情境五十四：一區掃描（角落牆展開／整組去重／窗牆�
     check(lastCmd and lastCmd.cmd == "dismantle" and hasS and hasH and doneSum and doneSum.done == 4
         and #anims == 4,
         "五十四(5) Client.dismantleMany 送平行 r（含 s/h）並走 MinidoracatBuilderDismantleAction 換動畫完成（" .. table.concat(anims, ",") .. "）")
+    do
+        local srv = B.Server
+        B.Server = nil -- MP 客戶端只有自己的計時動作
+        local function repairTarget(obj)
+            return Area.item({ obj = obj, name = obj:getSprite():getName(), kind = "wall", route = "repair" })
+        end
+        local result
+        local n = Client.repairMany(P, { repairTarget(oOurScrap), repairTarget(oOurWall) }, function(s) result = s end)
+        local request = sentCmd[#sentCmd]
+        Client.onServerCommand("dismantleAccepted", { n = n })
+        local duration
+        for _, act in ipairs(queued) do if act.i == 1 then duration = act:getDuration() end end
+        Client.onServerCommand("dismantleSkipped", { n = n, i = 1, code = "NO_TOOL", tools = { "HAMMER" } })
+        Client.onServerCommand("dismantleSkipped", { n = n, i = 2, code = "NO_MATERIAL", need = { ["Base.Nails"] = 2 } })
+        B.Server = srv
+        check(request.cmd == "repair" and request.args.r == nil and duration == B.Entry.duration("wall", P) and duration > 1,
+            "MP 修理不走拆除路線，原版可回收的目標也有正常工時")
+        check(result and not result.stopped and result.done == 0 and result.reasons.NO_TOOL.tools[1] == "HAMMER"
+            and result.reasons.NO_MATERIAL.need["Base.Nails"] == 2, "同批缺工具與缺料各自保留缺項")
+        require "MinidoracatBuilder/RepairMenu"
+        local menu, repair, client = B.RepairMenu, B.Repair, B.Client
+        local ui, oldCheck, oldMax, toast = MinidoracatUI, repair.check, sb.MaxCellsPerDrag, B.Messages.toast
+        local pp = player({ id = 2268, cheat = true })
+        local oldStill, oldMany = client.still, client.repairMany
+        local dialog, notice
+        MinidoracatUI = { v1 = { CAPABILITIES = { dialog = true }, Theme = { create = function() return {} end },
+            Dialog = { show = function(d) dialog = d end } } }
+        sb.MaxCellsPerDrag = 1
+        local a, b = repairTarget(oOurScrap), repairTarget(oOurWall)
+        repair.check = function(_, obj)
+            if obj == oOurWall then return "SAFEHOUSE" end
+            return nil, nil, {}
+        end
+        menu.confirm(pp, { a, b })
+        check(dialog.text:find("Repair_Count(1,1)", 1, true) and dialog.text:find("SAFEHOUSE") and not dialog.text:find("Repair_Limit"),
+            "修理框選：額滿後只有禁建的，不誤報上限")
+        menu.confirm(pp, { b, a, a })
+        check(dialog.text:find("Repair_Count(1,1)", 1, true) and dialog.text:find("Repair_Limit"),
+            "修理框選：超過上限的可修件不混入禁建件數")
+        B.Messages.toast = function(_, s) notice = s end
+        client.still = function() return true end
+        client.repairMany = function(_, items, done)
+            done({ done = 0, skipped = { NO_MATERIAL = #items }, reasons = { NO_MATERIAL = { need = { ["Base.Nails"] = 2 } } } })
+        end
+        menu.one(pp, a)
+        check(notice:find("Refuse_NO_MATERIAL") and not notice:find("ShortCount"), "單件失敗直接說明缺料，不把 1 貼到句尾")
+        sb.MaxCellsPerDrag = 2
+        menu.confirm(pp, { a, a })
+        dialog.onResult(true)
+        check(notice:find("Area_Skipped(2,IGUI_MBLD_Repair_Missing)", 1, true) and not notice:find("Refuse_NO_MATERIAL"),
+            "多件缺料顯示件數，不把最後一件的缺項套給全部")
+        client.repairMany = function(_, items, done) done({ done = 0, skipped = { ADMIN_ONLY = #items } }) end
+        menu.confirm(pp, { a, a })
+        dialog.onResult(true)
+        check(notice:find("Area_Skipped(2,", 1, true) and notice:find("ADMIN_ONLY"), "多件修理途中變成限管理員：保留跳過件數與原因")
+        local mixed = player({ id = 2269, x = 540.5, y = 541.5, here = sq1 })
+        local full = mixed.inv:add(item("Base.Plank"))
+        local worn = mixed.inv:add(item("Base.Plank"))
+        worn.cond = 5
+        repair.check = function(_, obj)
+            return nil, nil, { items = { ["Base.Plank"] = 1 }, tools = {}, uses = {},
+                strict = obj == oOurWall and { ["Base.Plank"] = true } or nil }
+        end
+        menu.confirm(mixed, { b, a })
+        local enough = not dialog.text:find("Refuse_NO_MATERIAL")
+        full.cond = 5
+        menu.confirm(mixed, { b, a })
+        check(enough and dialog.text:find("Refuse_NO_MATERIAL"), "修理一件要全新、一件只要完整：一新一舊夠，兩件磨損的不夠")
+        do
+            local oldKind, core, msg = repair.kindOf, getCore
+            getCore = function() return { getGoodHighlitedColor = function() return {} end } end
+            repair.kindOf = function() return "wall" end
+            function oOurWall:getHealth() return 225 end
+            function oOurWall:getMaxHealth() return 450 end
+            local ctx = { addOption = function() return {} end }
+            menu.add(ctx, mixed, { { obj = oOurWall } }, {}, false, nil, function() end, function(_, text) msg = text end)
+            repair.kindOf, getCore = oldKind, core
+            check(msg and msg:find("225/450") and msg:find("Refuse_NO_MATERIAL"), "單件修理選單：列損傷與缺少的全新材料")
+        end
+        client.still, client.repairMany = oldStill, oldMany
+        B.Server, notice = nil, nil
+        local req = client.repairMany(P, { a }, function() end)
+        client.onServerCommand("dismantleRefused", { n = req, i = 1, code = "INTERNAL" })
+        B.Server = srv
+        check(notice == "IGUI_MBLD_Repair_Failed", "修理途中錯誤：請玩家核對耐久和材料，不保證未扣料")
+        MinidoracatUI, repair.check, sb.MaxCellsPerDrag, B.Messages.toast = ui, oldCheck, oldMax, toast
+    end
 
     -- 五十四(6) 二樓地板 DestroyFloor 動畫、caloriesModifier=8 與 PlayHitSound 打擊音效／肌力疲勞
     local sqUp = square(540, 540, 1, { flags = { "solidfloor" } })
@@ -46480,14 +47138,16 @@ end)()
     check(v.opacityDirty == nil and saves == 4,
         "W.pump：放開滑桿後寫入 ModOptions.ini 一次")
 
-    -- 版面：寬版顯示在右側，窄版不排
+    -- 高度不足以並排詳情時，工具列仍可能放得下滑桿。
     v.win.width, v.win.height = 1100, 700
     W.layout()
     local wideOp = v.opacitySlider.visible == true and v.opacitySlider.x > v.rowSlider.x + v.rowSlider.width
-    v.win.width, v.win.height = 380, 400
+    v.win.width, v.win.height = 540, 400
     W.layout()
-    local narrowOp = v.opacitySlider.visible == false
-    check(wideOp and narrowOp, "透明度滑桿排版：寬版放右上，窄版不排")
+    local op = v.opacitySlider
+    check(wideOp and v.mode == "narrow" and op.visible and op.x + op.width <= v.win.width
+        and (op.y + op.height <= v.faqBtn.y or op.x + op.width <= v.faqBtn.x),
+        "不透明度：寬版靠右，夠寬的矮窗利用工具列空位，不蓋住常見問題")
 
     -- 還原
     W.v = real.v
@@ -46670,7 +47330,8 @@ end)()
     getTextManager = function() return { getFontHeight = function() return 16 end, MeasureStringX = function(_, _, s) return #s * 7 end } end
     getPlayerScreenLeft, getPlayerScreenTop = function() return 0 end, function() return 0 end
     getPlayerScreenWidth, getPlayerScreenHeight = function() return 1920 end, function() return 1080 end
-    getSpecificPlayer = function() return { getPlayerNum = function() return 0 end } end
+    local layoutPlayer = player()
+    getSpecificPlayer = function() return layoutPlayer end
     getJoypadData = function() return nil end
     getTexture = function() return nil end
     getScriptManager = function()

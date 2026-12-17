@@ -148,7 +148,7 @@ end
 -- 能列的才列：解析得了的圖塊項目、這位玩家看得到的配方項目
 local function usable(name)
     local R = B.Recipes
-    if R and R.byId[name] then return R.get(name) ~= nil end
+    if R and R.get(name) then return R.shown(hb.pn).set[name] ~= nil end
     local e = B.Entry.resolve(name)
     return e ~= nil and e ~= false
 end

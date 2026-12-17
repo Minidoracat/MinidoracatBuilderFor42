@@ -1348,11 +1348,24 @@ local function solidHealth(p)
     local m = mat and ISMoveableDefinitions:getInstance().getHealthDefinition(mat) or 1
     return (tonumber(p:get("PickUpWeight")) or 50) * m, 1
 end
--- 照種類與圖塊算耐久與 thumpDmg（hp 是 nil＝照原版不打：門框、地板、不擋路的東西；dmg 是 nil＝不改預設）
+-- 照種類與圖塊算耐久與 thumpDmg（hp 是 nil＝照原版不打：門框、地板、不擋路的東西；dmg 是 nil＝不改預設），
+-- 第三個值 true＝照建造者技能算的。牆類（牆、窗框、柱子、柵欄）有建造者時照原版同材質 entity、隨建造者當下技能（使用者
+-- 核准卡 #224 ①；只用於新蓋的，階表見 Cost.tiersOf）：取「需求等級 ≤ 等級」最高一階的 health＋等級×skillBaseHealth
+-- （ISBuildIsoEntity.lua:666-677，42.23 RC4 :673-684；bonusHealth 只乘沙盒倍率、不用）。等級低於最低一階的需求照需求算
+-- （原版作弊建造的意圖，:656-664，石牆才不會 0）。沒有建造者（換回舊件、詳情沒傳玩家）、玻璃照 HEALTH
 local function isSolid(kind, p) return not Entry.EDGE[kind] and (p:has(F.solid) or p:has(F.solidtrans)) end
-local function durability(kind, p)
+local function durability(kind, spr, player)
+    local p = spr:getProperties()
     if kind ~= "well" and isSolid(kind, p) then return solidHealth(p) end
-    return HEALTH[kind], nil
+    local row, perk
+    if player then row, perk = Cost.tiersOf(kind, spr) end
+    if not row then return HEALTH[kind], nil end
+    local lv = math.max(player:getPerkLevel(Perks.FromString(perk)), row[1][1])
+    local hp
+    for i = 1, #row do
+        if lv >= row[i][1] then hp = row[i][2] + lv * row[i][3] end
+    end
+    return hp, nil, true
 end
 -- 沙盒「殭屍打不壞」（ZombieProof，使用者 2026-11-01 選「不打，也不找路穿過」）：IsoThumpable 不給打，原生尋路把它當一般的牆
 -- （getThumpableFor 看 isThumpable，IsoThumpable.java:1108-1141；nativeCode/SquareUpdateTask.java:334-381），玩家武器也打不到
@@ -1366,8 +1379,10 @@ local function proofDmg(thump, dmg) return PROOF_DMG - (thump and 1 or 0) - (dmg
 -- 只能把耐久調高；maxHealth 沒有 setter（:2401,2639），關掉時夾回 maxHealth（建構子照圖塊設的，:807-821）
 local DOOR_HP = 1000000000
 local function proof(key) return Entry.settings()[key] == true end
--- 蓋好後的耐久, 目前沙盒下殭屍打不打得壞（詳情用；數字和 thumpable、Place.build 同一份）。nil＝殭屍本來就不打
-function Place.durabilityOf(kind, spr)
+-- 蓋好後的耐久, 目前沙盒下殭屍打不打得壞, 是不是隨 player 的技能（詳情用；數字和 thumpable、Place.build 同一份，
+-- player 是建造者，nil＝固定值）。nil＝殭屍本來就不打
+function Place.durabilityOf(kind, spr, ...)
+    local player = ...
     local p = spr:getProperties()
     if kind == "door" then return spr:getName():find("fences", 1, true) and 100 or 500, proof("ZombieProofDoors") end -- IsoDoor.java:103,704-715
     if kind == "window" then return 50, false end -- IsoWindow.java:65,139-141：一律單層玻璃
@@ -1376,11 +1391,11 @@ function Place.durabilityOf(kind, spr)
         return 100, proof("ZombieProof")
     end
     if kind == "ramp" or kind == "water" or kind == "curtain" or kind == "tree" then return nil end -- 樹是原版 IsoTree，不是本工具的耐久
-    local hp = durability(kind, p)
+    local hp, _, skilled = durability(kind, spr, player)
     if not hp then return nil end
-    return hp, proof("ZombieProof")
+    return hp, proof("ZombieProof"), skilled
 end
-local function thumpable(c, kind, north)
+local function thumpable(c, kind, north, player)
     local sq, spr = c.sq, c.spr
     local p = spr:getProperties()
     local obj = IsoThumpable.new(getCell(), sq, spr:getName(), north, {})
@@ -1403,7 +1418,7 @@ local function thumpable(c, kind, north)
     obj:setCorner(corner)
     obj:setCanBarricade(kind == "windowFrame")
     obj:setIsFloor(kind == "floor")
-    local hp, dmg = durability(kind, p)
+    local hp, dmg = durability(kind, spr, player)
     if proof("ZombieProof") then
         obj:setThumpDmg(proofDmg(hp ~= nil, dmg))
         obj:setIsThumpable(false)
@@ -1412,10 +1427,11 @@ local function thumpable(c, kind, north)
         obj:setIsThumpable(hp ~= nil) -- 門框、地板、不擋路的東西照原版不打
     end
     obj:setIsDismantable(not groundFloor(obj, sq))
-    hp = hp or 200
+    -- 替換回滾是原件，不能套新上限或把已損耐久補滿。
+    hp = c.restore and c.restore.maxHp or hp or 200
     obj:setMaxHealth(hp)
     -- 原地替換照舊件剩下的耐久比例（c.wear，Server.complete 給）：換一款不能順便修好被打壞的
-    obj:setHealth(c.wear and math.max(1, math.floor(hp * c.wear)) or hp)
+    obj:setHealth(c.restore and c.restore.hp or (c.wear and math.max(1, math.floor(hp * c.wear)) or hp))
     if c.yoff and c.yoff ~= 0 then obj:setRenderYOffset(c.yoff) end -- 放在桌上（ISMoveableSpriteProps.lua:2468-2479）
     if not groundFloor(obj, sq) then
         local mats = obj:getBuildMaterials()
@@ -1600,7 +1616,7 @@ local function placeStairs(cells, placed)
         else
             west = Rules.westStairs(c.spr:getType())
             clearGrass(c.sq)
-            local obj = thumpable({ sq = c.sq, spr = c.spr, cost = set }, "stairs", west)
+            local obj = thumpable({ sq = c.sq, spr = c.spr, cost = set }, "stairs", west, nil)
             obj:setIsStairs(true)
             placed[#placed + 1] = obj
             finish(c.sq, obj)
@@ -2028,8 +2044,9 @@ local function repushPlaced(kind, placed, first)
 end
 
 -- 依序放好 cells 的每一格（{ sq, spr, cost, yoff, role }）。物件一建好就記進 placed（之後出錯時拆回用；還沒加進格子的
--- 拆回時會略過）。丟錯由呼叫端 pcall 接。
-function Place.build(kind, cells, placed)
+-- 拆回時會略過）。丟錯由呼叫端 pcall 接。player＝建造者（牆類耐久照他的技能；nil＝固定值，例：換回舊件）
+function Place.build(kind, cells, placed, ...)
+    local player = ...
     local first = #placed + 1
     if kind == "stairs" then
         placeStairs(cells, placed)
@@ -2105,7 +2122,7 @@ function Place.build(kind, cells, placed)
             sq:disableErosion() -- 同 Place.dig：侵蝕排定的草木時間到會長在這棵樹上
             if isServer() then sendServerCommand("erosion", "disableForSquare", { x = sq:getX(), y = sq:getY(), z = sq:getZ() }) end
         else
-            obj = thumpable(c, kind, north)
+            obj = thumpable(c, kind, north, player)
             -- 屋頂不擋整格；AddSpecialObject 不會重算下面幾層「有屋頂」（客戶端收到 AddItemToMap 才算，
             -- AddItemToMapPacket.java:69），伺服器自己算，存檔才對
             if kind == "roof" then obj:setBlockAllTheSquare(false) end
@@ -2447,15 +2464,20 @@ local function wasThumpable(obj)
     if not obj:isBarricaded() then return obj:isThumpable() end
     local spr = obj:getSprite()
     local kind = spr and Rules.classify(spr)
-    return kind ~= nil and durability(kind, spr:getProperties()) ~= nil
+    return kind ~= nil and durability(kind, spr, nil) ~= nil
 end
 
+-- 這件 IsoThumpable 照「殭屍打不壞」改過（thumpDmg 記號，見 PROOF_DMG；只有本 MOD 會設，legacy 照它認本 MOD 的）：
+-- 殭屍打不到，修理不用補。唯讀
+function Place.protected(obj)
+    return instanceof(obj, "IsoThumpable") and obj:getThumpDmg() >= PROOF_DMG - 3
+end
 -- 讀檔時照目前的沙盒值重設「殭屍打不壞」「殭屍敲不破門」（建造時已照當下的值設好）。只改和設定不一致的：兩個選項都關、
 -- 沒改過的物件什麼都不動
 function Place.harden(obj)
     if instanceof(obj, "IsoThumpable") then
         local on = proof("ZombieProof")
-        if on == (obj:getThumpDmg() >= PROOF_DMG - 3) then return end
+        if on == Place.protected(obj) then return end
         if on then
             obj:setThumpDmg(proofDmg(wasThumpable(obj), obj:getThumpDmg()))
             obj:setIsThumpable(false)
@@ -2559,7 +2581,7 @@ end
 -- 舊版留下、還沒補名稱的本 MOD 物件：引擎欄位已照本 MOD 的選項改過（thumpDmg、門的 10 億耐久），或伺服器帳本有這一件（燈、
 -- 家電、整組門）→ true。只有容量和圖塊原值不同（別的 MOD 沒升級過）→ "cap"：別的 MOD 也可能這樣改，只夠讓容量照倍率
 local function legacy(obj)
-    if instanceof(obj, "IsoThumpable") and obj:getThumpDmg() >= PROOF_DMG - 3 then return true end
+    if Place.protected(obj) then return true end
     if instanceof(obj, "IsoDoor") and obj:getHealth() == DOOR_HP then return true end
     local L = MinidoracatBuilder.Ledger
     if L and (Place.keyed(obj) and L.get(obj) or Place.doorAnchor(obj) == obj and L.getDoor(obj)) then return true end

@@ -785,6 +785,7 @@ function Circuits.autoWire(player, sw)
     end
     info.id = id
     info.later = groupsOf(d, switches) <= 1
+    info.mapRoom = (not id or count(d.c[id].l) == 0) and type(rid) ~= "string" and sq:getRoom() ~= nil and not sq:isUserDefinedRoom() or nil
     return nil, info
 end
 
@@ -938,7 +939,7 @@ function Circuits.placed(player, objs)
             .. " taken=" .. info.taken .. " skipped=" .. info.skipped .. " joined=" .. tostring(info.jx ~= nil)
             .. " full=" .. tostring(info.full == true))
         return reply(player, nil, d, info.id, { auto = "switch", n = info.n, taken = info.taken, skipped = info.skipped,
-            jx = info.jx, jy = info.jy, later = info.later, full = info.full })
+            jx = info.jx, jy = info.jy, later = info.later, full = info.full, mapRoom = info.mapRoom })
     elseif Circuits.isLamp(first) then
         local id, miss = Circuits.lampPlaced(player, first)
         if id then
@@ -1052,7 +1053,7 @@ function OP.room(player, _, _, _, _, sw)
     local code, info = Circuits.autoWire(player, sw)
     if code then return code end
     return nil, { n = info.n, taken = info.taken, skipped = info.skipped, jx = info.jx, jy = info.jy, later = info.later,
-        full = info.full }, info.id
+        full = info.full, mapRoom = info.mapRoom }, info.id
 end
 
 -- wire：{ q, op, x, y, z, e（開關；unplug 時是燈）, tx, ty, tz, te（add／remove 的燈、join 的開關）, cand }

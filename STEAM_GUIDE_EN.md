@@ -48,6 +48,8 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 {{img:02-search-en.jpg}}
 [h3]Finding things[/h3]
 [list]
+[*] [b]Short screens[/b]: use the drop-down instead of the tabs. Open Filters & view for source, material, buildable items only, tiles per row and opacity. Choose Back to list when done.
+[*] [b]Details[/b]: in a narrow window, select an item and press Details to scroll through all warnings, requirements and the preview. Back to list or Esc returns to the same tile without clearing your search.
 [*] [b]Search[/b]: by name, tileset, source mod, full tile name, or the name of a kind or sub-kind (Fence, Street Lights, Graffiti, for example), which lists that whole group. Vanilla tileset names are translated, and both the translated and the English names work.
 [*] [b]Full tile names[/b]: search a full name (blends_street_01_101, for example), and if it is in the list, that item is selected.
 [*] [b]Tabs and kinds during a full-name search[/b]: when a full name is found, the tab, kind and source all show All; clear the search or type something else and they go back to what you had.
@@ -120,7 +122,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Source[/b]: Source: mod name (tileset), and a long tileset name wraps instead of being cut off.
 [*] [b]Tile name[/b]: Tile: shows the full tile name, ready to copy when you report a problem or search.
 [*] [b]Footprint[/b]: how many squares it covers and how many facings it has.
-[*] [b]Durability[/b]: walls, fences, furniture, doors, windows and build recipes show their durability once built, noting when the server's sandbox stops zombies from breaking it. Things zombies don't attack (floors, door frames, roofs and the like) don't show it, and neither do recipes that turn into something else once built (the vanilla glass window, for example).
+[*] [b]Durability[/b]: walls, fences, furniture, doors, windows and recipes show durability and any server protection from zombies. Floors, door frames and roofs omit it. If a recipe replaces the object (e.g. vanilla glass windows), only the author's data can supply a value or mark it indestructible.
 [*] [b]Capacity[/b]: fridges, cabinets, crates and other containers show their capacity once built, using the server's container capacity setting; furniture with a container on several tiles shows the capacity per tile and the number of tiles. With the Organized or Disorganized trait, the capacity you see when you open it is added in brackets. Containers built from build recipes show it too.
 [*] [b]With items[/b]: containers that have a look with items get a With items button at the bottom right of the big preview. Press it to see the container full of items, and again for the empty look; picking another item goes back to empty. It is still empty when built. The real look with items depends on the room, and in some places it does not change; some map or furniture mods don't register a look with items, so their containers have no button.
 [*] [b]Flagged first[/b]: permanently locked windows and things that can only be smashed for no materials are listed before the materials, with a warning.
@@ -162,7 +164,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Recipes that change with skill[/b]: wooden walls and others that change with your skill level show only your tier, as in vanilla.
 [*] [b]Admin switches[/b]: kinds the admin turned off hide their recipes too; source and tileset switches don't apply to recipes.
 [*] [b]Recipes other mods hide[/b]: recipes another mod hides from the build menu (Neat Building's wall variants, for example) aren't listed; searching the full tile name tells you which recipe it is and which mod hides it. If that mod has its own build menu, build it from there.
-[*] [b]Recipe floors[/b]: still listed as tiles and built by this mod's rules, with no separate recipe item.
+[*] [b]Recipe floors[/b]: if a tile is available, only the tile is listed. Turning off its source or tileset can reveal a recipe that uses vanilla costs, unaffected by the material multiplier. Disabling the individual tile or its kind still blocks it.
 [*] [b]Removing what a recipe built[/b]: dismantle it the vanilla way; Build Anything > Dismantle doesn't remove it.
 [*] [b]Eyedropper and search[/b]: clicking with the eyedropper, Pick tile from the right-click menu, or searching a full tile name selects the recipe when the tile belongs to one.
 [/list]
@@ -231,7 +233,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]What swaps with what[/b]: things of the same kind; walls, door frames and window frames also swap with each other, so you can put a window in a wall without taking the wall down. They must be on the same edge of the square.
 [*] [b]Materials[/b]: you only pay what the new one needs beyond the old one; the old one's leftovers come back like dismantling (1 to all of each material) at your feet. Same materials cost nothing extra. The box shows what you pay and what comes back.
 [*] [b]XP[/b]: only for the materials you pay.
-[*] [b]Durability[/b]: the new one keeps the old one's remaining durability, so swapping doesn't repair it.
+[*] [b]Durability[/b]: the new material and the skill of the player doing the swap set the maximum. A half-damaged wall stays half-damaged. Swapping doesn't repair it.
 [*] [b]Swapping floors[/b]: floor overlays you added with Build Anything, such as road markings, stay on the new floor.
 [*] [b]Things that fit together[/b]: when both fit on the square, such as hangings facing different ways, they stay together and nothing is replaced.
 [*] [b]Before replacing[/b]: empty containers, and take doors, windows or boards off frames.
@@ -307,7 +309,8 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 === 🧰 Rules for each kind: walls, posts and fences
 [h3]Walls, posts and fences[/h3]
 [list]
-[*] [b]Zombies can break them[/b]: walls, posts and window frames have 450 durability, fences 300. Server owners can turn on Zombies can't break builds in the sandbox.
+[*] [b]Durability[/b]: new walls, posts, window frames and fences use the material and your skill at the time you build them. Select an item to see the value. Glass walls, posts and window frames stay at 450, and glass railings at 300. Existing builds keep their original maximum.
+[*] [b]Repair[/b]: right-click and choose Build Anything to repair a damaged wall, post, window frame or fence built with this mod. With a mouse, you can also choose Repair an area..., drag a rectangle and confirm. Bring all the building tools. Each repair restores the original maximum and costs a fraction of the materials and consumable uses based on the damage when work finishes, rounded up separately for each item. Repair is hidden when Zombies can't break builds is on.
 [*] [b]Stair openings[/b]: walls, fences, door frames and fence gates can't block the way onto or off stairs.
 [*] [b]Walls from the second floor up[/b]: a floor underneath is enough; without one, a wall can still go up when the square right below has a wall on the same edge (stacked on the wall below), or when the squares on both sides of that edge have roof pieces on the same level (gable walls, for example). Otherwise it still needs a floor first.
 [*] [b]Walls one level up[/b]: walls, fences, posts, door frames, window frames, doors and windows can also switch between one level up and this level with PgUp/PgDn; they start on this level. You can build second-floor walls while standing downstairs: your character walks to that edge on the level below. What holds them up: walls follow the line above; fences, posts, door frames and window frames need a floor on this square or on the square across that edge; whether a door or window needs a frame is unchanged (see the door and window entries below). Walls from building recipes work as in vanilla and can't change level.
@@ -338,7 +341,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Floors one level up[/b]: while placing a floor, PgUp/PgDn switches between one level up and this level; it starts on this level.
 [*] [b]What holds up a floor one level up[/b]: a wall right below it, or a floor beside it on the same level; when dragging a row, each tile holds up the next. Not allowed right above stairs. In basements it works as in vanilla and needs a floor beside it.
 [*] [b]Floors with someone on them[/b]: an upper-level floor, or a ground-floor floor over a basement (plus the tile east or south of it), can't be replaced while a person, zombie or animal stands on it: the tile turns red. A floor over a basement can't be dismantled then either. The tile would be briefly floorless, and they'd fall and get hurt. On your own tile it still works, even when dragging: you step aside first; with no free tile around, that tile is skipped and uses no materials. With build cheat you don't step aside, so move off yourself. Other ground floors and floors inside a basement aren't affected.
-[*] [b]Floors from build recipes[/b]: floors and floor overlays used by build recipes from vanilla or other mods (Neat Building, for example) can be built too. They are built as tiles by this mod's rules, with no separate recipe item.
+[*] [b]Floors from build recipes[/b]: vanilla and modded floors and floor overlays (including Neat Building) use this mod's rules when listed as tiles. Items marked Recipe use vanilla costs.
 [*] [b]Tile-pack rugs[/b]: some tile packs (UMCTP and Constown, for example) also mark their rugs as floors. These rugs are laid on top of the floor as in vanilla and don't replace it.
 [*] [b]Where those rugs are listed[/b]: movable ones under Furniture, the others under Floor overlay.
 [*] [b]Swapping the floor under them[/b]: those rugs stay.
@@ -532,7 +535,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Stacking crates[/b]: military crates, cardboard boxes, wooden crates and the other crates vanilla lets you stack go on top of other crates as in vanilla, the same crate included, up to the vanilla height limit; very low crates (such as the Daisy County military box) stop at 8 per tile, because the game only tracks 8 heights per tile. Pick them up from the top as in vanilla. The details show the stacking limit in layers (3 for the military crate); if the piece below can't hold anything on top, the cursor says so.
 [*] [b]Sinks, toilets and bathtubs[/b]: as when moved in vanilla, they have no running water. Plumb them inside a closed room with a pipe wrench, and they draw water from a rain collector barrel or other water container one floor up, right above or one square around. A rain collector indoors gets no rain, so right-click it and use Transfer Liquid to pour water in yourself. You can also build a hand pump on the floor above (turn it on first, see Wells and hand pumps below); once plumbed, the fixtures below get clean water that never runs out. Another plumbed fixture on the floor above doesn't count as a water source, so you can't chain them down floor by floor.
 [*] [b]Containers[/b]: hold items right away.
-[*] [b]Wells and hand pumps[/b]: off by default; they appear in the Furniture tab once an admin turns them on in the sandbox page "what can be built" or in the Manage panel. The water never runs out, is clean, and keeps working after the water shuts off. A well costs 40 Stone + 8 Large Smooth Flat Stone + 1 Rope + 1 Bucket and needs a shovel or spade plus a Mason's Trowel; a hand pump costs 6 Iron Pipe + 4 Steel Sheet - Small + 6 Screws and needs a Welding Torch + Welder Mask. They block the square, zombies can break them, and they are as tough as a wall. Take them down with Build Anything > Dismantle.
+[*] [b]Wells and hand pumps[/b]: off by default; they appear in the Furniture tab once an admin turns them on in the sandbox page "what can be built" or in the Manage panel. The water never runs out, is clean, and keeps working after the water shuts off. A well costs 40 Stone + 8 Large Smooth Flat Stone + 1 Rope + 1 Bucket and needs a shovel or spade plus a Mason's Trowel; a hand pump costs 6 Iron Pipe + 4 Steel Sheet - Small + 6 Screws and needs a Welding Torch + Welder Mask. They block the square, have 450 durability and can be broken by zombies. Take them down with Build Anything > Dismantle.
 [*] [b]Fireplaces[/b]: work like the ones on the map once built, so you can add fuel and light them; stoves, ovens and similar appliances from tile packs are built the way the map builds them too.
 [*] [b]Fireplaces built in 0.6.1 or earlier[/b]: can't be lit; dismantle them with Build Anything > Dismantle and build them again.
 [*] [b]Rain collector barrels and metal drums[/b]: not listed as tiles, because built by this mod's rules they can't collect rain. For rain collectors, pick the item marked Recipe: it uses the vanilla recipe and collects rain. Ones built before this update can be picked up as in vanilla if they're movable; the immovable one can only be smashed with a sledgehammer, for no materials.
@@ -593,7 +596,8 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]Street lights that can't be moved[/b]: 2 extra Iron Pipe (tilesets lighting_outdoor_01 and lighting_outdoor_tk_01).
 [*] [b]Floor tiles and carpets you can pick up[/b]: the wooden subfloor under them costs 1 plank and 1 nail, plus an amount by material: 1 sheet for carpets and other fabric floors; 4 Clay Tile and a Mason's Trowel for ceramic and brick tiles; 1 more plank and 1 more nail for wooden floor tiles and the rest. The by-material part is not refunded, and the details list it as "Not returned on removal".
 [*] [b]Material multiplier[/b]: every amount is multiplied by the admin's multiplier and rounded up.
-[*] [b]Exceptions below 1[/b]: tiles with dismantle materials, curtains, light bulbs and the wooden subfloor of floor tiles and carpets you can pick up still cost at least 1×.
+[*] [b]Exceptions below 1[/b]: tiles with dismantle materials (most furniture, containers and fences), the extra Scrap Electronics for electrical things, curtains, light bulbs, grass, wildflowers, wall vines, trees and the wooden subfloor of floor tiles and carpets you can pick up still cost at least 1×; for ground floors and door hardware see below. Even at 0, these costs stay at 1×. Check the item details for quantities.
+[*] [b]Items marked Recipe[/b]: cost what the vanilla recipe costs; the material multiplier doesn't apply.
 [*] [b]Build cheat[/b]: no materials and no tools. In multiplayer an admin turns on Build Cheat mode in Edit your Admin Powers. In singleplayer with debug mode on, tile items are already free (on by default, as in vanilla); items marked Recipe need Build Cheat mode ticked in the debug menu's Cheats window and then Save: the box already shows ticked when the window opens, but nothing changes until you press Save.
 [*] [b]Consumables[/b]: when the server turns on Vanilla recipe materials, clay cement, torch fuel and welding rods are also used, see Hardcore options.
 [*] [b]Exact amounts[/b]: Materials (have / need) in the details is what counts.
@@ -1088,7 +1092,7 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [*] [b]Tabs[/b]: LB/RB.
 [*] [b]Pick[/b]: move with the D-pad, A selects (the cell gets a yellow frame and a tick), A again starts building.
 [*] [b]Favorite[/b]: Y adds it to favorites.
-[*] [b]Scroll the details[/b]: right stick.
+[*] [b]Scroll the details[/b]: right stick. In a narrow window, press A to select a tile, then D-pad down to highlight Details and A to open it. Scroll with up/down. B returns to the tile; press B again to close.
 [*] [b]Close[/b]: B.
 [/list]
 [h3]Placing[/h3]
@@ -1126,6 +1130,7 @@ Players who can change sandbox options can decide in game what every player can 
 [h3]Five pages[/h3]
 [list]
 [*] [b]Kinds[/b]: set each of the 27 kinds, such as floors, walls, posts, ramps and furniture, to Everyone, Admins only or Off. Wells and Hand Pumps, Water, Basements and Trees are off by default; the others are Everyone.
+[*] [b]Why do the counts differ?[/b] The admin panel includes disabled tiles so you can re-enable them. The build window counts available tiles from the selected source plus recipes visible to this player. Open the category list or hover over a shortened kind name to see the breakdown.
 [*] [b]Sources[/b]: set all tiles from a mod to Everyone, Admins only or Off.
 [*] [b]Tilesets[/b]: set each tileset to Everyone, Admins only or Off, and filter the list with the box at the top; tilesets you don't change follow Other tilesets (Everyone / Admins only) at the top.
 [*] [b]Per item[/b]: settings for a single tile, see Per item below.
@@ -1182,7 +1187,7 @@ On the Minidoracat Build Anything page of the sandbox settings, or in game with 
 [tr][td]Maximum build distance (tiles)[/td][td]3[/td][td]2–8[/td][td]From the player to the nearest square of the item, at most one floor above or below[/td][/tr]
 [tr][td]Most items at once[/td][td]32[/td][td]1–64[/td][td]The most items one build or dismantle request can take. Dragging more than this builds them in batches one after another, and Undo last build also removes in batches; dismantling an area still takes at most this many items at once. Also the widest garage door (2 when set lower)[/td][/tr]
 [tr][td]Most pieces per tile[/td][td]3[/td][td]1–5[/td][td]With Same tile or On surface on, how many blocking objects and containers one tile can hold. 1 turns both off. Only affects new builds; pieces already built stay[/td][/tr]
-[tr][td]Material cost multiplier[/td][td]1.0[/td][td]0–10[/td][td]Multiplies every material amount, rounded up. 0 = no ordinary materials, but tools are still needed. Tiles with dismantle materials, curtains and light bulbs never go below 1; dirt, grass, gravel and sand floors still use 1 use of a bag and clay floors still take a full bag, neither given back when dismantled; doors other than garage doors always cost at least 2 Door Hinge + 1 Doorknob a piece, plus 2 Plank without dismantle materials[/td][/tr]
+[tr][td]Material cost multiplier[/td][td]1.0[/td][td]0–10[/td][td]Multiplies every material amount, rounded up. 0 = no ordinary materials, but tools are still needed. Tiles with dismantle materials (most furniture, containers and fences), the extra Scrap Electronics for electrical things, curtains, light bulbs, grass, wildflowers, wall vines, trees and the wooden subfloor of floor tiles and carpets you can pick up never go below 1; dirt, grass, gravel and sand floors still use 1 use of a bag and clay floors still take a full bag, neither given back when dismantled; doors other than garage doors always cost at least 2 Door Hinge + 1 Doorknob a piece, plus 2 Plank without dismantle materials. Items marked Recipe cost what vanilla asks and ignore the multiplier[/td][/tr]
 [tr][td]Require vanilla skill levels[/td][td]Off[/td][td]On/off[/td][td]Each item needs the skill level of the matching vanilla recipe, for example a wooden wall needs Carpentry 2, a wooden window Carpentry 5, wooden stairs Carpentry 6, a brick wall Masonry 2 and a metal wall Welding 3. Furniture and containers have no vanilla recipe, so they need Carpentry 1, 3 or 5 by carry weight; metal ones and ones that mainly scrap into metal need Welding 3, and ones that mainly scrap into brick or stone need Masonry 1, 3 or 5 by carry weight. Plants in the ground need the Agriculture level vanilla asks to move them; potted plants need none. Wall hangings, overlays, curtains and lights need no skill. The build cheat isn't affected, and dismantling still needs no skill. See Hardcore options[/td][/tr]
 [tr][td]Vanilla recipe materials[/td][td]Off[/td][td]On/off[/td][td]Items also use up the consumables of the matching vanilla recipe: masonry uses clay cement or concrete (4 uses per bucket), metal uses Welding Torch fuel (10 uses per torch) and Welding Rods (20 uses per pack). Consumables come from your inventory, the ground next to you and nearby containers, aren't refunded when dismantled and give no extra XP. The material cost multiplier applies to uses too. See Hardcore options[/td][/tr]
 [tr][td]Zombies can't break builds[/td][td]Off[/td][td]On/off[/td][td]Zombies don't attack walls, fences, posts, stairs, wells and hand pumps, furniture, containers, solid objects or blocking appliances and lights built with this mod, and don't path through them. Player weapons can't break them either; sledgehammers and dismantling still work. Zombies still climb over low fences like vanilla, and crawling zombies still bang on them but can't break them. Windows and boards nailed over them still break like vanilla. Things already built change only when their area loads again: restart the server in multiplayer, reload the save in singleplayer[/td][/tr]
@@ -1282,6 +1287,23 @@ These are not in the catalog either:
 [*] [b]Only a few tiles[/b]: ask that mod's author to call the API in the next chapter.
 [/list]
 === ⚙️ For mod authors
+[h3]Show custom build recipe durability[/h3]
+Register the exact, case-sensitive OnCreate name from the recipe script on the client. No hard dependency is needed. This example assumes a gate with a fixed maximum of 800:
+[code]
+local function gateHealth(recipe, player)
+    return 800, false
+end
+Events.OnGameStart.Add(function()
+    local r = MinidoracatBuilder and MinidoracatBuilder.Recipes
+    if r and type(r.addHealth) == "function" then
+        r.addHealth("MyMod.Gate.onCreate", gateHealth)
+    end
+end)
+[/code]
+The callback receives the CraftRecipe and the player viewing it. Return [b]hp, false[/b] with a positive integer for hp. Return [b]nil, true[/b] for an indestructible object or [b]nil[/b] if unknown. Read only: do not change objects or use materials. Errors and invalid results hide the line. Builder queries each viewer separately and refreshes open details on registration. Actual construction is unchanged.
+Registration returns true for a new name or the same name and function again. Invalid arguments, built-in names and names taken by another function return false without replacing anything.
+
+[h3]Exclude special tiles[/h3]
 If your mod gives tiles a function by name and you don't want players building them with Build Anything, take them out of the catalog:
 [code]
 Events.OnGameBoot.Add(function()

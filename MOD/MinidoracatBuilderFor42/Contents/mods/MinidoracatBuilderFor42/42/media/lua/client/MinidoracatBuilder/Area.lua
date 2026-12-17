@@ -487,10 +487,12 @@ function Area.preview(player, x1, y1, x2, y2, z)
 end
 
 -- 拖曳中範圍還沒停住時游標只畫外框（Cursor.areaValid 的 outline）：標籤只寫大小與按鍵，件數停住才算
-function Area.outline(x1, y1, x2, y2)
+function Area.outline(x1, y1, x2, y2, ...)
+    local title = ...
     local sep = getText("IGUI_MBLD_HintSep")
+    local w, h = tostring(math.abs(x2 - x1) + 1), tostring(math.abs(y2 - y1) + 1)
     return { cells = {}, lines = {
-        getText("IGUI_MBLD_Area_Label", tostring(math.abs(x2 - x1) + 1), tostring(math.abs(y2 - y1) + 1)),
+        title and (title .. getText("IGUI_MBLD_Sep") .. getText("IGUI_MBLD_Size", w, h)) or getText("IGUI_MBLD_Area_Label", w, h),
         getText("IGUI_MBLD_Area_HintRelease") .. sep .. getText("IGUI_MBLD_HintCancel"),
     } }
 end

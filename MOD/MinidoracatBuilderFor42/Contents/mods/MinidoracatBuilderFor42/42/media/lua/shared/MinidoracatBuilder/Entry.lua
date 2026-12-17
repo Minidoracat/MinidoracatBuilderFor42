@@ -409,10 +409,10 @@ function Entry.why(name, ...)
         local tileset = name:match("^(.*)_%d+$")
         if not Entry.kindSet(kind, s) then
             code, arg = "DISABLED_KIND", kind
-        elseif disabledTilesets(s.DisabledTilesets)[tileset] then
-            code, arg = "DISABLED_TILESET", tileset
         elseif (MinidoracatBuilder.Policy.item(name, s) or {}).who == "off" then
             code = "DISABLED_ITEM"
+        elseif disabledTilesets(s.DisabledTilesets)[tileset] then
+            code, arg = "DISABLED_TILESET", tileset
         else
             code, arg = "DISABLED_SOURCE", Sources.map()[Sources.fileOf(spr:getID())]
         end

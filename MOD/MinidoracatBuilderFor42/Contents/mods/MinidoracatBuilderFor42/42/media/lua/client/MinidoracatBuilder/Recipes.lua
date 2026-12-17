@@ -4,7 +4,7 @@
 -- 清單和原版建造視窗同一份（BuildLogic:getAllBuildableRecipes，ISBuildPanel.lua:39-44），篩法也同原版：沒學過的
 -- （BaseCraftingLogic.java:162-176）、OnAddToMenu 回 false 的（ISTiledIconPanel.lua:193-197）不列；另外不列管理員關掉的種類。
 -- 項目 ID＝"recipe:"＋配方全名（例 recipe:Base.RainCollector_Tarp）；圖塊項目照舊是 sprite 名稱。
--- 主圖本工具目錄已經列了的（配方的地板）不另列配方版（使用者同日選 tile）。
+-- 主圖本工具目錄已經列了的（配方的地板）不另列配方版（使用者同日選 tile）；目錄列不列照當下的開關看（visible）。
 require "MinidoracatBuilder/Rules"
 require "MinidoracatBuilder/Entry"
 require "MinidoracatBuilder/Messages"
@@ -22,6 +22,7 @@ Recipes.PREFIX = "recipe:"
 Recipes.list = nil    -- { n, 項目… }：全部配方項目，第一次用到才掃，整場遊戲留著
 Recipes.byId = {}     -- 項目 ID → 項目
 Recipes.bySprite = {} -- 配方的每一張圖 → 項目（吸管、右鍵挑圖塊、搜完整圖塊名）
+local alternatives = {} -- 只替共用同一張圖的配方保留其他候選，依玩家可見性決定用哪一個
 Recipes.gen = 0       -- 掃過幾次（Window 照它重排）
 
 -- 每個 Java 容器清單都照原版建造視窗拿（背包、袋子、旁邊的容器與地上；ISBuildPanel.lua:214-221）。介面還沒建好時回 nil
@@ -76,7 +77,6 @@ local function rowOf(L, cr, info, bySprite)
         if not cover then return nil end
     end
     local spr = main and Entry.sprite(main)
-    if spr and Rules.classify(spr) then return nil end -- 本工具目錄已經列了這張圖：配方的地板照舊只列圖塊
     -- 來源照配方所在的 entity 認（同名）：配方自己的 getModID 是整批腳本解析完才填的，回的是最後載入那個腳本檔的 MOD
     -- （CraftRecipeComponentScript.java:54-56、ScriptManager.java:1534,1633-1635），裝了帶腳本的 MOD 後每個配方都算成它
     local owner = getScriptManager():getGameEntityScript(cr:getScriptObjectFullType())
@@ -87,10 +87,26 @@ local function rowOf(L, cr, info, bySprite)
     -- tileset、圖塊組照主圖（整套、分類用；圖塊組同 Index.addSetKey 的算法）
     local r = { id = Recipes.PREFIX .. cr:getScriptObjectFullType(), recipe = cr, info = info, cover = cover == true,
         sprite = main, tileset = ts, family = ts and (ts:match("^(.-)_%d+$") or ts) or nil, kind = kindOf(spr, cover),
-        category = cat, source = src, name = name, learn = cr:needToBeLearn(), onAdd = cr:getOnAddToMenu() }
+        category = cat, source = src, name = name, learn = cr:needToBeLearn(), onAdd = cr:getOnAddToMenu(),
+        tile = spr and Rules.classify(spr) and main or nil } -- 主圖本工具也分得出種類（沒帶 EntityScript）：目錄列它時只列圖塊
     -- 搜尋鍵（小寫）：顯示名｜原名｜原版分類｜來源
     r.key = string.lower(name .. "|" .. cr:getName() .. "|" .. Recipes.categoryLabel(cat) .. "|" .. sourceName(src))
-    for j = 0, names and names:size() - 1 or -1 do bySprite[names:get(j)] = r end
+    -- 主圖分得出種類的配方多半藏著（visible）：別蓋掉同一張圖另一個配方的對照（例 Neat Building 門框與原版門框共用的牆圖）
+    for j = 0, names and names:size() - 1 or -1 do
+        local n = names:get(j)
+        local prev = bySprite[n]
+        if not prev then
+            bySprite[n] = r
+        elseif prev ~= r then
+            local more = alternatives[n] or {}
+            alternatives[n] = more
+            if r.tile then
+                if more[#more] ~= r then more[#more + 1] = r end
+            else
+                more[#more + 1], bySprite[n] = prev, r
+            end
+        end
+    end
     return r
 end
 
@@ -107,6 +123,7 @@ function Recipes.scan(player)
         if cr then infoOf[cr] = info end
     end
     local list, byId, bySprite = { n = 0 }, {}, {}
+    alternatives = {}
     local all = L:getAllBuildableRecipes()
     for i = 0, all:size() - 1 do
         local cr = all:get(i)
@@ -148,23 +165,33 @@ function Recipes.get(id)
     return Recipes.byId[id]
 end
 
--- 這位玩家看得到：同原版建造視窗（沒學過的、OnAddToMenu 回 false 的不列；技能等級分階的牆、地板就靠它），再套種類開關
-local function visible(player, r, s)
+-- 主圖或代表圖（樓梯底片等）可蓋時只列圖塊。單張與種類停用仍要擋，來源／圖塊組停用則照原版列配方。
+local function visible(player, r, s, digest)
+    if not Entry.kindOn(r.kind, s) then return false end
+    if r.tile then
+        if r.tileDigest ~= digest then
+            local code, _, alt = Entry.why(r.tile)
+            local tile = (not code or alt) and Entry.sprite(alt or r.tile)
+            r.hideRecipe = code == "DISABLED_ITEM" or code == "DISABLED_KIND" or (tile and not tile:hasNoTextures())
+            r.tileDigest = digest
+        end
+        if r.hideRecipe then return false end
+    end
     local cr = r.recipe
     if r.learn and not CraftRecipeManager.hasPlayerLearnedRecipe(cr, player) then return false end
     if r.onAdd and not callLuaBool(r.onAdd, { player = player, recipe = cr }) then return false end
-    return Entry.kindOn(r.kind, s)
+    return true
 end
 
 local EMPTY = { list = { n = 0 }, set = {}, sig = "" }
 local shownBy = {} -- playerNum → { player, digest, gen, list, set, sig }
 
 local function compute(player)
-    local all, s = Recipes.all(), Entry.settings()
+    local all, s, digest = Recipes.all(), Entry.settings(), Entry.digest()
     local list, set, h, v = { n = 0 }, {}, 0, 0
     for i = 1, all.n do
         local r = all[i]
-        local ok, yes = pcall(visible, player, r, s)
+        local ok, yes = pcall(visible, player, r, s, digest)
         if ok and yes then
             list.n = list.n + 1
             list[list.n] = r
@@ -175,7 +202,7 @@ local function compute(player)
             if okV and valid then v = (v * 31 + i) % 2147483647 end
         end
     end
-    return { player = player, digest = Entry.digest(), gen = Recipes.gen, list = list, set = set, sig = list.n .. ":" .. h,
+    return { player = player, digest = digest, gen = Recipes.gen, list = list, set = set, sig = list.n .. ":" .. h,
         valid = v }
 end
 
@@ -196,7 +223,20 @@ end
 function Recipes.forSprite(pn, name)
     Recipes.all()
     local r = Recipes.bySprite[name]
-    return r and Recipes.shown(pn).set[r.id] or nil
+    if not r then return nil end
+    local shown = Recipes.shown(pn).set
+    if shown[r.id] then return shown[r.id] end
+    local more = alternatives[name]
+    if more then
+        local tile
+        for i = #more, 1, -1 do
+            local pick = shown[more[i].id]
+            if pick and not pick.tile then return pick end
+            tile = tile or pick
+        end
+        return tile
+    end
+    return nil
 end
 
 -- ===== 能不能蓋與詳情（視窗用）=====
@@ -337,15 +377,73 @@ local KEEPS_THUMPABLE = {
     ["BuildRecipeCode.floor.OnCreate"] = true, -- :372-437
     ["BuildRecipeCode.stairs.OnCreate"] = true, -- :225-342
 }
+-- 只算耐久、不推算成品圖的 OnCreate：Neat Building 的 NewWall 先跑原版 fenceOrWall.OnCreate，之後只換掉轉角格設定 id 是
+-- WallNW／WallSE 的柱子，不改剛蓋那件的耐久（nb_buildrecipecode.lua NewWall.OnCreate；全檔只有 BigGate 呼叫 setHealth）
+local HEALTH_ONLY = { ["NB_BuildRecipeCode.NewWall.OnCreate"] = true }
 
--- 蓋好後的耐久：同原版建好時寫的 maxHealth（ISBuildIsoEntity.lua:666-677）。nil＝不顯示：腳本寫 isThumpable=false
--- （:904 → ISBuildUtil.lua:379 setIsThumpable）、isProp 的照家具放不走這段（:606-611），或 OnCreate（:749-752，
--- SpriteConfigScript.getOnCreate 是腳本寫的函式全名）不在上表
+-- 自訂配方的耐久由作者回報：OnCreate 全名 → fn(CraftRecipe, 查看的角色)，
+-- 回 正整數 hp, false／nil, true（打不壞）／nil（未知）。只供詳情顯示，不改物件、扣料或伺服器判定；不快取，每次照當下角色問
+local providers = {}
+local warned = {} -- 診斷鍵（OnCreate 名稱；登記的另加 "add "）→ 已寫幾次（同一個壞掉的提供者不洗 log）
+Recipes.healthRevision = 0 -- 每多一筆新登記加一（Window 照它刷新開著的詳情）
+
+local function warn(name, msg)
+    local k = tostring(name)
+    local n = warned[k] or 0
+    if n >= 3 then return end
+    warned[k] = n + 1
+    print(LOG .. "recipe health " .. k .. ": " .. msg)
+end
+
+-- 登記一個 OnCreate 的耐久提供者 → boolean。名稱精確比對；同名同函式重登回 true、不加版次；內建、別的函式已登記、
+-- 參數不對回 false，不覆寫
+function Recipes.addHealth(onCreateName, fn)
+    if type(onCreateName) ~= "string" or onCreateName == "" or type(fn) ~= "function" then
+        warn("add " .. tostring(onCreateName), "rejected: needs (string, function)")
+        return false
+    end
+    if KEEPS_THUMPABLE[onCreateName] or HEALTH_ONLY[onCreateName] then
+        warn("add " .. onCreateName, "rejected: built-in")
+        return false
+    end
+    local had = providers[onCreateName]
+    if had then
+        if had == fn then return true end
+        warn("add " .. onCreateName, "rejected: another function already registered")
+        return false
+    end
+    providers[onCreateName] = fn
+    Recipes.healthRevision = Recipes.healthRevision + 1
+    return true
+end
+
+-- 問提供者；出錯或回傳不合約定都當未知（nil），寫有限次診斷
+local function provided(name, fn, playerNum, r)
+    local ok, hp, proof = pcall(fn, r.recipe, getSpecificPlayer(playerNum))
+    if not ok then
+        warn(name, "provider failed: " .. tostring(hp))
+    elseif hp == nil and proof == true then
+        return nil, true
+    elseif type(hp) == "number" and proof == false and hp >= 1 and hp < math.huge and hp == math.floor(hp) then
+        return hp, false
+    elseif hp ~= nil or proof ~= nil then
+        warn(name, "invalid return: " .. tostring(hp) .. ", " .. tostring(proof))
+    end
+    return nil
+end
+
+-- 蓋好後的耐久 → hp, proof：hp＝同原版建好時寫的 maxHealth（ISBuildIsoEntity.lua:666-677），proof＝true 是打不壞
+-- （只有提供者會回）。都 nil＝不顯示：OnCreate 有登記提供者時照它回（成品可能不是普通 thumpable，不看下面的腳本欄位）；
+-- 其他的腳本寫 isThumpable=false（:904 → ISBuildUtil.lua:379 setIsThumpable）、isProp 的照家具放不走這段（:606-611），
+-- 或 OnCreate（:749-752，SpriteConfigScript.getOnCreate 是腳本寫的函式全名）不在上表與 HEALTH_ONLY
 function Recipes.health(playerNum, r)
     local sc = r.info and r.info:getScript()
-    if not sc or sc:isProp() or not sc:getIsThumpable() then return nil end
+    if not sc then return nil end
     local onCreate = sc:getOnCreate()
-    if onCreate and not KEEPS_THUMPABLE[onCreate] then return nil end
+    local fn = onCreate and providers[onCreate]
+    if fn then return provided(onCreate, fn, playerNum, r) end
+    if sc:isProp() or not sc:getIsThumpable() then return nil end
+    if onCreate and not (KEEPS_THUMPABLE[onCreate] or HEALTH_ONLY[onCreate]) then return nil end
     local m = getSandboxOptions():getOptionByName("ConstructionBonusPoints"):getValue()
     return math.max(sc:getHealth(), 0) + sc:getBonusHealth() * (({ 0.5, 0.7, 1, 1.3, 1.5 })[m] or 1)
         + r.recipe:getHighestRelevantSkillLevel(getSpecificPlayer(playerNum)) * sc:getSkillBaseHealth()
@@ -421,7 +519,7 @@ end
 -- 游標不在、動作也不在跑、也沒有拖的一排要接著蓋就不追（isPlayerDoingAction 是保險：走不到、佇列清掉時原版也會經
 -- onActionComplete 清掉進行中，ISBuildingObject.lua:285-290、ISBuildAction.lua:192-197）
 local advance, endRow -- 拖一排的下一格、一排結束（下面「拖一排」那段）
--- playerNum → 拖的一排還沒蓋完的：{ cursor, r, cells, i, placed, parts, action, doneAt, ok, checked,
+-- playerNum → 拖的一排還沒蓋完的：{ cursor, r, cells, i, placed, parts, action, doneAt, ok, checked, interrupted,
 -- check／silent／onDone（照圖蓋送的，Recipes.runCells） }
 local rows = {}
 local function follow()
@@ -814,11 +912,19 @@ local function actionDone(self)
     end
 end
 
+-- 多人收尾時建造可能還沒出列；等物件同步時，玩家排在它後面的動作可能已經取消。
+local function noteInterruption(row)
+    if row.interrupted or row.i >= #row.cells then return end
+    local q = ISTimedActionQueue.getTimedActionQueue(row.cursor.character).queue
+    if q[1] and q[#q] ~= row.action then row.interrupted = true end
+end
+
 -- 一格動作的收尾（原版先收尾再通知，ISBuildingObject.lua:291-303）：還是這一排的這一格才記下結果
 local function cellDone(self, row, i)
     actionDone(self)
     if rows[self.player] == row and row.i == i and not row.doneAt then
         row.doneAt, row.ok = getTimestampMs(), performed(row.action)
+        if row.ok then noteInterruption(row) end
     end
 end
 
@@ -997,8 +1103,9 @@ advance = function(pn, row, t)
         if not (row.action and ISTimedActionQueue.hasAction(row.action)) then return stop(pn, row) end
         return
     end
+    if not row.ok then return stop(pn, row) end -- 被打斷、走不到、被拒
+    noteInterruption(row)
     if not row.checked then
-        if not row.ok then return stop(pn, row) end -- 被打斷、走不到、被拒
         if not builtAt(row.cells[row.i]) then -- 動作做完卻沒蓋出來（create 失敗）；多人時物件可能還在路上
             if t < row.doneAt then row.doneAt = t end -- 時鐘往回調（家族 pitfalls）
             if isClient() and t - row.doneAt < CONFIRM_MS then return end
@@ -1008,8 +1115,7 @@ advance = function(pn, row, t)
     end
     if row.i >= #row.cells then return endRow(pn, row) end
     if ISTimedActionQueue.hasAction(row.action) then return end -- 那格的動作還沒退出佇列（MP 常晚一點）
-    -- 那格做完後佇列裡有別的動作：玩家自己插了事情做，照被打斷停下（不等它跑完或被取消後再接著蓋）
-    if #ISTimedActionQueue.getTimedActionQueue(player).queue > 0 then return stop(pn, row) end
+    if row.interrupted then return stop(pn, row) end
     local L = o.buildPanelLogic
     if ISTimedActionQueue.isPlayerDoingAction(player) then return end
     sync(nil, L, player)
@@ -1192,10 +1298,10 @@ end
 -- 工具、技能不夠或太暗）。結束時（蓋完、停下、被取代、Recipes.stopCells）叫一次 onDone({ count, placed, stopped＝placed < count,
 -- why＝"short"｜"missing"｜nil })：missing 時被擋住的是第 placed＋1 格；停下的規則同拖一排（advance）
 function Recipes.runCells(player, id, cells, onDone)
-    local r = Recipes.get(id)
+    local pn = player:getPlayerNum()
+    local r = Recipes.shown(pn).set[id]
     if not r then return nil, "UNKNOWN" end
     if not r.info then return nil, "COVER" end
-    local pn = player:getPlayerNum()
     if not cells[1] then
         endRow(pn, { cells = cells, placed = 0, onDone = onDone })
         return true
@@ -1232,7 +1338,7 @@ end
 -- 牆面油漆、壁紙、灰泥開原版的油漆和壁紙游標。回游標，或 nil（沒開）
 function Recipes.build(pn, id)
     local player = getSpecificPlayer(pn)
-    local r = player and Recipes.get(id)
+    local r = player and Recipes.shown(pn).set[id]
     if not r then return nil end
     local L = newLogic(player)
     local containers = containersOf(player) or ArrayList.new()

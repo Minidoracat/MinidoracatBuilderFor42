@@ -66,8 +66,7 @@ end
 local function recipeTile(res, name, x, y, z)
     local R = B.Recipes
     if not R then return false end
-    if R.all then R.all() end
-    local r = R.bySprite and R.bySprite[name]
+    local r = R.forSprite(res.playerNum or 0, name)
     if not r then return false end
     if R.faceOf then
         -- 只認每一面第一格有圖的（記在錨點那格）；多格的其他格、牆面油漆這類回 nil，不另外記
@@ -90,7 +89,7 @@ function Capture.tile(res, name, x, y, z, z0)
     if B.Rules.DIG[name] then return skip(res, "LUA", z) end
     if Entry.digStair(name) and B.Basement and B.Basement.has(x, y, z) then return skip(res, "LUA", z) end
     local entry = Entry.resolve(name)
-    if entry then
+    if entry and not entry.spr:hasNoTextures() then
         local k = entry.kind
         if k == "tree" then return skip(res, "TREE", z) end
         if z == z0 and (k == "floor" or k == "water" or k == "floorOverlay") and name:find("^blends_natural_") then
@@ -99,13 +98,14 @@ function Capture.tile(res, name, x, y, z, z0)
         return addTile(res, entry, name, x, y, z)
     end
     if recipeTile(res, name, x, y, z) then return end
+    if entry then return skip(res, "NO_TEXTURE", z) end
     local code, arg, alt = Entry.why(name)
     -- 樹種類關著（預設）時 why 回 DISABLED_KIND；打開了也不收進藍圖，照種類開著時一樣歸「樹、植物與農作物」
     if code == "DISABLED_KIND" and arg == "tree" then code = "TREE" end
     -- 多格的其他格、樓梯的中片頂片：原點那一張自己會被讀到
     if code == "PART" or code == "STAIRS_SET" then return end
     local altEntry = alt and Entry.resolve(alt)
-    if altEntry then return addTile(res, altEntry, alt, x, y, z) end -- 開著的門、窗的狀態圖、拉上的窗簾、疊放圖
+    if altEntry and not altEntry.spr:hasNoTextures() then return addTile(res, altEntry, alt, x, y, z) end -- 開著的門、窗的狀態圖、拉上的窗簾、疊放圖
     skip(res, code or "UNKNOWN", z)
 end
 
@@ -526,6 +526,7 @@ function Capture.release(playerNum, x1, y1, x2, y2, z)
         return nil, why
     end
     if not running then Events.OnTick.Add(onTick) end
+    job.res.playerNum = playerNum
     running = { job = job, playerNum = playerNum, cw = job.x2 - job.x1 + 1, ch = job.y2 - job.y1 + 1 }
     return job
 end

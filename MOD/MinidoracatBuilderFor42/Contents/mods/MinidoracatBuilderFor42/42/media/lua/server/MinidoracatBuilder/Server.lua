@@ -8,6 +8,7 @@ require "MinidoracatBuilder/Cost"
 require "MinidoracatBuilder/Place"
 require "MinidoracatBuilder/Materials"
 require "MinidoracatBuilder/Check"
+require "MinidoracatBuilder/Repair"
 require "MinidoracatBuilder/Dismantle"
 require "MinidoracatBuilder/Ledger"
 require "MinidoracatBuilder/Floors"
@@ -372,7 +373,8 @@ end
 local function restoreOld(rep, sq, spr, had)
     if sq:getObjects():contains(rep.obj) then return true end
     local back = {}
-    local ok, err = pcall(Place.build, rep.kind, { { sq = sq, spr = spr, cost = { items = had, fee = {} } } }, back)
+    local c = { sq = sq, spr = spr, cost = { items = had, fee = {} }, restore = rep }
+    local ok, err = pcall(Place.build, rep.kind, { c }, back)
     if ok then return true end
     print(LOG .. "replace restore failed e=" .. spr:getName() .. ": " .. tostring(err))
     Place.undo(back)
@@ -510,7 +512,8 @@ function Server.complete(player, n, i)
     if it.e == Entry.DIG_FILL then return fillDone(player, n, i, it, a, cells, plan) end
     local oldSq, oldSpr = rep and cells[1].sq, rep and rep.obj:getSprite()
     if rep and instanceof(rep.obj, "IsoThumpable") and rep.obj:getMaxHealth() > 0 then
-        cells[1].wear = math.min(1, rep.obj:getHealth() / rep.obj:getMaxHealth()) -- Place.thumpable 照比例給新的耐久
+        rep.hp, rep.maxHp = rep.obj:getHealth(), rep.obj:getMaxHealth()
+        cells[1].wear = math.min(1, rep.hp / rep.maxHp)
     end
     -- 換一樓地板：每格舊地板上本工具掛的地面覆蓋先記下來（換好或蓋回舊的之後掛回去，rehang）。舊地板不是本工具的（不算替換）
     -- 時只記地毯：地毯照原版鋪在地板上面，換地板不跟著消失；標線、污漬這類照舊跟著舊地板消失（多格的每格各記）。
@@ -537,7 +540,7 @@ function Server.complete(player, n, i)
         end
     end
     local placed = {}
-    local ok, err = pcall(Place.build, entry.kind, cells, placed)
+    local ok, err = pcall(Place.build, entry.kind, cells, placed, player)
     if ok and rep then ok, err = pcall(removeOld, rep) end
     -- 地下室 MOD 外邊的土牆（Place.check 放行了才蓋得到這裡）：拆不掉就和蓋到一半出錯一樣撤回、不扣料
     if ok then ok, err = pcall(Place.clearDirt, entry.kind, cells) end
@@ -643,9 +646,10 @@ end
 Server.unbuilds = {}
 
 -- 這個人整個不能拆（OFF、NOT_ALLOWED、STATE、NO_INTENT）或請求本身被拒（i＝0）
-local function dismantleRefused(player, n, i, code, ...)
+local function dismantleRefused(player, n, i, repair, code, ...)
     local extra = ...
-    print(LOG .. "UNBUILD REFUSE user=" .. who(player) .. " n=" .. tostring(n) .. " i=" .. tostring(i) .. " code=" .. code)
+    print(LOG .. (repair and "REPAIR" or "UNBUILD") .. " REFUSE user=" .. who(player) .. " n=" .. tostring(n)
+        .. " i=" .. tostring(i) .. " code=" .. code)
     local args = { n = n, i = i, code = code }
     for k, v in pairs(extra or {}) do args[k] = v end
     Server.send(player, "dismantleRefused", args)
@@ -656,7 +660,8 @@ end
 -- r = { [i] = "s" | "h" }（選填平行陣列：原版拆解／大鎚，省略為本工具拆）}，最多 MaxCellsPerDrag 件（和建造同一個上限）。
 -- 收下回 true；被拒回 false（原因已推給玩家）；洗包回 nil。
 -- 能不能拆在動作完成時才查（玩家要先走過去，建造作弊不走），這裡只驗格式與大概的距離（和建造請求同一個範圍，Check.inReach）。
-function Server.dismantleIntent(player, args)
+function Server.dismantleIntent(player, args, ...)
+    local repair = ... -- 只由指令名稱決定。舊版伺服器會忽略 repair，不會當作拆除。
     if type(args) ~= "table" then return end
     local n = int(args.n, 1, 2147483647)
     if not n then return end
@@ -664,10 +669,10 @@ function Server.dismantleIntent(player, args)
     if not rateOk(k) then return end
     sweep(now(), Server.unbuilds)
     local why = notAllowed(player)
-    if why then return dismantleRefused(player, n, 0, why) end
+    if why then return dismantleRefused(player, n, 0, repair, why) end
     local t, r = args.t, args.r
-    if type(t) ~= "table" or (r ~= nil and type(r) ~= "table") then
-        return dismantleRefused(player, n, 0, "BAD_REQUEST")
+    if type(t) ~= "table" or (r ~= nil and (repair or type(r) ~= "table")) then
+        return dismantleRefused(player, n, 0, repair, "BAD_REQUEST")
     end
     local maxItems = setting("MaxCellsPerDrag", 32)
     local list = {}
@@ -675,19 +680,19 @@ function Server.dismantleIntent(player, args)
         if t[i] == nil then break end
         local x, y, z, e = int(t[i], 0, 1000000), int(t[i + 1], 0, 1000000), int(t[i + 2], -32, 31), t[i + 3]
         if not (x and y and z) or type(e) ~= "string" or #e > 128 or e:find("%c") or #list >= maxItems then
-            return dismantleRefused(player, n, 0, "BAD_REQUEST")
+            return dismantleRefused(player, n, 0, repair, "BAD_REQUEST")
         end
         if not Check.inReach(player, x, y, z) then
-            return dismantleRefused(player, n, 0, "TOO_FAR", { x = x, y = y, z = z })
+            return dismantleRefused(player, n, 0, repair, "TOO_FAR", { x = x, y = y, z = z })
         end
         list[#list + 1] = { x, y, z, e, nil }
     end
-    if #list == 0 then return dismantleRefused(player, n, 0, "BAD_REQUEST") end
+    if #list == 0 then return dismantleRefused(player, n, 0, repair, "BAD_REQUEST") end
     if r ~= nil then
         for rk, rv in pairs(r) do
             local ri = type(rk) == "number" and int(rk, 1, #list) or nil
             if not ri or (rv ~= "s" and rv ~= "h") then
-                return dismantleRefused(player, n, 0, "BAD_REQUEST")
+                return dismantleRefused(player, n, 0, repair, "BAD_REQUEST")
             end
             list[ri][5] = rv
         end
@@ -697,8 +702,18 @@ function Server.dismantleIntent(player, args)
     -- 只有格子沒載入的留空，輪到時照座標與圖名找
     local bound = {}
     for _, a in ipairs(list) do
-        local sq = a[5] and getCell():getGridSquare(a[1], a[2], a[3])
-        if sq then
+        local sq = (repair or a[5]) and getCell():getGridSquare(a[1], a[2], a[3])
+        if repair then
+            local objects = sq and sq:getObjects()
+            for j = 0, (objects and objects:size() or 0) - 1 do
+                local obj = objects:get(j)
+                local kind = not bound[obj] and obj:getName() == a[4] and MinidoracatBuilder.Repair.kindOf(obj)
+                if kind then
+                    a[6], a[7], bound[obj] = obj, kind, true
+                    break
+                end
+            end
+        elseif sq then
             local obj, sameName = Dismantle.findVanilla(sq, a[4], a[5], bound)
             if obj then
                 bound[obj] = true
@@ -730,7 +745,7 @@ function Server.dismantleIntent(player, args)
         end
     end
     local ttl = INTENT_TTL_MS * maxItems
-    Server.unbuilds[k] = { player = player, n = n, list = list, done = {}, left = #list, ttl = ttl, exp = now() + ttl }
+    Server.unbuilds[k] = { player = player, n = n, list = list, done = {}, left = #list, ttl = ttl, exp = now() + ttl, repair = repair }
     Server.send(player, "dismantleAccepted", { n = n })
     return true
 end
@@ -755,8 +770,12 @@ function Server.dismantleDuration(player, n, i)
     if not it or player:isTimedActionInstant() then return 1 end
     local a = it.list[i]
     local sq = getCell():getGridSquare(a[1], a[2], a[3])
-    -- 原版路線收下時就不在（含還沒綁的角落牆第二面），或綁的那件已經不在：輪到時回碼，不必空等一段
-    if a[5] and (type(a[6]) == "string" or (a[6] and not (sq and sq:getObjects():contains(a[6])))) then return 1 end
+    -- 修理或原版拆除綁的那件已經不在：輪到時回碼，不必空等一段。
+    if (it.repair or a[5]) and (type(a[6]) == "string" or (a[6] and not (sq and sq:getObjects():contains(a[6])))) then return 1 end
+    if it.repair then
+        local kind = a[7] -- 施工中損傷可能改變，完成時重驗。
+        return kind and Entry.duration(kind, player) or 1
+    end
     if a[5] == "h" then
         -- 原版大鎚的時間只看角色（ISDestroyStuffAction:getDuration）
         local ok, ticks = pcall(ISDestroyStuffAction.getDuration, { character = player })
@@ -1002,12 +1021,53 @@ local function namedOn(x, y, z, name)
     return set
 end
 
+local function applyRepair(obj, max, player, plan)
+    obj:setHealth(max)
+    if obj:getHealth() ~= max then error("repair health not applied") end
+    if plan then Materials.consume(player, plan) end
+end
+
+-- 同一筆請求只做一種事。修理綁住收件時的實體；途中有人換成同款也不能扣料去修另一件。
+local function repairOne(player, a)
+    local sq = getCell():getGridSquare(a[1], a[2], a[3])
+    if not sq then return "NOT_LOADED" end
+    local obj = a[6]
+    if not obj or not sq:getObjects():contains(obj) or obj:getSquare() ~= sq or obj:getName() ~= a[4] then return "CHANGED" end
+    local code, extra, cost = MinidoracatBuilder.Repair.check(player, obj, false)
+    if code then return code, extra end
+    local plan, paid
+    if not Materials.cheat(player) then
+        local missing, tools
+        plan, missing, tools = Materials.plan(player, cost)
+        if not plan then return missing and "NO_MATERIAL" or "NO_TOOL", { need = missing, tools = tools } end
+        if not Materials.held(plan) then return "CHANGED" end
+        paid = cost.items
+        for key, n in pairs(cost.uses) do paid[Materials.USE .. key] = n end
+    end
+    -- setHealth 先改值才同步；寫入、同步或扣料失敗時不能留下補滿的耐久。
+    local before, max = obj:getHealth(), obj:getMaxHealth()
+    local ok, err = pcall(applyRepair, obj, max, player, plan)
+    if not ok and obj:getHealth() ~= before then
+        local restored, why = pcall(obj.setHealth, obj, before)
+        if not restored or obj:getHealth() ~= before then
+            print(LOG .. "repair rollback failed e=" .. a[4] .. ": " .. tostring(why))
+        end
+    end
+    if plan and plan.nearby then
+        -- 引擎可能在移除部分材料後報錯，失敗時記預取清單，不當成全數實扣。
+        print(LOG .. "BOX TAKE user=" .. who(player) .. " id=" .. tostring(player:getOnlineID()) .. " e=" .. a[4]
+            .. (ok and " from=" or " failed planned=") .. Materials.boxLine(plan))
+    end
+    if not ok then error(err) end
+    return nil, paid, before, max
+end
+
 -- MinidoracatBuilderDismantleAction:complete()：照這位玩家的拆除請求拆第 i 件。拆好送 dismantled（帶退了什麼）；
 -- 這一件拆不了送 dismantleSkipped、回 true（佇列照走，下一件照拆）；這個人整個不能拆時清掉請求、送 dismantleRefused、回 false。
 function Server.dismantle(player, n, i)
     local it = unbuildFor(player, n, i)
     if not it then
-        if not isServer() then return dismantleRefused(player, n, i, "NO_INTENT") end
+        if not isServer() then return dismantleRefused(player, n, i, nil, "NO_INTENT") end
         quietLog(player, "UNBUILD REFUSE n=" .. tostring(n) .. " code=NO_INTENT")
         return false
     end
@@ -1015,7 +1075,7 @@ function Server.dismantle(player, n, i)
     local why = notAllowed(player)
     if why then
         Server.unbuilds[k] = nil
-        return dismantleRefused(player, n, i, why)
+        return dismantleRefused(player, n, i, it.repair, why)
     end
     it.done[i] = true -- 每件只輪一次（拆好、跳過都算）
     it.left = it.left - 1
@@ -1023,8 +1083,16 @@ function Server.dismantle(player, n, i)
     if it.left <= 0 then Server.unbuilds[k] = nil end
     local a = it.list[i]
     local x, y, z, name, route, bound = a[1], a[2], a[3], a[4], a[5], a[6]
-    local code, extra, refund, kind, parts
-    if route then
+    local code, extra, refund, kind, parts, before, max
+    local verb = it.repair and "REPAIR" or "UNBUILD"
+    if it.repair then
+        local ok
+        ok, code, extra, before, max = pcall(repairOne, player, a)
+        if not ok then
+            print(LOG .. "repair failed e=" .. name .. ": " .. tostring(code))
+            code, extra = "INTERNAL", nil
+        end
+    elseif route then
         -- 配好第二面的角落牆（dismantleIntent 的第 7 欄）：原版砸北面後換上一件西面（ISDestroyStuffAction:complete；
         -- 同格附著物先移除、新物件的位置由引擎決定，不照 index 認）。砸好時格上新出現、而且只出現一件那張圖，才綁給第二面
         local nx = a[7] and it.list[a[7]]
@@ -1048,25 +1116,28 @@ function Server.dismantle(player, n, i)
     if code == "INTERNAL" then
         -- 移除出錯（引擎例外被吞掉，多片的可能只拆了一部分）：整批停，不再往下拆，留給玩家與管理員看
         Server.unbuilds[k] = nil
-        print(LOG .. "UNBUILD FAIL user=" .. who(player) .. " n=" .. n .. " i=" .. i .. " e=" .. name .. " at=" .. x .. ","
+        print(LOG .. verb .. " FAIL user=" .. who(player) .. " n=" .. n .. " i=" .. i .. " e=" .. name .. " at=" .. x .. ","
             .. y .. "," .. z)
-        return dismantleRefused(player, n, i, code, extra)
+        return dismantleRefused(player, n, i, it.repair, code, extra)
     end
     if code then
-        print(LOG .. "UNBUILD SKIP user=" .. who(player) .. " n=" .. n .. " i=" .. i .. " e=" .. name .. " code=" .. code)
+        print(LOG .. verb .. " SKIP user=" .. who(player) .. " n=" .. n .. " i=" .. i .. " e=" .. name .. " code=" .. code)
         local args = { n = n, i = i, code = code, x = x, y = y, z = z }
         for key, v in pairs(extra or {}) do args[key] = v end
         Server.send(player, "dismantleSkipped", args)
         return true
     end
-    if route then
+    if it.repair then
+        print(LOG .. "REPAIR user=" .. who(player) .. " id=" .. tostring(player:getOnlineID()) .. " e=" .. name
+            .. " at=" .. x .. "," .. y .. "," .. z .. " hp=" .. before .. "->" .. max .. " cost=" .. (extra and costLine(extra) or "free"))
+    elseif route then
         print(LOG .. "UNBUILD VANILLA r=" .. route .. " user=" .. who(player) .. " id=" .. tostring(player:getOnlineID())
             .. " e=" .. name .. " at=" .. x .. "," .. y .. "," .. z)
     else
         print(LOG .. "UNBUILD user=" .. who(player) .. " id=" .. tostring(player:getOnlineID()) .. " e=" .. name
             .. " kind=" .. kind .. " at=" .. x .. "," .. y .. "," .. z .. " parts=" .. parts .. " refund=" .. costLine(refund))
     end
-    Server.send(player, "dismantled", { n = n, i = i, x = x, y = y, z = z, e = name, refund = refund })
+    Server.send(player, "dismantled", { n = n, i = i, x = x, y = y, z = z, e = name, refund = refund, paid = it.repair and extra or nil })
     return true
 end
 
@@ -1147,8 +1218,8 @@ Events.OnClientCommand.Add(function(module, command, player, args)
     end
     if command == "intent" then
         Server.intent(player, args)
-    elseif command == "dismantle" then
-        Server.dismantleIntent(player, args)
+    elseif command == "dismantle" or command == "repair" then
+        Server.dismantleIntent(player, args, command == "repair")
     elseif command == "circuit" or command == "wire" then
         MinidoracatBuilder.Circuits.command(player, command, args)
     elseif command == "ledgers" then
