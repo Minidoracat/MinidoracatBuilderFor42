@@ -51,6 +51,7 @@ local function scanSprite(spr, named)
     if under then Index.addFull(under, name) end
     local kind = Rules.kindOf(name, p, spr:getType(), spr)
     if not kind then return end
+    if kind == "well" and Rules.wellBase(name) then return end -- 有限水的圖只由 Place 放（Entry.standalone 同一條）
     local key, raw
     if kind == "stairs" then
         if not Rules.stairsSet(named, name) then return end -- 只收湊得成三格的 B 片

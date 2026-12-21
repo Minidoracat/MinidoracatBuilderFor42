@@ -9,7 +9,7 @@ MinidoracatBuilder.Entry = Entry
 local Rules, Sources = MinidoracatBuilder.Rules, MinidoracatBuilder.Sources
 
 -- 規則版本：伺服器怎麼判斷種類、成本、可放置有變就加一。客戶端版本不同時請求會被拒（STALE），提示重開視窗。
-Entry.VERSION = 40
+Entry.VERSION = 41
 local NO_TILE_ID = 20000000 -- 非 tiledef sprite 的預設 id（IsoSprite.java:129-130）
 local MAX_NAME = 128
 
@@ -118,7 +118,8 @@ Entry.setCache = setCache -- Policy 的只給管理員、開放清單同一種�
 -- 不必另外傳。只用來給玩家看得懂的錯誤，不是安全機制：伺服器照樣每格重算。
 -- 各欄和上次一樣就回上次的（建造視窗每秒比一次；停用清單、Items 可能很長：逐欄比是比參照，串起來、逐字算雜湊都不便宜）
 local DIGEST_KEYS = { "CostMultiplier", "WhereCanBuild", "DisabledSources", "DisabledTilesets", "RequireSkill",
-    "RecipeMaterials", "AdminKinds", "AdminSources", "AdminTilesets", "OpenTilesets", "NewTilesets", "Items" }
+    "RecipeMaterials", "AdminKinds", "AdminSources", "AdminTilesets", "OpenTilesets", "NewTilesets", "Items",
+    "FiniteWellWater" }
 local lastField, lastDigest = {}, nil
 function Entry.digest()
     local s = Entry.settings()
@@ -135,7 +136,7 @@ function Entry.digest()
         s.DisabledSources or "", s.DisabledTilesets or "", bits,
         tostring(s.RequireSkill == true), tostring(s.RecipeMaterials == true),
         s.AdminKinds or "", s.AdminSources or "", s.AdminTilesets or "", s.OpenTilesets or "",
-        tostring(s.NewTilesets or 1), s.Items or "" }, "|")
+        tostring(s.NewTilesets or 1), s.Items or "", tostring(s.FiniteWellWater == true) }, "|")
     local h = 5381
     for i = 1, #raw do h = (h * 33 + raw:byte(i)) % 2147483647 end
     lastDigest = "r" .. Entry.VERSION .. ":" .. h
@@ -180,6 +181,8 @@ function Entry.standalone(spr, name)
     local kind = Rules.classify(spr)
     if not kind then return nil, "UNKNOWN" end
     if not Entry.BUILDABLE[kind] then return nil, "UNSUPPORTED" end
+    -- 有限水的水井、水泵圖只由 Place 放（項目照原版圖名，Rules.wellFinite；目錄同一條規則，Catalog.scanSprite）
+    if kind == "well" and Rules.wellBase(name) then return nil, "UNKNOWN" end
     -- 樓梯只收湊得成三格的底片（目錄同一條規則，Catalog.scanSprite）
     if kind == "stairs" and not Rules.stairsSet(IsoSpriteManager.instance:getNamedMap(), name) then
         return nil, "UNKNOWN"
@@ -196,7 +199,8 @@ function Entry.standalone(spr, name)
 end
 
 -- 回 entry＝{ name, spr, kind, tileset, num, mod, admin }，或 nil＋原因碼（UNKNOWN／UNSUPPORTED／DISABLED；挖掘開著、土牆圖塊補丁
--- 沒生效時 DIG_PATCH，Basement.patched：說真正的原因，不說「管理員關掉了」）。admin＝只給管理員蓋（Policy.tier；
+-- 沒生效時 DIG_PATCH，Basement.patched：說真正的原因，不說「管理員關掉了」；有限水開著、本 MOD 的水井圖沒載入時 WELL_TILES，
+-- Rules.wellReady：不退回原版無限水的圖，使用者 2026-12-22）。admin＝只給管理員蓋（Policy.tier；
 -- 回填照 WhoCanFill，不分級）；單張關掉的（Items 的 off）也回 DISABLED
 function Entry.resolve(name)
     local spr = Entry.sprite(name)
@@ -222,6 +226,7 @@ function Entry.resolve(name)
         admin = tier == "admin" or nil
     end
     if kind == "dig" and not MinidoracatBuilder.Basement.patched() then return nil, "DIG_PATCH" end
+    if kind == "well" and s.FiniteWellWater == true and not Rules.wellReady() then return nil, "WELL_TILES" end
     return { name = name, spr = spr, kind = kind, tileset = tileset, num = tonumber(num), mod = mod, admin = admin }
 end
 
@@ -378,10 +383,10 @@ end
 --   code＝原因碼（IGUI_MBLD_Why_<碼>；nil＝能蓋）：UNKNOWN 沒有這張圖、Rules.kindOf 的碼、UNSUPPORTED 不能蓋的種類、
 --     PART 多格的其他格（車庫門、雙開門、坡道的其他片也是）、STAIRS_SET 湊不成三格的樓梯片、DOOR_SET 湊不成整組的車庫門、
 --     雙開門、RAMP_SET 湊不成整組的坡道片、DISABLED_KIND／DISABLED_SOURCE／DISABLED_TILESET／DISABLED_ITEM 管理員關掉的
---     （DISABLED_ITEM：Items 單張寫 off）、DIG_PATCH 土牆圖塊補丁沒生效
+--     （DISABLED_ITEM：Items 單張寫 off）、DIG_PATCH 土牆圖塊補丁沒生效、WELL_TILES 有限水的水井圖沒載入
 --   arg＝說明裡的名稱：建造配方（EntityScriptName）、種類 ID、MOD ID 或 tileset
 --   alt＝同一件東西能蓋的那一張（開著的門、窗的狀態圖、拉上的窗簾、疊放圖、多格的原點、樓梯的底片、車庫門頭片與雙開門
---     第 1 片、坡道的頭片），能蓋才給。
+--     第 1 片、坡道的頭片、有限水放的本 MOD 水井圖對的原版圖），能蓋才給。
 --     那張也不能蓋時改給它能蓋的那張，不然 code／arg 改說它的原因（只往下查一層；nested 是內部用的）
 function Entry.why(name, ...)
     local nested = ...
@@ -402,8 +407,8 @@ function Entry.why(name, ...)
         alt = offset(name, 4)
     elseif code == "STACK" then
         alt = offset(name, tonumber(p:get("StackReplaceTileOffset")) or 0)
-    elseif res == "DIG_PATCH" then
-        code = "DIG_PATCH"
+    elseif res == "DIG_PATCH" or res == "WELL_TILES" then
+        code = res
     elseif res == "DISABLED" then -- resolve 最後才查開關：走到這裡的種類、樓梯組、原點都沒問題
         local s = Entry.settings()
         local tileset = name:match("^(.*)_%d+$")
@@ -427,6 +432,8 @@ function Entry.why(name, ...)
         alt = Entry.rampHead(name)
         if alt == name then alt = nil end -- 頭片自己湊得成整組卻解析不了：只剩管理員關掉，上面已經處理
         code = alt and "PART" or "RAMP_SET"
+    elseif kind == "well" and Rules.wellBase(name) then
+        alt = Rules.wellBase(name) -- 有限水放的圖（Place.wellName）：項目是原版那張
     elseif kind then
         local grid = spr:getSpriteGrid()
         local anchor = grid and grid:getAnchorSprite()

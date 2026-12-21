@@ -361,6 +361,49 @@ end
 -- （IsoObject.java:2664-2676 getInfiniteWaterType），其他無限水的圖給髒水、照舊不列（WATER）。camping_01_16 帶 EntityScript
 -- （原版 entity_well.txt，沒有建造配方）也照列：本工具蓋成 IsoThumpable，水是引擎照圖名給的（isWaterInfinite 看 waterAmount）
 local WELL = { camping_01_16 = true, camping_01_64 = true, camping_01_65 = true, camping_01_66 = true, camping_01_67 = true }
+-- 有限水（沙盒 FiniteWellWater，issue #34）放的圖：同屬性、沒有 waterAmount 的本 MOD 圖（scripts/gen_well_tiles.py，tiledef 檔號
+-- WELL_FILE；對照順序就是那份檔的格號，存檔記 sprite ID，不能改）。項目 ID、目錄、藍圖照用原版圖名，只有 Place 放下時換
+local WELL_FINITE = { camping_01_16 = "mdcbuilder_well_0", camping_01_64 = "mdcbuilder_well_1",
+    camping_01_65 = "mdcbuilder_well_2", camping_01_66 = "mdcbuilder_well_3", camping_01_67 = "mdcbuilder_well_4" }
+local WELL_BASE = {}
+for base, finite in pairs(WELL_FINITE) do WELL_BASE[finite] = base end
+Rules.WELL_FILE = 5887
+-- 原版圖名 → 有限水放的圖名；不是水井、水泵回 nil
+function Rules.wellFinite(name) return WELL_FINITE[name] end
+-- 有限水的圖名 → 原版圖名（拆除、吸管、藍圖、名稱都照原版那項認）；不是回 nil
+function Rules.wellBase(name) return WELL_BASE[name] end
+
+-- 有限水的 5 張圖可以用：都是 WELL_FILE 登錄的真圖、沒有 waterAmount；會畫圖的那一端（單機、多人客戶端；專服 sprite 沒有貼圖）
+-- 另把原版那張貼圖借給它（同 Indoor 的虛影，IsoSprite.LoadSingleTexture 只換這張 sprite 的貼圖）。檔號被別的 MOD 先用掉時
+-- 引擎整份略過（ZomboidFileSystem.java:1036-1056），名稱查不到。圖塊定義還沒載入（主選單）回 false、不記結果。nil＝還沒查
+local LOG = "[MinidoracatBuilderFor42] "
+function Rules.checkWellTiles()
+    local named = IsoSpriteManager.instance:getNamedMap()
+    if not named:containsKey("camping_01_16") then return false end
+    local why
+    for base, finite in pairs(WELL_FINITE) do
+        local spr = named:containsKey(finite) and named:get(finite)
+        local id = spr and spr:getID() or -1
+        if id < 1048576 or math.floor((id - 1048576) / 262144) + 2 ~= Rules.WELL_FILE then
+            why = why or (finite .. " is not from tiledef " .. Rules.WELL_FILE)
+        elseif spr:getProperties():get("waterAmount") then
+            why = why or (finite .. " has waterAmount")
+        elseif not isServer() and spr:hasNoTextures() and not spr:LoadSingleTexture(base) then
+            why = why or ("no texture " .. base)
+        end
+    end
+    if why and Rules.wellOk ~= false then
+        print(LOG .. "well tiles: finite wells and pumps cannot be built (" .. why
+            .. "); another mod may use tiledef file number " .. Rules.WELL_FILE)
+    end
+    Rules.wellOk = why == nil
+    return Rules.wellOk
+end
+function Rules.wellReady()
+    if Rules.wellOk == nil then return Rules.checkWellTiles() end
+    return Rules.wellOk
+end
+Events.OnLoadedTileDefinitions.Add(function() MinidoracatBuilder.Rules.checkWellTiles() end)
 -- 挖地下室的三個項目（種類 dig，使用者 2026-11-25）：名稱只在 Entry（Entry.DIG_S 等）定義，Entry 載入時填進來。
 -- 照名稱認，要排在 UNLISTED 前面（:70 把同三張當引擎內部圖不列）
 Rules.DIG = {}
@@ -551,7 +594,7 @@ function Rules.kindOf(name, p, t, spr)
     if not name then return nil, "NO_KIND" end
     if Rules.DIG[name] then return "dig" end
     if UNLISTED[name] then return nil, "LUA" end
-    if WELL[name] then return "well" end
+    if WELL[name] or WELL_BASE[name] then return "well" end
     if WINDOW_STATE[name] then return nil, "WINDOW_STATE" end
     local kind, why
     local pre = namePrefix(name)

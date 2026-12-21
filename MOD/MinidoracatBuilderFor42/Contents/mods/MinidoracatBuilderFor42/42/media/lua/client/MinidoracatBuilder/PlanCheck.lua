@@ -112,12 +112,15 @@ end
 -- ===== 世界上的圖認回項目 =====
 
 -- 圖名 → 能蓋的那一張（能蓋的就是自己；開著的門、窗的狀態圖、拉上的窗簾、疊放圖、樓梯中片頂片、多格的其他片照
--- Entry.why 的 alt）；認不回 false
+-- Entry.why 的 alt）；認不回 false。有限水的井、泵（Place.wellName）一律認回原版那張：水井關著時 Entry.why 不給 alt，
+-- 蓋好了只看世界
 local function canon(name)
     local c = canonMemo[name]
     if c == nil then
         if Entry.resolve(name) then
             c = name
+        elseif B.Rules.wellBase(name) then
+            c = B.Rules.wellBase(name)
         else
             local _, _, alt = Entry.why(name)
             c = alt or false

@@ -231,7 +231,10 @@ local METAL_WINDOW_PRICE = { items = { ["Base.GlassPanel"] = 4, ["Base.MetalBar"
     perk = PERK.metal, level = SKILL.metal.fence, uses = USES.metal.fence }
 local scrapInto -- 定義在下面（拆解價）
 local function fixedPrice(kind, spr)
-    if kind == "well" then return spr:getName() == "camping_01_16" and WELL_PRICE or PUMP_PRICE end
+    if kind == "well" then -- 有限水的圖照原版那張（Rules.wellBase）
+        local name = spr:getName()
+        return (MinidoracatBuilder.Rules.wellBase(name) or name) == "camping_01_16" and WELL_PRICE or PUMP_PRICE
+    end
     if kind == "water" then return WATER_PRICE end
     if kind == "dig" then return DIG_PRICE end
     if kind == "tree" then return TREE_PRICE[MinidoracatBuilder.Rules.treeSize(spr:getName(), spr:getProperties()) or 8] end

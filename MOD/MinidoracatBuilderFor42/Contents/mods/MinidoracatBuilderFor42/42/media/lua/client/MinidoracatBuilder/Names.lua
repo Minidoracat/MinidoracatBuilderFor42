@@ -65,6 +65,8 @@ end
 
 local function compose(name, kind, short)
     if DIG_NAME[name] then return getText(DIG_NAME[name]) end
+    local base = Rules.wellBase(name) -- 有限水放的本 MOD 圖照原版那張叫（拆除選單另標有限水，Menu.fill）
+    if base then return compose(base, kind, short) end
     local r = Recipes.get(name)
     if r then return r.name end
     local spr = Entry.sprite(name)

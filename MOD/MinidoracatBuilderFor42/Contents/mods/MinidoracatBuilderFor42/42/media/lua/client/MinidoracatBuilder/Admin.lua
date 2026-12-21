@@ -56,6 +56,7 @@ Admin.RULES = {
     { key = "ZombieProofDoors", kind = "bool", default = false },
     { key = "ContainerCapacityMultiplier", kind = "number", min = 1, max = 10, step = 0.1, default = 1,
         note = "IGUI_MBLD_Admin_CapacityNote" }, -- 說明前多一句：設成 1 就不接管
+    { key = "FiniteWellWater", kind = "bool", default = false }, -- 種類頁水井那列跟著草稿標有限水／無限水（Panel:kindItem）
     { key = "AllowAutoBuild", kind = "bool", default = true },
     { key = "MaxLightsPerCircuit", kind = "number", min = 16, max = 64, step = 1, default = 16 },
 }
@@ -578,16 +579,24 @@ end
 -- 種類頁一列的名稱。挖掘開著也挖不了（土牆圖塊沒載入）時接原因：先短句（檔號與 console.txt，預設寬度放得下），
 -- 再接全文；全文放不下時列被截字，滑鼠停在列上就看得到整句（NavList 截字提示）。裝了 Basement Building 時接 DIG_BD 那句。
 -- 這頁只管圖塊，數字標「圖塊」（建造視窗的總數另含配方，使用者裁定 split）；接原因的地下室列仍用短的「名稱（數字）」，
--- 標了「圖塊」短句在西、葡、法、德、土、波文放不下（verify_local 的 check_dig_note 量的就是這個寫法）
-function Admin.kindLabel(k, n)
+-- 標了「圖塊」短句在西、葡、法、德、土、波文放不下（verify_local 的 check_dig_note 量的就是這個寫法）。
+-- 水井那列接「無限水」或「有限水」（finite＝規則頁的草稿值，使用者 2026-12-22）；有限水開著、本 MOD 的水井圖沒載入時
+-- 改接短句與全文（同地下室：不退回無限水，Entry.resolve 的 WELL_TILES）
+function Admin.kindLabel(k, n, finite)
     local label = Names.kind(k)
     local note
+    local sep = getText("IGUI_MBLD_Sep")
     if k == "dig" and B.Basement then
-        local sep = getText("IGUI_MBLD_Sep")
         if not B.Basement.patched() then
             note = sep .. getText("IGUI_MBLD_Admin_DigPatch") .. sep .. getText("IGUI_MBLD_Why_DIG_PATCH")
         elseif B.Basement.bd() then
             note = sep .. getText("IGUI_MBLD_Refuse_DIG_BD")
+        end
+    elseif k == "well" then
+        if finite and not B.Rules.wellReady() then
+            note = sep .. getText("IGUI_MBLD_Admin_WellTiles") .. sep .. getText("IGUI_MBLD_Why_WELL_TILES")
+        else
+            note = sep .. getText(finite and "IGUI_MBLD_Water_Finite" or "IGUI_MBLD_Water_Endless")
         end
     end
     if n then label = note and counted(label, n) or getText("IGUI_MBLD_Admin_KindTiles", label, tostring(n)) end
@@ -597,7 +606,8 @@ end
 function Panel:kindItem(k)
     local item = self:modeCtl(function() return self:kindMode(k) end,
         function(id) self:put("kinds", k, id, self.base.kinds[k]) end, function() return self.base.kinds[k] end)
-    item.id, item.label = k, Admin.kindLabel(k, self.ready and (Index.kindCount[k] or 0) or nil)
+    item.id, item.label = k, Admin.kindLabel(k, self.ready and (Index.kindCount[k] or 0) or nil,
+        self:rule("FiniteWellWater") == true)
     return item
 end
 
@@ -1378,7 +1388,10 @@ function Panel:buildRules(pane)
         local ctl
         if r.kind == "bool" then
             ctl = UI.Checkbox.new({ x = 0, y = y, width = cw, label = label, theme = theme, target = self,
-                onChange = function(t, checked) t:put("rules", key, checked == true, t.base.rules[key]) end })
+                onChange = function(t, checked)
+                    t:put("rules", key, checked == true, t.base.rules[key])
+                    if key == "FiniteWellWater" then t:buildKinds() end -- 水井那列的有限水／無限水（Admin.kindLabel）
+                end })
         elseif r.kind == "enum" then
             local opts = {}
             for v = 1, r.count do opts[v] = { id = v, label = getText(name .. "_option" .. v) } end

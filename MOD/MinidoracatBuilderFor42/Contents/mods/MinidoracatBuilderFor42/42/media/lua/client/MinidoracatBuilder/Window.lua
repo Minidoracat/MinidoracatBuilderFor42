@@ -1138,7 +1138,7 @@ local function needKey(rec)
 end
 
 -- 回 true（缺料、技能不夠、解析不了）、false（能蓋），或 "admin"（只給管理員、自己不是）、"off"（管理員單張關掉，
--- Items 的 off）：這兩種不是缺料，方格畫鎖頭、提示說原因
+-- Items 的 off；有限水的水井圖沒載入的 WELL_TILES 也算）：這兩種不是缺料，方格畫鎖頭、提示說原因（Entry.why）
 local function isShort(S, name)
     local r = Recipes.byId[name]
     if r then
@@ -1157,7 +1157,7 @@ local function isShort(S, name)
     if not rec then
         local code
         e, code = Entry.resolve(name)
-        rec = not e and (code == "DISABLED" and OFF or BAD) or e.admin and ADMIN or {}
+        rec = not e and ((code == "DISABLED" or code == "WELL_TILES") and OFF or BAD) or e.admin and ADMIN or {}
         if needs then needs[name] = rec end
     end
     if rec.code ~= nil then return rec.code end
@@ -2174,6 +2174,8 @@ local function detailFull(v, ops, e, total, costs, missing, tools)
         key = "shutter"
     elseif key == "plant" and not p:has("IsMoveAble") then
         key = "plantGrass" -- 草與野花：不能搬，原版「移除草」拿得掉（水井 well、能搬的植物照種類那句）
+    elseif key == "well" and Entry.settings().FiniteWellWater == true then
+        key = "wellFinite" -- 有限水（Place.wellName）：蓋好是空的 400 公升水箱
     elseif MinidoracatBuilder.Rules.onWall(key, e.spr) then
         key = "wallHang"
     elseif p:has(IsoFlagType.waterPiped) then
@@ -2805,6 +2807,7 @@ function W.syncSettings(v)
         v.detailDirty = true
     end
     v.digest, v.fillShown = dg, fill
+    v.wellFinite = Entry.settings().FiniteWellWater == true -- 方格的「有限水」標記（W.drawTile；在規則摘要裡，改了才走到這）
 end
 
 -- ===== 每幀：狀態列面板的 prerender（排在方格前面）=====
@@ -3013,12 +3016,29 @@ function W.drawTile(v, el, name, x, y, w, h, state)
     elseif tex then
         el:drawTextureScaledAspect(tex, x + 4, y + 4, w - 8, v.iconH, a, 1, 1, 1)
     end
-    -- 建造配方項目：縮圖左下角標「配方」（accent 底；左上留給手把的已選取勾、右上是缺料）
+    -- 建造配方項目：縮圖左下角標「配方」（accent 底；左上留給手把的已選取勾、右上是缺料）。有限水開著時水井、水泵同一處
+    -- 標「有限水」（使用者 2026-12-22；配方項目沒有水井）
+    local badge, bw
     if Recipes.byId[name] then
+        badge, bw = v.badge, v.badgeW
+    elseif v.wellFinite and B.Rules.wellFinite(name) then
+        badge, bw = v.wellBadge, v.wellBadgeW
+    end
+    if badge and bw > w - 6 then
+        -- 窄卡片（欄數多、字寬的語言）截字：TileGrid 逐格畫，畫出卡片外會壓到隔壁格。全文在詳細資料
+        local fit = v.badgeFit[badge]
+        if not (fit and fit.w == w) then
+            local text = v.UI.Text.fit(badge, w - 12, v.font)
+            fit = { w = w, text = text, bw = getTextManager():MeasureStringX(v.font, text) + 6 }
+            v.badgeFit[badge] = fit
+        end
+        badge, bw = fit.text, fit.bw
+    end
+    if badge and badge ~= "" then -- 連「...」都放不下時 Text.fit 回空字串：不畫空色塊
         local ac, on = c.accent, c.onAccent or c.text
         local by = y + 4 + v.iconH - v.fh
-        el:drawRect(x + 3, by, v.badgeW, v.fh, 0.9, ac.r, ac.g, ac.b)
-        el:drawText(v.badge, x + 6, by, on.r, on.g, on.b, 1, v.font)
+        el:drawRect(x + 3, by, bw, v.fh, 0.9, ac.r, ac.g, ac.b)
+        el:drawText(badge, x + 6, by, on.r, on.g, on.b, 1, v.font)
     end
     -- 放置時能旋轉的：左上角標旋轉圖示（右上是缺料、左下是配方；手把已選取的勾也在左上，那時不畫）
     if v.rot[name] and name ~= v.padPicked then v.UI.Icons.draw(el, "reload", x + 3, y + 3, 14, c.textMuted, 1) end
@@ -4585,6 +4605,9 @@ function W.create(UI)
     v.legWarnW, v.legLockW = tm:MeasureStringX(font, v.legWarn), tm:MeasureStringX(font, v.legLock)
     v.badge = getText("IGUI_MBLD_Recipe_Badge") -- 方格裡配方項目左下角的標記（W.drawTile 每幀只讀這兩個）
     v.badgeW = tm:MeasureStringX(font, v.badge) + 6
+    v.wellBadge = getText("IGUI_MBLD_Well_Badge") -- 有限水開著時水井、水泵同一處的標記
+    v.badgeFit = {} -- 標記 → 窄卡片截過的字（換字型時跟著重建）
+    v.wellBadgeW = tm:MeasureStringX(font, v.wellBadge) + 6
     -- 詳情的管理員快捷鈕：W.layout 只在管理員的寬、中版排出來（Admin.lua）。用有框的預設樣式（ghost 沒有框，看起來像說明
     -- 文字）；不 setTitle，W.layout 給的寬度不會被重算
     v.qTileset = button(v, getText("IGUI_MBLD_Admin_DisableTileset"), nil,

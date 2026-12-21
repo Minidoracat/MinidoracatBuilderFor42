@@ -378,8 +378,9 @@ function Queue.undoLast(player)
 end
 
 -- 蓋好的那一格放下的是哪一片：原點那格（Entry.cells 第一個）、交替柵欄照座標（Entry.alternate，同伺服器）。
--- 順便記下那一格與那件物件，復原時認得是不是同一件（locate）
-local function piece(g, a)
+-- 順便記下那一格與那件物件，復原時認得是不是同一件（locate）。tile＝伺服器 placed 回報實際放的圖（有限水的水井，
+-- Place.wellName），只收那一片對得上的
+local function piece(g, a, tile)
     if g.entry == nil then g.entry = Entry.resolve(g.name) or false end
     local spr = g.entry and Entry.face(g.entry, a[4])
     local cells = spr and Entry.cells(spr)
@@ -392,6 +393,8 @@ local function piece(g, a)
     if g.entry.kind == "tree" then
         local _, base = B.Rules.treeSize(name, put:getProperties())
         name = base or name
+    elseif type(tile) == "string" and B.Rules.wellBase(tile) == name then
+        name = tile
     end
     local sq = getCell():getGridSquare(x, y, z)
     local obj = sq and objAt(sq, name)
@@ -430,7 +433,7 @@ function Queue.onResult(cmd, args)
         local a = args.i and j.anchors[args.i]
         if args.i and j.parts then j.parts[args.i] = nil end
         local dig = g.owner == "drag" and B.Rules.DIG[g.name] and g.name ~= Entry.DIG_FILL or nil
-        local p = a and g.owner == "drag" and not B.Rules.DIG[g.name] and piece(g, a)
+        local p = a and g.owner == "drag" and not B.Rules.DIG[g.name] and piece(g, a, args.t)
         if p then
             g.built[#g.built + 1] = p
             s.last = g.built

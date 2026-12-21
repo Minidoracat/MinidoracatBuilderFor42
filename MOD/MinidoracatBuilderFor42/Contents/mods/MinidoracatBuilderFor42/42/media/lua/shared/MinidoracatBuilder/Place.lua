@@ -21,12 +21,14 @@ function Place.square(x, y, z)
     return sq
 end
 
--- 同一張圖不重複放（buildRecipeCode.lua:351-359）
+-- 同一張圖不重複放（buildRecipeCode.lua:351-359）。有限水放的本 MOD 水井圖（Place.wellName）和原版那張算同一張
 local function hasSprite(sq, name)
+    local alt = Rules.wellFinite(name)
     local objects = sq:getObjects()
     for i = 0, objects:size() - 1 do
         local spr = objects:get(i):getSprite()
-        if spr and spr:getName() == name then return true end
+        local s = spr and spr:getName()
+        if s and (s == name or s == alt) then return true end
     end
     return false
 end
@@ -1395,10 +1397,31 @@ function Place.durabilityOf(kind, spr, ...)
     if not hp then return nil end
     return hp, proof("ZombieProof"), skilled
 end
+-- 有限水（沙盒 FiniteWellWater，issue #34，使用者 2026-12-22 選定）：水井、手壓水泵改放本 MOD 同外觀、沒有 waterAmount 的圖
+-- （Rules.wellFinite），掛起初空的水箱：400 公升、接雨係數 0.4（原版方形集雨箱，entity_raincollector.txt），只收水與髒水。
+-- 雨水是髒水（FluidContainerUpdateSystem.java:73-77；fillsWithCleanWater 只能從實體腳本設）。伺服器每蓋一件重讀沙盒，只管之後蓋的
+Place.WELL_CAP, Place.WELL_RAIN = 400, 0.4
+function Place.wellName(kind, name)
+    if kind ~= "well" or Entry.settings().FiniteWellWater ~= true then return name end
+    return Rules.wellFinite(name) or name
+end
+-- 照原版加水箱（ClientCommands.lua:388-399）：放進世界之前掛，AddSpecialObject 登錄實體、送給玩家的物件帶著它，跟著存檔
+-- （IsoObject.java:1357,1581 的實體旗標）
+local function wellTank(obj)
+    local f = ComponentType.FluidContainer:CreateComponent()
+    f:setCapacity(Place.WELL_CAP)
+    f:setContainerName("Well") -- 右鍵標題照原版井（entity_well.txt：「空井」「水（井）」）
+    f:setRainCatcher(Place.WELL_RAIN)
+    f:setWhitelist(FluidFilter.new():add(FluidType.Water):add(FluidType.TaintedWater))
+    GameEntityFactory.AddComponent(obj, true, f)
+end
 local function thumpable(c, kind, north, player)
     local sq, spr = c.sq, c.spr
     local p = spr:getProperties()
-    local obj = IsoThumpable.new(getCell(), sq, spr:getName(), north, {})
+    local name = Place.wellName(kind, spr:getName())
+    -- 有限水的圖沒載入（檔號被別的 MOD 用掉）不退回原版無限水：Entry.resolve 已擋（WELL_TILES），這裡是最後一道
+    if name ~= spr:getName() and not Rules.wellReady() then error("finite well tiles not loaded: " .. name) end
+    local obj = IsoThumpable.new(getCell(), sq, name, north, {})
     local solid = isSolid(kind, p)
     -- 柱子照原版補的轉角柱（ISBuildUtil.lua:89-93）：轉角、不可穿過（IsoThumpable 預設 false，IsoThumpable.java:112）。
     --   不設轉角的話 north＝false 的柱子會被當成這一格的西牆，殭屍走過西邊那條線時把它當目標打（IsoGridSquare.java:3801
@@ -1437,11 +1460,12 @@ local function thumpable(c, kind, north, player)
         local mats = obj:getBuildMaterials()
         for ft, v in pairs(refundable(c.cost)) do mats[ft] = tostring(v) end
     end
-    obj:getModData().builderEntry = spr:getName()
+    obj:getModData().builderEntry = name
     -- 名稱一定要有：爬窗框時引擎拿 IsoThumpable 的名稱比 "Barbed Fence"（ClimbThroughWindowState.java:582），null 就
     -- NullPointerException、每幀一次、角色卡在窗框前（E2E builder-batch-1101rg2）。原版建造一律 setName（ISBuildUtil.lua:371）；
     -- 這裡用圖名（不是顯示名稱：物件名稱會存檔並同步）
-    obj:setName(spr:getName())
+    obj:setName(name)
+    if Rules.wellBase(name) then wellTank(obj) end
     -- 水槽這類接水管的：照原版搬家具，放好要重新接水管才有水（ISMoveableSpriteProps.lua:2491-2494；IsoObject.java:2653-2657）
     if p:has(F.waterPiped) then obj:getModData().canBeWaterPiped = true end
     return obj

@@ -1,0 +1,9 @@
+tileDepthTextureAssignments
+{
+    VERSION = 1,
+    mdcbuilder_well_0 = camping_01_16,
+    mdcbuilder_well_1 = camping_01_64,
+    mdcbuilder_well_2 = camping_01_65,
+    mdcbuilder_well_3 = camping_01_66,
+    mdcbuilder_well_4 = camping_01_67,
+}

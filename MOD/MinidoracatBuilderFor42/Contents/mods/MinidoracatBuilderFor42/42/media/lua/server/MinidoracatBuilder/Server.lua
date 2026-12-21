@@ -619,8 +619,13 @@ function Server.complete(player, n, i)
     end
     local over = false -- 照同格放置或放到檯面上放的（Place.check 的第三個回傳值）：log 記下來（over=1／2），事後查得到
     for _, c in ipairs(cells) do over = over or c.over == true end
+    -- 有限水放的是本 MOD 的水井圖（Place.wellName，同一 tick 重算的就是剛放的那張）：log 記 put=，placed 回報 t＝那張圖
+    -- （Queue 收回剛蓋的照它找）
+    local put = Place.wellName(entry.kind, spr:getName())
+    if put == spr:getName() then put = nil end
     local head = LOG .. (rep and "REPLACE" or "BUILD") .. " user=" .. who(player) .. " id=" .. tostring(player:getOnlineID())
-        .. " e=" .. spr:getName() .. (rep and " old=" .. oldSpr:getName() or "") .. " kind=" .. entry.kind
+        .. " e=" .. spr:getName() .. (put and " put=" .. put or "") .. (rep and " old=" .. oldSpr:getName() or "")
+        .. " kind=" .. entry.kind
         .. " at=" .. a[1] .. "," .. a[2] .. "," .. a[3] .. (a[5] and " w=" .. a[5] or "")
         .. (over and (" over=" .. (it.o == 2 and 2 or 1)) or "")
     local used = plan and costLine(total.uses) or ""
@@ -636,7 +641,7 @@ function Server.complete(player, n, i)
     finish(player, it, i)
     -- partial：地下室這次有一步沒做完（BasementLedger.commit 已記 log），客戶端提示蓋的人；dug：這次新挖的地下格子（見上）
     Server.send(player, "placed", { n = n, i = i, replaced = rep and true or nil, partial = partial or nil,
-        dug = got[1] and got or nil })
+        dug = got[1] and got or nil, t = put })
     return true
 end
 

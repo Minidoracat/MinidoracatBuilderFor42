@@ -17181,6 +17181,261 @@ print("情境四十五：水井與手壓水泵、植物（使用者 2026-11-13 �
     spriteMap, spriteOrder = keepMap, keepOrder
 end)()
 
+print("情境四十五之二：有限水（issue #34，使用者 2026-12-22 選 A）：圖塊檢查、換圖掛水箱、缺圖當關、價錢、名稱、吸管、選單、管理面板")
+;(function()
+    nowMs = nowMs + 180000
+    local B = MinidoracatBuilder
+    local Entry, Place, Dismantle = B.Entry, B.Place, B.Dismantle
+    local keepMap, keepOrder, keepOk = spriteMap, spriteOrder, Rules.wellOk
+    local realInst, realPrint, realIsServer, realText, realCore = instanceof, print, isServer, getText, getCore
+    local WELL = { flags = { "solidtrans", "EntityScript" }, keys = { BlocksPlacement = "", waterAmount = "999999", waterMaxAmount = "" } }
+    local PUMP = { flags = { "solidtrans" }, keys = { BlocksPlacement = "", HitByCar = "", IsLow = "", waterAmount = "999999" } }
+    local BASES = { "camping_01_16", "camping_01_64", "camping_01_65", "camping_01_66", "camping_01_67" }
+    local FILE0 = 1048576 + (Rules.WELL_FILE - 2) * 262144 -- tiledef 的 sprite ID：1048576＋(檔號−2)×262144＋格號
+    -- 原版 5 張＋有限水 5 張（同屬性、拿掉 waterAmount）。bad[有限水圖名]＝"missing"（沒載入）／"file"（別的檔號）／
+    -- "water"（還帶 waterAmount）；tex≠nil：沒有貼圖、LoadSingleTexture 回 tex。回 LoadSingleTexture 收到的圖名
+    local function tiles(bad, tex)
+        bad = bad or {}
+        local list, loads = {}, {}
+        for i, base in ipairs(BASES) do
+            local o = i == 1 and WELL or PUMP
+            list[#list + 1] = sprite(base, 4700 + i, o)
+            local fin = Rules.wellFinite(base)
+            if bad[fin] ~= "missing" then
+                local keys = {}
+                for k, v in pairs(o.keys) do
+                    if k ~= "waterAmount" or bad[fin] == "water" then keys[k] = v end
+                end
+                local s = sprite(fin, bad[fin] == "file" and 4710 + i or FILE0 + i - 1,
+                    { flags = o.flags, keys = keys, noTex = tex ~= nil })
+                s.LoadSingleTexture = function(_, n) loads[#loads + 1] = n return tex end
+                list[#list + 1] = s
+            end
+        end
+        world(list)
+        Rules.wellOk = nil
+        return loads
+    end
+    local logs = {}
+    print = function(s, ...)
+        if type(s) == "string" and s:find("well tiles:", 1, true) then logs[#logs + 1] = s else realPrint(s, ...) end
+    end
+
+    -- 1. 圖塊檢查（Rules.checkWellTiles／wellReady）
+    tiles()
+    local good = Rules.wellReady() and #logs == 0
+    local bads = {}
+    for _, b in ipairs({ { mdcbuilder_well_2 = "missing" }, { mdcbuilder_well_3 = "file" }, { mdcbuilder_well_0 = "water" } }) do
+        tiles(b)
+        local first = Rules.wellReady()
+        local n1 = #logs
+        Rules.checkWellTiles()
+        bads[#bads + 1] = not first and Rules.wellOk == false and n1 == #bads + 1 and #logs == n1
+    end
+    world({})
+    Rules.wellOk = nil
+    local menu = Rules.checkWellTiles()
+    local menuNil = Rules.wellOk == nil
+    isServer = function() return false end
+    local loads = tiles(nil, true)
+    local lent = Rules.wellReady()
+    tiles(nil, false)
+    local noTex = Rules.wellReady()
+    isServer = realIsServer
+    table.sort(loads)
+    print = realPrint
+    check(good, "有限水(1)：5 張都是檔號 5887 的真圖、沒有 waterAmount：圖可以用，不印 log")
+    check(bads[1] and bads[2] and bads[3] and logs[1]:find("5887", 1, true) ~= nil,
+        "有限水(2)：少一張、檔號不對（別的 MOD 先用掉 5887）、帶 waterAmount：都不能用，log 只印一次、提到 5887 "
+        .. tostring(logs[1]))
+    check(menu == false and menuNil, "有限水(3)：圖塊定義還沒載入（主選單，原版水井圖也查不到）：回 false、不記結果")
+    check(lent and table.concat(loads, ",") == table.concat(BASES, ",") and not noTex and #logs == 4
+        and logs[4]:find("no texture", 1, true) ~= nil,
+        "有限水(4)：客戶端沒有貼圖時借原版那張（5 張各借一次）；借不到不能用 " .. tostring(logs[4]))
+
+    -- 2. 種類解析、說明、吸管（Entry.resolve／why、Place.wellName）
+    tiles()
+    sb.KindWell, sb.FiniteWellWater = true, nil
+    local d0 = Entry.digest()
+    local e0 = Entry.resolve("camping_01_16")
+    sb.FiniteWellWater = true
+    local d1 = Entry.digest()
+    local e1 = Entry.resolve("camping_01_64")
+    Rules.wellOk = false
+    local e2, c2 = Entry.resolve("camping_01_64")
+    local w2 = Entry.why("camping_01_64")
+    sb.FiniteWellWater = false
+    local e3 = Entry.resolve("camping_01_64")
+    sb.FiniteWellWater = true
+    Rules.wellOk = true
+    local e4, c4 = Entry.resolve("mdcbuilder_well_0")
+    local _, _, alt4 = Entry.why("mdcbuilder_well_0")
+    check(e0 and e1 and e1.kind == "well" and d0 ~= d1 and e2 == nil and c2 == "WELL_TILES" and w2 == "WELL_TILES"
+        and e3 and e3.kind == "well" and B.Messages.CODES.WELL_TILES,
+        "有限水(5)：開關在設定摘要裡；開著而圖不能用時水井、水泵回 WELL_TILES（不退回原版無限水），關著照舊能蓋")
+    check(e4 == nil and c4 == "UNKNOWN" and alt4 == "camping_01_16" and Rules.classify(Entry.sprite("mdcbuilder_well_4")) == "well",
+        "有限水(6)：本 MOD 的圖不是項目（不列、不能直接蓋）；吸管、藍圖、照圖檢查照原版那張認（Entry.why 的 alt）")
+    -- 圖不能用時建造視窗不說缺料：卡片照鎖住（off）畫、提示說 WELL_TILES（審查 1222 兩條 lane；植入：當缺料就是 true）
+    local Wn, keepTextOrNull = B.Window, getTextOrNull
+    local keepWv = Wn.v
+    Wn.v = nil
+    getTextOrNull = function(k) return k end
+    Rules.wellOk = false
+    local shortW = Wn.isShort({ cheat = true }, "camping_01_16")
+    local tipW = Wn.tipOf({ dim = {} }, "camping_01_16", shortW)
+    Rules.wellOk = true
+    local shortOk = Wn.isShort({ cheat = true }, "camping_01_16") -- 建造作弊＝一定夠料：圖能用時要回 false（能蓋）
+    Wn.v, getTextOrNull = keepWv, keepTextOrNull
+    check(shortW == "off" and tipW:find("IGUI_MBLD_Why_WELL_TILES", 1, true) ~= nil and shortOk == false,
+        "有限水(6b)：圖不能用時卡片當鎖住、提示說圖塊沒載入，不說缺料 " .. tostring(shortW) .. " " .. tostring(tipW))
+    check(Place.wellName("well", "camping_01_67") == "mdcbuilder_well_4" and Place.wellName("floor", "camping_01_16") == "camping_01_16"
+        and Place.wellName("well", "camping_01_17") == "camping_01_17",
+        "有限水(7)：Place.wellName 只換水井種類的 5 張")
+    local cw, cf = Cost.of("well", Entry.sprite("camping_01_16")), Cost.of("well", Entry.sprite("mdcbuilder_well_0"))
+    local cp = Cost.of("well", Entry.sprite("mdcbuilder_well_1"))
+    check(cf.items["Base.Stone2"] == cw.items["Base.Stone2"] and cf.items["Base.Stone2"] == 40
+        and cp.items["Base.MetalPipe"] == 6 and cp.items["Base.Stone2"] == nil,
+        "有限水(8)：本 MOD 的圖照原版那張的價錢（井收石塊、泵收鐵管）")
+
+    -- 3. 伺服器放置：換圖、掛空水箱；關著放原版；圖不能用時當關、不扣料
+    local tanks = 0
+    ComponentType = { FluidContainer = { CreateComponent = function()
+        tanks = tanks + 1
+        local f = {}
+        function f:setCapacity(v) self.cap = v end
+        function f:setContainerName(v) self.cname = v end
+        function f:setRainCatcher(v) self.rain = v end
+        function f:setWhitelist(v) self.filter = v end
+        return f
+    end } }
+    FluidType = { Water = "Water", TaintedWater = "TaintedWater" }
+    FluidFilter = { new = function()
+        local ff = { list = {} }
+        function ff:add(t) self.list[#self.list + 1] = t return self end
+        return ff
+    end }
+    GameEntityFactory = { AddComponent = function(obj, sync, f) obj.tank, obj.tankSync = f, sync end }
+    local function builder(x, id)
+        local P = player({ id = id, x = x + 0.5, y = 3481.5, here = square(x, 3481, 0) })
+        give(P, { ["Base.Stone2"] = 40, ["Base.FlatStone"] = 8, ["Base.Rope"] = 1, ["Base.Bucket"] = 1 })
+        P.inv:add(item("Base.MasonsTrowel", { MASONS_TROWEL = true, DIG_PLOW = true }))
+        P.inv:add(item("Base.Shovel", { DIG_GRAVE = true, DIG_PLOW = true }))
+        return P, square(x, 3480, 0)
+    end
+    local function placedT()
+        for _, m in ipairs(sent) do if m.cmd == "placed" then return true, m.args.t end end
+        return false
+    end
+    ItemTag.DIG_GRAVE, ItemTag.DIG_PLOW = "DIG_GRAVE", "DIG_PLOW"
+    local H1, s1 = builder(3400, 4711)
+    local ok1 = build(H1, 1, "camping_01_16", { 3400, 3480, 0 })
+    local got1, t1 = placedT()
+    local o1 = s1.objects[1]
+    sb.FiniteWellWater = false
+    local H2, s2 = builder(3402, 4712)
+    local ok2 = build(H2, 1, "camping_01_16", { 3402, 3480, 0 })
+    local got2, t2 = placedT()
+    local o2 = s2.objects[1]
+    sb.FiniteWellWater = true
+    Rules.wellOk = false
+    local H3, s3 = builder(3404, 4713)
+    local ok3, _, a3 = build(H3, 1, "camping_01_16", { 3404, 3480, 0 })
+    Rules.wellOk = true
+    check(ok1 and o1 and o1.name == "mdcbuilder_well_0" and o1.set.setName == "mdcbuilder_well_0"
+        and o1.md.builderEntry == "mdcbuilder_well_0" and o1.mats["Base.Stone2"] == "40" and H1.inv:count("Base.Stone2") == 0
+        and o1.tank and o1.tankSync == true and o1.tank.cap == 400 and o1.tank.rain == 0.4 and o1.tank.cname == "Well"
+        and table.concat(o1.tank.filter.list, ",") == "Water,TaintedWater" and o1.set.setBlockAllTheSquare == true
+        and got1 and t1 == "mdcbuilder_well_0",
+        "有限水(9)：開著蓋水井：放本 MOD 的圖（名稱、記號同）、掛 400 公升接雨 0.4 的空水箱（只收水與髒水）、扣料照付，"
+        .. "placed 回報 t＝放下的圖")
+    check(ok2 and o2 and o2.name == "camping_01_16" and o2.tank == nil and got2 and t2 == nil and tanks == 1,
+        "有限水(10)：關著蓋原版那張（無限水）、不掛水箱，placed 不帶 t")
+    check(not ok3 and a3.code == "WELL_TILES" and s3.objects[1] == nil and H3.inv:count("Base.Stone2") == 40,
+        "有限水(11)：開著而圖不能用：伺服器回 WELL_TILES，不放、不扣料")
+    instanceof = function(o, cls) return cls == "IsoThumpable" and type(o) == "table" and o.set ~= nil end
+    if o1 then o1.isDismantable = function(self) return self.set.setIsDismantable ~= false end end
+    check(o1 and Dismantle.kindOf(o1) == "well"
+        and table.concat(Dismantle.tools("well", { remove = { o1 } }), ",") == "DIG_GRAVE,MASONS_TROWEL",
+        "有限水(12)：拆除認得本 MOD 的圖（右鍵、一區拆除同一條），照水井要鏟子＋抹刀")
+    instanceof = realInst
+
+    -- 4. 名稱、拆除選單的「（有限水）／（無限水）」、管理面板種類頁
+    local Names = B.Names
+    check(Names.of("mdcbuilder_well_0", "well") == Names.of("camping_01_16", "well")
+        and Names.of("mdcbuilder_well_0", "well"):find("mdcbuilder", 1, true) == nil,
+        "有限水(13)：本 MOD 的圖照原版那張叫")
+    getText = function(k, ...)
+        local a = { ... }
+        return #a == 0 and k or k .. "(" .. table.concat(a, ",") .. ")"
+    end
+    local function fakeMenu()
+        local mn = { options = {} }
+        function mn:addOption(name, target, fn, p1)
+            local o = { name = name, target = target, onSelect = fn, param1 = p1 }
+            self.options[#self.options + 1] = o
+            return o
+        end
+        function mn:addSubMenu(o, s) o.subOption = s end
+        return mn
+    end
+    local Menu = B.Menu
+    local keepM = { targets = Menu.targets, tiles = Menu.tiles, boxes = Menu.planBoxes, cancels = B.Cursor.cancels,
+        names = Names.of, ctx = ISContextMenu, wocm = ISWorldObjectContextMenu, joy = getJoypadData, spec = getSpecificPlayer }
+    local MP = player({ id = 4714 })
+    getSpecificPlayer = function() return MP end
+    Menu.targets = function()
+        return {}, { { name = "mdcbuilder_well_0", kind = "well", route = "none" },
+            { name = "camping_01_64", kind = "well", route = "none" } }
+    end
+    Menu.tiles, Menu.planBoxes = function() return {} end, function() return {} end
+    B.Cursor.cancels, Names.of = function() return 0 end, function(n) return "N:" .. n end
+    ISContextMenu = { getNew = function() return fakeMenu() end }
+    ISWorldObjectContextMenu = { addToolTip = function() return {} end, setTest = function() end }
+    getJoypadData = function() return {} end
+    getCore = function()
+        local c = realCore()
+        c.getBadHighlitedColor = function() return {} end
+        c.getGoodHighlitedColor = function() return {} end
+        return c
+    end
+    local ctx = fakeMenu()
+    local okM, errM = pcall(Menu.fill, 0, ctx, {}, false)
+    local labels = {}
+    local function walk(mn)
+        for _, o in ipairs(mn and mn.options or {}) do
+            labels[#labels + 1] = o.name
+            walk(o.subOption)
+        end
+    end
+    walk(ctx)
+    local all = table.concat(labels, " / ")
+    local labelOf = B.Admin.kindLabel
+    local endless = labelOf("well", 5, false)
+    local finite = labelOf("well", 5, true)
+    Rules.wellOk = false
+    local broken, offBroken = labelOf("well", 5, true), labelOf("well", 5, false)
+    Rules.wellOk = true
+    local wallL = labelOf("wall", 2, true)
+    Menu.targets, Menu.tiles, Menu.planBoxes, B.Cursor.cancels, Names.of = keepM.targets, keepM.tiles, keepM.boxes,
+        keepM.cancels, keepM.names
+    ISContextMenu, ISWorldObjectContextMenu, getJoypadData, getCore, getText = keepM.ctx, keepM.wocm, keepM.joy, realCore, realText
+    getSpecificPlayer = keepM.spec
+    check(okM and all:find("IGUI_MBLD_Count(N:mdcbuilder_well_0,IGUI_MBLD_Water_Finite)", 1, true) ~= nil
+        and all:find("IGUI_MBLD_Count(N:camping_01_64,IGUI_MBLD_Water_Endless)", 1, true) ~= nil,
+        "有限水(14)：右鍵拆除的水井、水泵名稱後面標（有限水）／（無限水）（使用者 2026-12-22：拆了水跟著沒） " .. tostring(errM or all))
+    local sep = "IGUI_MBLD_Sep"
+    check(endless == "IGUI_MBLD_Count(IGUI_MBLD_Kind_well,5)" .. sep .. "IGUI_MBLD_Water_Endless"
+        and finite == "IGUI_MBLD_Count(IGUI_MBLD_Kind_well,5)" .. sep .. "IGUI_MBLD_Water_Finite"
+        and broken == "IGUI_MBLD_Count(IGUI_MBLD_Kind_well,5)" .. sep .. "IGUI_MBLD_Admin_WellTiles" .. sep .. "IGUI_MBLD_Why_WELL_TILES"
+        and offBroken == endless and wallL == "IGUI_MBLD_Admin_KindTiles(IGUI_MBLD_Kind_wall,2)",
+        "有限水(15)：管理面板種類頁水井那列照草稿標無限水／有限水；開著而圖不能用時接短句與全文；別的種類不接 " .. broken)
+
+    ComponentType, FluidType, FluidFilter, GameEntityFactory = nil, nil, nil, nil
+    sb.KindWell, sb.FiniteWellWater = nil, nil
+    Rules.wellOk = keepOk
+    spriteMap, spriteOrder = keepMap, keepOrder
+end)()
+
 print("情境四十六：左欄子種類（使用者 2026-11-13 選 cat=three）：W.subOf、W.runSubs、W.refreshCats、W.filter")
 ;(function()
     local W = MinidoracatBuilder.Window
@@ -19628,6 +19883,32 @@ print("情境（排程與轉向）：再拖一排接在後面、超過上限分�
     for i = 1, 6 do sqs[i].objects = {} end
     Area.route, Dis.plan, C.dismantleMany = realRoute, realPlan, real.dm
     check(Q.undoLast(P2) == 0, "復原：沒有可復原的回 0")
+    -- 有限水（issue #34）：伺服器 placed 回報實際放的圖（t），復原照它找那件；t 不是這張原版圖對的有限水圖就不收
+    do
+        local sR, sF, sC = E.resolve, E.face, E.cells
+        local wspr = { getName = function() return "camping_01_16" end }
+        E.resolve = function() return { name = "camping_01_16", kind = "well", spr = wspr } end
+        E.face, E.cells = function() return wspr end, function() return { { 0, 0, 0, wspr } } end
+        local wsq = getCell():getGridSquare(47, 59, 0)
+        wsq.objects = {}
+        local wo = fakeObj(wsq, "builder")
+        function wo:getSprite() return { getName = function() return "mdcbuilder_well_0" end } end
+        local function placeWell(t)
+            Q.push(P2, "camping_01_16", { { 47, 59, 0, 0 } })
+            local s = sent[#sent]
+            Q.onResult("accepted", { n = s.n })
+            Q.onResult("placed", { n = s.n, i = 1, t = t })
+            Q.tick()
+            local r = Q.last(P2)
+            return r and r[#r]
+        end
+        local fin, bogus = placeWell("mdcbuilder_well_0"), placeWell("mdcbuilder_well_1")
+        check(fin and fin.name == "mdcbuilder_well_0" and fin.obj == wo and fin.e == "camping_01_16"
+            and bogus and bogus.name == "camping_01_16" and bogus.obj == nil,
+            "復原：有限水的水井照 placed 的 t 找放下的那件（記號是原版項目）；t 對不上原版那張不收")
+        wsq.objects = {}
+        E.resolve, E.face, E.cells = sR, sF, sC
+    end
 
     -- 下一筆由 tick 送（審查 Q4）：上限 1、200 件都當場跳過（完成回呼是同步的）也不巢狀；缺工具的都留著（Q2）
     local many = {}
@@ -22875,6 +23156,25 @@ end)()
         check(#toasts == n0 + 1 and toasts[#toasts] == "IGUI_MBLD_Cap_Fail" and count("OnTick") == before - 1,
             "擷取的" .. stage .. "出錯：跳 Cap_Fail 通知、摘掉 tick")
     end
+    -- 有限水（issue #34，審查 1222 兩條 lane）：世界上的 mdcbuilder_well_N 照原版項目認成蓋好，水井種類關著也一樣
+    -- （植入：canon 只靠 Entry.why 的 alt 時，種類關著 alt 被清掉、這片判成關掉）
+    for _, s in ipairs({ sprite("camping_01_16", 1340, { flags = { "solidtrans" } }),
+        sprite("mdcbuilder_well_0", 1048576 + (Rules.WELL_FILE - 2) * 262144, { flags = { "solidtrans" } }) }) do
+        spriteMap[s.name], spriteOrder[#spriteOrder + 1] = s, s
+    end
+    local wellPlan = Plan.new("well")
+    local pWell = Plan.add(wellPlan, 7, 3, 0, 0, 0, Plan.item(wellPlan, "camping_01_16"))
+    squares["207,203,0"].objects = { obj("mdcbuilder_well_0") }
+    local keepPlanFn, keepKindWell, keepOx, keepOy = B.PlanMode.plan, sb.KindWell, ox, oy
+    B.PlanMode.plan = function() return wellPlan end
+    sb.KindWell, ox, oy = nil, 200, 200
+    PC.reset()
+    PC.tick(K)
+    local wellState = PC.state(pWell)
+    B.PlanMode.plan, sb.KindWell, ox, oy = keepPlanFn, keepKindWell, keepOx, keepOy
+    PC.reset()
+    check(wellState == "done", "PlanCheck：有限水的井照原版項目認成蓋好，水井種類關著也一樣 " .. tostring(wellState))
+
     -- 除錯重新載入 PlanCheck：不再多掛一個 OnTick（植入：每次載入都 Add 就抓得到）
     local ticks0 = count("OnTick")
     loadfile(MEDIA .. "/client/MinidoracatBuilder/PlanCheck.lua")()

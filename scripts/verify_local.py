@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Builder 專屬的靜態檢查：scripts/verify_mod.py 第 19 項會呼叫；單獨跑 `python scripts/verify_local.py`。
-管理面板規則頁的標籤寬（下面）、種類頁地下室那列的短句放得下（check_dig_note）、地下室土牆補丁與 ShowRoof 相容表
-對照原版圖塊（check_tiles）。固定參數傳齊、Steam 指南長度是 verify_mod.py 的第 1c、9b 項。
+管理面板規則頁的標籤寬（下面）、種類頁地下室那列的短句與水井那列的無限水／有限水放得下（check_dig_note、check_well_note）、
+地下室土牆補丁、有限水的水井圖塊與 ShowRoof 相容表對照原版圖塊（check_tiles）。固定參數傳齊、Steam 指南長度是
+verify_mod.py 的第 1c、9b 項。
 
 管理面板規則頁的選項名稱放得下（client/MinidoracatBuilder/Admin.lua 的 Panel:buildRules，字型 UIFont.Small）：
   數字列（SliderRow）標籤寬 floor(cw*0.45)；下拉列 cw - floor(cw*0.45) - GAP；勾選列照 E2E admin-mp 的估計 cw - 28。
@@ -38,6 +39,7 @@ def line_height(path):
 
 
 TILES_TITLE = "地下室土牆的圖塊補丁檔＝scripts/gen_basement_tiles.py 的輸出"
+WELL_TITLE = "有限水的水井圖塊檔與深度指派＝scripts/gen_well_tiles.py 的輸出"
 ROOF_TITLE = "ShowRoof 相容表與原版屋頂定義相符"
 
 
@@ -94,7 +96,21 @@ def check_tiles():
         print(f"  FAIL  {TILES_TITLE}\n        原版磚牆屬性變了，或補丁檔被手改：重跑 python scripts/gen_basement_tiles.py 再看差異")
         return 1
     print(f"  PASS  {TILES_TITLE}")
-    return check_roofs(gen)
+    return check_wells() | check_roofs(gen)
+
+
+def check_wells():
+    spec = importlib.util.spec_from_file_location("gen_well_tiles", os.path.join(REPO, "scripts", "gen_well_tiles.py"))
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    for path, data in ((gen.OUT, gen.build()), (gen.DEPTH, gen.depth())):
+        with open(path, "rb") as fh:
+            if fh.read() != data:
+                print(f"  FAIL  {WELL_TITLE}\n        {os.path.relpath(path, REPO)} 和產生器不同：原版水井屬性變了或檔案被手改，"
+                      "重跑 python scripts/gen_well_tiles.py 再看差異")
+                return 1
+    print(f"  PASS  {WELL_TITLE}")
+    return 0
 
 
 def check_rules():
@@ -214,5 +230,81 @@ def check_dig_note():
     return 0
 
 
+WELL_NOTE = "管理面板種類頁：水井那列的「無限水／有限水」中日韓整列放得下"
+WELL_FULL = ("CH", "CN", "JP", "KO")   # 要整列放得下的語言；其他語言在這個版面連種類名都可能被截，只列出來
+
+
+def check_well_note():
+    """Admin.kindLabel 的水井列「水井與手壓水泵（5） · 有限水」（使用者 2026-12-22 裁定標在這列）。照實際版面量：
+    NavList 寬＝min(捲動區內寬, NAV_EMS*字高)（Admin.lua buildLists 的 navW；內寬＝視窗寬 floor(560*s) - 2*PAD - 捲軸槽 12），
+    列尾是三段選擇（IGUI_MBLD_Admin_Mode_*，每段字寬＋2*8；名稱寬＝NavList 寬 - 8 - 16 - 6 - 8 - (段寬合計＋6)，
+    合計太寬時改精簡模式；MinidoracatUIFor42 Widgets/NavList.lua 的 refit）。WELL_FULL 以外的語言被截時，滑鼠移上去看全名
+    （NavList 截字提示），這裡只印出來。有限水圖沒載入的「短句 · 全文」那列不量：全文靠截字提示與 console.txt。"""
+    if not os.path.isfile(WIDTH):
+        print(f"  SKIP  {WELL_NOTE} — 找不到 {WIDTH}")
+        return 0
+    spec = importlib.util.spec_from_file_location("i18n_width", WIDTH)
+    iw = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(iw)
+    if not os.path.isdir(iw.FONTS):
+        print(f"  SKIP  {WELL_NOTE} — 找不到遊戲字型 {iw.FONTS}（設定 PZ_PATH）")
+        return 0
+    with open(ADMIN, encoding="utf-8") as fh:
+        src = fh.read()
+    pad = re.search(r"local PAD, GAP = (\d+), (\d+)", src)
+    base = re.search(r"math\.max\(math\.floor\((\d+) \* s\)", src)
+    ems = re.search(r"local NAV_EMS = (\d+)", src)
+    if not (pad and base and ems and "math.min(box:contentWidth(), NAV_EMS * fh)" in src
+            and "choice = { options = self.modeOpts" in src
+            and 'sep .. getText(finite and "IGUI_MBLD_Water_Finite" or "IGUI_MBLD_Water_Endless")' in src):
+        print(f"  FAIL  {WELL_NOTE}\n        Admin.lua 的版面或 Admin.kindLabel 的寫法改了：照新寫法更新 scripts/verify_local.py")
+        return 1
+    texts = {}
+    for tdir in iw.translate_dirs(REPO):
+        for lang in LANGS:
+            path = os.path.join(tdir, lang, "IG_UI.json")
+            if os.path.isfile(path):
+                with open(path, encoding="utf-8") as fh:
+                    texts.setdefault(lang, {}).update(json.load(fh))
+    bad, cut, n, tags = [], [], 0, []
+    for fonts, tag in (([], "原版字型"), ([iw.CATLANG_FONTS], "CatLang")):
+        if fonts and not os.path.isdir(iw.CATLANG_FONTS):
+            print(f"  note  {WELL_NOTE}：找不到 {iw.CATLANG_FONTS}，只量原版字型")
+            continue
+        iw.MOD_FONTS[:] = fonts
+        tags.append(tag)
+        iw._font_paths.clear()
+        for lang, t in texts.items():
+            modes = ["IGUI_MBLD_Admin_Mode_" + m for m in ("all", "admin", "off")]
+            keys = ["IGUI_MBLD_Count", "IGUI_MBLD_Kind_well", "IGUI_MBLD_Sep", "IGUI_MBLD_Water_Finite",
+                    "IGUI_MBLD_Water_Endless"] + modes
+            if any(k not in t for k in keys):
+                continue   # 缺鍵歸 verify_mod 第 3 項
+            fh_ = line_height(iw.font_file(lang, "Small"))
+            nav = min(int(base[1]) * fh_ // 16 - 2 * int(pad[1]) - GUTTER, int(ems[1]) * fh_)
+            segs = [iw.width(t[k], lang, "Small") for k in modes]
+            room = nav - 8 - 16 - 6 - 8 - 6
+            ctl = sum(segs) + 16 * len(segs)
+            if room - ctl < 4 * fh_:   # 精簡模式（"<" 選項 ">"）
+                ctl = max(0, min(max(segs) + 2 * fh_, max(room - 4 * fh_, room // 2)))
+            label = room - ctl
+            head = t["IGUI_MBLD_Count"].replace("%1", t["IGUI_MBLD_Kind_well"]).replace("%2", "5") + t["IGUI_MBLD_Sep"]
+            for key in ("IGUI_MBLD_Water_Finite", "IGUI_MBLD_Water_Endless"):
+                w = iw.width(head + t[key], lang, "Small")
+                n += 1
+                if w + 1 > label:
+                    (bad if lang in WELL_FULL else cut).append(f"{lang}（{tag}）{w}/{label - 1} px「{head + t[key]}」")
+    if cut:
+        print(f"  note  {WELL_NOTE}：{len(cut)} 列被截（滑鼠移上去看全名）：" + "；".join(cut))
+    if bad:
+        print(f"  FAIL  {WELL_NOTE}")
+        for b in bad:
+            print(f"        {b}")
+        print("        改短 IGUI_MBLD_Water_Finite／Water_Endless 或 IGUI_MBLD_Kind_well")
+        return 1
+    print(f"  PASS  {WELL_NOTE}（{n} 筆，{'與'.join(tags)}）")
+    return 0
+
+
 if __name__ == "__main__":
-    sys.exit(check_rules() | check_dig_note() | check_tiles())
+    sys.exit(check_rules() | check_dig_note() | check_well_note() | check_tiles())

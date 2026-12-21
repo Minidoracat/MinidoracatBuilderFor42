@@ -389,6 +389,11 @@ function Menu.fill(playerNum, context, worldobjects, test)
     end
     local function named(t)
         local name = Names.of(t.name, t.kind)
+        -- 水井、水泵標有限水或無限水（使用者 2026-12-22）：有限水的是本 MOD 的圖（Place.wellName），拆了裡面的水跟著沒
+        if t.kind == "well" then
+            name = getText("IGUI_MBLD_Count", name, getText(B.Rules.wellBase(t.name) and "IGUI_MBLD_Water_Finite"
+                or "IGUI_MBLD_Water_Endless"))
+        end
         return n > 1 and name or getText("IGUI_MBLD_Menu_Named", label, name)
     end
     for _, t in ipairs(targets) do addOne(into, named(t), player, t, cancels) end

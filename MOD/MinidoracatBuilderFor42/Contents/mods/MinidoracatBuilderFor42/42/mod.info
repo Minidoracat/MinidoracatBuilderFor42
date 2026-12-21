@@ -6,3 +6,4 @@ require=MinidoracatUIFor42
 modversion=42.23.0-1.15.1
 versionMin=42.23.0
 tiledef=mdcbuilder_basement.patch 5886
+tiledef=mdcbuilder_well 5887
