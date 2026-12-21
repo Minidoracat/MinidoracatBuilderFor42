@@ -1415,7 +1415,7 @@ You can add the mod mid-save. When you remove it, everything you built stays, bu
 [*] [b]Restored[/b]: wiring and Build Anything > Dismantle work again.
 [*] [b]Lights picked up while it was removed[/b]: are no longer wired.
 [*] [b]Basements[/b]: they all count as indoors again, the outer dirt walls block again, and you can keep digging.
-[*] [b]Finite-water wells and hand pumps[/b]: show up again and block as before, with their water.
+[*] [b]Finite-water wells and hand pumps[/b]: show up again and block as before, with their water. If another mod has taken tile file number 5887, they only come back after that is fixed and the save is loaded again.
 [/list]
 === ❓ FAQ: tiles and placing
 [h3]A tile looks wrong (black holes, see-through, a missing side). Who fixes it?[/h3]
