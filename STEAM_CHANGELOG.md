@@ -1,18 +1,18 @@
-[h1]Minidoracat Build Anything for B42 42.23.0-1.15.1[/h1]
-[i]2026-12-21[/i]
+[h1]Minidoracat Build Anything for B42 42.23.0-1.16.0[/h1]
+[i]2026-12-22[/i]
 
 [b]English summary[/b]
 [list]
-[*] Does this count as indoors? on a tile of one of the map's own buildings now explains that its original footprint always counts as indoors, even torn down, and can't be changed in game.
-[*] Map buildings no longer show "Enclosed on all sides: no" together with "Not enough data" for rain noise, whether torn down or untouched.
-[*] Map buildings with no extension no longer show the note about joining a house that came with the map.
+[*] New sandbox option Finite water in new wells (off by default): wells and hand pumps built after it's turned on hold 400 liters, start empty and slowly fill with rain when built outdoors.
+[*] Wells already built and the map's own wells keep endless water; the build window and the dismantle menu mark finite ones.
+[*] Dismantling a finite well loses the water inside. While Build Anything is removed these wells are invisible but still block; adding it back restores them with their water.
 [/list]
 
-[h3]🔄 變更[/h3]
+[h3]✨ 新增[/h3]
 [list]
-[*] [b]在地圖原有的房子範圍內用「這裡算室內嗎？」[/b]：多一行說明這塊範圍永遠算室內，牆、地板、屋頂拆光也一樣，遊戲內沒辦法改；要找室外的地方，請到原本的範圍外。
+[*] [b]新蓋的水井和手壓水泵可以改成有限水[/b]：沙盒選項新增「新蓋的水井改成有限水」，預設關閉。打開後新蓋的每座有 400 公升水箱，蓋好時是空的，蓋在室外下雨會慢慢接水（雨水是髒水）；拆掉時裡面的水會一起沒了。
 [list]
-[*] 原版房子不再同時寫「四周有沒有圍起來：沒有」和雨聲「資料不足」：牆拆光的會這樣，附近還沒蓋過、拆過東西的完整房子也會。
-[*] 沒有擴建的原版房子不再提示「這一區連著地圖原本的房子」。
+[*] 已經蓋好的和地圖原有的井照舊無限水；建造視窗和右鍵拆除會標出「有限水」。
+[*] 移除本 MOD 期間，有限水的井和水泵會看不見但還擋路；重新加回後會恢復原樣，裡面的水還在。
 [/list]
 [/list]
