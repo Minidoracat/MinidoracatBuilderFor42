@@ -17358,10 +17358,11 @@ print("情境四十五之二：有限水（issue #34，使用者 2026-12-22 選 
         and table.concat(Dismantle.tools("well", { remove = { o1 } }), ",") == "DIG_GRAVE,MASONS_TROWEL",
         "有限水(12)：拆除認得本 MOD 的圖（右鍵、一區拆除同一條），照水井要鏟子＋抹刀")
     -- 拿掉本 MOD 再加回（作者 2026-12-22 選修）：拿掉那段讀檔把圖換成佔位空圖（沒圖名、沒屬性），加回後讀檔照記號換回
-    -- 本 MOD 的圖、重算格子，擋整格照留（植入：不換圖就是空圖、擋整格被清掉）。圖本來就在的不換；圖不能用時不換
+    -- 本 MOD 的圖、重算本格與鄰格，擋整格照留（植入：不換圖就是空圖、擋整格被清掉）。圖本來就在的不換；圖不能用時不換，
+    -- 之後圖能用了再讀一次照樣換回、擋整格補回；引擎名稱對不上記號的不換（記號只當候選）
     local PH = { getName = function() return nil end, getID = function() return 20000000 end,
         getProperties = function() return { has = function() return false end, get = function() return nil end } end }
-    local recalc, sprR, blockR, swapsR, recalcR, sprN, sprX, blockX = 0
+    local recalc, nbr, sprR, blockR, swapsR, recalcR, nbrR, sprN, sprX, sprB, blockB, sprY = 0, 0
     local function reload(ok)
         Rules.wellOk = ok
         Place.migrate(o1)
@@ -17375,16 +17376,22 @@ print("情境四十五之二：有限水（issue #34，使用者 2026-12-22 選 
         function o1:setSprite(s) self.spr, self.swaps = s, (self.swaps or 0) + 1 end
         function o1:isCorner() return false end
         function s1:RecalcProperties() recalc = recalc + 1 end
+        function s1:RecalcAllWithNeighbours(rev) if rev then nbr = nbr + 1 end end
         sprR, blockR = reload(true)
-        swapsR, recalcR = o1.swaps, recalc
+        swapsR, recalcR, nbrR = o1.swaps, recalc, nbr
         sprN = reload(true) -- 圖已經換回：再讀一次不換
         o1.spr = PH
-        sprX, blockX = reload(false)
+        sprX = reload(false)
+        sprB, blockB = reload(true)
+        o1.spr, o1.set.setName = PH, "camping_01_16"
+        sprY = reload(true)
+        o1.set.setName = "mdcbuilder_well_0"
     end
-    check(sprR == Entry.sprite("mdcbuilder_well_0") and blockR == true and swapsR == 1 and recalcR >= 1
-        and sprN == sprR and o1.swaps == 1 and sprX == PH,
-        "有限水(16)：拿掉本 MOD 再加回：讀檔把空圖換回本 MOD 的圖、重算格子、照舊擋整格；圖已在的不換；圖不能用時不換 "
-        .. tostring(swapsR) .. "," .. tostring(blockR) .. "," .. tostring(blockX))
+    check(sprR == Entry.sprite("mdcbuilder_well_0") and blockR == true and swapsR == 1 and recalcR >= 1 and nbrR == 1
+        and sprN == sprR and sprX == PH and sprB == sprR and blockB == true and sprY == PH and o1.swaps == 2,
+        "有限水(16)：拿掉本 MOD 再加回：讀檔把空圖換回本 MOD 的圖、重算本格與鄰格、照舊擋整格；圖已在的不換；圖不能用時不換、"
+        .. "之後能用再換回並補回擋整格；名稱對不上記號的不換 " .. tostring(swapsR) .. "," .. tostring(blockR) .. ","
+        .. tostring(blockB) .. "," .. tostring(o1 and o1.swaps))
     instanceof = realInst
 
     -- 4. 名稱、拆除選單的「（有限水）／（無限水）」、管理面板種類頁

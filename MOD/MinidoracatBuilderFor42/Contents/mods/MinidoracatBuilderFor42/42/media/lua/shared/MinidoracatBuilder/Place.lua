@@ -3095,11 +3095,21 @@ function Place.migrate(obj)
         return
     end
     -- 有限水的井、泵在拿掉本 MOD 那段讀檔被換成空圖、存檔寫空圖號（api-sources.md「IsoObject 讀檔遇到查不到的圖號」），加回後
-    -- 照記號換回本 MOD 的圖（作者 2026-12-22 選修）。擋整格旗標拿掉期間沒人清：先換回圖、重算格子屬性，下面那段就照實心留著
-    if Rules.wellBase(md.builderEntry) and textureName(obj) == nil and Rules.wellReady() then
-        obj:setSprite(Entry.sprite(md.builderEntry))
+    -- 照記號換回本 MOD 的圖（作者 2026-12-22 選修）。記號只當候選：還要是 IsoThumpable、引擎名稱是同一張圖（新蓋時 setName 寫的，
+    -- 同 nameMatches）。擋整格照新蓋的規則（isSolid）設回：加回那次圖塊不能用的，下面那段已照空圖清掉。鄰格的碰撞與尋路
+    -- 在 LoadGridsquare 之前就照空圖算好（IsoChunk.java:2495,2793），本格屬性重算後連鄰格一起重算
+    local entry = md.builderEntry
+    if Rules.wellBase(entry) and textureName(obj) == nil and Rules.wellReady() and instanceof(obj, "IsoThumpable")
+        and obj:getName() == entry then
+        local spr = Entry.sprite(entry)
+        local p = spr:getProperties()
+        obj:setSprite(spr)
+        obj:setBlockAllTheSquare(p:has(F.solid) or p:has(F.solidtrans))
         local sq = obj:getSquare()
-        if sq then sq:RecalcProperties() end
+        if sq then
+            sq:RecalcProperties()
+            sq:RecalcAllWithNeighbours(true)
+        end
     end
     if Place.onLoaded then Place.onLoaded(obj) end -- 客戶端登記開關，房間重建後補切房間燈（Client.lua）
     local ok, cap = Place.built(obj, md.builderEntry)
