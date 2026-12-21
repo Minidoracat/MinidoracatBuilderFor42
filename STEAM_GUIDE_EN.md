@@ -1374,7 +1374,7 @@ end)
 You can add the mod mid-save. When you remove it, everything you built stays, but a few things change.
 [h3]Do this first[/h3]
 [olist]
-[*] [b]Dismantle finite-water wells[/b]: wells and hand pumps built while Finite water in new wells was on turn invisible after removal but still block the square, and they don't come back if you add Build Anything again. Dismantle the ones you don't need with Build Anything > Dismantle first.
+[*] [b]Dismantle finite-water wells[/b]: wells and hand pumps built while Finite water in new wells was on turn invisible while the mod is removed but still block the square; they come back, water included, when you add Build Anything again. If you won't add it back, dismantle the ones you don't need with Build Anything > Dismantle first.
 [*] [b]Switch lights off[/b]: turn off the lights you want off. After removal in multiplayer, switches and immovable lights built with Build Anything inside houses you built yourself don't respond.
 [*] [b]Street lights in singleplayer[/b]: switch off street lights and signs that are lit at night before you save, or after removal their heads keep looking lit (without giving light).
 [*] [b]Remove ground floors[/b]: dismantle ground floors you don't want with Build Anything > Dismantle, since after removal neither vanilla Disassemble nor a sledgehammer can remove them.

@@ -3094,6 +3094,13 @@ function Place.migrate(obj)
         if instanceof(obj, "IsoDoor") and Place.ourDoor(obj) and Place.built(obj) then Place.harden(obj) end
         return
     end
+    -- 有限水的井、泵在拿掉本 MOD 那段讀檔被換成空圖、存檔寫空圖號（api-sources.md「IsoObject 讀檔遇到查不到的圖號」），加回後
+    -- 照記號換回本 MOD 的圖（作者 2026-12-22 選修）。擋整格旗標拿掉期間沒人清：先換回圖、重算格子屬性，下面那段就照實心留著
+    if Rules.wellBase(md.builderEntry) and textureName(obj) == nil and Rules.wellReady() then
+        obj:setSprite(Entry.sprite(md.builderEntry))
+        local sq = obj:getSquare()
+        if sq then sq:RecalcProperties() end
+    end
     if Place.onLoaded then Place.onLoaded(obj) end -- 客戶端登記開關，房間重建後補切房間燈（Client.lua）
     local ok, cap = Place.built(obj, md.builderEntry)
     if ok then Place.harden(obj) end

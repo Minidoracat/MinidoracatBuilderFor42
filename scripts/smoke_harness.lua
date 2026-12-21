@@ -17357,6 +17357,34 @@ print("情境四十五之二：有限水（issue #34，使用者 2026-12-22 選 
     check(o1 and Dismantle.kindOf(o1) == "well"
         and table.concat(Dismantle.tools("well", { remove = { o1 } }), ",") == "DIG_GRAVE,MASONS_TROWEL",
         "有限水(12)：拆除認得本 MOD 的圖（右鍵、一區拆除同一條），照水井要鏟子＋抹刀")
+    -- 拿掉本 MOD 再加回（作者 2026-12-22 選修）：拿掉那段讀檔把圖換成佔位空圖（沒圖名、沒屬性），加回後讀檔照記號換回
+    -- 本 MOD 的圖、重算格子，擋整格照留（植入：不換圖就是空圖、擋整格被清掉）。圖本來就在的不換；圖不能用時不換
+    local PH = { getName = function() return nil end, getID = function() return 20000000 end,
+        getProperties = function() return { has = function() return false end, get = function() return nil end } end }
+    local recalc, sprR, blockR, swapsR, recalcR, sprN, sprX, blockX = 0
+    local function reload(ok)
+        Rules.wellOk = ok
+        Place.migrate(o1)
+        Rules.wellOk = true
+        return o1.spr, o1.set.setBlockAllTheSquare
+    end
+    if o1 then
+        o1.spr = PH
+        function o1:getSprite() return self.spr end
+        function o1:getTextureName() return self.spr:getName() end
+        function o1:setSprite(s) self.spr, self.swaps = s, (self.swaps or 0) + 1 end
+        function o1:isCorner() return false end
+        function s1:RecalcProperties() recalc = recalc + 1 end
+        sprR, blockR = reload(true)
+        swapsR, recalcR = o1.swaps, recalc
+        sprN = reload(true) -- 圖已經換回：再讀一次不換
+        o1.spr = PH
+        sprX, blockX = reload(false)
+    end
+    check(sprR == Entry.sprite("mdcbuilder_well_0") and blockR == true and swapsR == 1 and recalcR >= 1
+        and sprN == sprR and o1.swaps == 1 and sprX == PH,
+        "有限水(16)：拿掉本 MOD 再加回：讀檔把空圖換回本 MOD 的圖、重算格子、照舊擋整格；圖已在的不換；圖不能用時不換 "
+        .. tostring(swapsR) .. "," .. tostring(blockR) .. "," .. tostring(blockX))
     instanceof = realInst
 
     -- 4. 名稱、拆除選單的「（有限水）／（無限水）」、管理面板種類頁
