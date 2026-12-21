@@ -37691,6 +37691,37 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     cell(201, 200, 0, { floor = {}, st = "room", mapRoom = true })
     local rj = Indoor.check(cell(200, 200, 0, { floor = {}, st = "open" }))
     check(rj.joined and has(Indoor.lines(rj), "IGUI_MBLD_Indoor_Joined"), "室內檢查：連著地圖原本的房子：教裝門框分開")
+    -- issue #33：地圖原有房子的格子多一句「範圍永遠算室內，拆光也一樣」。牆拆光（區域沒圍起來）不寫「沒圍起來」與雨聲
+    -- 「資料不足」；完整的原版房子（整區都是地圖房子）照寫「有圍起來」，不寫「連著地圖原本的房子」。自建的格子照舊
+    local function mapCase(x, mp, o)
+        local keepMp = isClient
+        isClient = function() return mp end
+        local ok, r = pcall(function() return Indoor.check(cell(x, 960, 0, o)) end)
+        isClient = keepMp
+        return ok and r or {}, ok and Indoor.lines(r) or {}
+    end
+    local mapRm = { floor = {}, st = "room", mapRoom = true }
+    local rtS, Lts = mapCase(960, false, mapRm)
+    local rtM, Ltm = mapCase(960, true, mapRm)
+    check(rtS.map and not rtS.enclosed and has(Lts, "IGUI_MBLD_Indoor_In") == "ok" and has(Lts, "IGUI_MBLD_Indoor_MapRoom") == "note"
+        and not has(Lts, "IGUI_MBLD_Indoor_Open") and not has(Lts, "IGUI_MBLD_Indoor_Closed")
+        and not has(Lts, "IGUI_MBLD_Indoor_SoundUnknown")
+        and rtM.mp and rtM.srvIn and has(Ltm, "IGUI_MBLD_Indoor_Srv") == "ok" and has(Ltm, "IGUI_MBLD_Indoor_MapRoom") == "note"
+        and not has(Ltm, "IGUI_MBLD_Indoor_Open") and not has(Ltm, "IGUI_MBLD_Indoor_SoundUnknown"),
+        "室內檢查：地圖房子牆拆光（沒圍起來）：單機、多人都說範圍永遠算室內，不寫沒圍起來、雨聲資料不足")
+    local MR = region(20, true, 2, 2)
+    regions["961,960,0"], regions["962,960,0"] = MR, MR
+    cell(961, 960, 1, { flags = { solidfloor = true } })
+    cell(962, 960, 1, { flags = { solidfloor = true } })
+    cell(962, 960, 0, mapRm)
+    local rfull, Lfull = mapCase(961, false, mapRm)
+    check(rfull.enclosed and not rfull.joined and has(Lfull, "IGUI_MBLD_Indoor_Closed") == "ok"
+        and has(Lfull, "IGUI_MBLD_Indoor_MapRoom") == "note" and not has(Lfull, "IGUI_MBLD_Indoor_Joined"),
+        "室內檢查：完整的原版房子：有圍起來＋範圍永遠算室內，整區都是地圖房子不寫連著地圖原本的房子")
+    local rown, Lown = mapCase(963, false, { floor = {}, st = "room" })
+    check(not rown.map and has(Lown, "IGUI_MBLD_Indoor_Open") == "bad" and has(Lown, "IGUI_MBLD_Indoor_SoundUnknown") == "note"
+        and not has(Lown, "IGUI_MBLD_Indoor_MapRoom") and not has(Indoor.lines(rj), "IGUI_MBLD_Indoor_MapRoom"),
+        "反面：自建的格子沒圍起來照舊寫沒圍起來與雨聲資料不足、不寫地圖房子那句（連著地圖房子的自建格也不寫）")
     -- 補封頂：沒開規劃先開、換到上一層、缺格整批一組加進藍圖
     local toasts, on, toggleOk, lvl, got = {}, false, true, nil, nil
     local addRet

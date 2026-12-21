@@ -1292,6 +1292,7 @@
   "IGUI_MBLD_Indoor_Wait": "Todas las casillas están cubiertas. Si acabas de construir, espera unos segundos y vuelve a comprobar",
   "IGUI_MBLD_Indoor_Cells": "Esta zona: %1 casillas en interior, %2 protegidas pero no en interior, %3 a cielo abierto",
   "IGUI_MBLD_Indoor_Joined": "Esta zona está unida a una casa original del mapa. Pon un marco de puerta entre la ampliación y la casa original para que cada una cuente como su propia zona",
+  "IGUI_MBLD_Indoor_MapRoom": "Esta casilla está dentro del área original de un edificio propio del mapa. Esa área siempre cuenta como interior, aunque quites las paredes, el suelo y el techo, y eso no se puede cambiar dentro del juego. Para encontrar un lugar que cuente como exterior, sal de esa área.",
   "IGUI_MBLD_Indoor_Crop_Out": "Cultivos: esta casilla está a cielo abierto, los cultivos crecen como en el exterior y reciben lluvia",
   "IGUI_MBLD_Indoor_Crop_Die": "Cultivos: esta casilla no está a cielo abierto y la opción de sandbox \"%1\" está activada, los cultivos plantados aquí morirán",
   "IGUI_MBLD_Indoor_Crop_Ok": "Cultivos: esta casilla no está a cielo abierto, la lluvia no los riega, tendrás que regarlos; la opción de sandbox \"%1\" está desactivada, no morirán",

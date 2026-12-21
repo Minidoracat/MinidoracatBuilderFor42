@@ -1292,6 +1292,7 @@
   "IGUI_MBLD_Indoor_Wait": "Alle Felder sind abgedeckt. Wenn du gerade erst gebaut hast, warte ein paar Sekunden und prüf noch einmal",
   "IGUI_MBLD_Indoor_Cells": "Dieser Bereich: %1 Felder drinnen, %2 geschützt, aber nicht drinnen, %3 offener Himmel",
   "IGUI_MBLD_Indoor_Joined": "Dieser Bereich hängt an einem Haus, das zur Karte gehört. Setz einen Türrahmen zwischen Anbau und Originalhaus, dann zählt jeder Teil als eigener Bereich",
+  "IGUI_MBLD_Indoor_MapRoom": "Dieses Feld liegt auf der ursprünglichen Fläche eines Gebäudes der Karte. Diese Fläche zählt immer als drinnen, auch wenn Wände, Boden und Dach abgerissen sind, und das lässt sich im Spiel nicht ändern. Einen Platz, der als draußen zählt, findest du nur außerhalb dieser Fläche.",
   "IGUI_MBLD_Indoor_Crop_Out": "Pflanzen: Dieses Feld liegt unter offenem Himmel, Pflanzen wachsen wie draußen und bekommen Regen",
   "IGUI_MBLD_Indoor_Crop_Die": "Pflanzen: Dieses Feld liegt nicht unter offenem Himmel, und die Sandbox-Option „%1“ ist an, Pflanzen hier sterben ab",
   "IGUI_MBLD_Indoor_Crop_Ok": "Pflanzen: Dieses Feld liegt nicht unter offenem Himmel, Regen gießt sie nicht, du musst selbst gießen; die Sandbox-Option „%1“ ist aus, sie sterben nicht ab",

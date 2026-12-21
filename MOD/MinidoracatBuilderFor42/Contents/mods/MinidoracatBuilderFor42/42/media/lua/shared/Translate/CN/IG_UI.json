@@ -1292,6 +1292,7 @@
   "IGUI_MBLD_Indoor_Wait": "每一格都盖住了：刚盖好的话，等几秒再查一次",
   "IGUI_MBLD_Indoor_Cells": "这一区：算室内 %1 格、能挡雨但不算室内 %2 格、露天 %3 格",
   "IGUI_MBLD_Indoor_Joined": "这一区连着地图原本的房子。在扩建的部分和原本的房子之间装门框，两边就各自算一区",
+  "IGUI_MBLD_Indoor_MapRoom": "这一格在地图自带建筑的范围里：这个范围永远算室内，墙、地板、屋顶全拆光也一样，游戏里没法改。想找室外的地方，请到原来的范围外面。",
   "IGUI_MBLD_Indoor_Crop_Out": "作物：这一格露天，按屋外生长，会淋到雨",
   "IGUI_MBLD_Indoor_Crop_Die": "作物：这一格不是露天；沙盒选项「%1」开着，种在这里会枯死",
   "IGUI_MBLD_Indoor_Crop_Ok": "作物：这一格不是露天，淋不到雨，要自己浇水；沙盒选项「%1」没开，不会枯死",

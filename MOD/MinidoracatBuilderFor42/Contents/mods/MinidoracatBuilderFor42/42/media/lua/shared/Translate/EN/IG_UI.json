@@ -1292,6 +1292,7 @@
   "IGUI_MBLD_Indoor_Wait": "Every tile is covered. If you just built it, wait a few seconds and check again",
   "IGUI_MBLD_Indoor_Cells": "This area: %1 tiles indoors, %2 sheltered but not indoors, %3 open sky",
   "IGUI_MBLD_Indoor_Joined": "This area joins a house that came with the map. Put a door frame between your extension and the original house so each counts as its own area",
+  "IGUI_MBLD_Indoor_MapRoom": "This tile is within the original footprint of one of the map's own buildings. That footprint always counts as indoors, even with the walls, floor and roof torn down, and this can't be changed in game. To find an outdoor spot, go outside that footprint.",
   "IGUI_MBLD_Indoor_Crop_Out": "Crops: this tile is open sky, so crops grow as outdoors and get rained on",
   "IGUI_MBLD_Indoor_Crop_Die": "Crops: this tile is not open sky, and the sandbox option \"%1\" is on, so crops planted here will die",
   "IGUI_MBLD_Indoor_Crop_Ok": "Crops: this tile is not open sky, so rain won't water them; the sandbox option \"%1\" is off, so they won't die",

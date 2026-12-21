@@ -1292,6 +1292,7 @@
   "IGUI_MBLD_Indoor_Wait": "Todos os quadrados estão cobertos. Se acabou de construir, espere alguns segundos e verifique de novo",
   "IGUI_MBLD_Indoor_Cells": "Esta área: %1 quadrados no interior, %2 protegidos mas não no interior, %3 a céu aberto",
   "IGUI_MBLD_Indoor_Joined": "Esta área está ligada a uma casa original do mapa. Coloque um batente de porta entre a ampliação e a casa original para que cada uma conte como uma área própria",
+  "IGUI_MBLD_Indoor_MapRoom": "Este quadrado fica dentro da área inicial de um edifício original do mapa. Essa área conta sempre como interior, mesmo que retire as paredes, o chão e o telhado, e isso não pode ser alterado no jogo. Para encontrar um sítio que conte como exterior, saia dessa área.",
   "IGUI_MBLD_Indoor_Crop_Out": "Plantações: este quadrado está a céu aberto, as plantações crescem como ao ar livre e pegam chuva",
   "IGUI_MBLD_Indoor_Crop_Die": "Plantações: este quadrado não está a céu aberto e a opção de sandbox \"%1\" está ligada, as plantações aqui vão morrer",
   "IGUI_MBLD_Indoor_Crop_Ok": "Plantações: este quadrado não está a céu aberto, a chuva não as rega, regue você mesmo; a opção de sandbox \"%1\" está desligada, elas não vão morrer",

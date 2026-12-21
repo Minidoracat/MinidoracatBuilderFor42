@@ -157,7 +157,8 @@ end
 -- mp、srvIn、srvOutside（多人：照伺服器規則算的這格）, kill（沙盒「室內作物死亡」）, greenhouse（原版作物的溫室，多人只認
 -- 地圖房間：伺服器不替自建房建房間）, size, roof（引擎的格數與蓋住格數）,
 -- big（超過 MAX 格，不逐格查）, room、dry、open（同區各格：算室內／擋雨但不算室內／露天的格數，多人照伺服器規則；
--- 客戶端沒有格子的位置不算）, joined（區域裡有地圖房子的格子）, missing＝{ { x, y }… } 沒蓋住的格子,
+-- 客戶端沒有格子的位置不算）, joined（區域裡同時有地圖房子的格子和不是的格子：擴建連著原本的房子；整區都是地圖房子
+-- 就是原版房子本身，不算）, missing＝{ { x, y }… } 沒蓋住的格子,
 -- fix＝{ { x, y, z + 1, 0 }… } 其中補得了封頂的, upper（上一層也是封閉區＝挑高，缺口在更上面）、nofloor（地上沒有地板）各幾格 }
 function Indoor.check(sq)
     local x, y, z = sq:getX(), sq:getY(), sq:getZ()
@@ -201,6 +202,7 @@ function Indoor.check(sq)
     -- 沿四鄰走同一個區域（照 Circuits.regionObjects）：只用座標查區域，客戶端沒有格子的位置也查得到
     local cell, id = getCell(), r:getID()
     local seen, queue, head = { [x .. "," .. y] = true }, { x, y }, 1
+    local anyMap, anyOwn = false, false
     while head < #queue and head < 2 * Indoor.MAX do
         local cx, cy = queue[head], queue[head + 1]
         head = head + 2
@@ -208,9 +210,10 @@ function Indoor.check(sq)
         local cov = Indoor.covered(cx, cy, z)
         if s then
             local inroom, outside = s:isInARoom(), s:isOutside()
+            local m = mapRoom(s)
             if res.mp then
-                inroom = srvFull or mapRoom(s)
-                outside = not mapRoom(s) and not haveRoof(cell, cx, cy, z)
+                inroom = srvFull or m
+                outside = not m and not haveRoof(cell, cx, cy, z)
             end
             if inroom then
                 res.room = res.room + 1
@@ -219,7 +222,7 @@ function Indoor.check(sq)
             else
                 res.dry = res.dry + 1
             end
-            if mapRoom(s) then res.joined = true end
+            if m then anyMap = true else anyOwn = true end
         end
         if not cov then
             res.missing[#res.missing + 1] = { cx, cy }
@@ -249,6 +252,7 @@ function Indoor.check(sq)
         end
     end
     if res.inroom and (res.room + res.dry + res.open < res.size) then res.soundUnknown = true end
+    res.joined = anyMap and anyOwn
     return res
 end
 
@@ -280,9 +284,10 @@ function Indoor.lines(res)
         end
         return out
     end
-    -- 伺服器照區域牆位元算出已經圍好（這邊的區域還沒更新）：不寫「沒圍起來」，只留下面伺服器那行
+    -- 伺服器照區域牆位元算出已經圍好（這邊的區域還沒更新）：不寫「沒圍起來」，只留下面伺服器那行。
+    -- 地圖原有建築的範圍牆拆光也算室內（格子的房間照地圖定義，拆物件不會改）：沒圍起來不寫，下面另寫 MapRoom 那句（issue #33）
     local gapClosed = res.gap and res.gap.v == "closed" and res.gap.s == "done"
-    if not gapClosed then
+    if not gapClosed and (res.enclosed or not res.map) then
         add(res.enclosed and "ok" or "bad", res.enclosed and "IGUI_MBLD_Indoor_Closed" or "IGUI_MBLD_Indoor_Open")
     end
     if res.gap then
@@ -364,12 +369,13 @@ function Indoor.lines(res)
     else
         add(inroom and "ok" or "bad", state(inroom, outside))
     end
+    if res.map then add("note", "IGUI_MBLD_Indoor_MapRoom") end
     if res.inroom then
         if res.soundShared then add("note", "IGUI_MBLD_Indoor_SoundShared") end
         if res.soundWall then add("note", "IGUI_MBLD_Indoor_SoundWall") end
         if res.soundOpen then add("note", "IGUI_MBLD_Indoor_SoundOpen") end
         if res.soundFrame then add("note", "IGUI_MBLD_Indoor_SoundFrame") end
-        if res.soundUnknown or res.big or not res.enclosed then add("note", "IGUI_MBLD_Indoor_SoundUnknown") end
+        if res.soundUnknown or res.big or not (res.enclosed or res.map) then add("note", "IGUI_MBLD_Indoor_SoundUnknown") end
     end
     if res.enclosed and not res.big then
         if res.mp and res.inroom ~= res.srvIn and left > 0 then

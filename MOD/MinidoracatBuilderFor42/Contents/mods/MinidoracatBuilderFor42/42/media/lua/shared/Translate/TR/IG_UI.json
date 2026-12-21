@@ -1292,6 +1292,7 @@
   "IGUI_MBLD_Indoor_Wait": "Bütün kareler kapalı. Yeni inşa ettiysen birkaç saniye bekleyip yeniden kontrol et",
   "IGUI_MBLD_Indoor_Cells": "Bu alan: %1 kare iç mekân, %2 korunaklı ama iç mekân değil, %3 açık hava",
   "IGUI_MBLD_Indoor_Joined": "Bu alan haritada zaten olan bir eve bağlı. Ek bina ile asıl evin arasına bir kapı kasası koy, böylece her biri ayrı bir alan sayılır",
+  "IGUI_MBLD_Indoor_MapRoom": "Bu kare, haritanın kendi binalarından birinin ilk kapladığı alanın içinde. Bu alan, duvarlar, zemin ve çatı tamamen sökülse bile her zaman iç mekân sayılır ve bu oyun içinde değiştirilemez. Dış mekân sayılan bir yer için o alanın dışına çık.",
   "IGUI_MBLD_Indoor_Crop_Out": "Ekinler: bu kare açık havada, ekinler dışarıdaymış gibi büyür ve yağmur alır",
   "IGUI_MBLD_Indoor_Crop_Die": "Ekinler: bu kare açık havada değil ve \"%1\" sandbox seçeneği açık; buraya ekilenler ölür",
   "IGUI_MBLD_Indoor_Crop_Ok": "Ekinler: bu kare açık havada değil, yağmur onları sulamaz, kendin sula; \"%1\" sandbox seçeneği kapalı, ölmezler",

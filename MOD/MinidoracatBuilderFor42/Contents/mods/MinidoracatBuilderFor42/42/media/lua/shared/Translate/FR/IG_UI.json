@@ -1292,6 +1292,7 @@
   "IGUI_MBLD_Indoor_Wait": "Toutes les cases sont couvertes. Si vous venez de construire, attendez quelques secondes et vérifiez à nouveau",
   "IGUI_MBLD_Indoor_Cells": "Cette zone : %1 cases à l'intérieur, %2 à l'abri mais pas à l'intérieur, %3 à ciel ouvert",
   "IGUI_MBLD_Indoor_Joined": "Cette zone touche une maison d'origine de la carte. Placez un cadre de porte entre l'extension et la maison d'origine pour que chacune compte comme sa propre zone",
+  "IGUI_MBLD_Indoor_MapRoom": "Cette case se trouve dans la zone initiale d'un bâtiment d'origine de la carte. Cette zone compte toujours comme intérieur, même si vous retirez les murs, le sol et le toit ; cela ne peut pas être modifié en jeu. Pour trouver un endroit qui compte comme extérieur, sortez de cette zone.",
   "IGUI_MBLD_Indoor_Crop_Out": "Cultures : cette case est à ciel ouvert, les cultures poussent comme dehors et prennent la pluie",
   "IGUI_MBLD_Indoor_Crop_Die": "Cultures : cette case n'est pas à ciel ouvert et l'option bac à sable « %1 » est activée, les cultures plantées ici mourront",
   "IGUI_MBLD_Indoor_Crop_Ok": "Cultures : cette case n'est pas à ciel ouvert, la pluie ne les arrose pas, arrosez vous-même ; l'option bac à sable « %1 » est désactivée, elles ne mourront pas",

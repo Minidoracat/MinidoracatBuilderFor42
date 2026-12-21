@@ -1292,6 +1292,7 @@
   "IGUI_MBLD_Indoor_Wait": "Wszystkie pola są zakryte. Jeśli właśnie budowałeś, odczekaj kilka sekund i sprawdź ponownie",
   "IGUI_MBLD_Indoor_Cells": "Ten obszar: %1 pól we wnętrzu, %2 osłoniętych, ale nie we wnętrzu, %3 pod gołym niebem",
   "IGUI_MBLD_Indoor_Joined": "Ten obszar łączy się z domem, który był na mapie. Postaw futrynę drzwi między dobudówką a oryginalnym domem, a każda część będzie osobnym obszarem",
+  "IGUI_MBLD_Indoor_MapRoom": "To pole leży na pierwotnym obszarze budynku należącego do mapy. Ten obszar zawsze liczy się jako wnętrze, nawet po rozebraniu ścian, podłogi i dachu, i nie da się tego zmienić w grze. Miejsca liczonego jako na zewnątrz szukaj poza tym obszarem.",
   "IGUI_MBLD_Indoor_Crop_Out": "Uprawy: to pole jest pod gołym niebem, uprawy rosną jak na zewnątrz i dostają deszcz",
   "IGUI_MBLD_Indoor_Crop_Die": "Uprawy: to pole nie jest pod gołym niebem, a opcja piaskownicy „%1” jest włączona, uprawy posadzone tutaj zginą",
   "IGUI_MBLD_Indoor_Crop_Ok": "Uprawy: to pole nie jest pod gołym niebem, deszcz ich nie podlewa, podlewaj sam; opcja piaskownicy „%1” jest wyłączona, nie zginą",
