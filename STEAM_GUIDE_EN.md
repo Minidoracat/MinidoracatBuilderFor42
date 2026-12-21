@@ -447,6 +447,7 @@ Build with any loaded tile, including other mods' tile packs; you pay for what y
 [*] [b]What a ceiling is[/b]: an invisible floor you can walk on from upstairs, the same as the ceilings the Roof Helper adds. It isn't in the catalog; only Fill Ceiling puts it in a blueprint.
 [*] [b]Dismantling ceilings[/b]: possible from the floor below too; if a roof piece sits on the same tile, dismantle the roof first. Standing downstairs, Dismantle an area takes the roof and the ceiling in one go.
 [*] [b]When it can't tell[/b]: if the area isn't enclosed it can't tell which ceiling tiles are missing, so close the gaps above first; tiles with no floor can't get a ceiling, so lay a floor first; tiles missing on a higher level (a tall room or a room upstairs) need checking on that level, or just lay a floor; areas over 1,000 tiles aren't checked tile by tile, so split them with walls first.
+[*] [b]The map's own buildings[/b]: their original footprint always counts as indoors, even with the walls, floor and roof torn down, and this can't be changed in game; the box adds a line saying so. To find an outdoor spot, go outside that footprint.
 [*] [b]Joined to a map building[/b]: put a door frame between the extension and the original building and each side counts as its own area.
 [*] [b]Extensions[/b]: have no vanilla ceiling light; use Build Anything lights on a generator.
 [/list]
