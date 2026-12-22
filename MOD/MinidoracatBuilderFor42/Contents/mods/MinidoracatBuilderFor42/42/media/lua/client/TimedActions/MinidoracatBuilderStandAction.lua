@@ -2,8 +2,8 @@ require "TimedActions/ISBaseTimedAction"
 
 -- 排在建造請求第 i 項（第 2 項起）的建造動作前面：排隊當下沒排進走路的（地板、屋頂旁邊沒地方站或還沒有格子；
 -- 任何種類「現在就在旁邊」），輪到時才找站位、把走路插在自己後面（Client.stand）。
--- 拆本工具的地板、照原版拆解或用大鎚拆的東西時排在拆除請求第 i 件的位置：排隊當下不排走路，輪到時才找站位、排走路、
--- 拿工具，再排拆除動作（Client.stand → unbuildStand；前一件是地板時先等它的結果，standReady）
+-- 拆除請求的第 i 件也排它：排隊當下不排走路，輪到時才找站位、排走路、拿工具，再排拆除動作（Client.stand → unbuildStand；
+-- 前一件是地板時先等它的結果，standReady）。照原版拆的地板拿好工具後會再排一次，那次才找站位
 -- 不定義 complete：只在客戶端跑，不是網路動作（LuaTimedActionNew 看類別有沒有 complete）
 MinidoracatBuilderStandAction = ISBaseTimedAction:derive("MinidoracatBuilderStandAction")
 
