@@ -84,12 +84,37 @@ local function walkNear(player, north, x, y, z, ...)
     return true
 end
 
+-- 別人、殭屍、動物站著的鄰格加進排除清單 skip：原版找站位只看牆、canStand，不看格上有沒有人（AdjacentFreeTileFinder.lua:43-76、
+-- IsoGridSquare.java:11836-11842），站不上去，走路中斷、整串佇列清空（unbuild-mp 實機：A 拆完 (2,6) 再拆 (4,6)，最近的
+-- 鄰格是 B 站的 (3,6)，拆到一半停下；floorskip-mp 實機：跳過 B 站的那格後，下一格也挑到它）。自己站的那格有別人也照算
+-- 能站（已經站在那裡；不然原地拆也被擋）。掃 5×5：原版 walkAdj 先把中心換成牆後那格（getCorrectSquareForWall 往東或往南
+-- 一格，luautils.lua:137、202-210）再找鄰格，候選可能離目標兩格；多排除的格子不是候選、不影響找站位
+local function skipOccupied(player, x, y, z, skip)
+    if z > math.floor(player:getZ()) then z = z - 1 end
+    local cell, here = getCell(), player:getCurrentSquare()
+    for dy = -2, 2 do
+        for dx = -2, 2 do
+            local s = cell:getGridSquare(x + dx, y + dy, z)
+            local m = s ~= here and s and s:getMovingObjects()
+            for k = 0, (m and m:size() or 0) - 1 do
+                if m:get(k) ~= player then
+                    skip[#skip + 1] = s
+                    break
+                end
+            end
+        end
+    end
+    return skip
+end
+
 -- 多格物件不站在自己的其他格上：實心的格子有人站著，伺服器會回 BLOCKED（Place.check 的佔用檢查）。
 -- 樓梯照原版走到底片旁邊（ISBuildIsoEntity.lua:16-24）。挖這一格照格邊種類：站在已挖的那一側（四個正交鄰格裡
 -- 已挖的，standBeside；隔著土牆動手），沒挖的鄰格沒有地板站不了；不在地下一層（地面點下去）不找站位、回 true：
 -- 交給伺服器回 DIG_LEVEL 說該在哪一層挖，找站位會先失敗、誤報 DIG_STAND（第 1 格 queue、第 2 格起 Client.stand 都走這裡）
+-- away＝先不站有人的鄰格（skipOccupied），都有人才照原版挑
 local standBeside, fillStand
-local function walkTo(player, kind, spr, c)
+local function walkTo(player, kind, spr, c, ...)
+    local away = ...
     local north = Entry.edgeNorth(kind, spr)
     if north ~= nil then return walkNear(player, north, c[1], c[2], c[3]) end
     if kind == "dig" and spr:getName() == Entry.DIG_FILL then return fillStand(player, c[1], c[2]) end
@@ -103,6 +128,11 @@ local function walkTo(player, kind, spr, c)
         local o = cell:getGridSquare(c[1] + d[1], c[2] + d[2], c[3] + d[3])
         if o then own[#own + 1] = o end
         if d[5] == "bottom" then x, y = c[1] + d[1], c[2] + d[2] end
+    end
+    if away then
+        local skip = {}
+        for i, o in ipairs(own) do skip[i] = o end
+        if walkNear(player, nil, x, y, c[3], skipOccupied(player, x, y, c[3], skip)) then return true end
     end
     return walkNear(player, nil, x, y, c[3], own)
 end
@@ -129,7 +159,7 @@ function Client.build(player, e, cells, ...)
     local w = set and set.garage and cells[1] and cells[1][5] or nil
     local args = { n = n, e = e, c = flat, v = Entry.digest(), o = (overlap == true or overlap == 2) and overlap or nil,
         t = overlap == 2 and needTop == true or nil, w = w, s = skip == true and entry.kind == "floor" or nil }
-    Client.pending = { n = n, e = e, entry = entry, kind = entry.kind, cells = cells, player = player }
+    Client.pending = { n = n, e = e, entry = entry, kind = entry.kind, cells = cells, player = player, skip = args.s }
     Client.pendingUnbuild = nil -- 每人只留一個請求：還沒輪完的拆除，收到回覆也不再排
     ISTimedActionQueue.clear(player)
     Client.sent() -- 伺服器限流照請求數算（單機被限流的也算）
@@ -180,7 +210,8 @@ end
 -- 旁邊沒有空位可站的那一格起就不排：原地做動作只會被伺服器以太遠拒絕，訊息會誤導。記下是第幾格（b.noRoom），
 -- 佇列空了以後 Queue.tick 照它提示。第 2 格起排隊當下沒排進走路的（地板、屋頂找不到站位或沒有格子；任何種類「現在就在旁邊」，
 -- luautils.lua:136-142，走完前面幾格就不在旁邊了），先排站位動作，輪到時才找（Client.stand）。回填第 2 格起一律輪到時才找：
--- 排隊當下挑的鄰格可能正是前面要填掉的格子（填成實心土就站不上去）。
+-- 排隊當下挑的鄰格可能正是前面要填掉的格子（填成實心土就站不上去）。會跳過有人站著的格子的那種（b.skip，手拖換地板）也是：
+-- 排隊當下空著的鄰格，輪到時可能站了人，走不上去整串就停。
 -- 建造作弊照原版不走過去、原地蓋（ISBuildingObject.lua:212；伺服器也不限距離，Check.near）
 local DEFER = { floor = true, roof = true, dig = true }
 local function queue(b)
@@ -190,9 +221,9 @@ local function queue(b)
     local actions = walk and #b.cells > 1 and ISTimedActionQueue.getTimedActionQueue(b.player).queue
     for i, c in ipairs(b.cells) do
         local before = actions and #actions
-        local fillLate = walk and i > 1 and b.e == Entry.DIG_FILL
-        local r = walk and not fillLate and walkTo(b.player, b.kind, Entry.face(b.entry, c[4]), c)
-        local late = fillLate or walk and i > 1 and (r == true and #actions == before or r ~= true and DEFER[b.kind])
+        local onTurn = walk and i > 1 and (b.skip or b.e == Entry.DIG_FILL)
+        local r = walk and not onTurn and walkTo(b.player, b.kind, Entry.face(b.entry, c[4]), c, b.skip)
+        local late = onTurn or walk and i > 1 and (r == true and #actions == before or r ~= true and DEFER[b.kind])
         if late then
             ISTimedActionQueue.add(MinidoracatBuilderStandAction:new(b.player, b.n, i))
         elseif walk and r == false then
@@ -307,7 +338,7 @@ function Client.stand(n, i)
         for j = 1, i - 1 do gone[b.cells[j][1] .. "," .. b.cells[j][2]] = true end
         r = fillStand(b.player, c[1], c[2], gone)
     else
-        r = walkTo(b.player, b.kind, Entry.face(b.entry, c[4]), c)
+        r = walkTo(b.player, b.kind, Entry.face(b.entry, c[4]), c, b.skip)
     end
     if r == nil then r = standBeside(b.player, c[1], c[2], c[3], false) end
     if r then return true end
@@ -591,26 +622,7 @@ local function unbuildSkip(b, i, it, wide)
             skip[#skip + 1] = cell:getGridSquare(o.x, o.y, o.z)
         end
     end
-    -- 別人、殭屍、動物站著的鄰格不挑（原版找站位只看牆、canStand，不看格上有沒有人，AdjacentFreeTileFinder.lua:43-76、
-    -- IsoGridSquare.java:11836-11842）：站不上去（unbuild-mp 實機：A 拆完 (2,6) 再拆 (4,6)，最近的鄰格是 B 站的 (3,6)，
-    -- 拆到一半停下、A 停在 B 那格）。自己站的那格有別人也照算能站（已經站在那裡；不然原地拆也被擋）。
-    -- 掃 5×5：原版 walkAdj 先把中心換成牆後那格（getCorrectSquareForWall 往東或往南一格，luautils.lua:137、202-210）
-    -- 再找鄰格，候選可能離目標兩格；多排除的格子不是候選、不影響找站位
-    local z = it.z > math.floor(b.player:getZ()) and it.z - 1 or it.z
-    local here = b.player:getCurrentSquare()
-    for dy = -2, 2 do
-        for dx = -2, 2 do
-            local s = cell:getGridSquare(it.x + dx, it.y + dy, z)
-            local m = s ~= here and s and s:getMovingObjects()
-            for k = 0, (m and m:size() or 0) - 1 do
-                if m:get(k) ~= b.player then
-                    skip[#skip + 1] = s
-                    break
-                end
-            end
-        end
-    end
-    return skip
+    return skipOccupied(b.player, it.x, it.y, it.z, skip)
 end
 
 unbuildStand = function(b, i)

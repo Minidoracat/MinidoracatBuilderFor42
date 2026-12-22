@@ -9285,6 +9285,7 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
                     -- 蓋好與跳過的都算輪完：剩下幾格、還畫著幾格虛影一起少
                     local rest = rets[#rets] == "1" and n - #rets or 0
                     ready = ready and Q.left(P) == rest and #(Q.queued() or {}) == rest
+                        and Client.pending.skip == true -- 站位避開有人的格子靠它（照圖蓋那輪不看 ready）
                 end
             end
             local got, left = {}, true
@@ -9713,6 +9714,42 @@ print("情境三十四：建造作弊照原版不走過去、不限距離（使�
     st:start()
     check(st.ended == "complete" and C.pending.noRoom == nil and shape() == "S2 P2",
         "還沒有格子、四周沒有能站的但在距離內：原地蓋（" .. shape() .. "）")
+    -- 手拖換地板、跳過有人站著的格子（issue #35；floorskip-mp 實機：跳過 B 站的那格後，下一格的站位也挑到 B 那格，走不上去、
+    -- 後面全停）：第 2 格起輪到時才找站位，先不挑有人站的鄰格；鄰格都有人才照原版挑。照圖蓋（不跳過）照舊排隊當下就走
+    do
+        local g = {}
+        for i = 1, 3 do g[i] = square(200 + i, 140, 1, { flags = { solidfloor = true } }) end
+        square(203, 141, 1, { flags = { solidfloor = true } })
+        local cells = { { 201, 140, 1, 0 }, { 202, 140, 1, 0 }, { 203, 140, 1, 0 } }
+        stands = { [g[1]] = true, [g[2]] = true, [g[3]] = true }
+        local plain = drag(3494, "floor", cells)
+        local keepAdj, asked, full = luautils.walkAdj, {}, false
+        luautils.walkAdj = function(_, sq, _, own)
+            local on = {}
+            for k, s in ipairs(own) do on[k] = s:getX() .. "," .. s:getY() end
+            asked[#asked + 1] = table.concat(on, " ")
+            if full and #own > 1 then return false end
+            ISTimedActionQueue.add({ walk = sq })
+            return true
+        end
+        nowMs, queued = nowMs + 6000, {}
+        C.pending = { n = 3495, e = "cs_wall_01_1", entry = Entry.resolve("cs_wall_01_1"), kind = "floor", cells = cells, player = P,
+            skip = true }
+        C.onServerCommand("accepted", { n = 3495 })
+        local skipShape, first = shape(), asked[1]
+        g[2].moving = { {} } -- 排完才有人站上第 2 格：第 2 格跳過，輪到第 3 格
+        C.pending.last = 2
+        asked = {}
+        C.stand(3495, 3)
+        local free = table.concat(asked, "|")
+        asked, full = {}, true
+        local r = C.stand(3495, 3)
+        check(plain == "W P1 W P2 W P3" and skipShape == "W P1 S2 P2 S3 P3" and first == "201,140" and free == "203,140 202,140"
+            and r == true and table.concat(asked, "|") == "203,140 202,140|203,140",
+            "手拖換地板：第 2 格起輪到時才找站位、不挑有人站的鄰格，都有人才照原版挑（" .. plain .. " / " .. skipShape .. " / "
+            .. tostring(first) .. " / " .. free .. " / " .. table.concat(asked, "|") .. "）")
+        luautils.walkAdj, g[2].moving = keepAdj, {}
+    end
     -- 屋頂站位算在下一層，前面蓋好的屋頂片變不出站位：伺服器的距離檢查原地就過時原地蓋
     local r1, r2 = square(131, 130, 1), square(132, 130, 1)
     stands = { [r1] = true, [r2] = false }
