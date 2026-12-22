@@ -9255,8 +9255,8 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
         ISTimedActionQueue.getTimedActionQueue = function() return { queue = queued } end
         function P:pressedMovement() return false end
         function P:pressedCancelAction() return false end
-        -- short＝少給幾格的材料
-        local function drag(n, max, busyAt, opts, short)
+        -- short＝少給幾格的材料；late＝伺服器的「收下」晚幾毫秒才到
+        local function drag(n, max, busyAt, opts, short, late)
             nowMs = nowMs + 6000
             sb.MaxCellsPerDrag, told, queued = max, {}, {}
             P.inv = inventory()
@@ -9274,7 +9274,17 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
                 if i <= n - (short or 0) then give(P, fPay) end
             end
             local ready, rets = true, {}
+            local realSend, held = Server.send, nil
+            if late then
+                Server.send = function(p, cmd, args) if cmd == "accepted" then held = args else realSend(p, cmd, args) end end
+            end
             Q.push(P, "cs_floor_01_1", cells, parts, nil, opts)
+            Server.send = realSend
+            if late then
+                nowMs = nowMs + late
+                Q.tick()
+                realSend(P, "accepted", held)
+            end
             for _ = 1, 200 do
                 local a = table.remove(queued, 1)
                 if not a then
@@ -9327,6 +9337,18 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
         check(got4 == "NNoNo" and rets4 == "11110" and tostring(text4):find("Refuse_NO_MATERIAL", 1, true) and fine4 and undo4 == "1,2,4",
             "跳過一格之後材料不夠：在那格停下、只說缺料、復原只記蓋好的（" .. got4 .. " " .. rets4 .. " " .. tostring(text4) .. " "
                 .. tostring(fine4) .. " " .. undo4 .. "）")
+        -- 「收下」晚到（卡 #494）：等 10 秒就說停了，之後才到的不再施工、不扣料
+        local got5, rets5, text5 = drag(3, 8, {}, nil, nil, 9000)
+        check(got5 == "NNN" and rets5 == "111" and text5 == nil, "「收下」晚 9 秒到：照常蓋、不通知（"
+            .. got5 .. " " .. rets5 .. " " .. tostring(text5) .. "）")
+        local got6, rets6, text6, fine6 = drag(3, 8, {}, nil, nil, 11000)
+        check(got6 == "ooo" and rets6 == "" and text6 == "IGUI_MBLD_Refuse_RATE_LIMITED" and fine6,
+            "「收下」晚 11 秒到：10 秒時說停了，之後不施工、不扣料（" .. got6 .. " [" .. rets6 .. "] " .. tostring(text6) .. " "
+                .. tostring(fine6) .. "）")
+        local late
+        local got7, rets7, text7 = drag(3, 8, {}, { owner = "plan", onDone = function(s) late = s end }, nil, 11000)
+        check(got7 == "ooo" and rets7 == "" and text7 == nil and late and late.stopped and late.placed == 0,
+            "照圖蓋的「收下」晚 11 秒到：onDone 收到停下，之後不施工（" .. got7 .. " [" .. rets7 .. "]）")
         local whole
         drag(3, 8, { 2 }, { onDone = function(s) whole = s end })
         check(whole and whole.placed == 2 and not whole.stopped, "有跳過、整組輪完：onDone 不當成中途停下")

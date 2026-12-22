@@ -530,6 +530,7 @@ local function step(s, j)
     if now < j.at then j.at = now end -- 時鐘往回調（家族 pitfalls）
     if not j.accepted then
         if now - j.at > ACCEPT_MS then
+            Client.pending = nil -- 作廢：伺服器只是慢的話，晚到的 accepted 會讓 Client 照樣排動作、施工扣料
             stopAll(s, g, {})
             if g.owner == "drag" then tell(p, "RATE_LIMITED") end
         end
