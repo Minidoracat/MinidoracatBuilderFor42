@@ -4323,12 +4323,27 @@ local function dismantleScenario()
             end
             return table.concat(out, " ")
         end
+        -- 走得到：從所在格一格一格（含斜角）經過有地板、站得住的格子
+        local function reaches(to)
+            local seen, open = { [here] = true }, { here }
+            while open[1] do
+                local s = table.remove(open)
+                if s == to then return true end
+                for dy = -1, 1 do
+                    for dx = -1, 1 do
+                        local n = getCell():getGridSquare(s:getX() + dx, s:getY() + dy, s:getZ())
+                        if n and not seen[n] and not blocked[n] then seen[n], open[#open + 1] = true, n end
+                    end
+                end
+            end
+            return false
+        end
         local function run()
             local log, guard = {}, 0
             while queued[1] and guard < 100 do
                 guard = guard + 1
                 local a = queued[1]
-                if a.walk and blocked[a.walk] then -- 目的地站不了：走路當場停，整串清空（ISBaseTimedAction.stop → resetQueue）
+                if a.walk and not reaches(a.walk) then -- 走不到：走路當場停，整串清空（ISBaseTimedAction.stop → resetQueue）
                     queued = {}
                     log[#log + 1] = "!W" .. a.walk:getX()
                 elseif a.walk then
@@ -4609,11 +4624,14 @@ local function dismantleScenario()
             go2(g, at(261, 261, 0))
             local ug = C.pendingUnbuild
             ug.res[1], ug.result[ug.list[1]] = { cmd = "dismantled" }, true
+            local tools = C.standReady(ug.n, 2) -- 第一次只拿工具
+            ug.armed[2] = true
             local same = C.standReady(ug.n, 2)
             g[1].obj.getSprite = function() return wallS end
             local dirt = C.standReady(ug.n, 2)
-            check(same == false and dirt == true,
-                "前一件一樓地板原版拆解：圖還沒換先等，換成泥土就找站位（" .. tostring(same) .. "/" .. tostring(dirt) .. "）")
+            check(tools == true and same == false and dirt == true,
+                "前一件一樓地板原版拆解：拿工具不等；找站位時圖還沒換先等，換成泥土就找（" .. tostring(tools) .. "/" .. tostring(same)
+                    .. "/" .. tostring(dirt) .. "）")
             -- (u) 角落牆展開的兩面記同一件：第一面砸掉後它已不在格上，第二面照座標走過去、送給伺服器，不當成 GONE；
             -- 一般的件不在了照舊 GONE、不送
             canScrap = function() return false end
@@ -4658,20 +4676,36 @@ local function dismantleScenario()
             local lx, sx = rx()
             check(sx and sx.done == 2 and not fell, "大鎚拆一格寬走道的二樓地板、離兩格：走近再砸，兩塊都拆、沒掉下去（"
                 .. lx .. " " .. tostring(sx and sx.done) .. "/2）")
+            -- (x2) 一格寬的走道只拆中間兩塊、站在後拆的那塊上：不走到另一頭（先拆的那塊沒了就回不來）
+            fresh()
+            canScrap = function() return true end
+            local rw = go2({ piece2(263, 1, floorS, "floor", "s"), piece2(262, 1, floorS, "floor", "s") }, at(262, 261, 1))
+            local lw2, sw2 = rw()
+            check(sw2 and sw2.done == 2 and not sw2.stopped and not fell, "一格寬的走道拆中間兩塊、站在後拆的那塊上：兩塊都拆、沒掉下去（"
+                .. lw2 .. " " .. tostring(sw2 and sw2.done) .. "/2）")
+            canScrap = function() return false end
             -- (y) 前一件把人帶到遠處：本工具拆的非地板件也輪到才看要不要走，不用排隊當下的位置
             local far = { piece2(266, 0, wallS, "solid", "h"), piece2(260, 0, boxS, "container", "builder") }
             local ly, sy = go2(far, at(261, 261, 0))()
             check(sy and sy.done == 2, "先拆 5 格外的、再拆原本就在旁邊的：走回來再拆，兩件都拆（" .. ly .. " "
                 .. tostring(sy and sy.done) .. "/2）")
+            -- (y2) 前一件把人帶到遠處，最後一起排的水面也照輪到時的位置找站位（排隊時人就在 261 旁邊）
+            local ry2 = go2({ piece2(266, 0, wallS, "solid", "h"), piece2(260, 0, floorS, "water", "builder"),
+                piece2(261, 0, floorS, "water", "builder") }, at(262, 261, 0))
+            local qy2 = shape()
+            local ly2 = ry2()
+            check(qy2 == "S1 S2" and ly2:find("^S1 W265 D1 S2 W262 D3") ~= nil,
+                "先拆 4 格外的、再填旁邊的兩格水面：輪到水面才走回來（" .. qy2 .. " → " .. ly2 .. "）")
             -- (z) 很長的一排，後面那格中途卸載（格子沒了、或換了一份）：不知道拆掉沒，記 NOT_LOADED（復原紀錄留著可以再按），
             -- 不記 GONE
             local lost = { piece2(262, 0, wallS, "solid", "s"), piece2(264, 0, wallS, "solid", "s"),
                 piece2(265, 0, wallS, "solid", "h") }
             go2(lost, at(261, 261, 0))
             local uz = C.pendingUnbuild
-            for k = 2, 3 do lost[k].obj.getSquare = function() return nil end end
+            lost[2].obj.getSquare = function() return nil end -- 卸載：格子沒了、物件的格子清掉
             squares["264,261,0"] = nil
-            engineSq(265, 261, 0)
+            at(265, 261, 0).removeHere(lost[3].obj)
+            engineSq(265, 261, 0) -- 重新載入：同座標換了一份，物件還指著舊的那格
             C.stand(uz.n, 2)
             C.stand(uz.n, 3)
             check(uz.result[lost[2]] == "NOT_LOADED" and uz.result[lost[3]] == "NOT_LOADED",
@@ -9553,7 +9587,7 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
     local function item3(x, y, name, kind) return { x = x, y = y, z = 0, name = name, kind = kind or "wall", north = true,
         own = {}, route = "builder" } end
     local D1, DB, D2 = obj(S(112, 114), wallN), obj(S(113, 114), boxS, nil, { full = true }), obj(S(114, 114), wallN)
-    local gone = { getSquare = function() return nil end }
+    local gone = { getSquare = function() return S(115, 114) end } -- 拆掉的物件 getSquare() 照樣有值，不在格上
     local summary
     sb.MaxCellsPerDrag = 4 -- 原版路線也送進同一張清單（r），四件要放得下
     local nm = Client.dismantleMany(P, { item3(112, 114, "cs_wall_01_1"),
@@ -18849,6 +18883,9 @@ print("情境四十七：水面（使用者 2026-11-13 選 pond=do、cost=shovel
     nowMs = nowMs + 6000
     MinidoracatBuilder.Client.dismantleMany(P, { fillItem(w3, 490, 490), fillItem(w2, 490, 492), fillItem(w1, 491, 492) }, nil)
     local ub = MinidoracatBuilder.Client.pendingUnbuild
+    -- 整組共用一個站位動作，輪到才照當時的位置排（前面的件會把人帶走）
+    local function turn() if #q == 1 and q[1].start then table.remove(q, 1):start() end end
+    turn()
     check(#q == 3 and q[1].i == 3 and q[2].walk == at(491, 492) and q[3].i == 2 and ub and ub.skipped.NO_ROOM == 1,
         "一次填平好幾格：近的先排；沒有站位的走到緊鄰、前面排過的那格再填；旁邊沒有排過的才跳過（NO_ROOM 1 格）")
     -- 舊版照地板蓋的坡道片（斜面格上的地板）：站位挑緊鄰、不是斜面的空格；四周都是斜面的走到緊鄰、前面排過的那一格
@@ -18871,11 +18908,13 @@ print("情境四十七：水面（使用者 2026-11-13 選 pond=do、cost=shovel
     end
     nowMs = nowMs + 6000
     MinidoracatBuilder.Client.dismantleMany(P, { oldRamp(1483), oldRamp(1482), oldRamp(1481) }, nil)
+    turn()
     check(#q == 6 and q[1].walk == at(1480, 1481) and q[2].i == 3 and q[3].walk == at(1481, 1481) and q[4].i == 2
         and q[5].walk == at(1482, 1481) and q[6].i == 1 and #vanillaWalks == 0,
         "拆舊坡道片（斜面格上的地板）：近的先排、站緊鄰的平地；四周都是斜面的站前面排過的那一格，不站隔壁的坡道格")
     nowMs = nowMs + 6000
     MinidoracatBuilder.Client.dismantleMany(P, { oldRamp(1482) }, nil)
+    turn()
     check(#q == 1 and q[1].i == 1 and #vanillaWalks == 1 and vanillaWalks[1] == at(1482, 1481),
         "拆舊坡道片：只拆一片、四周都是斜面時照原版走到旁邊（不跳過）")
     P.pos = keepPos

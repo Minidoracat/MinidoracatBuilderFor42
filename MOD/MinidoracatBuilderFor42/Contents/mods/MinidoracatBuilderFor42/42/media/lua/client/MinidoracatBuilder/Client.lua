@@ -242,13 +242,14 @@ end
 -- （站位靠它；多人要等同步）；挖這一格還要等前一格進了客戶端的地下室集合（standBeside 只站已挖的格子；多人靠 dug）。
 -- 其他種類不靠前一格、請求換掉了都不等。拆除那一筆：動作佇列裡排在前面那一件（b.after；斜面格上的地板留到最後排、
 -- 不算）是地板就等它的結果；拆好的一樓以下再等舊地板從客戶端的格子上拿掉（原版拆解是同一件換成泥土的圖）、補的泥土
--- 同步到（它才又是站得住的格子，floorStand 才不會誤判 NO_ROOM；dismantled 可能比移除的同步先到）
+-- 同步到（它才又是站得住的格子，floorStand 才不會誤判 NO_ROOM；dismantled 可能比移除的同步先到）。原版路線的地板
+-- 第一次站位動作只拿工具，不必等（等的話兩次各等一輪 WAIT_MS）
 function Client.standReady(n, i)
     local u = Client.pendingUnbuild
     if u and u.n == n then
         local j = u.after[i]
         local prev = j and u.list[j]
-        if not (prev and u.floor[j]) then return true end
+        if not (prev and u.floor[j]) or (u.floor[i] and u.list[i].route ~= "builder" and not u.armed[i]) then return true end
         if not u.res[j] then return false end
         if u.result[prev] ~= true or prev.z > 0 then return true end
         local psq = getCell():getGridSquare(prev.x, prev.y, prev.z)
@@ -466,18 +467,19 @@ function Client.still(it)
     return ov ~= nil and ov.host == it.host
 end
 
--- 排隊時還在、輪到時不在的第 i 件：那格卸載過（很長的一排，IsoGridSquare 換了一份）看不出拆掉沒，回 NOT_LOADED 讓復原紀錄
--- 留著、再按一次重認（Queue.locate）；格子沒換過才是 GONE
-local function lost(b, i)
-    local it, was = b.list[i], b.sq[i]
-    return was and was ~= getCell():getGridSquare(it.x, it.y, it.z) and "NOT_LOADED" or "GONE"
+-- 選的時候還在、輪到時不在格上的那一件：那格卸載過（很長的一排、分好幾批）看不出拆掉沒，回 NOT_LOADED 讓復原紀錄留著、再按
+-- 一次重認（Queue.locate）；格子沒換過才是 GONE。拆掉的物件 getSquare() 照樣是原來那格（onSquare），卸載的會清掉
+-- （IsoChunk.java:3392-3416、IsoObject.java:2219），重新載入的格子是另一份
+local function lost(it)
+    local sq = getCell():getGridSquare(it.x, it.y, it.z)
+    return sq and it.obj:getSquare() == sq and "GONE" or "NOT_LOADED"
 end
 
 -- 原版拆解／拆卸第 i 件的走位與拿工具（之後排 MinidoracatBuilderDismantleAction，由伺服器查過後才做）。不能排回原因碼與 extra
 local function prepScrap(b, i)
     local player, it = b.player, b.list[i]
     local sq = onSquare(it.obj)
-    if not sq then return lost(b, i) end
+    if not sq then return lost(it) end
     local props = ISMoveableSpriteProps and ISMoveableSpriteProps.fromObject(it.obj)
     if not props or (props.isMultiSprite and not props:getSpriteGridInfo(sq, true)) then return "GONE" end
     local r = props:canScrapObject(player)
@@ -504,7 +506,7 @@ local function prepSmash(b, i)
     local player, it = b.player, b.list[i]
     local spr = it.obj:getSprite()
     local sq = onSquare(it.obj) or (spr and spr:getName() ~= it.name and getCell():getGridSquare(it.x, it.y, it.z))
-    if not sq then return lost(b, i) end
+    if not sq then return lost(it) end
     if not player:isBuildCheat() then
         local sledge = MinidoracatBuilder.Dismantle.findSledge(player)
         if not sledge then return "NO_TOOL", { tools = { "SLEDGEHAMMER" } } end
@@ -594,16 +596,19 @@ end
 -- 拆了會掉下去，原版路線連查都不查），排隊當下的位置到時已經不準：排隊時替後面幾件排的走路，目的地可能是前面剛拆掉的二樓地板
 -- （走路當場停、整串佇列清空），1.6 格內 luautils.walkAdj 又不排走路。站位不挑 unbuildSkip 的格子：退料掉在腳下
 -- （Server 的 drop），站在同一批還沒拆的二樓地板上，輪到它時就是 FLOOR_IN_USE。都找不到時，沒站在這些格子上、原地就在
--- 伺服器的距離內照原地拆；再不行才讓出還沒拆的地板（一格寬的空中走道只能這樣站）。回 true（不必走或排了走路）或 false
+-- 伺服器的距離內照原地拆；再不行才讓出還沒拆的地板（一格寬的空中走道只能這樣站）。兩件都由本工具拆才要這樣避：原版的零件
+-- 掉在那件自己的格子上，拆的時候也不看格上有沒有東西，照最近的站（避開的話，一格寬的走道會走到另一頭，中間拆掉就回不來）。
+-- 回 true（不必走或排了走路）或 false
 local function unbuildSkip(b, i, it, wide)
     local cell = getCell()
     local skip = { cell:getGridSquare(it.x, it.y, it.z) }
     for _, o in ipairs(it.own or {}) do skip[#skip + 1] = o end
+    wide = wide and not wireRoute(it.route)
     for j, o in ipairs(b.list) do
         -- 二樓以上的地板：拆好的客戶端可能還沒同步到拿掉；排在前面、還沒回結果的（多人延遲超過站位動作的 WAIT_MS）伺服器
         -- 可能已經拆了：兩輪都不站。「排在前面」照動作佇列：留到最後排的（b.late，斜面格上的地板）清單上在前面也不算。
         -- 一樓以下拆好會補泥土，照常可站
-        if j ~= i and b.floor[j] and ((wide and not b.res[j])
+        if j ~= i and b.floor[j] and ((wide and not wireRoute(o.route) and not b.res[j])
             or (o.z > 0 and (b.result[o] == true or (j < i and not b.late[j] and not b.res[j])))) then
             skip[#skip + 1] = cell:getGridSquare(o.x, o.y, o.z)
         end
@@ -716,6 +721,11 @@ end
 unbuildStand = function(b, i)
     local p, it = b.player, b.list[i]
     if not it then return false end
+    if b.late[i] then -- 水面、斜面格上的地板：前面都輪完了，一起排
+        queueFill(b, b.fill[1], b.fill[2])
+        if b.got >= #b.list then finish(b) end
+        return true
+    end
     local rt, code, extra = wireRoute(it.route), nil, nil
     if rt == "s" and not b.armed[i] then
         code, extra = prepScrap(b, i)
@@ -743,9 +753,9 @@ end
 
 -- 伺服器收下才照 items 的順序排動作（同 Client.build）：每一件只排站位動作，輪到時才走過去、拿工具（unbuildStand），拆除動作
 -- 由它排。建造作弊時本工具拆的不走過去（同 queue；原版 ISDestroyCursor.lua:24），直接排拆除動作；原版拆解的照原版走（它看搬運
--- 作弊，不看建造作弊）。水面超過一格、斜面格上的地板（舊版照地板蓋的坡道片，一片也算）留到最後一起排（queueFill，b.late）。
--- b.after[i]＝動作佇列裡排在第 i 件前面的那一件（standReady）；b.sq[i]＝原版路線那件排隊時所在的格子（lost）；b.floor[i]＝
--- 第 i 件是地板，二樓以上拆了那格就站不了（原版路線的 kind 照目錄分類，沒列進目錄的是 nil，另看物件的屬性）
+-- 作弊，不看建造作弊）。水面超過一格、斜面格上的地板（舊版照地板蓋的坡道片，一片也算）留到最後（b.late），共用一個站位動作，
+-- 前面都輪完才一起排（queueFill）。b.after[i]＝動作佇列裡排在第 i 件前面的那一件（standReady）；b.floor[i]＝第 i 件是地板，
+-- 二樓以上拆了那格就站不了（原版路線的 kind 照目錄分類，沒列進目錄的是 nil，另看物件的屬性）
 local function queueUnbuild(b)
     b.queued = true
     local walk = not Materials.cheat(b.player)
@@ -761,8 +771,8 @@ local function queueUnbuild(b)
     -- 整批記完才開始排：佇列空著時排進去的第一個動作當場就開始（ISTimedActionQueue:addToQueue），unbuildSkip 要看後面的
     for idx, it in ipairs(b.list) do
         local rt = wireRoute(it.route)
-        b.sq[idx] = rt and onSquare(it.obj) or nil
-        b.floor[idx] = it.kind == "floor" or (b.sq[idx] ~= nil and it.obj:getProperties():has(IsoFlagType.solidfloor))
+        b.floor[idx] = it.kind == "floor"
+            or (rt ~= nil and onSquare(it.obj) ~= nil and it.obj:getProperties():has(IsoFlagType.solidfloor))
         b.late[idx] = batch and (slope[it] or (it.kind == "water" and not rt)) or nil
     end
     local prev
@@ -774,7 +784,11 @@ local function queueUnbuild(b)
             ISTimedActionQueue.add(act:new(b.player, b.n, idx))
         end
     end
-    if batch then queueFill(b, late, slope) end
+    if batch then
+        local first = b.index[late[1]]
+        b.fill, b.after[first] = { late, slope }, prev
+        ISTimedActionQueue.add(MinidoracatBuilderStandAction:new(b.player, b.n, first))
+    end
     if b.got >= #b.list then finish(b) end
 end
 
@@ -864,7 +878,7 @@ local function sendMany(player, items, onDone, repair)
         end
     end
     local b = { n = n, list = list, index = index, items = items, player = player, done = 0, skipped = {}, refund = {},
-        total = #items, left = #items, got = 0, res = {}, result = {}, after = {}, late = {}, floor = {}, sq = {}, armed = {},
+        total = #items, left = #items, got = 0, res = {}, result = {}, after = {}, late = {}, floor = {}, armed = {},
         onDone = onDone, repair = repair, at = getTimestampMs() }
     -- 拆除照「停下」處理：圖塊建造排著的全部取消（選單、一區拆除放開前已寫出會取消幾格，Cursor.cancels）
     local Q = MinidoracatBuilder.Queue
