@@ -153,6 +153,8 @@ end
 -- 朝向 d：0＝項目本身那一面、1..4＝N、E、S、W、5＝配對面（Entry.face）；每格各帶一個（牆拉長方形圍一圈時四邊不同）。
 -- o = true 或 2（選填）：同格放置或放到檯面上（Check.item 的 opts.overlap）；能不能放、每格幾件在 complete 時照沙盒重算，這裡只記下。
 -- t = true（選填，配 o = 2）：照圖蓋的檯面片，一定要墊在檯面上（Check.item 的 opts.needTop）。
+-- s = true（選填，只有地板認）：手拖的一片，換地板輪到的那格站著人、殭屍、動物或車（OCCUPIED）就跳過、後面照蓋（回 skipped）；
+-- 沒帶的（舊版客戶端、照圖蓋）照舊拒絕、整筆停下。
 -- w（車庫門才有、也一定要有）：拖一排的寬度（格數），只能一個錨點（整扇門一個動作，要嘛全蓋要嘛不蓋）；範圍在 Check.item 驗。
 -- 收下回 true；被拒回 false（原因已推給玩家）；洗包回 nil。
 function Server.intent(player, args)
@@ -202,7 +204,8 @@ function Server.intent(player, args)
     end
     Server.intents[k] = { player = player, n = n, e = entry.name, c = anchors, done = {}, left = #anchors,
         exp = now() + INTENT_TTL_MS, wake = wake(anchors[1][1], anchors[1][2]),
-        o = (args.o == true or args.o == 2) and args.o or nil, t = args.o == 2 and args.t == true or nil }
+        o = (args.o == true or args.o == 2) and args.o or nil, t = args.o == 2 and args.t == true or nil,
+        s = args.s == true and entry.kind == "floor" or nil }
     -- 收下才回 accepted，客戶端收到才排動作：請求與動作走不同通道，動作不能比請求先到
     Server.send(player, "accepted", { n = n })
     return true
@@ -458,7 +461,7 @@ end
 
 local fillDone -- 回填（Entry.DIG_FILL）的收尾；定義在 keepLanding 之後
 
--- MinidoracatBuilderPlaceAction:complete()。回 true＝放好；false＝MP 客戶端收到 Reject 並清掉後面的動作，原因另外推
+-- MinidoracatBuilderPlaceAction:complete()。回 true＝放好或跳過；false＝MP 客戶端收到 Reject 並清掉後面的動作，原因另外推
 -- （單機不看回傳值，由 Client 收到 refused 時清佇列）。
 -- 順序：身分 → 目錄重算 → 距離（座標）→ 補格子 → 安全屋 → 可放置 → 技能（硬核）→ 材料規劃 → 放置 → 扣料 → 收尾
 -- （技能是本 MOD 加的）。
@@ -480,6 +483,14 @@ function Server.complete(player, n, i)
     local a = it.c[i]
     local code, extra, info = Check.item(player, it.e, a[4], a,
         it.o == 2 and (it.t and ONTOP_NEED or ONTOP) or it.o and OVERLAP or nil)
+    -- 手拖的一片地板：這格的舊地板不拆、不扣料，記成做過；回 true，引擎才不會清掉後面的動作
+    if code == "OCCUPIED" and it.s then
+        print(LOG .. "SKIP user=" .. who(player) .. " n=" .. n .. " i=" .. i .. " code=" .. code .. " at=" .. a[1] .. ","
+            .. a[2] .. "," .. a[3])
+        finish(player, it, i)
+        Server.send(player, "skipped", { n = n, i = i })
+        return true
+    end
     if code then return Server.refuse(player, n, i, code, extra) end
     local entry, spr, cells, costs, total = info.entry, info.spr, info.cells, info.costs, info.total
     local rep = info.replace

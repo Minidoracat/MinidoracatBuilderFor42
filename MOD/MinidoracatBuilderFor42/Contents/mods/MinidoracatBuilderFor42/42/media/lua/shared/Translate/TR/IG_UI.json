@@ -889,6 +889,7 @@
   "IGUI_MBLD_Interrupted": "İnşa kesildi",
   "IGUI_MBLD_InterruptedDig": "Kazı kesildi",
   "IGUI_MBLD_Stopped": "Durdu, yapılan kare: %1 / %2 (kesintiye uğradı ya da yol kapandı). Yapılmayan kareler malzeme harcamadı; devam etmek için tekrar sürükle.",
+  "IGUI_MBLD_SkippedOccupied": "Yapılan kare: %1, atlanan: %2 (orada insan, zombi, hayvan veya araç vardı). Yer boşalınca aynı alanda tekrar sürükleyerek onları tamamla.",
   "IGUI_MBLD_StoppedDig": "Durdu, kazılan kare: %1 / %2 (kesintiye uğradı ya da yol kapandı). Devam etmek için tekrar sürükle.",
   "IGUI_MBLD_Recipe_NotBuilt": "Durdu, yapılan kare: %1 / %2. O kare yapılamadı (bir şey engel oldu ya da malzemeler kayboldu). O kareyi boşalt, malzemeleri topla ve tekrar sürükle.",
   "IGUI_MBLD_Refuse_OFF": "Yönetici inşa etmeyi kapattı.",

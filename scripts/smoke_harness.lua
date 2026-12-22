@@ -9233,6 +9233,107 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
     luautils = { walkAdjWall = function() return true end, walkAdj = function() return true end,
         getCorrectSquareForWall = harnessWallSquare }
     MinidoracatBuilder.Messages.toast = function(_, text, title) told[#told + 1] = { text = text, title = title } end
+    -- 手拖一片換地板、輪到的那格上站著東西（issue #35）：跳過那格、後面照蓋。單機走真的 Queue.push → Client.build →
+    -- Server.intent／complete → placed／skipped。busy＝第幾格上有東西。每格的結果：N＝換成新的、o＝還是舊的
+    ;(function() -- 這個函式的 local 已到 200 個上限
+        local Q = MinidoracatBuilder.Queue
+        local keepText, keepInv, keepX, keepY, keepIntent = getText, P.inv, P.pos.x, P.pos.y, Server.intent
+        local Cur = MinidoracatBuilder.Cursor
+        local keepGet = Cur.get
+        Cur.get = function() return nil end
+        getText = function(k, ...)
+            local a = { ... }
+            return #a == 0 and k or k .. "(" .. table.concat(a, ",") .. ")"
+        end
+        ISTimedActionQueue.getTimedActionQueue = function() return { queue = queued } end
+        function P:pressedMovement() return false end
+        function P:pressedCancelAction() return false end
+        local function drag(n, max, busyAt, opts)
+            nowMs = nowMs + 6000
+            sb.MaxCellsPerDrag, told, queued = max, {}, {}
+            P.inv = inventory()
+            P.inv:add(item("Base.Hammer", { HAMMER = true }))
+            local cells, sqs, blocked = {}, {}, {}
+            for _, i in ipairs(busyAt) do blocked[i] = true end
+            for i = 1, n do
+                local sq = at(120 + i, 121, { flags = { solidfloor = true }, moving = blocked[i] and { {} } or nil })
+                function sq:getFloor() for _, v in ipairs(self.objects) do if v.floor or v.set then return v end end return nil end
+                square(120 + i, 121, -1)
+                square(120 + i, 122, 0) -- 站位
+                Floors.put(obj(sq, floorA, {}), { ["Base.Plank"] = 3 })
+                sqs[i], cells[i] = sq, { 120 + i, 121, 0, 0 }
+                give(P, fPay)
+            end
+            local ready, rets = true, {}
+            Q.push(P, "cs_floor_01_1", cells, nil, nil, opts)
+            for _ = 1, 200 do
+                local a = table.remove(queued, 1)
+                if not a then
+                    if Q.busy(P) == 0 then break end
+                    Q.tick()
+                elseif a.Type == "MinidoracatBuilderStandAction" then
+                    ready = ready and Client.standReady(a.n, a.i)
+                else
+                    local c = Client.pending.cells[a.i]
+                    P.pos.x, P.pos.y = c[1] + 0.5, c[2] + 1.5
+                    rets[#rets + 1] = Server.complete(P, a.n, a.i) and "1" or "0"
+                end
+            end
+            local got, left = {}, true
+            for i = 1, n do got[i] = named(sqs[i], "cs_floor_01_1") and "N" or named(sqs[i], "cs_floor_01_0") and "?" or "o" end
+            got = table.concat(got)
+            local _, olds = got:gsub("o", "")
+            for ft, v in pairs(fPay) do left = left and P.inv:count(ft) == v * olds end -- 沒蓋的格子沒扣料
+            local undo = {}
+            for i, p in ipairs(Q.last(P) or {}) do undo[i] = p.x - 120 end
+            return got, table.concat(rets), told[1] and told[1].text, #told == 1 and left and ready, table.concat(undo, ","),
+                Q.busy(P)
+        end
+        local SKIP = "IGUI_MBLD_SkippedOccupied"
+        for _, c in ipairs({
+            { "中間一格", 5, 8, { 3 }, "NNoNN", "11111", SKIP .. "(4,1)", "1,2,4,5" },
+            { "最後一格", 5, 8, { 5 }, "NNNNo", "11111", SKIP .. "(4,1)", "1,2,3,4" },
+            { "連續兩格", 5, 8, { 2, 3 }, "NooNN", "11111", SKIP .. "(3,2)", "1,4,5" },
+            { "跨兩批（每批 3 格，前一批最後一格和後一批第一格）", 7, 3, { 3, 4 }, "NNooNNN", "1111111", SKIP .. "(5,2)", "1,2,5,6,7" },
+        }) do
+            local got, rets, text, fine, undo, left = drag(c[2], c[3], c[4])
+            check(got == c[5] and rets == c[6] and text == c[7] and fine and undo == c[8] and left == 0,
+                "手拖換地板，" .. c[1] .. "站著東西：跳過、其餘照蓋；跳過的不扣料、站位不等、通知一則寫蓋好與跳過幾格、復原只記蓋好的（"
+                    .. got .. " " .. rets .. " " .. tostring(text) .. " " .. tostring(fine) .. " " .. undo .. "）")
+        end
+        local got1, _, text1, fine1 = drag(1, 8, { 1 })
+        check(got1 == "o" and text1 == "IGUI_MBLD_Refuse_OCCUPIED" and fine1, "只換一格、上面站著東西：照原本被拒的句子說（"
+            .. got1 .. " " .. tostring(text1) .. "）")
+        -- 舊版客戶端（沒帶 s）、照圖蓋（owner＝plan 不帶 s）：照舊拒絕、整筆停下
+        Server.intent = function(p, args) args.s = nil return keepIntent(p, args) end
+        local got2, rets2, text2, fine2 = drag(5, 8, { 3 })
+        Server.intent = keepIntent
+        check(got2 == "NNooo" and rets2 == "110" and text2 == "IGUI_MBLD_Refuse_OCCUPIED" and fine2,
+            "舊版客戶端沒帶 s：照舊在那格拒絕、後面都不蓋（" .. got2 .. " " .. rets2 .. " " .. tostring(text2) .. "）")
+        local sum
+        local got3, rets3, text3 = drag(5, 8, { 3 }, { owner = "plan", onDone = function(s) sum = s end })
+        check(got3 == "NNooo" and rets3 == "110" and text3 == nil and sum and sum.placed == 2 and sum.refused == "OCCUPIED",
+            "照圖蓋不帶 s：照舊在那格拒絕、onDone 收到 OCCUPIED（" .. got3 .. " " .. rets3 .. "）")
+        nowMs = nowMs + 6000
+        sent = {}
+        Server.intent(P, { n = 1, e = "cs_wall_01_1", c = { 121, 121, 0, 0 }, v = Entry.digest(), s = true })
+        local function kept() -- 這位玩家收下的那筆記的 s
+            for k, it in pairs(Server.intents) do
+                if it.player == P then
+                    Server.intents[k] = nil
+                    return tostring(it.s)
+                end
+            end
+        end
+        local wallS = kept()
+        Server.intent(P, { n = 2, e = "cs_floor_01_1", c = { 121, 121, 0, 0 }, v = Entry.digest(), s = true })
+        check(wallS == "nil" and kept() == "true", "s 只有地板認：牆帶了也不算")
+        for x = 121, 127 do squares[x .. ",121,0"], squares[x .. ",121,-1"], squares[x .. ",122,0"] = nil, nil, nil end
+        Cur.get = keepGet
+        getText, P.inv, P.pos.x, P.pos.y, sb.MaxCellsPerDrag = keepText, keepInv, keepX, keepY, 3
+        P.pressedMovement, P.pressedCancelAction, queued, told = nil, nil, {}, {}
+        nowMs = nowMs + 6000
+    end)()
     local function item3(x, y, name, kind) return { x = x, y = y, z = 0, name = name, kind = kind or "wall", north = true,
         own = {}, route = "builder" } end
     local D1, DB, D2 = obj(S(112, 114), wallN), obj(S(113, 114), boxS, nil, { full = true }), obj(S(114, 114), wallN)

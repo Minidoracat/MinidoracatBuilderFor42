@@ -26,7 +26,7 @@ Client.pending = nil -- 最近送出的請求：{ n, e, entry, kind, player, cel
 -- skipped = { [碼] = 件數 }, refund = { [fullType] = 件數 }, total, left（還沒輪到的件數）, onDone }。輪完就清成 nil
 Client.pendingUnbuild = nil
 Client.results = {}  -- 伺服器回覆（refused／placed／dismantle*），新的在後；介面與 E2E 讀
--- Client.onResult(cmd, args)：排程設定（Queue.lua）；每則建造回覆（accepted／refused／placed）收進 results 之後呼叫
+-- Client.onResult(cmd, args)：排程設定（Queue.lua）；每則建造回覆（accepted／refused／placed／skipped）收進 results 之後呼叫
 local lastNonce = getTimestampMs() % 1000000
 
 -- 伺服器限流（server/Server.lua 的 RATE_WINDOW_MS、RATE_MAX：每人每 5 秒最多 20 個建造、拆除請求，多人連線時超過的
@@ -112,9 +112,10 @@ end
 -- 與原因碼。會清掉玩家目前排著的動作（每人只留一個請求，設計稿）。動作等伺服器回 accepted 才排（單機當場就回）。
 -- overlap＝true：同格放置；2：放到檯面上（建造視窗的兩顆鈕），隨請求送去，伺服器照沙盒重算。
 -- needTop＝true（配 overlap＝2，照圖蓋的檯面片）：送 t，伺服器沒墊上就回 NO_SURFACE，不落回地上（Check.item 的 opts.needTop）。
+-- skip＝true（手拖的，Queue）：地板送 s，輪到的那格站著人、殭屍、動物或車就跳過、後面照蓋（伺服器回 skipped）；其他種類不送。
 -- 車庫門只送一個錨點，第 5 欄是寬度（格數，Cursor.garageAnchor），送成 args.w；其他項目不送 w（伺服器收到會回 BAD_REQUEST）
 function Client.build(player, e, cells, ...)
-    local overlap, needTop = ...
+    local overlap, needTop, skip = ...
     local entry, code = Entry.resolve(e)
     if not entry then return nil, code end
     local flat = {}
@@ -127,7 +128,7 @@ function Client.build(player, e, cells, ...)
     local set = entry.kind == "door" and Entry.doorSet(entry.spr)
     local w = set and set.garage and cells[1] and cells[1][5] or nil
     local args = { n = n, e = e, c = flat, v = Entry.digest(), o = (overlap == true or overlap == 2) and overlap or nil,
-        t = overlap == 2 and needTop == true or nil, w = w }
+        t = overlap == 2 and needTop == true or nil, w = w, s = skip == true and entry.kind == "floor" or nil }
     Client.pending = { n = n, e = e, entry = entry, kind = entry.kind, cells = cells, player = player }
     Client.pendingUnbuild = nil -- 每人只留一個請求：還沒輪完的拆除，收到回覆也不再排
     ISTimedActionQueue.clear(player)
@@ -203,7 +204,7 @@ local function queue(b)
     end
 end
 
--- 站位動作（MinidoracatBuilderStandAction）開始前：地板、屋頂要等前一格回了 placed（b.last）；前一格建造動作的 perform
+-- 站位動作（MinidoracatBuilderStandAction）開始前：地板、屋頂要等前一格回了 placed 或 skipped（b.last）；前一格建造動作的 perform
 -- 當場就開始下一個動作，complete（真正蓋）在後（IsoGameCharacter 的動作迴圈）。地板還要等前一格的地板出現在客戶端
 -- （站位靠它；多人要等同步）；挖這一格還要等前一格進了客戶端的地下室集合（standBeside 只站已挖的格子；多人靠 dug）。
 -- 其他種類不靠前一格、請求換掉了都不等。拆除那一筆：動作佇列裡排在前面那一件（b.after；斜面格上的地板留到最後排、
@@ -1308,7 +1309,8 @@ end
 -- accepted：{ n }；refused：{ n, i（0＝請求本身被拒）, code, x, y, z, need = { fullType = 數量 }, tools = { ItemTag 欄位名 } }；
 -- placed：{ n, i, replaced（原地替換了舊的那件時 true）, partial（挖地下室有一步沒做完時 true）, dug（挖掘：這次真的新挖的
 -- 地下一層格子 { x1, y1, x2, y2, ... }，收回剛挖的照它填；Queue.onResult 照 Client.dugTiles 驗）、t（實際放下的圖和
--- 請求的不同時才帶：有限水的井、泵，Place.wellName；Queue 拆掉剛蓋的照它找）}
+-- 請求的不同時才帶：有限水的井、泵，Place.wellName；Queue 拆掉剛蓋的照它找）}；
+-- skipped：{ n, i }（請求帶 s 的地板，那格站著人、殭屍、動物或車：沒蓋、沒扣料，後面照蓋）
 -- 目前這筆請求被拒時清掉後面的動作：MP 的 Reject 已清過（再清無害），單機的 complete() 回傳值沒人看，要在這裡清。
 function Client.onServerCommand(cmd, args)
     if UNBUILD[cmd] then return onUnbuild(cmd, args) end
@@ -1331,7 +1333,7 @@ function Client.onServerCommand(cmd, args)
         return
     end
     if cmd == "dug" or cmd == "basements" or cmd == "block" then return Client.onBasement(cmd, args) end
-    if cmd ~= "accepted" and cmd ~= "refused" and cmd ~= "placed" then return end
+    if cmd ~= "accepted" and cmd ~= "refused" and cmd ~= "placed" and cmd ~= "skipped" then return end
     local b = Client.pending
     if cmd == "accepted" and b and b.n == args.n and not b.queued then queue(b) end
     remember(cmd, args)
@@ -1339,7 +1341,7 @@ function Client.onServerCommand(cmd, args)
         print(LOG .. "refused n=" .. tostring(args.n) .. " i=" .. tostring(args.i) .. " code=" .. tostring(args.code))
         if b and b.n == args.n then ISTimedActionQueue.clear(b.player) end
     end
-    if cmd == "placed" and b and b.n == args.n then b.last = math.max(b.last or 0, args.i or 0) end
+    if (cmd == "placed" or cmd == "skipped") and b and b.n == args.n then b.last = math.max(b.last or 0, args.i or 0) end
     if cmd == "placed" and args.partial then
         Messages.toast(b and b.n == args.n and b.player or getSpecificPlayer(0), getText("IGUI_MBLD_Basement_Partial"),
             getText("IGUI_MBLD_Title"))

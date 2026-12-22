@@ -22,8 +22,9 @@ local QR, QG, QB = 0.45, 0.75, 1 -- 排著與正在蓋的格子外框（藍）�
 -- playerNum → { player, list＝{ 筆, ... }（第一筆有 n＝已送出、正在跑；沒有 n＝前一筆剛做完、等動作佇列空了才送）,
 -- last＝上一組手拖的蓋好的片, undo＝正在跑的復原, lastDig＝上一組手拖的是挖掘（不含回填）, dug＝那一組挖開的地下一層格子
 -- { { x, y }, ... }（照挖好的順序，Queue.undoDig 收回） }。
--- 筆＝{ group, slot, anchors, parts, base（組裡前面有幾格）, count, placed, n, req（送出時的 Client.pending）, accepted,
--- at, idleAt }；組＝{ id, owner, onDone, name, entry, overlap, count, placed, built, done }
+-- 筆＝{ group, slot, anchors, parts, base（組裡前面有幾格）, count, ran（輪完幾格＝蓋好＋跳過）, n, req（送出時的
+-- Client.pending）, accepted, at, idleAt }；組＝{ id, owner, onDone, name, entry, overlap, count, placed（蓋好幾格）,
+-- skipped（跳過幾格）, built, done }
 local slots = {}
 local lastId = 0
 local sending -- 正在 Client.build 裡的那一筆：單機的 intent 在 Client.build 回傳前就答覆，那時 n 還沒記到筆上
@@ -63,9 +64,9 @@ end
 -- 送出一筆。當場不能送（項目不能蓋、某格沒有那一面、單機時請求當場被拒）照被拒停下；回 nonce，或 nil, 原因碼
 local function send(s, j)
     local g = j.group
-    j.at, j.placed = getTimestampMs(), 0
+    j.at, j.ran = getTimestampMs(), 0
     sending = j
-    local ok, n, code = pcall(Client.build, s.player, g.name, j.anchors, g.overlap, g.needTop)
+    local ok, n, code = pcall(Client.build, s.player, g.name, j.anchors, g.overlap, g.needTop, g.owner == "drag")
     sending = nil
     if not ok then
         print(LOG .. "build failed e=" .. tostring(g.name) .. ": " .. tostring(n))
@@ -102,7 +103,7 @@ function Queue.push(player, name, anchors, ...)
     if owner == "drag" then Queue.cancel(player, "plan") end
     lastId = lastId + 1
     local g = { id = lastId, owner = owner, onDone = opts.onDone, name = name, overlap = overlap, count = #anchors,
-        placed = 0, built = {}, needTop = opts.needTop == true or nil }
+        placed = 0, skipped = 0, built = {}, needTop = opts.needTop == true or nil }
     if #anchors == 0 then -- 沒有格子：排進去就永遠等不到 placed，onDone 不會被叫
         finish(g)
         return g.id
@@ -110,7 +111,7 @@ function Queue.push(player, name, anchors, ...)
     local max = perBatch()
     local idle = s.list[1] == nil
     for base = 0, #anchors - 1, max do
-        local j = { group = g, slot = s, anchors = {}, parts = parts and {} or nil, base = base, placed = 0 }
+        local j = { group = g, slot = s, anchors = {}, parts = parts and {} or nil, base = base, ran = 0 }
         for k = 1, math.min(max, #anchors - base) do
             j.anchors[k] = anchors[base + k]
             if parts then j.parts[k] = parts[base + k] end
@@ -159,7 +160,7 @@ function Queue.left(player, ...)
     if not s then return 0 end
     local n = 0
     for _, j in ipairs(s.list) do
-        if owner == nil or j.group.owner == owner then n = n + j.count - j.placed end
+        if owner == nil or j.group.owner == owner then n = n + j.count - j.ran end
     end
     return n
 end
@@ -413,6 +414,22 @@ local function find(n)
     return nil
 end
 
+-- 這一筆輪完第 i 格（蓋好或跳過）：收掉那一格的虛影；整筆輪完就換下一筆。整組輪完、有跳過的格子時說一次（只拖一格的照被拒的句子說）
+local function passed(s, j, i)
+    local g = j.group
+    j.ran = j.ran + 1
+    if i and j.parts then j.parts[i] = nil end
+    if j.ran < j.count then return end
+    if s.list[1] == j then table.remove(s.list, 1) end
+    -- 下一筆等角色的動作佇列空了才送（Queue.tick）：MP 這時這一格的動作常還在佇列裡
+    if s.list[1] and s.list[1].group == g then return end
+    finish(g)
+    if g.skipped == 0 then return end
+    if g.count == 1 then return tell(s.player, "OCCUPIED") end
+    Messages.toast(s.player, getText("IGUI_MBLD_SkippedOccupied", tostring(g.placed), tostring(g.skipped)),
+        getText("IGUI_MBLD_Title"))
+end
+
 -- Client.onServerCommand 收進 results 後呼叫（Client.onResult）
 function Queue.onResult(cmd, args)
     local j = find(args.n)
@@ -426,12 +443,11 @@ function Queue.onResult(cmd, args)
     if cmd == "accepted" then
         j.accepted = true
     elseif cmd == "placed" then
-        j.placed, g.placed = j.placed + 1, g.placed + 1
+        g.placed = g.placed + 1
         local R = B.RoofShow if R then R.touch() end -- 站著不動也重掃一次，新蓋的屋頂款式收進來
         local U = B.UpperRoofs if U then U.reshape() end -- 可能多一層：樓上的屋頂與屋簷補藏的收起模型記憶重來
         local E = B.EaveHide if E then E.touch() end -- 屋簷補藏也重長
         local a = args.i and j.anchors[args.i]
-        if args.i and j.parts then j.parts[args.i] = nil end
         local dig = g.owner == "drag" and B.Rules.DIG[g.name] and g.name ~= Entry.DIG_FILL or nil
         local p = a and g.owner == "drag" and not B.Rules.DIG[g.name] and piece(g, a, args.t)
         if p then
@@ -451,11 +467,10 @@ function Queue.onResult(cmd, args)
             for _, c in ipairs(tiles or {}) do g.dug[#g.dug + 1] = c end
         end
         if B.Rules.DIG[g.name] and g.owner == "drag" then s.last = nil end
-        if j.placed >= j.count then
-            if s.list[1] == j then table.remove(s.list, 1) end
-            -- 下一筆等角色的動作佇列空了才送（Queue.tick）：MP 這時這一格的動作常還在佇列裡
-            if not (s.list[1] and s.list[1].group == g) then finish(g) end
-        end
+        passed(s, j, args.i)
+    elseif cmd == "skipped" then
+        g.skipped = g.skipped + 1
+        passed(s, j, args.i)
     elseif cmd == "refused" then
         -- 被拒就停整串：MP 的 Reject 與 Client 都清掉了後面的動作
         stopAll(s, g, { refused = args.code, extra = args })
@@ -527,10 +542,10 @@ local function step(s, j)
     if interrupted(p) then s.cut = true end
     j.idleAt = j.idleAt or now
     if now - j.idleAt < IDLE_MS then return end
-    -- 前面的都蓋好了，停在旁邊沒空位的那一格；一次挖好幾格水面時有一格沒空位就整批沒排（Client 的 noneQueued）
+    -- 前面的都輪完了，停在旁邊沒空位的那一格；一次挖好幾格水面時有一格沒空位就整批沒排（Client 的 noneQueued）
     local req = j.req
     local stuck = req.noRoom
-    halt(s, g, stuck and (j.placed + 1 >= stuck or req.noneQueued) and j.base + stuck or nil)
+    halt(s, g, stuck and (j.ran + 1 >= stuck or req.noneQueued) and j.base + stuck or nil)
 end
 
 -- 復原輪完一筆、還有下一筆：玩家又開始蓋或拆別的、按取消或走開就停（同建造的兩筆之間），否則送下一筆
