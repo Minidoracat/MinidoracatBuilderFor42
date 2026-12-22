@@ -4552,7 +4552,9 @@ local function dismantleScenario()
             end
             local function act(o, near)
                 return { getDuration = function() return 1 end, complete = function()
-                    return (not near or math.abs(o:getSquare():getX() - here:getX()) <= 1.6) and tear(o) end }
+                    local sq = o:getSquare()
+                    return (not near or (math.abs(sq:getX() - here:getX()) <= 1.6 and math.abs(sq:getY() - here:getY()) <= 1.6))
+                        and tear(o) end }
             end
             ISMoveablesAction = { new = function(_, _, _, _, _, o) return act(o) end }
             ISDestroyStuffAction = { getDuration = function() return 1 end, -- 原版大鎚離太遠不砸（hasSledgehammerInRange）
@@ -4624,14 +4626,15 @@ local function dismantleScenario()
             go2(g, at(261, 261, 0))
             local ug = C.pendingUnbuild
             ug.res[1], ug.result[ug.list[1]] = { cmd = "dismantled" }, true
-            local tools = C.standReady(ug.n, 2) -- 第一次只拿工具
-            ug.armed[2] = true
             local same = C.standReady(ug.n, 2)
+            ug.armed[2] = true
+            local twice = C.standReady(ug.n, 2)
+            ug.armed[2] = nil
             g[1].obj.getSprite = function() return wallS end
             local dirt = C.standReady(ug.n, 2)
-            check(tools == true and same == false and dirt == true,
-                "前一件一樓地板原版拆解：拿工具不等；找站位時圖還沒換先等，換成泥土就找（" .. tostring(tools) .. "/" .. tostring(same)
-                    .. "/" .. tostring(dirt) .. "）")
+            check(same == false and twice == true and dirt == true,
+                "前一件一樓地板原版拆解：圖還沒換先等，換成泥土就拿工具；拿好工具再找站位不重等一輪（" .. tostring(same) .. "/"
+                    .. tostring(twice) .. "/" .. tostring(dirt) .. "）")
             -- (u) 角落牆展開的兩面記同一件：第一面砸掉後它已不在格上，第二面照座標走過去、送給伺服器，不當成 GONE；
             -- 一般的件不在了照舊 GONE、不送
             canScrap = function() return false end
@@ -4676,6 +4679,17 @@ local function dismantleScenario()
             local lx, sx = rx()
             check(sx and sx.done == 2 and not fell, "大鎚拆一格寬走道的二樓地板、離兩格：走近再砸，兩塊都拆、沒掉下去（"
                 .. lx .. " " .. tostring(sx and sx.done) .. "/2）")
+            -- (x3) 大鎚拆有西牆的二樓地板、人在牆西北邊：以那一格為中心找站位，不照牆後那格找（只剩兩格外的可站，砸不到）
+            for x = 260, 266 do squares[x .. ",261,1"] = nil end
+            for _, c in ipairs({ { 261, 259 }, { 262, 260 }, { 262, 261 }, { 263, 261 }, { 264, 261 } }) do
+                engineSq(c[1], c[2], 1, { flags = { solidfloor = true } })
+            end
+            local t3 = piece2(262, 1, floorS, "floor", "h")
+            local has3 = at(262, 261, 1).has
+            at(262, 261, 1).has = function(s, k) return k == IsoFlagType.collideW or has3(s, k) end
+            local l3, s3 = go2({ t3 }, at(261, 259, 1))()
+            check(s3 and s3.done == 1 and not fell, "大鎚拆有西牆的二樓地板：站到緊鄰的格子砸得到（" .. l3 .. "）")
+            for _, c in ipairs({ "261,259", "262,260" }) do squares[c .. ",1"] = nil end
             -- (x2) 一格寬的走道只拆中間兩塊、站在後拆的那塊上：不走到另一頭（先拆的那塊沒了就回不來）
             fresh()
             canScrap = function() return true end

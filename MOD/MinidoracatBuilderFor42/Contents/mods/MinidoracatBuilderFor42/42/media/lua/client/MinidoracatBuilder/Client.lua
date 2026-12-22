@@ -243,13 +243,13 @@ end
 -- 其他種類不靠前一格、請求換掉了都不等。拆除那一筆：動作佇列裡排在前面那一件（b.after；斜面格上的地板留到最後排、
 -- 不算）是地板就等它的結果；拆好的一樓以下再等舊地板從客戶端的格子上拿掉（原版拆解是同一件換成泥土的圖）、補的泥土
 -- 同步到（它才又是站得住的格子，floorStand 才不會誤判 NO_ROOM；dismantled 可能比移除的同步先到）。原版路線的地板
--- 第一次站位動作只拿工具，不必等（等的話兩次各等一輪 WAIT_MS）
+-- 排兩次站位動作，第一次等就好：前一件做完才知道大鎚有沒有砸壞、要不要換備用的（單機的 complete 在下一件開始之後才跑）
 function Client.standReady(n, i)
     local u = Client.pendingUnbuild
     if u and u.n == n then
         local j = u.after[i]
         local prev = j and u.list[j]
-        if not (prev and u.floor[j]) or (u.floor[i] and u.list[i].route ~= "builder" and not u.armed[i]) then return true end
+        if u.armed[i] or not (prev and u.floor[j]) then return true end
         if not u.res[j] then return false end
         if u.result[prev] ~= true or prev.z > 0 then return true end
         local psq = getCell():getGridSquare(prev.x, prev.y, prev.z)
@@ -618,15 +618,25 @@ end
 
 local function floorStand(b, i)
     local p, it = b.player, b.list[i]
-    -- 原地動手的距離：原版大鎚另限兩軸各 1.6 格（ISDestroyStuffAction:hasSledgehammerInRange）
-    local far = wireRoute(it.route) == "h"
-        and (math.abs(it.x + 0.5 - p:getX()) > 1.6 or math.abs(it.y + 0.5 - p:getY()) > 1.6)
+    local function stay(skip) -- 沒站在這些格子上、原地就構得到
+        local here = p:getCurrentSquare()
+        for _, s in ipairs(skip) do if s == here then return false end end
+        return Check.near(p, { { x = it.x, y = it.y, z = it.z } }, false, true) == nil
+    end
+    -- 大鎚兩軸各要在 1.6 格內（ISDestroyStuffAction:hasSledgehammerInRange），站位以那一格為中心找，照原版
+    -- ISDestroyCursor:walkTo：walkNear 在那格有西牆時會改找牆後那格的旁邊，可能離兩格
+    if wireRoute(it.route) == "h" then
+        local skip = unbuildSkip(b, i, it, false)
+        if math.abs(it.x + 0.5 - p:getX()) <= 1.6 and math.abs(it.y + 0.5 - p:getY()) <= 1.6 and stay(skip) then return true end
+        local sq = getCell():getGridSquare(it.x, it.y, it.z > math.floor(p:getZ()) and it.z - 1 or it.z)
+        local adj = sq and AdjacentFreeTileFinder.Find(sq, p, skip)
+        if adj then ISTimedActionQueue.add(ISWalkToTimedAction:new(p, adj)) end
+        return adj ~= nil
+    end
     for pass = 1, 2 do
         local skip = unbuildSkip(b, i, it, pass == 1)
         if walkNear(p, it.north, it.x, it.y, it.z, skip) ~= false then return true end -- nil＝格子沒載入：照送，伺服器回 NOT_LOADED
-        local here, on = p:getCurrentSquare(), false
-        for _, s in ipairs(skip) do on = on or s == here end
-        if not on and not far and Check.near(p, { { x = it.x, y = it.y, z = it.z } }, false, true) == nil then return true end
+        if stay(skip) then return true end
     end
     return false
 end
