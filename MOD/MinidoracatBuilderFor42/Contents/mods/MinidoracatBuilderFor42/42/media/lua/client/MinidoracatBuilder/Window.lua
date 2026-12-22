@@ -2819,6 +2819,11 @@ local function roofNoteWanted()
     return W.st.tab == "roof" and R ~= nil and R.vanillaStripped ~= nil and R.vanillaStripped() == true
 end
 
+-- 最愛分類的詢問列：42.23 以前的最愛少了幾個（Favorites.lost），0＝不排。同上，由 W.pump 比對
+local function oldFavWanted()
+    return W.st.cat == "fav" and Favorites.lost or 0
+end
+
 local function saveModOptions()
     if PZAPI and PZAPI.ModOptions and PZAPI.ModOptions.save then
         pcall(PZAPI.ModOptions.save, PZAPI.ModOptions)
@@ -2832,7 +2837,7 @@ function W.pump(panel)
         v.opacityDirty = nil
         saveModOptions()
     end
-    if roofNoteWanted() ~= (v.roofNoteOn == true) then W.layout() end
+    if roofNoteWanted() ~= (v.roofNoteOn == true) or oldFavWanted() ~= v.oldFavN then W.layout() end
     local now = getTimestampMs()
     if v.typedAt and now - v.typedAt >= W.DEBOUNCE_MS then
         v.typedAt = nil
@@ -2948,14 +2953,20 @@ function W.drawStatus(panel)
     panel:drawText(v.legLock, x + 20, 2, c.r, c.g, c.b, c.a or 1, v.font)
 end
 
-function W.drawRoofNote(panel)
-    local v = W.v
-    local lines = v and v.roofNoteLines
-    if not lines then return end
-    local c = v.colors.warning
+local function drawLines(panel, v, lines, c)
     for i = 1, #lines do
         panel:drawText(lines[i], 0, (i - 1) * (v.fh + 2), c.r, c.g, c.b, c.a or 1, v.font)
     end
+end
+
+function W.drawRoofNote(panel)
+    local v = W.v
+    if v and v.roofNoteLines then drawLines(panel, v, v.roofNoteLines, v.colors.warning) end
+end
+
+function W.drawOldFav(panel)
+    local v = W.v
+    if v and v.oldFavLines then drawLines(panel, v, v.oldFavLines, v.colors.text) end
 end
 
 function W.drawDetail(panel)
@@ -3746,6 +3757,19 @@ function W.toggleFavorite()
     if W.st.cat == "fav" then W.refilter(true) end
 end
 
+-- 詢問列的「加回」「不用」：沒寫成就留著詢問列
+function W.answerOldFav(addBack)
+    local v = W.v
+    if not v then return end
+    if not Favorites.answer(addBack) then
+        notify(getText("IGUI_MBLD_Fav_NotSaved"))
+        return
+    end
+    W.refreshCats(v)
+    W.refilter(true)
+    W.layout() -- 收起詢問列；詳情的最愛鈕也跟著重算
+end
+
 -- 開啟 Steam 指南；開不了（非 Steam、遮罩關閉）時複製網址並跳通知（重用 PlanLibrary.openWorkshop／copy），複製不了就直接顯示網址
 function W.openFaqGuide()
     local id = trim(getText("IGUI_MBLD_Faq_GuideId"))
@@ -4064,6 +4088,25 @@ local function filterPage(v, inner, y)
     v.roofNote:setY(y)
 end
 
+-- 最愛分類的詢問列（oldFavWanted）：字在左邊換行，兩顆鈕靠右，主體往下推；回下一列的 y
+local function placeOldFav(v, inner, y)
+    if v.oldFavN == 0 then return y end
+    local yes, no, ask = v.oldFavYes, v.oldFavNo, v.oldFavAsk
+    local tw = inner - yes.width - no.width - 2 * GAP
+    v.oldFavLines = v.UI.Text.wrap(getText("IGUI_MBLD_Fav_OldAsk", tostring(v.oldFavN)), tw, v.font)
+    local th = #v.oldFavLines * (v.fh + 2)
+    local h = math.max(th, yes.height)
+    ask:setX(PAD)
+    ask:setY(y + math.floor((h - th) / 2))
+    ask:setWidth(tw)
+    ask:setHeight(th)
+    no:setX(PAD + inner - no.width)
+    yes:setX(PAD + inner - no.width - GAP - yes.width)
+    yes:setY(y + math.floor((h - yes.height) / 2))
+    no:setY(yes.y)
+    return y + h + GAP
+end
+
 function W.layout()
     local v = W.v
     if not v then return end
@@ -4239,6 +4282,8 @@ function W.layout()
         note:setHeight(nh)
         y = y + nh + GAP
     end
+    v.oldFavN = oldFavWanted()
+    y = placeOldFav(v, inner, y)
     -- 主體與狀態列
     local statusH = v.fh + 4
     v.status:setX(PAD)
@@ -4254,7 +4299,7 @@ function W.layout()
     if v.compact ~= compact then v.UI.Dropdown.close(win) end
     v.compact = compact
     if compact then
-        y = compactHeader(v, inner, top, rowH, pick)
+        y = placeOldFav(v, inner, compactHeader(v, inner, top, rowH, pick))
         foldTabs = true
     end
     local minH = math.min(sh, y + fixed + v.tileH)
@@ -4278,6 +4323,7 @@ function W.layout()
     v.cat:setVisible(list and mode ~= "wide")
     v.search:setVisible(list)
     note:setVisible(v.roofNoteOn and showFilters)
+    for _, e in ipairs({ v.oldFavAsk, v.oldFavYes, v.oldFavNo }) do e:setVisible(list and v.oldFavN > 0) end
     if not list then
         v.pickBtn:setVisible(false)
         chip:setVisible(false)
@@ -4399,15 +4445,19 @@ function W.create(UI)
     status.render = W.drawStatus
     win:addChild(status)
     v.status = status
-    -- 屋頂頁籤的說明列（W.layout 排、W.drawRoofNote 畫）：只顯示、不收滑鼠
-    local roofNote = ISPanel:new(PAD, 0, 100, fh + 4)
-    roofNote.wantMouseEvents = false
-    roofNote:initialise()
-    roofNote.background = false
-    roofNote.render = W.drawRoofNote
-    roofNote:setVisible(false)
-    win:addChild(roofNote)
-    v.roofNote = roofNote
+    -- 說明列（W.layout 排、render 畫字）：只顯示、不收滑鼠
+    local function noteBar(render)
+        local p = ISPanel:new(PAD, 0, 100, fh + 4)
+        p.wantMouseEvents = false
+        p:initialise()
+        p.background = false
+        p.render = render
+        p:setVisible(false)
+        win:addChild(p)
+        return p
+    end
+    v.roofNote = noteBar(W.drawRoofNote) -- 屋頂頁籤
+    v.oldFavAsk = noteBar(W.drawOldFav) -- 最愛分類的詢問
 
     -- 條件鈕（換成、整套；排在搜尋前面：焦點順序照畫面由上而下）：chip 樣式選中狀態＋關閉圖示，按了關掉那個條件
     v.chip = UI.Button.new({ x = PAD, y = 0, title = "", icon = "close", style = "chip", active = true, theme = theme,
@@ -4524,6 +4574,8 @@ function W.create(UI)
         selected = "all", maxRows = 12, theme = theme, target = v,
         onChange = function(_, id) MinidoracatBuilder.Window.setCat(id) end })
     win:addChild(v.cat)
+    v.oldFavYes = button(v, getText("IGUI_MBLD_Fav_OldYes"), "primary", function() MinidoracatBuilder.Window.answerOldFav(true) end)
+    v.oldFavNo = button(v, getText("IGUI_MBLD_Fav_OldNo"), nil, function() MinidoracatBuilder.Window.answerOldFav(false) end)
     v.navBox = UI.ScrollPanel.new({ x = PAD, y = 0, width = 180, height = 200, theme = theme })
     win:addChild(v.navBox)
     v.nav = UI.NavList.new({ x = 0, y = 0, width = v.navBox:contentWidth(), groups = {}, theme = theme, target = v,

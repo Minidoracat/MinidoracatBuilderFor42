@@ -99,6 +99,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3830045886
 [*] [b]名稱變淡、標警告[/b]：缺材料，或服主打開「需要原版技能等級」時技能不夠。照樣可以選來預覽，牆面油漆、壁紙、灰泥除外。
 [*] [b]鎖頭[/b]：管理員限定或已關掉。
 [*] [b]最愛[/b]：選一項按「加入最愛」，換伺服器也還在。
+[*] [b]遊戲更新到 42.23 後舊的最愛不見了[/b]：打開「最愛」分類，上方會問一次要不要加回來。沒有問，或按過「不用」又想要，就自己貼回：關掉遊戲，打開 Zomboid/Lua/MinidoracatBuilder/favorites.txt，複製 #end 前面的每一行，貼到 Zomboid/mod_storage/minidoracatbuilderfor42/MinidoracatBuilder/favorites.txt 的最前面再存檔。那個檔原本的內容都留著，最後一行要是 #end。
 [*] [b]最近使用[/b]：按過「建造」的項目，最多 30 項，重開遊戲還在。
 [/list]
 [h3]藍圖、拆除一區、規劃、拆掉剛蓋的[/h3]

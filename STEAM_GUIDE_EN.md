@@ -99,6 +99,7 @@ Roofs fade out while you build. Change that with Roof display at the top of the 
 [*] [b]Dimmed name with a warning[/b]: you lack materials, or your skill is too low when the server turns on Require vanilla skill levels. You can still select it for a preview, except paint, wallpaper and plaster.
 [*] [b]Lock[/b]: admins only or turned off.
 [*] [b]Favorites[/b]: select an item and press Add to favorites; they are kept across servers.
+[*] [b]Old favorites gone after the game updated to 42.23[/b]: open the Favorites category and it asks once whether to add them back. If it doesn't ask, or you pressed No thanks and changed your mind, paste them back yourself. Close the game, open Zomboid/Lua/MinidoracatBuilder/favorites.txt, copy every line above #end, paste them at the very top of Zomboid/mod_storage/minidoracatbuilderfor42/MinidoracatBuilder/favorites.txt and save. Keep what was already in that file; its last line must still be #end.
 [*] [b]Recently used[/b]: items you pressed Build on, up to 30, kept after you restart the game.
 [/list]
 [h3]Blueprints, Remove area, Plan, Undo last build[/h3]
