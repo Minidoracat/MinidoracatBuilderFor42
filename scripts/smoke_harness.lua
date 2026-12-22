@@ -3058,7 +3058,7 @@ local function stopNotices()
         return #a == 0 and k or k .. "(" .. table.concat(a, ",") .. ")"
     end
     local told, nonce = nil, 900
-    Messages.toast = function(_, text, title) told = tostring(title) .. "|" .. text end
+    Messages.toast = function(_, text, title) told = (told and told .. "＋" or "") .. tostring(title) .. "|" .. text end
     Cursor.get = function() return nil end
     ISTimedActionQueue = { isPlayerDoingAction = function() return false end }
     C.build = function(p, _, cells)
@@ -9290,7 +9290,8 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
             local got, left = {}, true
             for i = 1, n do
                 local new = named(sqs[i], "cs_floor_01_1")
-                local kept = has(sqs[i], old[i]) and sqs[i]:getFloor() == old[i] and Floors.get(old[i])
+                local back = MinidoracatBuilder.Place.refundOf(old[i])
+                local kept = has(sqs[i], old[i]) and sqs[i]:getFloor() == old[i] and back and back["Base.Plank"] == 3
                 got[i] = new and not kept and "N" or kept and not new and "o" or "?"
             end
             got = table.concat(got)
