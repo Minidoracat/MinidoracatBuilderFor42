@@ -4323,17 +4323,15 @@ local function dismantleScenario()
             end
             return table.concat(out, " ")
         end
-        -- 走得到：從所在格一格一格（含斜角）經過有地板、站得住的格子
+        -- 走得到：從所在格一格一格經過有地板、站得住的格子（斜著走，引擎也要中間兩格都能走，VGAStar.java:202-243）
         local function reaches(to)
             local seen, open = { [here] = true }, { here }
             while open[1] do
                 local s = table.remove(open)
                 if s == to then return true end
-                for dy = -1, 1 do
-                    for dx = -1, 1 do
-                        local n = getCell():getGridSquare(s:getX() + dx, s:getY() + dy, s:getZ())
-                        if n and not seen[n] and not blocked[n] then seen[n], open[#open + 1] = true, n end
-                    end
+                for _, d in ipairs({ { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }) do
+                    local n = getCell():getGridSquare(s:getX() + d[1], s:getY() + d[2], s:getZ())
+                    if n and not seen[n] and not blocked[n] then seen[n], open[#open + 1] = true, n end
                 end
             end
             return false
@@ -4403,8 +4401,10 @@ local function dismantleScenario()
         check(qc == "S1" and lc == "S1 D1" and gone({ 263 }), "拆地板、人沒站在上面：不多走一趟（" .. qc .. " → " .. lc .. "）")
         -- (d) 輪到時站在上面、四周站不了：那一件 NO_ROOM 跳過、不送，後面照拆
         local qd, rd = go({ 264, 262 }, nil, 264)
-        blocked = { [at(263, 261, 0)] = true, [at(265, 261, 0)] = true, [at(264, 260, 0)] = true, [at(264, 262, 0)] = true }
+        local crowd = { at(263, 261, 0), at(265, 261, 0), at(264, 260, 0), at(264, 262, 0) } -- 四周都有別人站著
+        for _, sq in ipairs(crowd) do sq.moving = { {} } end
         local ld, sd = rd()
+        for _, sq in ipairs(crowd) do sq.moving = {} end
         check(qd == "S1 S2" and ld == "S1 S2 W261 D2" and gone({ 262 }) and has(at(264, 261, 0), floors[264])
             and sd and sd.done == 1 and sd.skipped.NO_ROOM == 1 and not sd.stopped,
             "輪到時站在那一件上、四周沒有能站的：NO_ROOM 跳過（不送、地板還在），後面的件照拆（" .. qd .. " → " .. ld .. "）")
@@ -4681,7 +4681,7 @@ local function dismantleScenario()
                 .. lx .. " " .. tostring(sx and sx.done) .. "/2）")
             -- (x3) 大鎚拆有西牆的二樓地板、人在牆西北邊：以那一格為中心找站位，不照牆後那格找（只剩兩格外的可站，砸不到）
             for x = 260, 266 do squares[x .. ",261,1"] = nil end
-            for _, c in ipairs({ { 261, 259 }, { 262, 260 }, { 262, 261 }, { 263, 261 }, { 264, 261 } }) do
+            for _, c in ipairs({ { 261, 259 }, { 261, 260 }, { 262, 259 }, { 262, 260 }, { 262, 261 }, { 263, 261 }, { 264, 261 } }) do
                 engineSq(c[1], c[2], 1, { flags = { solidfloor = true } })
             end
             local t3 = piece2(262, 1, floorS, "floor", "h")
@@ -4689,7 +4689,7 @@ local function dismantleScenario()
             at(262, 261, 1).has = function(s, k) return k == IsoFlagType.collideW or has3(s, k) end
             local l3, s3 = go2({ t3 }, at(261, 259, 1))()
             check(s3 and s3.done == 1 and not fell, "大鎚拆有西牆的二樓地板：站到緊鄰的格子砸得到（" .. l3 .. "）")
-            for _, c in ipairs({ "261,259", "262,260" }) do squares[c .. ",1"] = nil end
+            for _, c in ipairs({ "261,259", "261,260", "262,259", "262,260" }) do squares[c .. ",1"] = nil end
             -- (x2) 一格寬的走道只拆中間兩塊、站在後拆的那塊上：不走到另一頭（先拆的那塊沒了就回不來）
             fresh()
             canScrap = function() return true end
