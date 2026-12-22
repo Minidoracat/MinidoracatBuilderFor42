@@ -892,6 +892,7 @@
   "IGUI_MBLD_Interrupted": "Bau unterbrochen",
   "IGUI_MBLD_InterruptedDig": "Graben unterbrochen",
   "IGUI_MBLD_Stopped": "Nach %1 von %2 Kacheln gestoppt (unterbrochen oder Weg blockiert). Nicht gebaute Kacheln haben kein Material verbraucht; zieh erneut, um weiterzumachen.",
+  "IGUI_MBLD_SkippedOccupied": "Gebaute Kacheln: %1, übersprungen: %2 (dort war eine Person, ein Zombie oder ein Tier). Sobald der Platz frei ist, zieh noch einmal über denselben Bereich, um sie nachzuholen.",
   "IGUI_MBLD_StoppedDig": "Nach %1 von %2 gegrabenen Kacheln gestoppt (unterbrochen oder Weg blockiert). Zieh erneut, um weiterzumachen.",
   "IGUI_MBLD_Recipe_NotBuilt": "Nach %1 von %2 Kacheln gestoppt: Diese Kachel wurde nicht gebaut (etwas war im Weg oder Material fehlte). Räum die Kachel frei, besorg das Material und zieh erneut.",
   "IGUI_MBLD_Refuse_OFF": "Der Admin hat das Bauen deaktiviert.",

@@ -892,6 +892,7 @@
   "IGUI_MBLD_Interrupted": "Construcción interrumpida",
   "IGUI_MBLD_InterruptedDig": "Excavación interrumpida",
   "IGUI_MBLD_Stopped": "Se detuvo tras construir %1 de %2 casillas (interrupción o camino bloqueado). Las casillas sin construir no gastaron materiales; arrastra de nuevo para seguir.",
+  "IGUI_MBLD_SkippedOccupied": "Casillas construidas: %1, omitidas: %2 (había una persona, un zombi o un animal). Cuando se vaya, arrastra otra vez por la misma zona para completarlas.",
   "IGUI_MBLD_StoppedDig": "Se detuvo tras cavar %1 de %2 casillas (interrupción o camino bloqueado). Arrastra de nuevo para seguir.",
   "IGUI_MBLD_Recipe_NotBuilt": "Se detuvo tras construir %1 de %2 casillas: esa casilla no se construyó (algo estorbaba o faltaron materiales). Despeja esa casilla, reúne los materiales y arrastra de nuevo.",
   "IGUI_MBLD_Refuse_OFF": "El admin desactivó la construcción.",

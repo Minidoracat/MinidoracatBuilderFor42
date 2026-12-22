@@ -373,7 +373,7 @@ square = function(x, y, z, o)
             get = function(_, i) return sq.moving[i + 1] end }
     end
     function sq:isSolid() return o.solid == true end
-    function sq:isFree() return flags.solidfloor == true and o.solid ~= true end
+    function sq:isFree(others) return flags.solidfloor == true and o.solid ~= true and not (others and #self.moving > 0) end
     function sq:isSolidTrans() return false end
     function sq:AddSpecialObject(obj, index) -- failAdd：加進去之後才出錯（驗拆回）；index 照引擎插在那個位置
         if index and index >= 0 and index < #self.objects then
@@ -458,7 +458,11 @@ square = function(x, y, z, o)
             getMaxLevel = function() return 0 end,
         }
     end
-    function sq:canReachTo(other) return not other.noReach end
+    -- noReach＝true：從哪都走不到；{ [格子] = true }：只有從那幾格走不到。同一格一律走得到（IsoGridSquare.java:920-923）
+    function sq:canReachTo(other)
+        local no = other.noReach
+        return other == self or not (no == true or no and no[self])
+    end
     squares[x .. "," .. y .. "," .. z] = sq
     return sq
 end
@@ -3352,7 +3356,7 @@ local function stopNotices()
         return #a == 0 and k or k .. "(" .. table.concat(a, ",") .. ")"
     end
     local told, nonce = nil, 900
-    Messages.toast = function(_, text, title) told = tostring(title) .. "|" .. text end
+    Messages.toast = function(_, text, title) told = (told and told .. "＋" or "") .. tostring(title) .. "|" .. text end
     Cursor.get = function() return nil end
     ISTimedActionQueue = { isPlayerDoingAction = function() return false end }
     C.build = function(p, _, cells)
@@ -3360,7 +3364,7 @@ local function stopNotices()
         C.pending = { n = nonce, cells = cells, player = p }
         return nonce
     end
-    local function run(count, placed, noRoom, none, name)
+    local function run(count, placed, noRoom, none, name, skipped)
         told = nil
         local cells = {}
         for i = 1, count do cells[i] = { i, 0, 0, 0 } end
@@ -3371,6 +3375,7 @@ local function stopNotices()
         local Q = B.Queue
         Q.onResult("accepted", { n = n })
         for i = 1, placed do Q.onResult("placed", { n = n, i = i }) end
+        for i = placed + 1, placed + (skipped or 0) do Q.onResult("skipped", { n = n, i = i }) end
         Q.tick()
         nowMs = nowMs + 2000
         Q.tick()
@@ -3380,6 +3385,8 @@ local function stopNotices()
     check(run(8, 0) == "nil|IGUI_MBLD_Refuse_WALK", "一格都沒蓋就停下：照舊用 WALK，標題留給 toast 預設")
     check(run(8, 4, 5) == "IGUI_MBLD_Interrupted|IGUI_MBLD_Refuse_NO_ROOM(5)", "第 5 格旁邊沒空位：前 4 格蓋好後報第 5 格")
     check(run(8, 1, 5) == "IGUI_MBLD_Interrupted|IGUI_MBLD_Stopped(1,8)", "還沒走到沒空位那格就停下：照實報蓋好幾格")
+    check(run(8, 3, 5, nil, nil, 1) == "IGUI_MBLD_Interrupted|IGUI_MBLD_Refuse_NO_ROOM(5)", "蓋 3 格、跳過 1 格後第 5 格旁邊沒空位：報第 5 格")
+    check(run(8, 3, nil, nil, nil, 1) == "IGUI_MBLD_Interrupted|IGUI_MBLD_Stopped(3,8)", "蓋 3 格、跳過 1 格後停下：只報蓋好 3／8")
     check(run(4, 0, 4, true) == "nil|IGUI_MBLD_Refuse_NO_ROOM(4)",
         "一次挖好幾格水面、第 4 格沒空位所以整批沒排：報第 4 格旁邊沒有空位，不報走不過去")
     check(run(8, 8) == nil and Cursor.queued() == nil, "全部蓋好：不通知")
@@ -9527,6 +9534,127 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
     luautils = { walkAdjWall = function() return true end, walkAdj = function() return true end,
         getCorrectSquareForWall = harnessWallSquare }
     MinidoracatBuilder.Messages.toast = function(_, text, title) told[#told + 1] = { text = text, title = title } end
+    -- 手拖一片換地板、輪到的那格上站著東西（issue #35）：跳過那格、後面照蓋。單機走真的 Queue.push → Client.build →
+    -- Server.intent／complete → placed／skipped。busy＝第幾格上有東西。每格的結果：N＝換成新的、o＝還是舊的
+    ;(function() -- 這個函式的 local 已到 200 個上限
+        local Q = MinidoracatBuilder.Queue
+        local keepText, keepInv, keepX, keepY, keepIntent = getText, P.inv, P.pos.x, P.pos.y, Server.intent
+        local Cur, skipSent = MinidoracatBuilder.Cursor, nil -- skipSent＝這一筆的 pending.skip（站位避開有人的格子靠它）
+        local keepGet = Cur.get
+        Cur.get = function() return nil end
+        getText = function(k, ...)
+            local a = { ... }
+            return #a == 0 and k or k .. "(" .. table.concat(a, ",") .. ")"
+        end
+        ISTimedActionQueue.getTimedActionQueue = function() return { queue = queued } end
+        function P:pressedMovement() return false end
+        function P:pressedCancelAction() return false end
+        -- short＝少給幾格的材料
+        local function drag(n, max, busyAt, opts, short)
+            nowMs = nowMs + 6000
+            sb.MaxCellsPerDrag, told, queued = max, {}, {}
+            P.inv = inventory()
+            P.inv:add(item("Base.Hammer", { HAMMER = true }))
+            local cells, sqs, blocked, old, parts = {}, {}, {}, {}, {}
+            for _, i in ipairs(busyAt) do blocked[i] = true end
+            for i = 1, n do
+                local sq = at(120 + i, 121, { flags = { solidfloor = true }, moving = blocked[i] and { {} } or nil })
+                function sq:getFloor() for _, v in ipairs(self.objects) do if v.floor or v.set then return v end end return nil end
+                square(120 + i, 121, -1)
+                square(120 + i, 122, 0) -- 站位
+                old[i] = obj(sq, floorA, {})
+                Floors.put(old[i], { ["Base.Plank"] = 3 })
+                sqs[i], cells[i], parts[i] = sq, { 120 + i, 121, 0, 0 }, {}
+                if i <= n - (short or 0) then give(P, fPay) end
+            end
+            local ready, rets = true, {}
+            Q.push(P, "cs_floor_01_1", cells, parts, nil, opts)
+            for _ = 1, 200 do
+                local a = table.remove(queued, 1)
+                if not a then
+                    if Q.busy(P) == 0 then break end
+                    Q.tick()
+                elseif a.Type == "MinidoracatBuilderStandAction" then
+                    ready = ready and Client.standReady(a.n, a.i)
+                else
+                    local c = Client.pending.cells[a.i]
+                    P.pos.x, P.pos.y = c[1] + 0.5, c[2] + 1.5
+                    rets[#rets + 1] = Server.complete(P, a.n, a.i) and "1" or "0"
+                    -- 蓋好與跳過的都算輪完：剩下幾格、還畫著幾格虛影一起少
+                    local rest = rets[#rets] == "1" and n - #rets or 0
+                    skipSent = Client.pending.skip
+                    ready = ready and Q.left(P) == rest and #(Q.queued() or {}) == rest and skipSent == true
+                end
+            end
+            local got, left = {}, true
+            for i = 1, n do
+                local new = named(sqs[i], "cs_floor_01_1")
+                local back = MinidoracatBuilder.Place.refundOf(old[i])
+                local kept = has(sqs[i], old[i]) and sqs[i]:getFloor() == old[i] and back and back["Base.Plank"] == 3
+                got[i] = new and not kept and "N" or kept and not new and "o" or "?"
+            end
+            got = table.concat(got)
+            local _, news = got:gsub("N", "")
+            for ft, v in pairs(fPay) do left = left and P.inv:count(ft) == v * (n - (short or 0) - news) end -- 沒蓋的格子沒扣料
+            local undo = {}
+            for i, p in ipairs(Q.last(P) or {}) do undo[i] = p.x - 120 end
+            return got, table.concat(rets), told[1] and told[1].text, #told == 1 and left and ready, table.concat(undo, ","),
+                Q.busy(P)
+        end
+        local SKIP = "IGUI_MBLD_SkippedOccupied"
+        for _, c in ipairs({
+            { "中間一格", 5, 8, { 3 }, "NNoNN", "11111", SKIP .. "(4,1)", "1,2,4,5" },
+            { "最後一格", 5, 8, { 5 }, "NNNNo", "11111", SKIP .. "(4,1)", "1,2,3,4" },
+            { "連續兩格", 5, 8, { 2, 3 }, "NooNN", "11111", SKIP .. "(3,2)", "1,4,5" },
+            { "跨兩批（每批 3 格，前一批最後一格和後一批第一格）", 7, 3, { 3, 4 }, "NNooNNN", "1111111", SKIP .. "(5,2)", "1,2,5,6,7" },
+            { "每一格（復原留著上一組）", 3, 8, { 1, 2, 3 }, "ooo", "111", SKIP .. "(0,3)", "1,2,5,6,7" },
+        }) do
+            local got, rets, text, fine, undo, left = drag(c[2], c[3], c[4])
+            check(got == c[5] and rets == c[6] and text == c[7] and fine and undo == c[8] and left == 0,
+                "手拖換地板，" .. c[1] .. "站著東西：跳過、其餘照蓋；跳過的不扣料、站位不等、通知一則寫蓋好與跳過幾格、復原只記蓋好的（"
+                    .. got .. " " .. rets .. " " .. tostring(text) .. " " .. tostring(fine) .. " " .. undo .. "）")
+        end
+        local got1, _, text1, fine1 = drag(1, 8, { 1 })
+        check(got1 == "o" and text1 == "IGUI_MBLD_Refuse_OCCUPIED" and fine1, "只換一格、上面站著東西：照原本被拒的句子說（"
+            .. got1 .. " " .. tostring(text1) .. "）")
+        local got4, rets4, text4, fine4, undo4 = drag(5, 8, { 3 }, nil, 2)
+        check(got4 == "NNoNo" and rets4 == "11110" and tostring(text4):find("Refuse_NO_MATERIAL", 1, true) and fine4 and undo4 == "1,2,4",
+            "跳過一格之後材料不夠：在那格停下、只說缺料、復原只記蓋好的（" .. got4 .. " " .. rets4 .. " " .. tostring(text4) .. " "
+                .. tostring(fine4) .. " " .. undo4 .. "）")
+        local whole
+        drag(3, 8, { 2 }, { onDone = function(s) whole = s end })
+        check(whole and whole.placed == 2 and not whole.stopped, "有跳過、整組輪完：onDone 不當成中途停下")
+        -- 舊版客戶端（沒帶 s）、照圖蓋（owner＝plan 不帶 s）：照舊拒絕、整筆停下
+        Server.intent = function(p, args) args.s = nil return keepIntent(p, args) end
+        local got2, rets2, text2, fine2 = drag(5, 8, { 3 })
+        Server.intent = keepIntent
+        check(got2 == "NNooo" and rets2 == "110" and text2 == "IGUI_MBLD_Refuse_OCCUPIED" and fine2,
+            "舊版客戶端沒帶 s：照舊在那格拒絕、後面都不蓋（" .. got2 .. " " .. rets2 .. " " .. tostring(text2) .. "）")
+        local sum
+        local got3, rets3, text3 = drag(5, 8, { 3 }, { owner = "plan", onDone = function(s) sum = s end })
+        check(got3 == "NNooo" and rets3 == "110" and text3 == nil and sum and sum.placed == 2 and sum.refused == "OCCUPIED"
+            and skipSent == nil, "照圖蓋不帶 s：照舊在那格拒絕、onDone 收到 OCCUPIED，站位照舊排（" .. got3 .. " " .. rets3
+                .. " " .. tostring(skipSent) .. "）")
+        nowMs = nowMs + 6000
+        sent = {}
+        Server.intent(P, { n = 1, e = "cs_wall_01_1", c = { 121, 121, 0, 0 }, v = Entry.digest(), s = true })
+        local function kept() -- 這位玩家收下的那筆記的 s
+            for k, it in pairs(Server.intents) do
+                if it.player == P then
+                    Server.intents[k] = nil
+                    return tostring(it.s)
+                end
+            end
+        end
+        local wallS = kept()
+        Server.intent(P, { n = 2, e = "cs_floor_01_1", c = { 121, 121, 0, 0 }, v = Entry.digest(), s = true })
+        check(wallS == "nil" and kept() == "true", "s 只有地板認：牆帶了也不算")
+        for x = 121, 127 do squares[x .. ",121,0"], squares[x .. ",121,-1"], squares[x .. ",122,0"] = nil, nil, nil end
+        Cur.get = keepGet
+        getText, P.inv, P.pos.x, P.pos.y, sb.MaxCellsPerDrag = keepText, keepInv, keepX, keepY, 3
+        P.pressedMovement, P.pressedCancelAction, queued, told = nil, nil, {}, {}
+        nowMs = nowMs + 6000
+    end)()
     local function item3(x, y, name, kind) return { x = x, y = y, z = 0, name = name, kind = kind or "wall", north = true,
         own = {}, route = "builder" } end
     local D1, DB, D2 = obj(S(112, 114), wallN), obj(S(113, 114), boxS, nil, { full = true }), obj(S(114, 114), wallN)
@@ -9885,6 +10013,98 @@ print("情境三十四：建造作弊照原版不走過去、不限距離（使�
     st:start()
     check(st.ended == "complete" and C.pending.noRoom == nil and shape() == "S2 P2",
         "還沒有格子、四周沒有能站的但在距離內：原地蓋（" .. shape() .. "）")
+    -- 手拖換地板、跳過有人站著的格子（issue #35；floorskip-mp 實機：跳過 B 站的那格後，下一格的站位也挑到 B 那格，走不上去、
+    -- 後面全停）：第 2 格起輪到時才找站位，先不挑有人站的鄰格；鄰格都有人才照原版挑。照圖蓋（不跳過）照舊排隊當下就走
+    do
+        local g = {}
+        for i = 1, 3 do g[i] = square(200 + i, 140, 1, { flags = { solidfloor = true } }) end
+        local side = square(203, 141, 1, { flags = { solidfloor = true } })
+        local cells = { { 201, 140, 1, 0 }, { 202, 140, 1, 0 }, { 203, 140, 1, 0 } }
+        stands = { [g[1]] = true, [g[2]] = true, [g[3]] = true }
+        local plain = drag(3494, "floor", cells)
+        local keepAdj, asked, full = luautils.walkAdj, {}, false
+        luautils.walkAdj = function(_, sq, _, own)
+            local on = {}
+            for k, s in ipairs(own) do on[k] = s:getX() .. "," .. s:getY() end
+            asked[#asked + 1] = table.concat(on, " ")
+            if full and #own > 1 then return false end
+            ISTimedActionQueue.add({ walk = sq })
+            return true
+        end
+        nowMs, queued = nowMs + 6000, {}
+        square(200, 140, 1, { flags = { solidfloor = true }, moving = { {} } }) -- 排之前就有人：第 1 格的站位也不挑
+        C.pending = { n = 3495, e = "cs_wall_01_1", entry = Entry.resolve("cs_wall_01_1"), kind = "floor", cells = cells, player = P,
+            skip = true }
+        C.onServerCommand("accepted", { n = 3495 })
+        local skipShape, first = shape(), asked[1]
+        g[2].moving = { {} } -- 排完才有人站上第 2 格：第 2 格跳過，輪到第 3 格
+        C.pending.last = 2
+        asked = {}
+        C.stand(3495, 3)
+        local free = table.concat(asked, "|")
+        asked, full = {}, true
+        local r = C.stand(3495, 3)
+        check(plain == "W P1 W P2 W P3" and skipShape == "W P1 S2 P2 S3 P3" and first == "201,140 200,140" and free == "203,140 202,140"
+            and r == true and table.concat(asked, "|") == "203,140 202,140|203,140",
+            "手拖換地板：第 2 格起輪到時才找站位、不挑有人站的鄰格，都有人才照原版挑（" .. plain .. " / " .. skipShape .. " / "
+            .. tostring(first) .. " / " .. free .. " / " .. table.concat(asked, "|") .. "）")
+        -- 原版換到牆後那格（getCorrectSquareForWall，這裡一律換到東邊一格）：那格和目標之間還隔著牆（一格寬的走道）就不換，
+        -- 直接找目標的鄰格（不挑有人的第 2 格）；沒隔牆、照圖蓋、從樓下往上蓋照原版。每筆＝走去哪一格，沒排走路記回傳值
+        local keepCorrect, keepFind, keepWalk = luautils.getCorrectSquareForWall, AdjacentFreeTileFinder, ISWalkToTimedAction
+        local keepHere = P.getCurrentSquare
+        local east = square(204, 140, 1, { flags = { solidfloor = true } })
+        local beyond = square(204, 141, 1, { flags = { solidfloor = true } })
+        ISWalkToTimedAction = { new = function(_, _, sq) return { walk = sq } end }
+        luautils.getCorrectSquareForWall = function(_, sq) return getCell():getGridSquare(sq:getX() + 1, sq:getY(), sq:getZ()) end
+        luautils.walkAdj = function(p, sq)
+            ISTimedActionQueue.add({ walk = luautils.getCorrectSquareForWall(p, sq) })
+            return true
+        end
+        AdjacentFreeTileFinder = { Find = function(sq, _, own)
+            for _, s in ipairs(sq == g[3] and { g[2], side } or { beyond }) do
+                local out = false
+                for _, o in ipairs(own) do out = out or o == s end
+                if not out then return s end
+            end
+        end }
+        function P:getCurrentSquare() return getCell():getGridSquare(math.floor(self.pos.x), math.floor(self.pos.y), self.pos.z) end
+        local went = {}
+        local function go()
+            queued = {}
+            local ok, to = C.stand(3495, 3), nil
+            to = queued[1] and queued[1].walk
+            went[#went + 1] = to and to:getX() .. "," .. to:getY() .. "," .. to:getZ() or tostring(ok)
+        end
+        go()
+        g[3].noReach = { [east] = true }
+        go()
+        C.pending.skip = nil
+        go()
+        local low, lowEast = square(203, 140, 0), square(204, 140, 0)
+        low.noReach = { [lowEast] = true }
+        C.pending.skip, P.pos.z = true, 0
+        go()
+        got = table.concat(went, " ")
+        check(got == "204,140,1 203,141,1 204,140,1 204,140,0",
+            "手拖換地板的站位：牆後那格構不到目標就直接找目標沒人的鄰格；沒隔牆、照圖蓋、從樓下往上蓋照原版（" .. got .. "）")
+        -- 目標還沒有格子（樓上往外）：走到旁邊最近、沒人的那格，都有人才照舊；已經在旁邊（同一格還有別人也算）就不走
+        P.pos.x, P.pos.y, P.pos.z, went = 207.5, 140.5, 1, {}
+        square(207, 140, 1, { flags = { solidfloor = true } })
+        cells[3] = { 205, 140, 1, 0 }
+        go()
+        east.moving = { {} }
+        go()
+        beyond.moving = { {} }
+        go()
+        P.pos.x = 206.5
+        square(206, 140, 1, { flags = { solidfloor = true }, moving = { {} } })
+        go()
+        got = table.concat(went, " ")
+        check(got == "204,140,1 204,141,1 204,140,1 true",
+            "手拖換地板，目標還沒有格子：走到最近、沒人的鄰格，都有人才照舊；已經在旁邊就不走（" .. got .. "）")
+        luautils.getCorrectSquareForWall, AdjacentFreeTileFinder, ISWalkToTimedAction = keepCorrect, keepFind, keepWalk
+        luautils.walkAdj, P.pos.x, P.pos.y, P.getCurrentSquare = keepAdj, 130.5, 130.5, keepHere
+    end
     -- 屋頂站位算在下一層，前面蓋好的屋頂片變不出站位：伺服器的距離檢查原地就過時原地蓋
     local r1, r2 = square(131, 130, 1), square(132, 130, 1)
     stands = { [r1] = true, [r2] = false }

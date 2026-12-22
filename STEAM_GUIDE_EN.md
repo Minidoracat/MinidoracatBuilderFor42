@@ -316,7 +316,7 @@ Baseboards, grime, graffiti and other pictures that go on a wall.
 [*] [b]Ground floors[/b]: dismantling one turns the square back into dirt.
 [*] [b]Floors one level up[/b]: press PgUp to build one level up and PgDn for this level.
 [*] [b]What holds up a floor one level up[/b]: a wall right below it, or a floor beside it on the same level. Not allowed right above stairs.
-[*] [b]Can't be replaced with someone on them[/b]: upper-level floors, and ground-floor floors over a basement (plus the tile east or south of it), while a person, zombie or animal stands there; they would fall and get hurt.
+[*] [b]Can't be replaced with someone on them[/b]: upper-level floors, and ground-floor floors over a basement (plus the tile east or south of it), while a person, zombie or animal stands there; they would fall and get hurt. When you drag an area, only those tiles are skipped. Once they're clear, drag over the same area again to fill them in.
 [*] [b]Can't be dismantled either[/b]: ground-floor floors over a basement with someone on them.
 [*] [b]Standing on it yourself[/b]: it still works, and your character steps aside first. With no free tile around, or with the build cheat on, move off yourself.
 [*] [b]Tile-pack rugs[/b]: rugs from some tile packs (UMCTP and Constown, for example) go on top of the floor and don't replace it. Movable ones are listed under Furniture, the others under Floor overlay.

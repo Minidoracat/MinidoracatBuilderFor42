@@ -892,6 +892,7 @@
   "IGUI_MBLD_Interrupted": "Construction interrompue",
   "IGUI_MBLD_InterruptedDig": "Creusage interrompu",
   "IGUI_MBLD_Stopped": "Construction arrêtée (interruption ou chemin bloqué). Cases construites : %1 sur %2. Les cases restantes n'ont consommé aucun matériau ; glissez à nouveau pour continuer.",
+  "IGUI_MBLD_SkippedOccupied": "Cases construites : %1, ignorées : %2 (une personne, un zombie ou un animal s'y trouvait). Une fois la place libre, glissez à nouveau sur la même zone pour les compléter.",
   "IGUI_MBLD_StoppedDig": "Creusage arrêté (interruption ou chemin bloqué). Cases creusées : %1 sur %2. Glissez à nouveau pour continuer.",
   "IGUI_MBLD_Recipe_NotBuilt": "Construction arrêtée : cette case n'a pas été construite (quelque chose gênait ou des matériaux ont disparu). Cases construites : %1 sur %2. Dégagez cette case, réunissez les matériaux et glissez à nouveau.",
   "IGUI_MBLD_Refuse_OFF": "L'admin a désactivé la construction.",
