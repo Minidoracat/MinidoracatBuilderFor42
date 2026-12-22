@@ -4322,7 +4322,10 @@ local function dismantleScenario()
             while queued[1] and guard < 100 do
                 guard = guard + 1
                 local a = queued[1]
-                if a.walk then
+                if a.walk and blocked[a.walk] then -- 目的地站不了：走路當場停，整串清空（ISBaseTimedAction.stop → resetQueue）
+                    queued = {}
+                    log[#log + 1] = "!W" .. a.walk:getX()
+                elseif a.walk then
                     table.remove(queued, 1)
                     moveTo(a.walk)
                     log[#log + 1] = "W" .. a.walk:getX()
@@ -4492,6 +4495,125 @@ local function dismantleScenario()
         ISBuildMenu = keepMenu
         check(qe == "D1" and le == "D1:OCCUPIED" and has(at(263, 261, 0), floors[263]),
             "建造作弊拆自己腳下的地板：照舊不排站位、不走開，伺服器回 OCCUPIED、地板還在（" .. qe .. " → " .. le .. "）")
+        -- 原版路線（route s＝原版拆解、h＝大鎚）：站位和拿工具也是輪到那一件才做（issue #36）。拆掉的二樓地板那格站不了（blocked），
+        -- 人站在被拆的那格上＝掉下樓（fell）。包成函式：外層的區域變數快到 Lua 的 200 個上限
+        ;(function()
+            local keep2 = { ISMoveableSpriteProps, ISMoveablesAction, ISDestroyStuffAction, ISDestroyCursor, buildUtil,
+                ISWorldObjectContextMenu, P.getPrimaryHandItem, P.getSecondaryHandItem }
+            local fell, hand, swings, tool = false, nil, {}, true
+            local function canScrap() return true end
+            function P:getPrimaryHandItem() return hand end
+            function P:getSecondaryHandItem() return nil end
+            local function none() return {} end
+            buildUtil = { getStairObjects = none, getDoubleDoorObjects = none, getGarageDoorObjects = none, getGraveObjects = none }
+            ISDestroyCursor = nil
+            ISMoveableSpriteProps = { fromObject = function(o)
+                return { object = o, canScrap = canScrap(o), canScrapObject = function() return { canScrap = true } end,
+                    hasScrapTool = function(_, _, second) return second or tool end }
+            end }
+            local function tear(o)
+                local sq = o:getSquare()
+                sq.removeHere(o)
+                if sq:getZ() > 0 and o.floor then
+                    fell = fell or here == sq
+                    blocked[sq] = true
+                end
+                return true
+            end
+            local function act(o) return { getDuration = function() return 1 end, complete = function() return tear(o) end } end
+            ISMoveablesAction = { new = function(_, _, _, _, _, o) return act(o) end }
+            ISDestroyStuffAction = { getDuration = function() return 1 end,
+                new = function(_, _, o) swings[#swings + 1] = hand return act(o) end }
+            local function piece2(x, z, spr, kind, route)
+                local sq = at(x, 261, z)
+                local o = ours(sq, spr, {})
+                o.md = {}
+                return { x = x, y = 261, z = z, name = spr:getName(), kind = kind, route = route, own = {}, obj = o }
+            end
+            local function go2(items, start)
+                here, blocked, queued, Server.unbuilds, C.pendingUnbuild, fell = nil, {}, {}, {}, nil, false
+                moveTo(start)
+                local sum
+                nowMs = nowMs + 6000
+                C.dismantleMany(P, items, function(s) sum = s end)
+                return function() local r = run() return r, sum end
+            end
+            -- (p) 二樓一排 5 塊、站在中間復原（後蓋的先拆），只有兩頭 260、266 不拆：一次拆完、沒掉下去
+            for x = 260, 266 do engineSq(x, 261, 1, { flags = { solidfloor = true } }) end
+            local hammer = P.inv:add(item("Base.Hammer", { HAMMER = true }))
+            local sledge = P.inv:add(item("Base.Sledgehammer", { SLEDGEHAMMER = true }))
+            function sledge:getType() return "Sledgehammer" end
+            local equips = {}
+            ISWorldObjectContextMenu = { equip = function(_, now, it)
+                if now ~= it then
+                    equips[#equips + 1] = it == sledge and "sledge" or "hammer"
+                    hand = it
+                end
+                return it
+            end }
+            local function row(route)
+                local items = {}
+                for x = 265, 261, -1 do items[#items + 1] = piece2(x, 1, floorS, "floor", route) end
+                return go2(items, at(263, 261, 1))
+            end
+            local lp, sp = row("scrap")()
+            check(sp and sp.done == 5 and not sp.stopped and not fell,
+                "原版拆解的二樓地板一排 5 塊、站在中間：輪到每一塊才找站位，一次拆完、沒掉下去（" .. lp .. " "
+                    .. tostring(sp and sp.done) .. "/5" .. (fell and " 掉下去" or "") .. "）")
+            -- (q) 站在自己要拆的實心件那格上框 3 件：不走回那一格（實心，走不上去），一次拆完
+            local items = {}
+            for x = 263, 265 do items[#items + 1] = piece2(x, 0, wallS, "solid", "s") end
+            local rq = go2(items, at(264, 261, 0))
+            blocked[at(264, 261, 0)] = true
+            local lq, sq3 = rq()
+            check(sq3 and sq3.done == 3 and not sq3.stopped,
+                "原版拆解：站在要拆的實心件那格上框 3 件，一次拆完（" .. lq .. " " .. tostring(sq3 and sq3.done) .. "/3）")
+            -- (r) 大鎚拆同一排：一樣一次拆完，大鎚只拿一次
+            canScrap = function() return false end
+            local lr, sr = row("h")()
+            check(sr and sr.done == 5 and not sr.stopped and not fell and #equips == 1 and swings[5] == sledge,
+                "大鎚拆二樓地板一排 5 塊、站在中間：一次拆完、沒掉下去，大鎚拿一次（" .. lr .. " " .. tostring(sr and sr.done)
+                    .. "/5 " .. table.concat(equips, " ") .. "）")
+            -- (s) 拆解要鎚子、下一件要大鎚：每件輪到時照手上的換，大鎚那件不會拿著鎚子去（伺服器查主手，回 NO_TOOL）
+            tool, equips = hammer, {}
+            local mixed = { piece2(263, 0, wallS, "solid", "s"), piece2(264, 0, wallS, "solid", "h") }
+            canScrap = function(o) return o == mixed[1].obj end
+            local ls, ss = go2(mixed, at(262, 261, 0))()
+            check(ss and ss.done == 2 and table.concat(equips, " ") == "hammer sledge",
+                "先原版拆解再大鎚：每件輪到時才換工具，兩件都拆（" .. ls .. " " .. table.concat(equips, " ") .. "）")
+            -- (t) 前一件一樓地板走原版拆解：伺服器把同一件換成泥土的圖，圖換了就能找站位，不必等滿
+            tool, canScrap = true, function() return true end
+            local g = { piece2(262, 0, floorS, "floor", "s"), piece2(263, 0, floorS, "floor", "s") }
+            at(262, 261, 0).has = function(_, k) return k == IsoFlagType.solidfloor end
+            go2(g, at(261, 261, 0))
+            local ug = C.pendingUnbuild
+            ug.res[1], ug.result[ug.list[1]] = { cmd = "dismantled" }, true
+            local same = C.standReady(ug.n, 2)
+            g[1].obj.getSprite = function() return wallS end
+            local dirt = C.standReady(ug.n, 2)
+            check(same == false and dirt == true,
+                "前一件一樓地板原版拆解：圖還沒換先等，換成泥土就找站位（" .. tostring(same) .. "/" .. tostring(dirt) .. "）")
+            -- (u) 角落牆展開的兩面記同一件：第一面砸掉後它已不在格上，第二面照座標走過去、送給伺服器，不當成 GONE；
+            -- 一般的件不在了照舊 GONE、不送
+            canScrap = function() return false end
+            local face = piece2(264, 0, wallS, "wall", "h")
+            local west, other = {}, piece2(262, 0, wallS, "wall", "h")
+            for k, v in pairs(face) do west[k] = v end
+            west.name = "dw_01_west"
+            go2({ face, west, other }, at(263, 261, 0))
+            local uc = C.pendingUnbuild
+            at(264, 261, 0).removeHere(face.obj)
+            at(262, 261, 0).removeHere(other.obj)
+            queued = {}
+            C.stand(uc.n, 2)
+            C.stand(uc.n, 3)
+            check(shape() == "D2" and uc.result[west] == nil and uc.result[other] == "GONE",
+                "大鎚拆角落牆第二面：第一面砸掉後照樣送；一般的件不在了記 GONE（" .. shape() .. " " .. tostring(uc.result[other]) .. "）")
+            ISMoveableSpriteProps, ISMoveablesAction, ISDestroyStuffAction, ISDestroyCursor, buildUtil,
+                ISWorldObjectContextMenu, P.getPrimaryHandItem, P.getSecondaryHandItem =
+                keep2[1], keep2[2], keep2[3], keep2[4], keep2[5], keep2[6], keep2[7], keep2[8]
+            for x = 260, 266 do squares[x .. ",261,1"] = nil end
+        end)()
         for x = 259, 267 do
             for y = 259, 263 do squares[x .. "," .. y .. ",0"] = nil end
             squares[x .. ",261,-1"] = nil
@@ -9371,10 +9493,14 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
         { x = 115, y = 114, z = 0, name = "cs_x_01_0", route = "scrap", obj = gone },
         item3(113, 114, "cs_box_01_0", "container"), item3(114, 114, "cs_wall_01_1") }, function(s) summary = s end)
     local b = Client.pendingUnbuild
-    check(b and b.n == nm and #b.list == 4 and #queued == 3 and queued[1].i == 1 and queued[2].i == 3 and queued[3].i == 4
-        and b.skipped.GONE == 1 and b.left == 3,
-        "dismantleMany：全部件照順序送一張清單、收下後照順序排（第 i 件）；原版拆解那件已經不在：當場記成跳過")
-    for _, a in ipairs(queued) do a:complete() end
+    check(b and b.n == nm and #b.list == 4 and #queued == 4 and queued[1].i == 1 and queued[3].i == 3 and queued[4].i == 4
+        and queued[2].Type == "MinidoracatBuilderStandAction" and queued[2].i == 2 and b.left == 4,
+        "dismantleMany：全部件照順序送一張清單、收下後照順序排（第 i 件）；原版拆解那件只排站位動作，輪到才看")
+    queued[1]:complete()
+    queued[2]:start()
+    check(b.skipped.GONE == 1 and b.left == 2 and #queued == 4, "dismantleMany：原版拆解那件輪到時已經不在：記成跳過、不排拆除動作")
+    queued[3]:complete()
+    queued[4]:complete()
     sb.MaxCellsPerDrag = 3
     check(summary and summary.done == 2 and summary.total == 4 and summary.skipped.NOT_EMPTY == 1 and summary.skipped.GONE == 1
         and summary.refund["Base.Plank"] == 8 and summary.stopped == false and Client.pendingUnbuild == nil
@@ -46189,10 +46315,12 @@ print("情境五十四：一區掃描（角落牆展開／整組去重／窗牆�
         if rv == "s" then hasS = true elseif rv == "h" then hasH = true end
     end
     Client.onServerCommand("dismantleAccepted", { n = lastCmd.args.n })
-    -- 佇列裡還有補的走路（Client 的 stayHere）：只跑拆除動作，照它的第幾件回報
+    -- 原版路線的拆除動作由站位動作排在最後面：邊走邊跑，照它的第幾件回報
     local anims = {}
     for _, act in ipairs(queued) do
-        if act.i then
+        if act.Type == "MinidoracatBuilderStandAction" then
+            act:start()
+        elseif act.i then
             local i = act.i
             act.setActionAnim = function(_, a) anims[#anims + 1] = a end
             act.setOverrideHandModels = function() end
@@ -46305,6 +46433,7 @@ print("情境五十四：一區掃描（角落牆展開／整組去重／窗牆�
     Client.dismantleMany(P, { { x = 540, y = 540, z = 1, name = "p54_fl_01_0", kind = "floor", north = false,
         own = {}, route = "h", obj = oFloorUp } }, function() end)
     Client.onServerCommand("dismantleAccepted", { n = sentCmd[#sentCmd].args.n })
+    queued[1]:start()
     local actF = queued[#queued]
     local animF
     actF.setActionAnim = function(_, a) animF = a end
@@ -46317,12 +46446,15 @@ print("情境五十四：一區掃描（角落牆展開／整組去重／窗牆�
         "五十四(6) 地板 h 路線動畫 DestroyFloor、caloriesModifier=8、PlayHitSound 播 SledgehammerHit 並記肌力疲勞（"
         .. tostring(animF) .. "/" .. tostring(actF.caloriesModifier) .. "/" .. tostring(sounds[1]) .. "）")
 
-    -- 五十四(7) 一批兩件大鎚：第二件照第一件裝備後的手比對（equipFor 推算），不照現在手上的；前面已排動作、
-    -- 這件已在旁邊不必走時補一個走回現在這格（stayHere），免得被前面的動作帶走
+    -- 五十四(7) 一批兩件大鎚：輪到那一件才拿工具，照當下手上的比對（第二件已經拿著，不再排）；排隊當下只有站位動作，
+    -- 已在旁邊不必走的不排走路
     local hammerItem = item("Base.Hammer", { HAMMER = true })
     P2Hand = hammerItem
     local eq = {}
-    ISWorldObjectContextMenu = { equip = function(_, hand, it) eq[#eq + 1] = hand; return it end }
+    ISWorldObjectContextMenu = { equip = function(_, hand, it) -- 換上之後手上就是它（裝備動作做完）
+        if hand ~= it then eq[#eq + 1], P2Hand = hand, it end
+        return it
+    end }
     local oW2 = mk(sq3, sWall)
     sentCmd, queued = {}, {}
     Client.dismantleMany(P, {
@@ -46330,13 +46462,12 @@ print("情境五十四：一區掃描（角落牆展開／整組去重／窗牆�
         { x = 542, y = 540, z = 0, name = "p54_wl_01_0", kind = "wall", north = true, own = {}, route = "h", obj = oW2 },
     }, function() end)
     Client.onServerCommand("dismantleAccepted", { n = sentCmd[#sentCmd].args.n })
-    local walksHome, acts = 0, 0
-    for _, a in ipairs(queued) do
-        if a.i then acts = acts + 1 elseif a.sq == sq1 then walksHome = walksHome + 1 end
-    end
-    check(#eq == 2 and eq[1] == hammerItem and eq[2] == sledge and acts == 2 and walksHome == 1,
-        "五十四(7) 兩件大鎚：第二件照推算的手（大鎚）比對、只補一次走回原地（eq=" .. #eq .. " acts=" .. acts
-        .. " walks=" .. walksHome .. "）")
+    local early, stands = #eq, #queued
+    for k = 1, stands do queued[k]:start() end
+    check(early == 0 and stands == 2 and #eq == 1 and eq[1] == hammerItem and P2Hand == sledge and #queued == 4
+        and queued[3].i == 1 and queued[4].i == 2,
+        "五十四(7) 兩件大鎚：排隊當下不拿工具，輪到第一件換上大鎚、第二件已拿著不再排，沒有多排走路（eq=" .. #eq .. " queued="
+        .. #queued .. "）")
 
     -- 8. 原版拆解的 Thumpable 樓梯：走 ISThumpableSpriteProps（scrapThumpable）時原版連另外兩片一起拆，一區只列 1 件；
     -- 圖本身能拆解（一般材質拆解，只拆那片）的三片各列；樓梯查詢丟錯時三片各列、標 INTERNAL，掃描不中斷
