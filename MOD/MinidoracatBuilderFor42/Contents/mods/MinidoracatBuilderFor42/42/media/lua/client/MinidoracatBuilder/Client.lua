@@ -623,6 +623,19 @@ local function unbuildSkip(b, i, it, wide)
     return skipOccupied(b.player, it.x, it.y, it.z, skip)
 end
 
+-- 大鎚兩軸各要在 1.6 格內（ISDestroyStuffAction:hasSledgehammerInRange），建造作弊不看
+local function sledgeFar(p, it)
+    return wireRoute(it.route) == "h" and not p:isBuildCheat()
+        and (math.abs(it.x + 0.5 - p:getX()) > 1.6 or math.abs(it.y + 0.5 - p:getY()) > 1.6)
+end
+
+-- 困在實心件裡（b.stuck）走不出去：站著不動做不做得到這一件
+local function fromHere(p, it)
+    local cells = { { x = it.x, y = it.y, z = it.z } }
+    for _, s in ipairs(it.own or {}) do cells[#cells + 1] = { x = s:getX(), y = s:getY(), z = s:getZ() } end
+    return not sledgeFar(p, it) and Check.near(p, cells, it.north ~= nil, true) == nil
+end
+
 local function floorStand(b, i)
     local p, it = b.player, b.list[i]
     local function stay(skip) -- 沒站在這些格子上、原地就構得到
@@ -630,11 +643,10 @@ local function floorStand(b, i)
         for _, s in ipairs(skip) do if s == here then return false end end
         return Check.near(p, { { x = it.x, y = it.y, z = it.z } }, false, true) == nil
     end
-    -- 大鎚兩軸各要在 1.6 格內（ISDestroyStuffAction:hasSledgehammerInRange），站位以那一格為中心找，照原版
-    -- ISDestroyCursor:walkTo：walkNear 在那格有西牆時會改找牆後那格的旁邊，可能離兩格
+    -- 大鎚的站位以那一格為中心找，照原版 ISDestroyCursor:walkTo：walkNear 在那格有西牆時會改找牆後那格的旁邊，可能離兩格
     if wireRoute(it.route) == "h" then
         local skip = unbuildSkip(b, i, it, false)
-        if math.abs(it.x + 0.5 - p:getX()) <= 1.6 and math.abs(it.y + 0.5 - p:getY()) <= 1.6 and stay(skip) then return true end
+        if not sledgeFar(p, it) and stay(skip) then return true end
         if b.stuck then return false end
         local sq = getCell():getGridSquare(it.x, it.y, it.z > math.floor(p:getZ()) and it.z - 1 or it.z)
         local adj = sq and AdjacentFreeTileFinder.Find(sq, p, skip)
@@ -683,16 +695,18 @@ local function queueFill(b, ponds, slope)
     end
     local cell, filled = getCell(), {}
     for _, it in ipairs(order) do
-        local sq = slope[it] and cell:getGridSquare(it.x, it.y, it.z)
+        local sq = not b.stuck and slope[it] and cell:getGridSquare(it.x, it.y, it.z)
         local stand
-        if sq then
+        if b.stuck then
+            stand = fromHere(b.player, it)
+        elseif sq then
             local flat = flatStand(b.player, sq, it.own or {})
             if flat then ISTimedActionQueue.add(ISWalkToTimedAction:new(b.player, flat)) end
             stand = flat ~= nil
         else
             stand = walkNear(b.player, it.north, it.x, it.y, it.z, it.own or {})
         end
-        if stand == false then
+        if stand == false and not b.stuck then
             for _, f in ipairs(filled) do
                 local sq = math.abs(f.x - it.x) + math.abs(f.y - it.y) == 1 and cell:getGridSquare(f.x, f.y, f.z)
                 if sq then
@@ -740,15 +754,15 @@ end
 unbuildStand = function(b, i)
     local p, it = b.player, b.list[i]
     if not it then return false end
+    -- 人還困在實心件裡（腳下那件沒拆成、或不在這一批）：走路一定失敗、整串清空，只做原地構得到的
+    b.stuck = blocked(p:getCurrentSquare())
     if b.late[i] then -- 水面、斜面格上的地板：前面都輪完了，一起排
         queueFill(b, b.fill[1], b.fill[2])
         if b.got >= #b.list then finish(b) end
         return true
     end
     local rt, code, extra = wireRoute(it.route), nil, nil
-    -- 人還困在實心件裡（腳下那件沒拆成、或不在這一批）：走路一定失敗、整串清空，只做原地構得到的
-    b.stuck = blocked(p:getCurrentSquare())
-    if b.stuck and not b.hold[i] and Check.near(p, { { x = it.x, y = it.y, z = it.z } }, it.north ~= nil, true) then
+    if b.stuck and not b.hold[i] and not fromHere(p, it) then
         code = "NO_ROOM"
     elseif rt == "s" and not b.armed[i] then
         code, extra = prepScrap(b, i)

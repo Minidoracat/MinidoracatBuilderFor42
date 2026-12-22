@@ -4791,6 +4791,15 @@ local function dismantleScenario()
             local lk, sk = go2({ out, close }, at(263, 261, 0))()
             check(sk and sk.done == 1 and sk.skipped.NO_ROOM == 1 and not sk.stopped,
                 "困在這一批以外的實心件裡：4 格外的跳過、隔壁的原地拆，沒有停下（" .. lk .. "）")
+            -- 最後一起排的水面也一樣；大鎚構不到兩格外，直接跳過、不白砸
+            solidBy({ [263] = true })
+            local lf = go2({ piece2(264, 0, floorS, "water", "builder"), piece2(265, 0, floorS, "water", "builder") }, at(263, 261, 0))()
+            check(not lf:find("W", 1, true) and lf:find("D2", 1, true) ~= nil,
+                "困在實心件裡填兩格構得到的水面：不排走路、兩格都送出（" .. lf .. "）") -- 假水面沒有帳本，伺服器會拒絕，只看順序
+            canScrap = function() return false end
+            local lg, sg = go2({ piece2(265, 0, wallS, "solid", "h") }, at(263, 261, 0))()
+            check(sg and sg.done == 0 and sg.skipped.NO_ROOM == 1 and not lg:find("D", 1, true),
+                "困在實心件裡大鎚砸兩格外的：直接跳過、不白砸（" .. lg .. "）")
             for x = 261, 265 do at(x, 261, 0).has = plain[x] end
             canScrap = function() return false end
             -- (z) 很長的一排，後面那格中途卸載（格子沒了、或換了一份）：不知道拆掉沒，記 NOT_LOADED（復原紀錄留著可以再按），
