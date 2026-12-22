@@ -4264,7 +4264,7 @@ local function dismantleScenario()
             local best, far
             for _, d in ipairs({ { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }) do
                 local n = getCell():getGridSquare(sq:getX() + d[1], sq:getY() + d[2], sq:getZ())
-                local ok = n ~= nil and not blocked[n]
+                local ok = n ~= nil and not blocked[n] and not n:has(IsoFlagType.solid)
                 for _, s in ipairs(skip or {}) do if s == n then ok = false end end
                 if ok then
                     local dist = math.abs(n:getX() + 0.5 - p:getX()) + math.abs(n:getY() + 0.5 - p:getY())
@@ -4323,15 +4323,19 @@ local function dismantleScenario()
             end
             return table.concat(out, " ")
         end
-        -- 走得到：從所在格一格一格經過有地板、站得住的格子（斜著走，引擎也要中間兩格都能走，VGAStar.java:202-243）
+        -- 走得到：從所在格一格一格經過有地板、站得住的格子（斜著走，引擎也要中間兩格都能走，VGAStar.java:202-243）；
+        -- 人就在實心件那格時起點是擋住的，哪裡都走不到（undorow-mp 實機：第一段走路 5 毫秒就失敗）
         local function reaches(to)
+            if here:has(IsoFlagType.solid) then return false end
             local seen, open = { [here] = true }, { here }
             while open[1] do
                 local s = table.remove(open)
                 if s == to then return true end
                 for _, d in ipairs({ { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }) do
                     local n = getCell():getGridSquare(s:getX() + d[1], s:getY() + d[2], s:getZ())
-                    if n and not seen[n] and not blocked[n] then seen[n], open[#open + 1] = true, n end
+                    if n and not seen[n] and not blocked[n] and not n:has(IsoFlagType.solid) then
+                        seen[n], open[#open + 1] = true, n
+                    end
                 end
             end
             return false
@@ -4710,6 +4714,44 @@ local function dismantleScenario()
             local ly2 = ry2()
             check(qy2 == "S1 S2" and ly2:find("^S1 W265 D1 S2 W262 D3") ~= nil,
                 "先拆 4 格外的、再填旁邊的兩格水面：輪到水面才走回來（" .. qy2 .. " → " .. ly2 .. "）")
+            -- (y3) 一排 5 件實心物件、站在中間那件的格子上：先原地拆腳下那件，格子空出來才走得出去。拆好的消息比物件拿掉的
+            -- 同步先到時等一下；本工具蓋的實心件同樣
+            local plain = {}
+            local function solids(route, spr, kind)
+                local items = {}
+                for x = 261, 265 do
+                    local sq, i = at(x, 261, 0), #items + 1
+                    items[i] = piece2(x, 0, spr, kind, route)
+                    if not plain[x] then plain[x] = sq.has end
+                    local o = items[i].obj
+                    sq.has = function(s, k)
+                        if k == IsoFlagType.solid then return has(s, o) end
+                        return plain[x](s, k)
+                    end
+                end
+                return go2(items, at(263, 261, 0))
+            end
+            for _, c in ipairs({ { "scrap", wallS, "solid" }, { "h", wallS, "solid" }, { "builder", boxS, "container" } }) do
+                canScrap = function() return c[1] == "scrap" end
+                local ls, ss = solids(c[1], c[2], c[3])()
+                check(ss and ss.done == 5 and not ss.stopped and ls:find("D3", 1, true) == (ls:find("D", 1, true)),
+                    "站在一排實心件中間那件上（" .. c[1] .. "）：先原地拆腳下那件，5 件都拆（" .. ls .. " "
+                        .. tostring(ss and ss.done) .. "/5）")
+            end
+            solids("scrap", wallS, "solid")
+            local uh = C.pendingUnbuild
+            local first, second = uh.after[1], uh.after[2]
+            local pend = C.standReady(uh.n, 1)
+            uh.res[3], uh.result[uh.list[3]] = { cmd = "dismantled" }, true
+            local stale = C.standReady(uh.n, 1)
+            at(263, 261, 0).removeHere(uh.list[3].obj)
+            local free = C.standReady(uh.n, 1)
+            check(first == 3 and second == 1 and pend == false and stale == false and free == true,
+                "腳下那件排第一；下一件等它的結果、再等那格空出來（" .. tostring(first) .. "/" .. tostring(second) .. " "
+                    .. tostring(pend) .. "/" .. tostring(stale) .. "/" .. tostring(free) .. "）")
+            C.pendingUnbuild = nil
+            for x = 261, 265 do at(x, 261, 0).has = plain[x] end
+            canScrap = function() return false end
             -- (z) 很長的一排，後面那格中途卸載（格子沒了、或換了一份）：不知道拆掉沒，記 NOT_LOADED（復原紀錄留著可以再按），
             -- 不記 GONE
             local lost = { piece2(262, 0, wallS, "solid", "s"), piece2(264, 0, wallS, "solid", "s"),

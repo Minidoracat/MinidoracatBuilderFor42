@@ -237,6 +237,11 @@ local function queue(b)
     end
 end
 
+-- 有實心件擋著的格子：人站在裡面時尋路走不出去（起點就是擋住的，Square.java:55 isReallySolid），走路一開始就失敗
+local function blocked(sq)
+    return sq ~= nil and (sq:has(IsoFlagType.solid) or sq:has(IsoFlagType.solidtrans))
+end
+
 -- 站位動作（MinidoracatBuilderStandAction）開始前：地板、屋頂要等前一格回了 placed 或 skipped（b.last）；前一格建造動作的 perform
 -- 當場就開始下一個動作，complete（真正蓋）在後（IsoGameCharacter 的動作迴圈）。地板還要等前一格的地板出現在客戶端
 -- （站位靠它；多人要等同步）；挖這一格還要等前一格進了客戶端的地下室集合（standBeside 只站已挖的格子；多人靠 dug）。
@@ -249,8 +254,9 @@ function Client.standReady(n, i)
     if u and u.n == n then
         local j = u.after[i]
         local prev = j and u.list[j]
-        if u.armed[i] or not (prev and u.floor[j]) then return true end
+        if u.armed[i] or u.hold[i] or not (prev and (u.floor[j] or u.hold[j])) then return true end
         if not u.res[j] then return false end
+        if u.hold[j] then return u.result[prev] ~= true or not blocked(u.hold[j]) end -- 腳下那件拆掉、格子空出來才走得出去
         if u.result[prev] ~= true or prev.z > 0 then return true end
         local psq = getCell():getGridSquare(prev.x, prev.y, prev.z)
         return psq ~= nil and psq:has(IsoFlagType.solidfloor) and not (prev.obj and psq:getObjects():contains(prev.obj)
@@ -391,7 +397,7 @@ end
 local function walkScrap(props, b, i, sq)
     local player = b.player
     local o, walked = props.object, nil
-    if b.floor[i] then
+    if b.floor[i] or b.hold[i] then
         walked = true
     elseif props.type == "Window" or props.type == "WindowObject" then
         local dir = props.facing
@@ -517,7 +523,7 @@ local function prepSmash(b, i)
             or ot == IsoObjectType.doorFrW or ot == IsoObjectType.doorFrN
             or (p and (p:has(IsoFlagType.cutW) or p:has(IsoFlagType.cutN))) then
             walked = luautils.walkAdjWindowOrDoor(player, sq, o, true)
-        elseif b.floor[i] then
+        elseif b.floor[i] or b.hold[i] then
             walked = true
         elseif luautils.getCorrectSquareForWall(player, sq) then
             walked = luautils.walkAdj(player, sq, true)
@@ -743,7 +749,7 @@ unbuildStand = function(b, i)
         code, extra = prepSmash(b, i)
     elseif b.floor[i] then
         code = not floorStand(b, i) and "NO_ROOM" or nil
-    elseif (entryNear(p, it) or walkNear(p, it.north, it.x, it.y, it.z, it.own or {})) == false then
+    elseif not b.hold[i] and (entryNear(p, it) or walkNear(p, it.north, it.x, it.y, it.z, it.own or {})) == false then
         code = "NO_ROOM"
     end
     if code then
@@ -765,7 +771,8 @@ end
 -- 由它排。建造作弊時本工具拆的不走過去（同 queue；原版 ISDestroyCursor.lua:24），直接排拆除動作；原版拆解的照原版走（它看搬運
 -- 作弊，不看建造作弊）。水面超過一格、斜面格上的地板（舊版照地板蓋的坡道片，一片也算）留到最後（b.late），共用一個站位動作，
 -- 前面都輪完才一起排（queueFill）。b.after[i]＝動作佇列裡排在第 i 件前面的那一件（standReady）；b.floor[i]＝第 i 件是地板，
--- 二樓以上拆了那格就站不了（原版路線的 kind 照目錄分類，沒列進目錄的是 nil，另看物件的屬性）
+-- 二樓以上拆了那格就站不了（原版路線的 kind 照目錄分類，沒列進目錄的是 nil，另看物件的屬性）。b.hold[i]＝人站在第 i 件擋住的
+-- 那一格上（那格）：從那裡走不出去（blocked），這幾件先排、原地拆
 local function queueUnbuild(b)
     b.queued = true
     local walk = not Materials.cheat(b.player)
@@ -778,20 +785,28 @@ local function queueUnbuild(b)
         end
     end
     local batch = #late > 1 or (#late == 1 and slope[late[1]] == true)
+    local here = b.player:getCurrentSquare()
+    if not blocked(here) then here = nil end
     -- 整批記完才開始排：佇列空著時排進去的第一個動作當場就開始（ISTimedActionQueue:addToQueue），unbuildSkip 要看後面的
     for idx, it in ipairs(b.list) do
         local rt = wireRoute(it.route)
         b.floor[idx] = it.kind == "floor"
             or (rt ~= nil and onSquare(it.obj) ~= nil and it.obj:getProperties():has(IsoFlagType.solidfloor))
         b.late[idx] = batch and (slope[it] or (it.kind == "water" and not rt)) or nil
+        if here and not b.floor[idx] then
+            if cell:getGridSquare(it.x, it.y, it.z) == here then b.hold[idx] = here end
+            for _, s in ipairs(it.own or {}) do if s == here then b.hold[idx] = here end end
+        end
     end
     local prev
-    for idx, it in ipairs(b.list) do
-        if not b.late[idx] then
-            b.after[idx] = prev
-            prev = idx
-            local act = (walk or wireRoute(it.route)) and MinidoracatBuilderStandAction or MinidoracatBuilderDismantleAction
-            ISTimedActionQueue.add(act:new(b.player, b.n, idx))
+    for pass = 1, here and 2 or 1 do
+        for idx, it in ipairs(b.list) do
+            if not b.late[idx] and (not here or (pass == 1) == (b.hold[idx] ~= nil)) then
+                b.after[idx] = prev
+                prev = idx
+                local act = (walk or wireRoute(it.route)) and MinidoracatBuilderStandAction or MinidoracatBuilderDismantleAction
+                ISTimedActionQueue.add(act:new(b.player, b.n, idx))
+            end
         end
     end
     if batch then
@@ -888,7 +903,7 @@ local function sendMany(player, items, onDone, repair)
         end
     end
     local b = { n = n, list = list, index = index, items = items, player = player, done = 0, skipped = {}, refund = {},
-        total = #items, left = #items, got = 0, res = {}, result = {}, after = {}, late = {}, floor = {}, armed = {},
+        total = #items, left = #items, got = 0, res = {}, result = {}, after = {}, late = {}, floor = {}, armed = {}, hold = {},
         onDone = onDone, repair = repair, at = getTimestampMs() }
     -- 拆除照「停下」處理：圖塊建造排著的全部取消（選單、一區拆除放開前已寫出會取消幾格，Cursor.cancels）
     local Q = MinidoracatBuilder.Queue
