@@ -2408,14 +2408,14 @@ do
         -- 假磁碟，照引擎語意：打不開回 nil、讀到一半出錯 readLine 回 nil（和讀完一樣）、寫入失敗不丟錯
         local realReader, realWriter = getFileReader, getFileWriter
         local disk, failOpen, failMid, dropWrites
-        cacheFileExists = function() return disk ~= nil end
+        cacheFileExists = function(p) return p == Fav.FILE and disk ~= nil end -- 只有最愛檔（備份檔另在 oldFavorites 測）
         getFileWriter = function(_, _, append)
             local buf = append and (disk or "") or ""
             return { write = function(_, s) buf = buf .. s end,
                 close = function() if not dropWrites then disk = buf end end }
         end
-        getFileReader = function()
-            if failOpen or disk == nil then return nil end
+        getFileReader = function(p)
+            if p ~= Fav.FILE or failOpen or disk == nil then return nil end
             local lines, i = {}, 0
             for l in disk:gmatch("[^\n]+") do lines[#lines + 1] = l end
             return { readLine = function()
@@ -2594,6 +2594,300 @@ do
         Fav.list, Fav.set = { n = 0 }, {}
     end
     storageMove()
+    -- 42.23 剛更新時舊版 MOD 把舊最愛遮住、玩家又加了新的：最愛分頁問一次要不要加回（Favorites.lost／answer）。
+    -- 假磁碟：新位置 new、舊的 Zomboid/Lua old。會改檔的每一步（開檔清空、寫前半、寫後半、刪檔）都數一次 o.ops，
+    -- 數到 o.crash 之後就像遊戲當掉：後面的步驟都不進磁碟。舊檔由 UI 框架代讀（它的位置沒有同名檔，落到舊檔）
+    local function oldFavorites()
+        local real = { r = getFileReader, w = getFileWriter, e = cacheFileExists, m = getModStorage, f = fileExists,
+            d = getMyDocumentFolder, q = require, p = print }
+        local FILE, BACK = Fav.FILE, Fav.BACKUP
+        local OLD = "wall_A\ndoor_B\nroof_C\n#end\n"
+        local new, old, o, logs = {}, {}, {}, {}
+        local function step(fn) -- 回 true＝這一步進了磁碟
+            if o.crash and o.ops >= o.crash then return false end
+            o.ops = o.ops + 1
+            fn()
+            return true
+        end
+        local function lines(s)
+            local out = {}
+            for l in s:gmatch("([^\n]*)\n") do out[#out + 1] = l end
+            local rest = s:match("[^\n]+$")
+            if rest then out[#out + 1] = rest end
+            return out
+        end
+        getFileWriter = function(p)
+            if o.readOnly == p then return nil end
+            step(function() new[p] = "" end)
+            return { write = function(_, s)
+                local half = math.floor(#s / 2)
+                step(function() new[p] = new[p] .. s:sub(1, half) end)
+                step(function() new[p] = new[p] .. s:sub(half + 1) end)
+            end, close = function() end }
+        end
+        getFileReader = function(p)
+            local s, i = new[p] or old[p], 0
+            if not s then return nil end
+            local ls = o.phantom == p and {} or lines(s) -- phantom：檔不是空的，卻第一行就讀不到
+            return { readLine = function() i = i + 1 return ls[i] end, close = function() end }
+        end
+        cacheFileExists = function(p) return (new[p] or old[p]) ~= nil end
+        getMyDocumentFolder = function() return "/Z" end
+        fileExists = function(abs)
+            local p = abs:match("^/Z/Lua/(.+)$")
+            if p then return old[p] ~= nil end
+            return new[abs:match("^/Z/mod_storage/minidoracatbuilderfor42/(.+)$")] ~= nil
+        end
+        getModStorage = function()
+            return { dataInput = function(_, p)
+                local s = new[p] or old[p]
+                return s and { read = function() return s:byte(1) or -1 end, close = function() end } or nil
+            end, delete = function(_, p)
+                if new[p] == nil or o.keep then return false end -- keep：檔案刪不掉
+                return step(function() new[p] = nil end)
+            end }
+        end
+        local proxy = { MISSING = {} }
+        proxy.read = function(p) return old[p] and lines(old[p]) or proxy.MISSING end
+        local reader = proxy
+        require = function(name)
+            if name ~= "MinidoracatUI/IniFiles" then return real.q(name) end
+            if not reader then error("no framework") end
+            return reader
+        end
+        print = function(s)
+            if tostring(s):sub(1, 5) == "[Mini" then logs[#logs + 1] = s else real.p(s) end
+        end
+        local function open(crash) -- 重開遊戲
+            o.ops, o.crash, logs = 0, nil, {}
+            Fav.list, Fav.set, Fav.lost = { n = 0 }, {}, nil
+            o.crash = crash
+            Fav.load()
+        end
+        local function start(n, ol)
+            new, old = { [FILE] = n }, { [FILE] = ol }
+            open()
+        end
+        local function has(list) return table.concat(Fav.list, ",", 1, Fav.list.n) == list end
+
+        start("lamp_D\n#end\n", OLD)
+        check(Fav.lost == 3 and has("lamp_D") and o.ops == 0, "舊最愛被遮住、又加了新的：問，少了 3 個；還沒回答前不寫任何檔")
+        open()
+        check(Fav.lost == 3, "沒按就關掉：下次開還是問")
+        local ok = Fav.answer(true)
+        check(ok == true and Fav.lost == 0 and new[FILE] == "wall_A\ndoor_B\nroof_C\nlamp_D\n#asked\n#end\n" and old[FILE] == OLD
+            and new[BACK] == nil, "按「加回」：舊的在前、新的在後，舊檔不動，備份馬上刪（留著會在以後蓋掉更新的清單）")
+        open()
+        ok = Fav.lost == 0 and has("wall_A,door_B,roof_C,lamp_D")
+        Fav.toggle("x_9")
+        check(ok and o.ops == 3 and new[BACK] == nil, "加回後重開：四個都在，不再問；之後存檔和以前一樣只寫一個檔")
+        Fav.toggle("x_9")
+        Fav.toggle("door_B")
+        open()
+        check(Fav.lost == 0 and has("wall_A,roof_C,lamp_D"), "加回後再移除：重開不會回來，也不再問")
+
+        start("lamp_D\n#end\n", OLD)
+        Fav.toggle("roof_C")
+        local two = Fav.lost
+        Fav.toggle("lamp_D")
+        Fav.toggle("wall_A")
+        Fav.toggle("door_B")
+        ok = two == 2 and Fav.lost == 0
+        Fav.toggle("door_B")
+        open()
+        check(ok and Fav.lost == 0 and has("roof_C,wall_A"), "沒回答、自己一個一個加回：數字跟著少，加齊就不問了，之後移除也不問")
+
+        start("wall_A\ndoor_B\n#end\n", OLD)
+        o.readOnly = FILE
+        local _, stored = Fav.toggle("roof_C")
+        o.readOnly = nil
+        Fav.toggle("roof_C")
+        ok = stored == false and Fav.lost == 1
+        open()
+        check(ok and Fav.lost == 1, "反面：自己加齊的那次沒存進去：不算回答過，再移除、重開都還問")
+
+        start("wall_A\nlamp_D\n#end\n", OLD)
+        ok = Fav.lost == 2 and Fav.answer(true)
+        check(ok and has("wall_A,door_B,roof_C,lamp_D"), "先補回其中一個舊的、再加新的：照樣問（少 2 個），加回後同名不重複")
+
+        start("wall_A\nroof_C\n#end\n", OLD)
+        local text = Fav.lost == 1 and Fav.answer(false)
+        check(text == true and Fav.lost == 0 and has("wall_A,roof_C"), "更新後自己移除過、按「不用」：清單照舊")
+        open()
+        local quiet = Fav.lost == 0 and has("wall_A,roof_C")
+        Fav.toggle("wall_A")
+        open()
+        check(quiet and Fav.lost == 0 and has("roof_C"), "按過「不用」：重開不再問，之後再移除也不問")
+
+        start("#end\n", OLD)
+        ok = Fav.lost == 3 and Fav.answer(true)
+        check(ok and has("wall_A,door_B,roof_C"), "新檔只剩 #end（加了又移除）：問，加回三個")
+
+        for _, c in ipairs({ { "沒有舊檔", "x_1\n#end\n", nil }, { "新玩家（兩個檔都沒有）", nil, nil },
+            { "舊檔 0 byte", "x_1\n#end\n", "" },
+            { "舊檔是空清單", "x_1\n#end\n", "#end\n" }, { "一個都沒少", "roof_C\nx_1\nwall_A\ndoor_B\n#end\n", OLD },
+            { "第一次更新（只有舊檔）", nil, OLD } }) do
+            start(c[2], c[3])
+            check(Fav.lost == 0 and o.ops == 0 and #logs == 0 and new[FILE] == c[2], c[1] .. "：不問、不寫任何檔，也沒有 log")
+        end
+        Fav.toggle("door_B")
+        open()
+        check(Fav.lost == 0 and has("wall_A,roof_C"), "第一次更新就用這版、之後自己移除：不問")
+        start("x_1\n#end\n", nil)
+        Fav.toggle("y_2")
+        check(new[FILE] == "x_1\ny_2\n#end\n", "沒有舊檔的人：最愛檔的寫法和以前一樣")
+
+        start("", OLD)
+        check(Fav.lost == 0 and has("wall_A,door_B,roof_C") and new[FILE] == nil and new[BACK] == nil,
+            "新檔 0 byte：照舊刪掉、讀回舊檔，不問")
+
+        start(Entry.DIG_CELL .. "\n#end\n", Entry.OLD_DIG_CELL .. "\nwall_A\n#end\n")
+        check(Fav.lost == 1, "挖一格的舊代號：換名後才比，不算少掉的")
+
+        -- 代讀不到（框架太舊、引擎以後不給讀）：不問、不動檔，log 留一行說舊檔在哪；加、移除照常
+        for _, c in ipairs({ { "沒有框架", nil }, { "框架沒有這支", {} }, { "代讀回沒有檔", { MISSING = OLD, read = function() return OLD end } },
+            { "代讀出錯", { read = function() return nil end } }, { "舊檔缺 #end", { read = function() return { "wall_A", "door_B" } end } } }) do
+            reader = c[2]
+            start("lamp_D\n#end\n", OLD)
+            local told = #logs == 1 and logs[1]:find("Zomboid/Lua/" .. FILE, 1, true) ~= nil
+            local quietOps = o.ops == 0
+            local _, saved = Fav.toggle("y_2")
+            check(Fav.lost == 0 and quietOps and told and saved == true and new[FILE] == "lamp_D\ny_2\n#end\n",
+                "反面：" .. c[1] .. "：不問、不寫檔，log 寫舊檔在哪，最愛照常存")
+            reader = proxy
+            open()
+            check(Fav.lost == 3, "　之後讀得到了：照樣問")
+        end
+
+        -- 每一步各當機一次再重開：新檔的一個都不能少，舊的不是已經加回、就是還在問
+        local function safe(add)
+            local set, n = {}, 0
+            for i = 1, Fav.list.n do set[Fav.list[i]] = true end
+            for _, name in ipairs({ "wall_A", "door_B", "roof_C" }) do if not set[name] then n = n + 1 end end
+            return set.wall_A and set.lamp_D and old[FILE] == OLD and (n == Fav.lost or not add and Fav.lost == 0)
+        end
+        for _, add in ipairs({ true, false }) do
+            local bad, k, last = {}, 0, nil
+            repeat
+                start("wall_A\nlamp_D\n#end\n", OLD)
+                o.crash = k
+                Fav.answer(add)
+                last = o.ops < k -- 沒當到機：全部步驟都做完了
+                local disk = { [FILE] = new[FILE], [BACK] = new[BACK] }
+                open()
+                if not safe(add) then bad[#bad + 1] = k end
+                local again = Fav.lost == 0 or Fav.answer(true)
+                if not (again and (Fav.list.n == 4 or not add and has("wall_A,lamp_D"))) then bad[#bad + 1] = k .. "（再按一次）" end
+                -- 重開後補救到一半又當機
+                for j = 0, 8 do
+                    new = { [FILE] = disk[FILE], [BACK] = disk[BACK] }
+                    open(j)
+                    open()
+                    if not safe(add) then bad[#bad + 1] = k .. "+" .. j end
+                end
+                k = k + 1
+            until last or k > 40
+            check(#bad == 0 and k > 7 and last, "按「" .. (add and "加回" or "不用") .. "」的每一步各當機一次（" .. k - 1
+                .. " 處，重開補救時再當一次）：新舊最愛一個都沒少 " .. table.concat(bad, " "))
+        end
+
+        -- 還沒回答、先在別的分類加最愛：每一步各當機一次，新檔原有的都在，舊的照樣在問
+        for _, name in ipairs({ "x_9", "door_B" }) do
+            local bad, k, last = {}, 0, nil
+            repeat
+                start("wall_A\nlamp_D\n#end\n", OLD)
+                o.crash = k
+                Fav.toggle(name)
+                last = o.ops < k
+                open()
+                if not safe(true) or Fav.lost == 0 then bad[#bad + 1] = k end
+                k = k + 1
+            until last or k > 40
+            check(#bad == 0 and k > 7 and last, "還沒回答就加了 " .. name .. "，每一步各當機一次：一個都沒少、照樣問 " .. table.concat(bad, " "))
+        end
+
+        -- 先有一件事沒成、再存一次，存的每一步各當機一次：前面已經存進檔的都要在
+        for _, c in ipairs({
+            { "備份刪不掉、又加了 y_2", function() o.keep = true Fav.answer(true) Fav.toggle("y_2") end, "wall_A,door_B,roof_C,lamp_D,y_2" },
+            { "備份刪不掉、重開後又加了 y_2", function() o.keep = true Fav.answer(true) open() o.keep = true Fav.toggle("y_2") end,
+                "wall_A,door_B,roof_C,lamp_D,y_2" },
+            { "舊檔這次代讀不到、加了 y_2", function() reader = nil open() Fav.toggle("y_2") reader = proxy end, "wall_A,lamp_D,y_2" },
+            { "加 y_2 寫進去了、只是讀回出錯", function() o.phantom = FILE Fav.toggle("y_2") o.phantom = nil end, "wall_A,lamp_D,y_2" },
+        }) do
+            local bad, k, last = {}, 0, nil
+            repeat
+                start("wall_A\nlamp_D\n#end\n", OLD)
+                c[2]()
+                o.ops, o.crash = 0, k
+                Fav.toggle("x_9")
+                last = o.ops < k
+                o.keep = nil
+                open()
+                if not (has(c[3]) or has(c[3] .. ",x_9")) then bad[#bad + 1] = k end
+                k = k + 1
+            until last or k > 40
+            check(#bad == 0 and k > 6 and last, c[1] .. "，再加一個的每一步各當機一次：已經存進檔的都在 " .. table.concat(bad, " "))
+        end
+
+        -- 開窗時讀不到，按「加入最愛」時讀到了、而且本來就在裡面：不能變成移除
+        start("lamp_D\n#asked\n#end\n", OLD)
+        o.phantom = FILE
+        Fav.list, Fav.set = { n = 0 }, {}
+        Fav.load()
+        o.phantom = nil
+        local state, kept = Fav.toggle("lamp_D")
+        check(state == true and kept == true and has("lamp_D") and new[FILE] == "lamp_D\n#asked\n#end\n",
+            "開窗時讀不到、按「加入最愛」時讀到了：原本就在裡面的不會被移除")
+
+        -- 備份只認這裡寫的；最愛檔這次讀不到（不是 0 byte）時不能拿備份蓋掉它
+        start("", OLD)
+        new, old = { [FILE] = "" }, { [FILE] = OLD, [BACK] = "x_1\n#end\n" }
+        open()
+        check(has("wall_A,door_B,roof_C") and new[FILE] == nil, "反面：舊資料夾裡玩家自己放的同名備份：不拿來補，照舊讀回舊檔")
+        new, old = { [FILE] = "lamp_D\ny_2\n#asked\n#end\n", [BACK] = "#kept\nlamp_D\n#end\n" }, { [FILE] = OLD }
+        o.phantom = FILE
+        Fav.list, Fav.set = { n = 0 }, {}
+        Fav.load()
+        ok = Fav.list.n == 0 and new[FILE] == "lamp_D\ny_2\n#asked\n#end\n" and new[BACK] ~= nil
+        open()
+        ok = ok and new[BACK] ~= nil
+        o.phantom = nil
+        open()
+        check(ok and has("lamp_D,y_2") and Fav.lost == 0 and new[BACK] == nil,
+            "反面：最愛檔看起來 0 行但不是 0 byte：不拿備份蓋它，下次讀得到就照它的")
+
+        -- 寫不進去：不算回答過，清單照舊、下次還問
+        for _, p in ipairs({ BACK, FILE }) do
+            start("lamp_D\n#end\n", OLD)
+            o.readOnly = p
+            ok = Fav.answer(true)
+            local kept = ok == false and Fav.lost == 3 and has("lamp_D")
+            o.readOnly = nil
+            open()
+            check(kept and Fav.lost == 3 and has("lamp_D"), "反面：" .. p .. " 寫不進去：回報失敗，清單不變、下次還問")
+        end
+
+        -- 最愛檔寫到一半失敗、遊戲沒當掉：再按一次時每一步各當機一次，備份不能先被蓋掉
+        do
+            local bad, k = {}, 0
+            for n = 0, 16 do
+                start("wall_A\nlamp_D\n#end\n", OLD)
+                o.crash = 4 -- 備份寫好、最愛檔剛清空
+                ok = Fav.answer(true)
+                o.crash = 4 + n
+                Fav.answer(true)
+                k = o.ops
+                open()
+                if ok or not safe(true) then bad[#bad + 1] = n end
+            end
+            check(#bad == 0 and k > 12 and k < 4 + 16, "最愛檔寫到一半失敗後再按一次、每一步各當機一次：一個都沒少 " .. table.concat(bad, " "))
+        end
+
+        getFileReader, getFileWriter, cacheFileExists, getModStorage, fileExists, getMyDocumentFolder, require, print =
+            real.r, real.w, real.e, real.m, real.f, real.d, real.q, real.p
+        Fav.list, Fav.set, Fav.lost = { n = 0 }, {}, 0
+    end
+    oldFavorites()
     local groups = W.categories("all")
     local famIds = {}
     for i, it in ipairs(groups[3].items) do famIds[i] = it.id end
@@ -9590,8 +9884,8 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
         ISTimedActionQueue.getTimedActionQueue = function() return { queue = queued } end
         function P:pressedMovement() return false end
         function P:pressedCancelAction() return false end
-        -- short＝少給幾格的材料
-        local function drag(n, max, busyAt, opts, short)
+        -- short＝少給幾格的材料；late＝伺服器的「收下」晚幾毫秒才到
+        local function drag(n, max, busyAt, opts, short, late)
             nowMs = nowMs + 6000
             sb.MaxCellsPerDrag, told, queued = max, {}, {}
             P.inv = inventory()
@@ -9609,7 +9903,17 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
                 if i <= n - (short or 0) then give(P, fPay) end
             end
             local ready, rets = true, {}
+            local realSend, held = Server.send, nil
+            if late then
+                Server.send = function(p, cmd, args) if cmd == "accepted" then held = args else realSend(p, cmd, args) end end
+            end
             Q.push(P, "cs_floor_01_1", cells, parts, nil, opts)
+            Server.send = realSend
+            if late then
+                nowMs = nowMs + late
+                Q.tick()
+                realSend(P, "accepted", held)
+            end
             for _ = 1, 200 do
                 local a = table.remove(queued, 1)
                 if not a then
@@ -9662,6 +9966,18 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
         check(got4 == "NNoNo" and rets4 == "11110" and tostring(text4):find("Refuse_NO_MATERIAL", 1, true) and fine4 and undo4 == "1,2,4",
             "跳過一格之後材料不夠：在那格停下、只說缺料、復原只記蓋好的（" .. got4 .. " " .. rets4 .. " " .. tostring(text4) .. " "
                 .. tostring(fine4) .. " " .. undo4 .. "）")
+        -- 「收下」晚到（卡 #494）：等 10 秒就說停了，之後才到的不再施工、不扣料
+        local got5, rets5, text5 = drag(3, 8, {}, nil, nil, 9000)
+        check(got5 == "NNN" and rets5 == "111" and text5 == nil, "「收下」晚 9 秒到：照常蓋、不通知（"
+            .. got5 .. " " .. rets5 .. " " .. tostring(text5) .. "）")
+        local got6, rets6, text6, fine6 = drag(3, 8, {}, nil, nil, 11000)
+        check(got6 == "ooo" and rets6 == "" and text6 == "IGUI_MBLD_Refuse_RATE_LIMITED" and fine6,
+            "「收下」晚 11 秒到：10 秒時說停了，之後不施工、不扣料（" .. got6 .. " [" .. rets6 .. "] " .. tostring(text6) .. " "
+                .. tostring(fine6) .. "）")
+        local late
+        local got7, rets7, text7 = drag(3, 8, {}, { owner = "plan", onDone = function(s) late = s end }, nil, 11000)
+        check(got7 == "ooo" and rets7 == "" and text7 == nil and late and late.stopped and late.placed == 0,
+            "照圖蓋的「收下」晚 11 秒到：onDone 收到停下，之後不施工（" .. got7 .. " [" .. rets7 .. "]）")
         local whole
         drag(3, 8, { 2 }, { onDone = function(s) whole = s end })
         check(whole and whole.placed == 2 and not whole.stopped, "有跳過、整組輪完：onDone 不當成中途停下")
@@ -32855,7 +33171,7 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
         end },
         NavList = { new = function(o) return el({ width = o.width }) end },
         ScrollPanel = { new = function(o) return el({ width = o.width, height = o.height }) end },
-        TileGrid = { new = function(o) return el({ width = o.width, height = o.height, rowHeight = 50, scrollOffset = 0 }) end } }
+        TileGrid = { new = function(o) return el({ x = o.x, y = o.y, width = o.width, height = o.height, rowHeight = 50, scrollOffset = 0 }) end } }
     MinidoracatUI = { v1 = UI }
     W.ui = function() return UI end
     ISPanel = { new = function(_, x, y, w, h) return el({ x = x, y = y, width = w, height = h }) end }
@@ -32928,6 +33244,50 @@ print("情境（介面零星）：屋頂、門框、窗框子種類；坡道進�
             and not v.material.visible and not v.source.visible and not v.only.visible
             and not v.rowSlider.visible and not v.opacitySlider.visible,
             "矮畫面篩選頁可操作原控制項，Esc 回同窗目錄時五個篩選都收起")
+        -- 最愛分類的詢問列（42.23 以前的最愛少了幾個，Favorites.lost）
+        do
+            local Fav, cat0, answer0 = B.Favorites, W.st.cat, B.Favorites.answer
+            local yes, no, ask = v.oldFavYes, v.oldFavNo, v.oldFavAsk
+            yes.width, no.width = 90, 84 -- 假標題是翻譯 key，比真的字長
+            local function shown() return yes.visible and no.visible and ask.visible end
+            local function fits(top) -- 字、加回、不用由左而右不重疊，都在視窗內、在 top 的下緣與方格之間
+                return shown() and ask.x >= PAD and ask.x + ask.width < yes.x and yes.x + yes.width < no.x
+                    and no.x + no.width <= v.win.width - PAD and yes.y >= top.y + top.height and yes.y + yes.height <= v.grid.y
+            end
+            fit(1080)
+            Fav.lost, W.st.cat = 3, "all"
+            place(1100, 700)
+            local hidden, y0 = not shown(), v.grid.y
+            W.st.cat = "fav"
+            pcall(W.pump, v.status)
+            local wide = fits(v.tabs) and v.grid.y > y0
+            place(700, 700)
+            local medium = fits(v.tabs)
+            place(380, 700)
+            local narrow = fits(v.cat)
+            local hC, gC, bC = fit(330)
+            local compact = v.compact and fits(v.cat) and hC <= 330 and bC <= 330
+            v.filtersBtn.onClick()
+            local page = not shown()
+            v.win:onEscape()
+            check(hidden and wide and medium and narrow and compact and page and shown(),
+                "最愛的詢問列：只在最愛分類出現，寬、中、窄、矮畫面都排在頁籤與方格之間、不重疊，篩選頁收起")
+            check(gC > 0, "　矮畫面多一列還看得到方格：" .. gC)
+            fit(1080)
+            place(1100, 700)
+            local got, told = {}, 0
+            local realToast = UI.Toast.show
+            UI.Toast.show = function() told = told + 1 end
+            Fav.answer = function(add) got[#got + 1] = add return false end
+            yes.onClick()
+            local stays = shown() and told == 1
+            Fav.answer = function(add) got[#got + 1] = add Fav.lost = 0 return true end
+            no.onClick()
+            check(got[1] == true and got[2] == false and stays and not shown() and told == 1 and v.grid.y == y0,
+                "詢問列：沒寫成時留著並通知，寫成就收起、方格回到原位")
+            UI.Toast.show = realToast
+            Fav.answer, Fav.lost, W.st.cat = answer0, 0, cat0
+        end
         getPlayerScreenHeight, v.win.minHeight = realSH, min0
 
         -- 屋頂助手鈕：選著屋頂就有（占整套鈕的位置），RoofPanel.available 回 true 才能按；認不出時詳情與提示寫原因
