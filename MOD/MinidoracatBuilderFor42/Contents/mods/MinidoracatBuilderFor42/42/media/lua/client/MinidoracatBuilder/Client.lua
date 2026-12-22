@@ -112,7 +112,7 @@ end
 -- 與原因碼。會清掉玩家目前排著的動作（每人只留一個請求，設計稿）。動作等伺服器回 accepted 才排（單機當場就回）。
 -- overlap＝true：同格放置；2：放到檯面上（建造視窗的兩顆鈕），隨請求送去，伺服器照沙盒重算。
 -- needTop＝true（配 overlap＝2，照圖蓋的檯面片）：送 t，伺服器沒墊上就回 NO_SURFACE，不落回地上（Check.item 的 opts.needTop）。
--- skip＝true（手拖的，Queue）：地板送 s，輪到的那格站著人、殭屍、動物或車就跳過、後面照蓋（伺服器回 skipped）；其他種類不送。
+-- skip＝true（手拖的，Queue）：地板送 s，輪到的那格站著人、殭屍或動物就跳過、後面照蓋（伺服器回 skipped）；其他種類不送。
 -- 車庫門只送一個錨點，第 5 欄是寬度（格數，Cursor.garageAnchor），送成 args.w；其他項目不送 w（伺服器收到會回 BAD_REQUEST）
 function Client.build(player, e, cells, ...)
     local overlap, needTop, skip = ...
@@ -1310,7 +1310,7 @@ end
 -- placed：{ n, i, replaced（原地替換了舊的那件時 true）, partial（挖地下室有一步沒做完時 true）, dug（挖掘：這次真的新挖的
 -- 地下一層格子 { x1, y1, x2, y2, ... }，收回剛挖的照它填；Queue.onResult 照 Client.dugTiles 驗）、t（實際放下的圖和
 -- 請求的不同時才帶：有限水的井、泵，Place.wellName；Queue 拆掉剛蓋的照它找）}；
--- skipped：{ n, i }（請求帶 s 的地板，那格站著人、殭屍、動物或車：沒蓋、沒扣料，後面照蓋）
+-- skipped：{ n, i }（請求帶 s 的地板，那格站著人、殭屍或動物：沒蓋、沒扣料，後面照蓋）
 -- 目前這筆請求被拒時清掉後面的動作：MP 的 Reject 已清過（再清無害），單機的 complete() 回傳值沒人看，要在這裡清。
 function Client.onServerCommand(cmd, args)
     if UNBUILD[cmd] then return onUnbuild(cmd, args) end

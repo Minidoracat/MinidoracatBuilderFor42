@@ -889,7 +889,7 @@
   "IGUI_MBLD_Interrupted": "Budowanie przerwane",
   "IGUI_MBLD_InterruptedDig": "Kopanie przerwane",
   "IGUI_MBLD_Stopped": "Zatrzymano po zbudowaniu pól: %1/%2 (przerwano lub droga była zablokowana). Niezbudowane pola nie zużyły materiałów; przeciągnij ponownie, by kontynuować.",
-  "IGUI_MBLD_SkippedOccupied": "Zbudowane pola: %1, pominięte: %2 (był tam człowiek, zombie, zwierzę lub pojazd). Gdy miejsce się zwolni, przeciągnij ponownie po tym samym obszarze, by je uzupełnić.",
+  "IGUI_MBLD_SkippedOccupied": "Zbudowane pola: %1, pominięte: %2 (był tam człowiek, zombie lub zwierzę). Gdy miejsce się zwolni, przeciągnij ponownie po tym samym obszarze, by je uzupełnić.",
   "IGUI_MBLD_StoppedDig": "Zatrzymano po wykopaniu pól: %1/%2 (przerwano lub droga była zablokowana). Przeciągnij ponownie, by kontynuować.",
   "IGUI_MBLD_Recipe_NotBuilt": "Zatrzymano po zbudowaniu pól: %1/%2. To pole nie zostało zbudowane (coś przeszkadzało lub zniknęły materiały). Oczyść to pole, zbierz materiały i przeciągnij ponownie.",
   "IGUI_MBLD_Refuse_OFF": "Administrator wyłączył budowanie.",

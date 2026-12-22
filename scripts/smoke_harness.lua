@@ -3066,7 +3066,7 @@ local function stopNotices()
         C.pending = { n = nonce, cells = cells, player = p }
         return nonce
     end
-    local function run(count, placed, noRoom, none, name)
+    local function run(count, placed, noRoom, none, name, skipped)
         told = nil
         local cells = {}
         for i = 1, count do cells[i] = { i, 0, 0, 0 } end
@@ -3077,6 +3077,7 @@ local function stopNotices()
         local Q = B.Queue
         Q.onResult("accepted", { n = n })
         for i = 1, placed do Q.onResult("placed", { n = n, i = i }) end
+        for i = placed + 1, placed + (skipped or 0) do Q.onResult("skipped", { n = n, i = i }) end
         Q.tick()
         nowMs = nowMs + 2000
         Q.tick()
@@ -3086,6 +3087,8 @@ local function stopNotices()
     check(run(8, 0) == "nil|IGUI_MBLD_Refuse_WALK", "一格都沒蓋就停下：照舊用 WALK，標題留給 toast 預設")
     check(run(8, 4, 5) == "IGUI_MBLD_Interrupted|IGUI_MBLD_Refuse_NO_ROOM(5)", "第 5 格旁邊沒空位：前 4 格蓋好後報第 5 格")
     check(run(8, 1, 5) == "IGUI_MBLD_Interrupted|IGUI_MBLD_Stopped(1,8)", "還沒走到沒空位那格就停下：照實報蓋好幾格")
+    check(run(8, 3, 5, nil, nil, 1) == "IGUI_MBLD_Interrupted|IGUI_MBLD_Refuse_NO_ROOM(5)", "蓋 3 格、跳過 1 格後第 5 格旁邊沒空位：報第 5 格")
+    check(run(8, 3, nil, nil, nil, 1) == "IGUI_MBLD_Interrupted|IGUI_MBLD_Stopped(3,8)", "蓋 3 格、跳過 1 格後停下：只報蓋好 3／8")
     check(run(4, 0, 4, true) == "nil|IGUI_MBLD_Refuse_NO_ROOM(4)",
         "一次挖好幾格水面、第 4 格沒空位所以整批沒排：報第 4 格旁邊沒有空位，不報走不過去")
     check(run(8, 8) == nil and Cursor.queued() == nil, "全部蓋好：不通知")
@@ -9248,24 +9251,26 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
         ISTimedActionQueue.getTimedActionQueue = function() return { queue = queued } end
         function P:pressedMovement() return false end
         function P:pressedCancelAction() return false end
-        local function drag(n, max, busyAt, opts)
+        -- short＝少給幾格的材料
+        local function drag(n, max, busyAt, opts, short)
             nowMs = nowMs + 6000
             sb.MaxCellsPerDrag, told, queued = max, {}, {}
             P.inv = inventory()
             P.inv:add(item("Base.Hammer", { HAMMER = true }))
-            local cells, sqs, blocked = {}, {}, {}
+            local cells, sqs, blocked, old, parts = {}, {}, {}, {}, {}
             for _, i in ipairs(busyAt) do blocked[i] = true end
             for i = 1, n do
                 local sq = at(120 + i, 121, { flags = { solidfloor = true }, moving = blocked[i] and { {} } or nil })
                 function sq:getFloor() for _, v in ipairs(self.objects) do if v.floor or v.set then return v end end return nil end
                 square(120 + i, 121, -1)
                 square(120 + i, 122, 0) -- 站位
-                Floors.put(obj(sq, floorA, {}), { ["Base.Plank"] = 3 })
-                sqs[i], cells[i] = sq, { 120 + i, 121, 0, 0 }
-                give(P, fPay)
+                old[i] = obj(sq, floorA, {})
+                Floors.put(old[i], { ["Base.Plank"] = 3 })
+                sqs[i], cells[i], parts[i] = sq, { 120 + i, 121, 0, 0 }, {}
+                if i <= n - (short or 0) then give(P, fPay) end
             end
             local ready, rets = true, {}
-            Q.push(P, "cs_floor_01_1", cells, nil, nil, opts)
+            Q.push(P, "cs_floor_01_1", cells, parts, nil, opts)
             for _ = 1, 200 do
                 local a = table.remove(queued, 1)
                 if not a then
@@ -9277,13 +9282,20 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
                     local c = Client.pending.cells[a.i]
                     P.pos.x, P.pos.y = c[1] + 0.5, c[2] + 1.5
                     rets[#rets + 1] = Server.complete(P, a.n, a.i) and "1" or "0"
+                    -- 蓋好與跳過的都算輪完：剩下幾格、還畫著幾格虛影一起少
+                    local rest = rets[#rets] == "1" and n - #rets or 0
+                    ready = ready and Q.left(P) == rest and #(Q.queued() or {}) == rest
                 end
             end
             local got, left = {}, true
-            for i = 1, n do got[i] = named(sqs[i], "cs_floor_01_1") and "N" or named(sqs[i], "cs_floor_01_0") and "?" or "o" end
+            for i = 1, n do
+                local new = named(sqs[i], "cs_floor_01_1")
+                local kept = has(sqs[i], old[i]) and sqs[i]:getFloor() == old[i] and Floors.get(old[i])
+                got[i] = new and not kept and "N" or kept and not new and "o" or "?"
+            end
             got = table.concat(got)
-            local _, olds = got:gsub("o", "")
-            for ft, v in pairs(fPay) do left = left and P.inv:count(ft) == v * olds end -- 沒蓋的格子沒扣料
+            local _, news = got:gsub("N", "")
+            for ft, v in pairs(fPay) do left = left and P.inv:count(ft) == v * (n - (short or 0) - news) end -- 沒蓋的格子沒扣料
             local undo = {}
             for i, p in ipairs(Q.last(P) or {}) do undo[i] = p.x - 120 end
             return got, table.concat(rets), told[1] and told[1].text, #told == 1 and left and ready, table.concat(undo, ","),
@@ -9295,6 +9307,7 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
             { "最後一格", 5, 8, { 5 }, "NNNNo", "11111", SKIP .. "(4,1)", "1,2,3,4" },
             { "連續兩格", 5, 8, { 2, 3 }, "NooNN", "11111", SKIP .. "(3,2)", "1,4,5" },
             { "跨兩批（每批 3 格，前一批最後一格和後一批第一格）", 7, 3, { 3, 4 }, "NNooNNN", "1111111", SKIP .. "(5,2)", "1,2,5,6,7" },
+            { "每一格（復原留著上一組）", 3, 8, { 1, 2, 3 }, "ooo", "111", SKIP .. "(0,3)", "1,2,5,6,7" },
         }) do
             local got, rets, text, fine, undo, left = drag(c[2], c[3], c[4])
             check(got == c[5] and rets == c[6] and text == c[7] and fine and undo == c[8] and left == 0,
@@ -9304,6 +9317,13 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
         local got1, _, text1, fine1 = drag(1, 8, { 1 })
         check(got1 == "o" and text1 == "IGUI_MBLD_Refuse_OCCUPIED" and fine1, "只換一格、上面站著東西：照原本被拒的句子說（"
             .. got1 .. " " .. tostring(text1) .. "）")
+        local got4, rets4, text4, fine4, undo4 = drag(5, 8, { 3 }, nil, 2)
+        check(got4 == "NNoNo" and rets4 == "11110" and tostring(text4):find("Refuse_NO_MATERIAL", 1, true) and fine4 and undo4 == "1,2,4",
+            "跳過一格之後材料不夠：在那格停下、只說缺料、復原只記蓋好的（" .. got4 .. " " .. rets4 .. " " .. tostring(text4) .. " "
+                .. tostring(fine4) .. " " .. undo4 .. "）")
+        local whole
+        drag(3, 8, { 2 }, { onDone = function(s) whole = s end })
+        check(whole and whole.placed == 2 and not whole.stopped, "有跳過、整組輪完：onDone 不當成中途停下")
         -- 舊版客戶端（沒帶 s）、照圖蓋（owner＝plan 不帶 s）：照舊拒絕、整筆停下
         Server.intent = function(p, args) args.s = nil return keepIntent(p, args) end
         local got2, rets2, text2, fine2 = drag(5, 8, { 3 })

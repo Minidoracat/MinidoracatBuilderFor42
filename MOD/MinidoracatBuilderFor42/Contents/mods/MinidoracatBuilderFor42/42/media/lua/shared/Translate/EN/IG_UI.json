@@ -889,7 +889,7 @@
   "IGUI_MBLD_Interrupted": "Building interrupted",
   "IGUI_MBLD_InterruptedDig": "Digging interrupted",
   "IGUI_MBLD_Stopped": "Stopped after building %1 of %2 tiles (interrupted, or the way was blocked). Tiles not built used no materials; drag again to continue.",
-  "IGUI_MBLD_SkippedOccupied": "Tiles built: %1, skipped: %2 (a person, zombie, animal or vehicle was there). Once it moves away, drag over the same area again to fill them in.",
+  "IGUI_MBLD_SkippedOccupied": "Tiles built: %1, skipped: %2 (a person, zombie or animal was there). Once it moves away, drag over the same area again to fill them in.",
   "IGUI_MBLD_StoppedDig": "Stopped after digging %1 of %2 tiles (interrupted, or the way was blocked). Drag again to continue.",
   "IGUI_MBLD_Recipe_NotBuilt": "Stopped after building %1 of %2 tiles: that tile didn't get built (something was in the way, or materials went missing). Clear that tile, gather the materials, and drag again.",
   "IGUI_MBLD_Refuse_OFF": "The admin has turned off building.",

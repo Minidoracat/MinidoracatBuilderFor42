@@ -889,7 +889,7 @@
   "IGUI_MBLD_Interrupted": "建造中断",
   "IGUI_MBLD_InterruptedDig": "挖掘中断",
   "IGUI_MBLD_Stopped": "建好 %1／%2 格后停下（被打断，或走不过去）。没建的格子没有消耗材料，再拖一次即可接着建。",
-  "IGUI_MBLD_SkippedOccupied": "建好 %1 格，跳过 %2 格（上面有人、丧尸、动物或车）。等离开后按原范围再拖一次，就会补上。",
+  "IGUI_MBLD_SkippedOccupied": "建好 %1 格，跳过 %2 格（上面有人、丧尸或动物）。等离开后按原范围再拖一次，就会补上。",
   "IGUI_MBLD_StoppedDig": "挖好 %1／%2 格后停下（被打断，或走不过去）。再拖一次即可接着挖。",
   "IGUI_MBLD_Recipe_NotBuilt": "建好 %1／%2 格后停下：那一格没建出来（被挡住，或材料不见了）。清开那一格、补齐材料后再拖一次。",
   "IGUI_MBLD_Refuse_OFF": "管理员已关闭建造功能。",

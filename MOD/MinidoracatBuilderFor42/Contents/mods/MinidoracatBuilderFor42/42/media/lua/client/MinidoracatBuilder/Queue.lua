@@ -48,7 +48,7 @@ local function finish(g, ...)
     if not g.onDone then return end
     why = why or {}
     local sum = { owner = g.owner, count = g.count, placed = g.placed, refused = why.refused, extra = why.extra,
-        stopped = g.placed < g.count, noRoom = why.noRoom }
+        stopped = g.placed + g.skipped < g.count, noRoom = why.noRoom }
     local ok, err = pcall(g.onDone, sum)
     if not ok then print(LOG .. "queue onDone failed: " .. tostring(err)) end
 end

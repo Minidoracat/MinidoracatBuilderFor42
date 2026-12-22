@@ -889,7 +889,7 @@
   "IGUI_MBLD_Interrupted": "Construção interrompida",
   "IGUI_MBLD_InterruptedDig": "Escavação interrompida",
   "IGUI_MBLD_Stopped": "Parou após construir %1 de %2 quadrados (interrupção ou caminho bloqueado). Os quadrados não construídos não gastaram materiais; arraste de novo para continuar.",
-  "IGUI_MBLD_SkippedOccupied": "Quadrados construídos: %1, pulados: %2 (havia uma pessoa, um zumbi, um animal ou um veículo). Quando sair, arraste de novo pela mesma área para completá-los.",
+  "IGUI_MBLD_SkippedOccupied": "Quadrados construídos: %1, pulados: %2 (havia uma pessoa, um zumbi ou um animal). Quando sair, arraste de novo pela mesma área para completá-los.",
   "IGUI_MBLD_StoppedDig": "Parou após cavar %1 de %2 quadrados (interrupção ou caminho bloqueado). Arraste de novo para continuar.",
   "IGUI_MBLD_Recipe_NotBuilt": "Parou após construir %1 de %2 quadrados: esse quadrado não foi construído (algo estava no caminho ou os materiais sumiram). Libere esse quadrado, junte os materiais e arraste de novo.",
   "IGUI_MBLD_Refuse_OFF": "A administração desativou a construção.",
