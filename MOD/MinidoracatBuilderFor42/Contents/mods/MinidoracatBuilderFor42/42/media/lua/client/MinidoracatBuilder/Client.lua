@@ -237,9 +237,10 @@ local function queue(b)
     end
 end
 
--- 有實心件擋著的格子：人站在裡面時尋路走不出去（起點就是擋住的，Square.java:55 isReallySolid），走路一開始就失敗
+-- 有實心件擋著的格子：人站在裡面時尋路走不出去（起點就是擋住的，Square.java:55 isReallySolid），走路一開始就失敗。
+-- 鄰窗或鄰矮欄的 solidtrans 引擎照樣給走，canStand 是同一條（IsoGridSquare.java:11158-11164）
 local function blocked(sq)
-    return sq ~= nil and (sq:has(IsoFlagType.solid) or sq:has(IsoFlagType.solidtrans))
+    return sq ~= nil and (sq:has(IsoFlagType.solid) or sq:has(IsoFlagType.solidtrans)) and not sq:canStand()
 end
 
 -- 站位動作（MinidoracatBuilderStandAction）開始前：地板、屋頂要等前一格回了 placed 或 skipped（b.last）；前一格建造動作的 perform
@@ -397,7 +398,7 @@ end
 local function walkScrap(props, b, i, sq)
     local player = b.player
     local o, walked = props.object, nil
-    if b.floor[i] or b.hold[i] then
+    if b.floor[i] or b.stuck then
         walked = true
     elseif props.type == "Window" or props.type == "WindowObject" then
         local dir = props.facing
@@ -519,12 +520,12 @@ local function prepSmash(b, i)
         local o, walked = it.obj, nil
         local p = o:getProperties()
         local ot = o.getType and o:getType() or nil
-        if instanceof(o, "IsoWindow") or instanceof(o, "IsoDoor") or instanceof(o, "IsoBarricade")
+        if b.floor[i] or b.stuck then
+            walked = true
+        elseif instanceof(o, "IsoWindow") or instanceof(o, "IsoDoor") or instanceof(o, "IsoBarricade")
             or ot == IsoObjectType.doorFrW or ot == IsoObjectType.doorFrN
             or (p and (p:has(IsoFlagType.cutW) or p:has(IsoFlagType.cutN))) then
             walked = luautils.walkAdjWindowOrDoor(player, sq, o, true)
-        elseif b.floor[i] or b.hold[i] then
-            walked = true
         elseif luautils.getCorrectSquareForWall(player, sq) then
             walked = luautils.walkAdj(player, sq, true)
         else
@@ -634,6 +635,7 @@ local function floorStand(b, i)
     if wireRoute(it.route) == "h" then
         local skip = unbuildSkip(b, i, it, false)
         if math.abs(it.x + 0.5 - p:getX()) <= 1.6 and math.abs(it.y + 0.5 - p:getY()) <= 1.6 and stay(skip) then return true end
+        if b.stuck then return false end
         local sq = getCell():getGridSquare(it.x, it.y, it.z > math.floor(p:getZ()) and it.z - 1 or it.z)
         local adj = sq and AdjacentFreeTileFinder.Find(sq, p, skip)
         if adj then ISTimedActionQueue.add(ISWalkToTimedAction:new(p, adj)) end
@@ -641,7 +643,8 @@ local function floorStand(b, i)
     end
     for pass = 1, 2 do
         local skip = unbuildSkip(b, i, it, pass == 1)
-        if walkNear(p, it.north, it.x, it.y, it.z, skip) ~= false then return true end -- nil＝格子沒載入：照送，伺服器回 NOT_LOADED
+        -- walkNear 回 nil＝格子沒載入：照送，伺服器回 NOT_LOADED
+        if not b.stuck and walkNear(p, it.north, it.x, it.y, it.z, skip) ~= false then return true end
         if stay(skip) then return true end
     end
     return false
@@ -743,13 +746,17 @@ unbuildStand = function(b, i)
         return true
     end
     local rt, code, extra = wireRoute(it.route), nil, nil
-    if rt == "s" and not b.armed[i] then
+    -- 人還困在實心件裡（腳下那件沒拆成、或不在這一批）：走路一定失敗、整串清空，只做原地構得到的
+    b.stuck = blocked(p:getCurrentSquare())
+    if b.stuck and not b.hold[i] and Check.near(p, { { x = it.x, y = it.y, z = it.z } }, it.north ~= nil, true) then
+        code = "NO_ROOM"
+    elseif rt == "s" and not b.armed[i] then
         code, extra = prepScrap(b, i)
     elseif rt == "h" and not b.armed[i] then
         code, extra = prepSmash(b, i)
     elseif b.floor[i] then
         code = not floorStand(b, i) and "NO_ROOM" or nil
-    elseif not b.hold[i] and (entryNear(p, it) or walkNear(p, it.north, it.x, it.y, it.z, it.own or {})) == false then
+    elseif not b.stuck and (entryNear(p, it) or walkNear(p, it.north, it.x, it.y, it.z, it.own or {})) == false then
         code = "NO_ROOM"
     end
     if code then
@@ -772,7 +779,7 @@ end
 -- 作弊，不看建造作弊）。水面超過一格、斜面格上的地板（舊版照地板蓋的坡道片，一片也算）留到最後（b.late），共用一個站位動作，
 -- 前面都輪完才一起排（queueFill）。b.after[i]＝動作佇列裡排在第 i 件前面的那一件（standReady）；b.floor[i]＝第 i 件是地板，
 -- 二樓以上拆了那格就站不了（原版路線的 kind 照目錄分類，沒列進目錄的是 nil，另看物件的屬性）。b.hold[i]＝人站在第 i 件擋住的
--- 那一格上（那格）：從那裡走不出去（blocked），這幾件先排、原地拆
+-- 那一格上（那格）：從那裡走不出去（blocked），這幾件先排、原地拆。修理不會讓格子空出來，不記
 local function queueUnbuild(b)
     b.queued = true
     local walk = not Materials.cheat(b.player)
@@ -786,7 +793,7 @@ local function queueUnbuild(b)
     end
     local batch = #late > 1 or (#late == 1 and slope[late[1]] == true)
     local here = b.player:getCurrentSquare()
-    if not blocked(here) then here = nil end
+    if b.repair or not blocked(here) then here = nil end
     -- 整批記完才開始排：佇列空著時排進去的第一個動作當場就開始（ISTimedActionQueue:addToQueue），unbuildSkip 要看後面的
     for idx, it in ipairs(b.list) do
         local rt = wireRoute(it.route)
@@ -794,8 +801,12 @@ local function queueUnbuild(b)
             or (rt ~= nil and onSquare(it.obj) ~= nil and it.obj:getProperties():has(IsoFlagType.solidfloor))
         b.late[idx] = batch and (slope[it] or (it.kind == "water" and not rt)) or nil
         if here and not b.floor[idx] then
-            if cell:getGridSquare(it.x, it.y, it.z) == here then b.hold[idx] = here end
-            for _, s in ipairs(it.own or {}) do if s == here then b.hold[idx] = here end end
+            local on = cell:getGridSquare(it.x, it.y, it.z) == here
+            for _, s in ipairs(it.own or {}) do on = on or s == here end
+            if rt and not on and onSquare(it.obj) then -- 原版路線的多格家具 own 是空的，照整組看
+                for _, o in ipairs((MinidoracatBuilder.Dismantle.vanillaGroup(it.obj, rt))) do on = on or o:getSquare() == here end
+            end
+            b.hold[idx] = on and here or nil
         end
     end
     local prev

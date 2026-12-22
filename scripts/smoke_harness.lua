@@ -356,6 +356,7 @@ square = function(x, y, z, o)
         end
         return flags[k] == true
     end
+    function sq:canStand() return not (self:has(IsoFlagType.solid) or self:has(IsoFlagType.solidtrans)) end
     function sq:hasRainBlockingTile() return flags.solidfloor == true or flags.BlockRain == true end
     -- 照引擎：只有邊方向列舉的版本（IsoGridSquare.java:3634-3680），傳 boolean 會丟錯
     local function edgeArg(dir)
@@ -4750,6 +4751,46 @@ local function dismantleScenario()
                 "腳下那件排第一；下一件等它的結果、再等那格空出來（" .. tostring(first) .. "/" .. tostring(second) .. " "
                     .. tostring(pend) .. "/" .. tostring(stale) .. "/" .. tostring(free) .. "）")
             C.pendingUnbuild = nil
+            for _, it in ipairs(uh.list) do at(it.x, 261, 0).removeHere(it.obj) end -- 這一批沒跑完，收掉
+            -- 指定哪幾格被哪一件擋住（by[x]＝那一件；true＝一直擋著）
+            local function solidBy(by)
+                for x = 261, 265 do
+                    local o = by[x]
+                    at(x, 261, 0).has = function(s, k)
+                        if k == IsoFlagType.solid then return o == true or (o ~= nil and has(o:getSquare(), o)) end
+                        return plain[x](s, k)
+                    end
+                end
+            end
+            -- 站在兩格家具沒被掃描當代表的那一片上（own 是空的，照 Area.item 的原版路線）：照樣先拆它
+            canScrap = function() return true end
+            local farS, couch = piece2(261, 0, wallS, "solid", "scrap"), piece2(264, 0, wallS, "solid", "scrap")
+            local part = ours(at(263, 261, 0), wallS, {})
+            couch.obj.getSpriteGridObjectsIncludingSelf = function() return javaList({ couch.obj, part }) end
+            couch.obj.isConnectedSpriteGridObject = function() return true end
+            solidBy({ [261] = farS.obj, [263] = couch.obj, [264] = couch.obj })
+            local lm, sm = go2({ farS, couch }, at(263, 261, 0))()
+            check(sm and sm.done == 2 and not sm.stopped and lm:find("^S2 D2 S1") ~= nil,
+                "站在兩格家具的另一片上：先原地拆它，再去拆遠的（" .. lm .. "）")
+            at(263, 261, 0).removeHere(part)
+            -- 同一格先砸窗框再砸實心件：窗框那件也不走路
+            canScrap = function() return false end
+            local winS = sprite("df_win_01_0", 6123, { flags = { "cutN" } })
+            local win, body = piece2(263, 0, winS, "windowFrame", "h"), piece2(263, 0, wallS, "solid", "h")
+            local farH = piece2(261, 0, wallS, "solid", "h")
+            solidBy({ [261] = farH.obj, [263] = body.obj })
+            luautils.walkAdjWindowOrDoor = function() ISTimedActionQueue.add(ISWalkToTimedAction:new(P, at(263, 260, 0))) return true end
+            local lw3, sw3 = go2({ win, body, farH }, at(263, 261, 0))()
+            luautils.walkAdjWindowOrDoor = nil
+            check(sw3 and sw3.done == 3 and not sw3.stopped and lw3:find("^S1 D1 S2 D2 S3") ~= nil,
+                "同一格先砸窗框再砸實心件：都原地砸，再去砸遠的（" .. lw3 .. "）")
+            -- 困住的那格不在這一批：走不出去，原地構得到的照拆，構不到的跳過，不排注定失敗的走路
+            canScrap = function() return true end
+            local out, close = piece2(259, 0, wallS, "solid", "scrap"), piece2(264, 0, wallS, "solid", "scrap")
+            solidBy({ [263] = true, [264] = close.obj })
+            local lk, sk = go2({ out, close }, at(263, 261, 0))()
+            check(sk and sk.done == 1 and sk.skipped.NO_ROOM == 1 and not sk.stopped,
+                "困在這一批以外的實心件裡：4 格外的跳過、隔壁的原地拆，沒有停下（" .. lk .. "）")
             for x = 261, 265 do at(x, 261, 0).has = plain[x] end
             canScrap = function() return false end
             -- (z) 很長的一排，後面那格中途卸載（格子沒了、或換了一份）：不知道拆掉沒，記 NOT_LOADED（復原紀錄留著可以再按），
