@@ -60,9 +60,10 @@ end
 -- 走到 (x, y, z) 旁邊。在格邊上動手的（north＝Entry.edgeNorth 不是 nil）照原版牆的寫法（ISBuildingObject:walkTo）站在
 -- 那條邊的任一側；在上一層的先走到正下方同一條邊旁邊（樓上那格沒有地板時 walkAdjWall 找不到站位），走不到才照上一層找。
 -- 其他不站在 own（同一件的其他格）上，在上一層的（屋頂）走到正下方那格旁邊。回 false＝旁邊沒有站得到的空格
--- （luautils.walkAdj／walkAdjWall 沒排走路）；格子沒載入回 nil，照樣送，伺服器回 NOT_LOADED
+-- （luautils.walkAdj／walkAdjWall 沒排走路）；格子沒載入回 nil，照樣送，伺服器回 NOT_LOADED。
+-- reach＝牆後那格和這格之間還隔著牆（一格寬的走道）時不換過去，站那邊構不到這格
 local function walkNear(player, north, x, y, z, ...)
-    local own = ...
+    local own, reach = ...
     local cell = getCell()
     if north ~= nil then
         local below = z > math.floor(player:getZ()) and cell:getGridSquare(x, y, z - 1)
@@ -77,7 +78,8 @@ local function walkNear(player, north, x, y, z, ...)
     -- 玩家在那格北／西牆的另一側時，原版改找牆後那一格的旁邊（luautils.getCorrectSquareForWall，luautils.lua:202-210）。
     -- 牆後那格不存在（二樓以上的屋外、地下室沒挖的土）時它回 nil，walkAdj 拿去就丟錯（luautils.lua:137-138），所以先看；
     -- 牆後是土或屋外、和那格之間又隔著牆也找不到。都照那一格本身再找一次
-    if luautils.getCorrectSquareForWall(player, sq) and luautils.walkAdj(player, sq, true, own) then return true end
+    local wall = luautils.getCorrectSquareForWall(player, sq)
+    if wall and (not reach or wall:canReachTo(sq)) and luautils.walkAdj(player, sq, true, own) then return true end
     local adj = AdjacentFreeTileFinder.Find(sq, player, own)
     if not adj then return false end
     ISTimedActionQueue.add(ISWalkToTimedAction:new(player, adj))
@@ -132,9 +134,9 @@ local function walkTo(player, kind, spr, c, ...)
     if away then
         local skip = {}
         for i, o in ipairs(own) do skip[i] = o end
-        if walkNear(player, nil, x, y, c[3], skipOccupied(player, x, y, c[3], skip)) then return true end
+        if walkNear(player, nil, x, y, c[3], skipOccupied(player, x, y, c[3], skip), true) then return true end
     end
-    return walkNear(player, nil, x, y, c[3], own)
+    return walkNear(player, nil, x, y, c[3], own, away)
 end
 
 -- 蓋 e（項目 ID），每格 cells[i] = { x, y, z, d } 一項：原點與朝向（0＝項目本身那一面、1..4＝N、E、S、W、5＝配對面，
@@ -266,8 +268,10 @@ end
 
 -- 樓上往外還沒蓋的那一格沒有格子（walkNear 回 nil；2026-11-24 實機）：站到它四周已有、能站的格子（通常是剛蓋好的前一格），
 -- 挑離玩家最近的；已經站在它旁邊就不走。回 true（不必走或排了走路）或 false（四周沒有能站的格子）。
--- dug＝挖這一格：只看四個正交、已挖（Basement.has）的鄰格；伺服器 Check.item 照同一條驗站的位置，不符回 DIG_STAND
-standBeside = function(player, x, y, z, dug)
+-- dug＝挖這一格：只看四個正交、已挖（Basement.has）的鄰格；伺服器 Check.item 照同一條驗站的位置，不符回 DIG_STAND。
+-- away＝不站有別人、殭屍、動物的格子（isFree(true)，IsoGridSquare.java:3350-3352）
+standBeside = function(player, x, y, z, dug, ...)
+    local away = ... == true
     if z > math.floor(player:getZ()) then z = z - 1 end
     local cell, here, best, far = getCell(), player:getCurrentSquare(), nil, math.huge
     local BM = MinidoracatBuilder.Basement
@@ -276,7 +280,7 @@ standBeside = function(player, x, y, z, dug)
             local ok = (dx ~= 0 or dy ~= 0) and (not dug or (dx == 0 or dy == 0) and BM.has(x + dx, y + dy, z))
             local sq = ok and cell:getGridSquare(x + dx, y + dy, z)
             if sq and sq == here then return true end
-            if sq and sq:isFree(false) then
+            if sq and sq:isFree(away) then
                 local d = math.abs(x + dx + 0.5 - player:getX()) + math.abs(y + dy + 0.5 - player:getY())
                 if d < far then best, far = sq, d end
             end
@@ -340,7 +344,9 @@ function Client.stand(n, i)
     else
         r = walkTo(b.player, b.kind, Entry.face(b.entry, c[4]), c, b.skip)
     end
-    if r == nil then r = standBeside(b.player, c[1], c[2], c[3], false) end
+    if r == nil then
+        r = b.skip and standBeside(b.player, c[1], c[2], c[3], false, true) or standBeside(b.player, c[1], c[2], c[3], false)
+    end
     if r then return true end
     if b.e ~= Entry.DIG_CELL and b.e ~= Entry.DIG_FILL
         and Check.near(b.player, { { x = c[1], y = c[2], z = c[3] } }, false, true) == nil then
