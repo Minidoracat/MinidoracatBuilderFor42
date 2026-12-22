@@ -458,7 +458,11 @@ square = function(x, y, z, o)
             getMaxLevel = function() return 0 end,
         }
     end
-    function sq:canReachTo(other) return not other.noReach end
+    -- noReach＝true：從哪都走不到；{ [格子] = true }：只有從那幾格走不到。同一格一律走得到（IsoGridSquare.java:920-923）
+    function sq:canReachTo(other)
+        local no = other.noReach
+        return other == self or not (no == true or no and no[self])
+    end
     squares[x .. "," .. y .. "," .. z] = sq
     return sq
 end
@@ -9284,8 +9288,8 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
                     rets[#rets + 1] = Server.complete(P, a.n, a.i) and "1" or "0"
                     -- 蓋好與跳過的都算輪完：剩下幾格、還畫著幾格虛影一起少
                     local rest = rets[#rets] == "1" and n - #rets or 0
-                    skipSent = tostring(Client.pending.skip)
-                    ready = ready and Q.left(P) == rest and #(Q.queued() or {}) == rest and skipSent == "true"
+                    skipSent = Client.pending.skip
+                    ready = ready and Q.left(P) == rest and #(Q.queued() or {}) == rest and skipSent == true
                 end
             end
             local got, left = {}, true
@@ -9335,7 +9339,7 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
         local sum
         local got3, rets3, text3 = drag(5, 8, { 3 }, { owner = "plan", onDone = function(s) sum = s end })
         check(got3 == "NNooo" and rets3 == "110" and text3 == nil and sum and sum.placed == 2 and sum.refused == "OCCUPIED"
-            and skipSent == "nil", "照圖蓋不帶 s：照舊在那格拒絕、onDone 收到 OCCUPIED，站位照舊排（" .. got3 .. " " .. rets3
+            and skipSent == nil, "照圖蓋不帶 s：照舊在那格拒絕、onDone 收到 OCCUPIED，站位照舊排（" .. got3 .. " " .. rets3
                 .. " " .. tostring(skipSent) .. "）")
         nowMs = nowMs + 6000
         sent = {}
@@ -9750,41 +9754,62 @@ print("情境三十四：建造作弊照原版不走過去、不限距離（使�
             and r == true and table.concat(asked, "|") == "203,140 202,140|203,140",
             "手拖換地板：第 2 格起輪到時才找站位、不挑有人站的鄰格，都有人才照原版挑（" .. plain .. " / " .. skipShape .. " / "
             .. tostring(first) .. " / " .. free .. " / " .. table.concat(asked, "|") .. "）")
-        -- 原版換到牆後那格（getCorrectSquareForWall）：那格和目標之間還隔著牆（一格寬的走道）就不換，直接找目標的鄰格；
-        -- 沒隔牆照原版。目標還沒有格子（樓上往外）時走到旁邊沒人的那格
-        g[2].moving = {}
+        -- 原版換到牆後那格（getCorrectSquareForWall，這裡一律換到東邊一格）：那格和目標之間還隔著牆（一格寬的走道）就不換，
+        -- 直接找目標的鄰格（不挑有人的第 2 格）；沒隔牆、照圖蓋、從樓下往上蓋照原版。每筆＝走去哪一格，沒排走路記回傳值
         local keepCorrect, keepFind, keepWalk = luautils.getCorrectSquareForWall, AdjacentFreeTileFinder, ISWalkToTimedAction
+        local keepHere = P.getCurrentSquare
         local east = square(204, 140, 1, { flags = { solidfloor = true } })
+        local beyond = square(204, 141, 1, { flags = { solidfloor = true } })
         ISWalkToTimedAction = { new = function(_, _, sq) return { walk = sq } end }
-        luautils.getCorrectSquareForWall = function() return east end
-        luautils.walkAdj = function() ISTimedActionQueue.add({ walk = east }) return true end
-        AdjacentFreeTileFinder = { Find = function() return side end }
-        local went = {}
-        local function go(i)
-            queued = {}
-            C.stand(3495, i)
-            went[#went + 1] = queued[1] and queued[1].walk:getX() .. "," .. queued[1].walk:getY() or "-"
+        luautils.getCorrectSquareForWall = function(_, sq) return getCell():getGridSquare(sq:getX() + 1, sq:getY(), sq:getZ()) end
+        luautils.walkAdj = function(p, sq)
+            ISTimedActionQueue.add({ walk = luautils.getCorrectSquareForWall(p, sq) })
+            return true
         end
-        go(3)
-        east.noReach = true
-        g[3].noReach = true
-        go(3)
+        AdjacentFreeTileFinder = { Find = function(sq, _, own)
+            for _, s in ipairs(sq == g[3] and { g[2], side } or { beyond }) do
+                local out = false
+                for _, o in ipairs(own) do out = out or o == s end
+                if not out then return s end
+            end
+        end }
+        function P:getCurrentSquare() return getCell():getGridSquare(math.floor(self.pos.x), math.floor(self.pos.y), self.pos.z) end
+        local went = {}
+        local function go()
+            queued = {}
+            local ok, to = C.stand(3495, 3), nil
+            to = queued[1] and queued[1].walk
+            went[#went + 1] = to and to:getX() .. "," .. to:getY() .. "," .. to:getZ() or tostring(ok)
+        end
+        go()
+        g[3].noReach = { [east] = true }
+        go()
         C.pending.skip = nil
-        go(3)
-        C.pending.skip, g[3].noReach, P.pos.x, P.pos.y = true, nil, 206.5, 140.5
-        cells[3] = { 205, 140, 1, 0 } -- 沒有格子；鄰格 (204,140) 近但有人、(204,141) 沒人
-        square(204, 141, 1, { flags = { solidfloor = true } })
-        go(3)
-        east.moving = { {} }
-        go(3)
-        square(204, 141, 1, { flags = { solidfloor = true }, moving = { {} } })
-        go(3)
+        go()
+        local low, lowEast = square(203, 140, 0), square(204, 140, 0)
+        low.noReach = { [lowEast] = true }
+        C.pending.skip, P.pos.z = true, 0
+        go()
         got = table.concat(went, " ")
-        check(got == "204,140 203,141 204,140 204,140 204,141 204,140",
-            "手拖換地板的站位：牆後那格構不到目標就直接找目標的鄰格（照圖蓋照舊）；目標還沒有格子時走到沒人的鄰格，都有人才照舊（"
-                .. got .. "）")
+        check(got == "204,140,1 203,141,1 204,140,1 204,140,0",
+            "手拖換地板的站位：牆後那格構不到目標就直接找目標沒人的鄰格；沒隔牆、照圖蓋、從樓下往上蓋照原版（" .. got .. "）")
+        -- 目標還沒有格子（樓上往外）：走到旁邊最近、沒人的那格，都有人才照舊；已經在旁邊（同一格還有別人也算）就不走
+        P.pos.x, P.pos.y, P.pos.z, went = 207.5, 140.5, 1, {}
+        square(207, 140, 1, { flags = { solidfloor = true } })
+        cells[3] = { 205, 140, 1, 0 }
+        go()
+        east.moving = { {} }
+        go()
+        beyond.moving = { {} }
+        go()
+        P.pos.x = 206.5
+        square(206, 140, 1, { flags = { solidfloor = true }, moving = { {} } })
+        go()
+        got = table.concat(went, " ")
+        check(got == "204,140,1 204,141,1 204,140,1 true",
+            "手拖換地板，目標還沒有格子：走到最近、沒人的鄰格，都有人才照舊；已經在旁邊就不走（" .. got .. "）")
         luautils.getCorrectSquareForWall, AdjacentFreeTileFinder, ISWalkToTimedAction = keepCorrect, keepFind, keepWalk
-        luautils.walkAdj, P.pos.x, P.pos.y = keepAdj, 130.5, 130.5
+        luautils.walkAdj, P.pos.x, P.pos.y, P.getCurrentSquare = keepAdj, 130.5, 130.5, keepHere
     end
     -- 屋頂站位算在下一層，前面蓋好的屋頂片變不出站位：伺服器的距離檢查原地就過時原地蓋
     local r1, r2 = square(131, 130, 1), square(132, 130, 1)

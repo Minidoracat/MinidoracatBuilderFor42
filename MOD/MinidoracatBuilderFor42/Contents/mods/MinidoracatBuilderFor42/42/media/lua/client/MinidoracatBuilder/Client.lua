@@ -61,7 +61,7 @@ end
 -- 那條邊的任一側；在上一層的先走到正下方同一條邊旁邊（樓上那格沒有地板時 walkAdjWall 找不到站位），走不到才照上一層找。
 -- 其他不站在 own（同一件的其他格）上，在上一層的（屋頂）走到正下方那格旁邊。回 false＝旁邊沒有站得到的空格
 -- （luautils.walkAdj／walkAdjWall 沒排走路）；格子沒載入回 nil，照樣送，伺服器回 NOT_LOADED。
--- reach＝牆後那格和這格之間還隔著牆（一格寬的走道）時不換過去，站那邊構不到這格
+-- reach＝牆後那格和這格之間還隔著牆（一格寬的走道）時不換過去，站那邊構不到這格；從樓下往上蓋時不看（樓下的牆不擋，Check.near）
 local function walkNear(player, north, x, y, z, ...)
     local own, reach = ...
     local cell = getCell()
@@ -72,7 +72,7 @@ local function walkNear(player, north, x, y, z, ...)
         if not sq then return nil end
         return luautils.walkAdjWall(player, sq, north, true)
     end
-    if z > math.floor(player:getZ()) then z = z - 1 end
+    if z > math.floor(player:getZ()) then z, reach = z - 1, nil end
     local sq = cell:getGridSquare(x, y, z)
     if not sq then return nil end
     -- 玩家在那格北／西牆的另一側時，原版改找牆後那一格的旁邊（luautils.getCorrectSquareForWall，luautils.lua:202-210）。
