@@ -1,0 +1,10 @@
+# 圖片列順序，由上到下；沒寫到的會從作品頁刪掉（格式見 pz-family-docs/workshop-page.md）
+youtube:ipgz3pTpsjc
+gif/drag-room.gif
+gif/house-rise.gif
+gif/bp-roof.gif
+gif/bp-autobuild.gif
+gif/replace-floor.gif
+gif/build-one-en.gif
+en/16-set-en.jpg
+en/19-plan-panel-en.jpg

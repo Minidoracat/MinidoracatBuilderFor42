@@ -1,56 +1,51 @@
-[h1]🏗️ Minidoracat Build Anything[/h1]
-[h3]By Minidoracat[/h3]
+[b]壁を選び、部屋の隅から対角の隅までドラッグするだけ。キャラクターが四方の壁を建ててくれます。[/b]
+床、ドア、窓、屋根、家具、照明まで、ひとつのウィンドウで選べます。
 
-[hr][/hr]
+[img]https://images.steamusercontent.com/ugc/16743789737797531073/FA7E124B4D83FB2A1D1DB41A2B68395FABAF4605/[/img]
+[i]ドラッグで壁の配置を決めると、キャラクターが歩いて一枚ずつ建てます（早送り）。[/i] ▶ [url=https://youtu.be/puov-ob5aIA]紹介動画を見る[/url]
 
-バニラやほかの MOD のタイルパックにあるタイルで、壁、床、ドア・窓、階段、屋根、家具、照明、スイッチを建てられます。建てるには材料が必要です。
+必須：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]｜シングル・マルチ両対応｜途中からでも追加できます
+⚠️ [b]この MOD を外す前に、詳しい説明を読んでください。[/b]建てたものは残りますが、1 階の床と床オーバーレイは取り壊せなくなります。水が有限の井戸と手押しポンプは見えなくなっても通り道をふさぐので、先に取り壊してください。マルチでは、自分で建てた家のスイッチと動かせない照明も反応しなくなります。
+⚠️ [b]タイルパックを外すときは、自由建築を残してください。[/b]両方外すなら、そのタイルパックで建てたドアとカーテンを先に取り壊してください。そうしないと、その一帯をセーブできないことがあります。
 
-[h2]📦 導入[/h2]
-[list]
-[*] [b]必須：[/b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]
-[*] [b]任意：[/b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3819478078]Minidoracat Safehouse[/url]（そのセーフハウスの権限に従って、建築できる場所が決まります）
-[*] シングルプレイ・マルチプレイ両対応。マルチプレイではサーバー側でこの MOD を有効にしてください
-[*] [b]途中追加・削除：[/b]途中から追加できます。削除する前に、詳しい説明を読んでください。削除しても建てたものはすべて残りますが、1 階の床と床オーバーレイは取り壊せなくなります。マルチプレイでは、自分で建てた家の中にある自由建築で建てたスイッチと動かせない照明が反応しなくなります
-[*] [b]対応言語：[/b]繁體中文、简体中文、English、日本語、한국어、Русский、Español、Português、Türkçe、Français、Polski、Deutsch（翻訳の問題はお知らせください）
-[/list]
+[h2]✨ 3つのポイント[/h2]
+[h3]バニラもほかの MOD のタイルも建てられる[/h3]
+[img]https://images.steamusercontent.com/ugc/10013312525584655227/AE44B42CAFD4CA109B52483BB788E447D8890364/[/img]
+階段、スイッチ、建築レシピも同じ場所にあり、名前で検索できます。
 
-[h2]🚀 クイックスタート[/h2]
+[h3]設計図を描いて、そのとおりに建てる[/h3]
+家を丸ごと半透明で並べ、必要な材料の合計を確かめてから、キャラクターに一つずつ建ててもらえます。
+
+[h3]足りないものが分かり、気に入らなければ差し替え[/h3]
+足りない材料は一覧に出ます。この MOD で建てた壁や床は、ほとんどが取り壊さずに別の種類へ替えられ、払うのは差額の材料だけです。拾える床タイルは、元の材料として差し引かれる分が少なめです。
+
+[h2]🚀 はじめ方[/h2]
 [olist]
-[*] ファミリーツールバーの「自由建築」ボタンを押して、自由建築ウィンドウを開きます
-[*] 検索かタブで建てたいものを探し、選んで「建築」を押します
-[*] 地面を左クリックして設置します。押したままドラッグすると、一列や一面にまとめて建てられます
-[*] 材料はバッグに入れるか、すぐそばの地面に置くだけです。足りない材料は詳細欄に表示されます
+[*] [b]ウィンドウを開く：[/b]ファミリーツールバーの「自由建築」ボタンを押します
+[*] [b]建てるものを選ぶ：[/b]名前で検索するか上のタブで探します。必要な材料と道具は右側に出ます
+[*] [b]材料を用意：[/b]バッグ、足元、または同じ階ですぐそばの手が届く施錠されていない容器に置き、道具は所持しておきます
+[*] [b]置く：[/b]「建築」を押して地面をクリック。左ボタンを押したままドラッグすると、一列や一面をまとめて建てられます
 [/olist]
 
-[h2]✨ 主な機能[/h2]
-[list]
-[*] [b]タイルとレシピ[/b]：バニラやほかの MOD のタイルと建築レシピを検索できます。
-[*] [b]材料[/b]：不足する材料と耐久値を確認し、近くの施錠されていない容器から材料を使えます。
-[*] [b]まとめて建築[/b]：ドラッグして壁を一列に並べたり、柵で囲んだり、床を敷き詰めたりできます。
-[*] [b]設計図[/b]：家を計画し、屋根ヘルパーで屋根を配置して、設計図から建築したり共有したりできます。
-[*] [b]修理[/b]：右クリックで自作の壁、柱、窓枠、柵を個別または範囲指定で修理できます。
-[*] [b]取り壊しと差し替え[/b]：自作の建物を取り壊すと材料が戻り、差し替えには差額分の材料だけが必要です。
-[*] [b]地下室と配線[/b]：許可された場所で地下室を掘ったり、スイッチで操作する照明を選んだりできます。
-[*] [b]管理[/b]：管理者は建築権限や必要な材料、スキルを設定できます。
-[/list]
-📖 [b]遊び方、材料、配線、設計図、サンドボックス設定、よくある質問：[/b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3830047545]Minidoracat Build Anything Mod Guide[/url]（英語）
+[h2]❓ よくある質問[/h2]
+[b]Neat Building や Building Craft と一緒に使える？[/b]使えます。Neat Building の壁のバリエーションは、その MOD のメニューから建ててください。Building Craft を入れていてコントローラーで設置できないときは、マウスを使ってください。
+[b]途中から入れられる？[/b]はい、今あるセーブにそのまま入れて使えます。マルチではサーバー側で有効にしてください。
+[b]井戸は建てられる？[/b]初期設定ではオフです。シングルでは「管理」→「種類」で「井戸と手押しポンプ」を「全員」にして「適用」を押します。マルチではサーバー管理者に頼んでください。
+[b]屋根をまとめて建てるには？[/b]マウスで傾斜屋根を選び、「屋根ヘルパー」→「範囲をドラッグ」を押して家を囲み、「設計図から建築」を押します。設計図を編集中なら、先に「完了」を押してください。
+[b]屋根を建てたのに屋外のまま？[/b]床を右クリックして「自由建築」→「ここは屋内？」を選ぶと、足りないマスが分かります。
+[b]ゾンビに壁を壊される？[/b]初期設定では壊されます。サンドボックス設定「ゾンビに壊されない」をオンにすると防げます。建築済みの壁には、シングルはセーブの読み込み直し、マルチはサーバーの再起動で反映されます。
 
-[h2]🔗 Minidoracat シリーズ[/h2]
-ほかの作品は[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat コレクション[/url]にまとめています。必要なものを選んで購読してください。
-作者のサーバー：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]Minidoracat B42 PVE サーバー MOD コレクション[/url]（台湾ホスト・PVE 専用）。
+[h2]➕ ほかにもあります[/h2]
+サーバーが許可すれば地下室を掘れます／スイッチごとに操作する照明を選べます／自分で建てた壁や柵は右クリックで修理できます／今ある家を範囲指定で設計図に保存し、共有コードで友達に渡せます／コントローラー対応／誰が何を建てられるかは管理者が決められます。
+📖 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3830047545]詳しい説明：材料表、設計図、配線、サンドボックス設定、外し方[/url]（英語）｜[url=https://www.youtube.com/playlist?list=PLAZHvm9QxZ4Y]動画で学ぶ使い方（全 5 回）[/url]
 
-[h2]💬 不具合報告・交流[/h2]
-[list]
-[*] GitHub Issues：https://github.com/Minidoracat/MinidoracatBuilderFor42/issues
-[*] Discord：https://discord.gg/Gur2V67
-[/list]
+[h2]📦 任意MODと対応言語[/h2]
+任意：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3819478078]Minidoracat Safehouse[/url]（セーフハウスの権限に従って、建築できる場所が決まります）
+対応言語：繁體中文、简体中文、English、日本語、한국어、Русский、Español、Português、Türkçe、Français、Polski、Deutsch（翻訳の問題はお知らせください）
 
-[h2]☕ 作者を支援[/h2]
-役に立ったら、このページの 👍 と GitHub の ⭐ をお願いします。より多くのプレイヤーに届きます。
-MOD はずっと無料です。気に入ったらコーヒー一杯分の支援をいただけると、サーバーと MOD 開発に使わせていただきます。ソースコードは GitHub で公開しています。
-[url=https://ko-fi.com/minidoracat][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_kofi.png[/img][/url] [url=https://github.com/Minidoracat/MinidoracatBuilderFor42][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_github.png[/img][/url]
-
-[b]#Minidoracat[/b]
+🔗 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat 全シリーズ[/url]｜[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]作者のサーバーのMODコレクション[/url]（台湾ホスト・PVE 専用）
+💬 [url=https://github.com/Minidoracat/MinidoracatBuilderFor42/issues]不具合の報告（GitHub）[/url]｜[url=https://discord.gg/Gur2V67]Discord[/url]
+☕ 役に立ったら、このページで 👍 をお願いします。MODはずっと無料です。[url=https://ko-fi.com/minidoracat]コーヒーをおごる[/url]こともできます。
 
 Workshop ID: 3830045886
 Mod ID: MinidoracatBuilderFor42

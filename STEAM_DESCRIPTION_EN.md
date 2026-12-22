@@ -1,56 +1,51 @@
-[h1]🏗️ Minidoracat Build Anything[/h1]
-[h3]By Minidoracat[/h3]
+[b]Pick a wall, drag from one corner of the room to the opposite corner, and your character builds all four walls.[/b]
+Floors, doors, windows, roofs, furniture and lights are all picked from one window.
 
-[hr][/hr]
+[img]https://images.steamusercontent.com/ugc/16743789737797531073/FA7E124B4D83FB2A1D1DB41A2B68395FABAF4605/[/img]
+[i]Drag out the walls as ghosts, and your character walks over and builds them one by one (sped up).[/i] ▶ [url=https://youtu.be/ipgz3pTpsjc]Watch the trailer[/url] | [url=https://youtu.be/4AyZnskfMNs]Español[/url]
 
-Build with any tile in the game, including other mods' tile packs: walls, floors, doors and windows, stairs, roofs, furniture, lights and light switches. You pay for what you build with materials.
+Required: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url] | Single player and multiplayer | Can be added mid-save
+⚠️ [b]Read the full guide before you remove this mod[/b]: your builds stay, but floors on the ground level and floor overlays can no longer be removed. Finite-water wells and hand pumps turn invisible but still block the way, so dismantle them first. In multiplayer, switches and non-movable lights in houses you built stop responding.
+⚠️ [b]Keep Build Anything when you remove a tile pack[/b]: if you're removing both, dismantle the doors and curtains built from that pack first, or that area may fail to save.
 
-[h2]📦 Requirements[/h2]
-[list]
-[*] [b]Required:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]
-[*] [b]Optional:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3819478078]Minidoracat Safehouse[/url] (its safehouse permissions decide where you can build)
-[*] Works in singleplayer and multiplayer; in multiplayer the server must enable this mod
-[*] [b]Add/remove mid-save:[/b] can be added mid-save; read the full guide before removing it. Everything you built stays after removal, but ground floors and floor overlays can no longer be removed, and in multiplayer the switches and non-movable lights built with Build Anything inside houses you built yourself stop responding
-[*] [b]Languages:[/b] 繁體中文, 简体中文, English, 日本語, 한국어, Русский, Español, Português, Türkçe, Français, Polski, Deutsch (please report any translation issues)
-[/list]
+[h2]✨ Highlights[/h2]
+[h3]Build with vanilla tiles and other mods' tiles[/h3]
+[img]https://images.steamusercontent.com/ugc/10013312525584655227/AE44B42CAFD4CA109B52483BB788E447D8890364/[/img]
+Stairs, switches and the building recipes are in there too. Just search by name.
 
-[h2]🚀 Quick start[/h2]
+[h3]Draw a blueprint, then build from it[/h3]
+Lay out the whole house as ghosts, check the total materials, then have your character build it piece by piece.
+
+[h3]See what you're missing, swap what you don't like[/h3]
+Missing materials are listed. Most walls and floors you built with this mod can be swapped for another style without tearing them down, and you only pay the difference; floor tiles you can pick up are credited for less.
+
+[h2]🚀 Getting started[/h2]
 [olist]
-[*] Click the Build Anything button on the family toolbar to open the build window
-[*] Find what you want with search or the tabs, select it and press Build
-[*] Click the ground to place it; hold the left button and drag to build a row or a whole area
-[*] Keep the materials in your bags or on the ground next to you; the details list anything missing
+[*] [b]Open the window:[/b] click the "Build Anything" button on the family toolbar
+[*] [b]Pick something:[/b] search by name or use the tabs at the top; the materials and tools it needs show on the right
+[*] [b]Get the materials:[/b] keep them in your bags, on the ground, or in unlocked containers you can reach right next to you on the same floor, and carry the tools
+[*] [b]Place it:[/b] press "Build" and click the ground, or hold the left button and drag to build a row or a whole area
 [/olist]
 
-[h2]✨ Features[/h2]
-[list]
-[*] [b]Tiles and recipes[/b]: Search vanilla tiles, modded tile packs and building recipes.
-[*] [b]Materials[/b]: Check missing supplies and durability, and use materials from nearby unlocked containers.
-[*] [b]Build in batches[/b]: Drag to build a row of walls, a fence around an area or a whole floor.
-[*] [b]Blueprints[/b]: Plan a house, use the roof helper, then build from your plan or share it.
-[*] [b]Repairs[/b]: Right-click to repair walls, posts, window frames and fences you built, individually or by area.
-[*] [b]Dismantle and swap[/b]: Recover materials when dismantling your builds or pay only the difference when swapping styles.
-[*] [b]Basements and wiring[/b]: Dig a basement where allowed and choose which lights each switch controls.
-[*] [b]Server settings[/b]: Admins can adjust building permissions, material costs and skill requirements.
-[/list]
-📖 [b]How to play, materials, wiring, blueprints, sandbox options and FAQ:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3830047545]Minidoracat Build Anything Mod Guide[/url]
+[h2]❓ Common questions[/h2]
+[b]Does it work with Neat Building and Building Craft?[/b] Yes. Build Neat Building's wall variants from its own menu. With Building Craft, if a controller can't place things, use the mouse.
+[b]Can I add it mid-save?[/b] Yes, install it and it works in your existing save. In multiplayer the server has to enable it.
+[b]Can I build a well?[/b] It's off by default. In single player, open "Manage" > "Kinds", set "Wells and Hand Pumps" to "Everyone" and press "Apply". In multiplayer, ask the server owner.
+[b]How do I build a whole roof?[/b] With the mouse, pick a sloped roof piece, press "Roof helper" > "Drag an area", drag over the house, then press "Build from blueprint". If you're planning a blueprint, press "Done" first.
+[b]I built a roof. Why is it still outdoors?[/b] Right-click the floor and pick "Build Anything" > "Does this count as indoors?" to see which tiles are missing.
+[b]Can zombies break my walls?[/b] Yes, unless the sandbox option "Zombies can't break builds" is on. For walls already built, reload the save (single player) or restart the server (multiplayer) for it to apply.
 
-[h2]🔗 Minidoracat collection[/h2]
-All my other mods are in the [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat Collection[/url]; subscribe to the ones you need.
-Author's server: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]Minidoracat B42 PVE Server mod collection[/url] (hosted in Taiwan, pure PVE).
+[h2]➕ Also included[/h2]
+Dig basements where the server allows it; choose which lights a switch controls; right-click to repair walls and fences you built; save an existing house as a blueprint and send it to friends with a share code; controller support; admins decide who can build and what.
+📖 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3830047545]Full guide: material tables, blueprints, wiring, sandbox options, removal steps[/url] | [url=https://www.youtube.com/playlist?list=PLCnfX1vOMSsA]Video tutorial (5 episodes)[/url]
 
-[h2]💬 Feedback[/h2]
-[list]
-[*] GitHub Issues: https://github.com/Minidoracat/MinidoracatBuilderFor42/issues
-[*] Discord: https://discord.gg/Gur2V67
-[/list]
+[h2]📦 Optional mods and languages[/h2]
+Optional: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3819478078]Minidoracat Safehouse[/url] (its safehouse permissions decide where you can build)
+Languages: 繁體中文, 简体中文, English, 日本語, 한국어, Русский, Español, Português, Türkçe, Français, Polski, Deutsch (please report any translation issues)
 
-[h2]☕ Support[/h2]
-If this mod helps you, please give this page a 👍 and the GitHub repo a ⭐ so more players can find it.
-The mod is free forever. If you like it, you can buy me a coffee; support goes to the server and mod development. The source code is public on GitHub.
-[url=https://ko-fi.com/minidoracat][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_kofi.png[/img][/url] [url=https://github.com/Minidoracat/MinidoracatBuilderFor42][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_github.png[/img][/url]
-
-[b]#Minidoracat[/b]
+🔗 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]All Minidoracat mods[/url] | [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]Mod collection of the author's server[/url] (hosted in Taiwan, pure PVE)
+💬 [url=https://github.com/Minidoracat/MinidoracatBuilderFor42/issues]Report a problem (GitHub)[/url] | [url=https://discord.gg/Gur2V67]Discord[/url]
+☕ If it helps, please leave a 👍 on this page. The mod is always free; you can also [url=https://ko-fi.com/minidoracat]buy me a coffee[/url].
 
 Workshop ID: 3830045886
 Mod ID: MinidoracatBuilderFor42

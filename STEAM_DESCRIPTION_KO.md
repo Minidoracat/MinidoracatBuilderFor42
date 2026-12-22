@@ -1,56 +1,51 @@
-[h1]🏗️ Minidoracat Build Anything[/h1]
-[h3]By Minidoracat[/h3]
+[b]벽을 고르고 방 한쪽 모서리에서 대각선 반대쪽까지 드래그하면, 캐릭터가 네 면의 벽을 지어 줍니다.[/b]
+바닥, 문, 창문, 지붕, 가구, 조명까지 창 하나에서 고릅니다.
 
-[hr][/hr]
+[img]https://images.steamusercontent.com/ugc/16743789737797531073/FA7E124B4D83FB2A1D1DB41A2B68395FABAF4605/[/img]
+[i]드래그로 벽 자리를 정하면 캐릭터가 걸어가서 하나씩 짓습니다(빨리 감기).[/i] ▶ [url=https://youtu.be/XBbvyzT3qz8]소개 영상 보기[/url]
 
-바닐라와 다른 모드에 들어 있는 타일로 벽, 바닥, 문과 창문, 계단, 지붕, 가구, 조명, 스위치를 지을 수 있습니다. 지을 때는 재료가 필요합니다.
+필수: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url] | 싱글·멀티 모두 지원 | 진행 중인 세이브에도 추가 가능
+⚠️ [b]이 모드를 제거하기 전에 자세한 설명을 먼저 읽어 주세요.[/b] 지은 것은 남지만 1층 바닥과 바닥 오버레이는 더 이상 해체할 수 없습니다. 물이 유한한 우물과 수동 펌프는 보이지 않게 되어도 길을 막으니 먼저 해체하세요. 멀티에서는 직접 지은 집의 스위치와 옮길 수 없는 조명도 작동하지 않습니다.
+⚠️ [b]타일 팩을 제거할 때는 자유 건축을 남겨 두세요.[/b] 둘 다 제거하려면 그 타일 팩으로 지은 문과 커튼을 먼저 해체하세요. 그러지 않으면 그 일대가 저장되지 않을 수 있습니다.
 
-[h2]📦 필요한 것[/h2]
-[list]
-[*] [b]필수:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]
-[*] [b]선택:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3819478078]Minidoracat Safehouse[/url] (이 모드의 은신처 권한에 따라 지을 수 있는 곳이 정해집니다)
-[*] 싱글과 멀티 모두 지원하며, 멀티에서는 서버에 이 모드가 활성화되어 있어야 합니다
-[*] [b]중간 추가·제거:[/b] 게임 도중에 추가해도 됩니다. 제거하기 전에는 자세한 설명을 꼭 읽어 주세요. 제거해도 지은 것은 모두 남지만 1층 바닥과 바닥 오버레이는 해체할 수 없습니다. 멀티에서는 직접 지은 집 안에 자유 건축으로 지은 스위치와 옮길 수 없는 조명을 눌러도 작동하지 않습니다
-[*] [b]지원 언어:[/b] 繁體中文, 简体中文, English, 日本語, 한국어, Русский, Español, Português, Türkçe, Français, Polski, Deutsch (번역 문제는 제보해 주세요)
-[/list]
+[h2]✨ 세 가지 핵심[/h2]
+[h3]바닐라와 다른 모드의 타일로 짓기[/h3]
+[img]https://images.steamusercontent.com/ugc/10013312525584655227/AE44B42CAFD4CA109B52483BB788E447D8890364/[/img]
+계단, 스위치, 건축 제작법도 함께 들어 있습니다. 이름으로 검색하면 됩니다.
 
-[h2]🚀 사용 방법[/h2]
+[h3]청사진을 그리고 그대로 짓기[/h3]
+집 전체를 반투명하게 배치해 필요한 재료의 합계를 확인한 다음, 캐릭터가 하나씩 짓게 합니다.
+
+[h3]부족한 재료가 보이고, 마음에 안 들면 바로 교체[/h3]
+부족한 재료를 목록으로 보여 줍니다. 이 모드로 지은 벽과 바닥은 대부분 해체하지 않고 다른 종류로 바꿀 수 있고, 재료 차액만 냅니다. 주울 수 있는 바닥 타일은 기존 재료가 적게 인정됩니다.
+
+[h2]🚀 시작하기[/h2]
 [olist]
-[*] 패밀리 툴바의 '자유 건축' 버튼을 눌러 건축 창을 엽니다
-[*] 검색하거나 탭을 골라 지을 항목을 선택하고 '건축'을 누릅니다
-[*] 땅을 클릭해 놓습니다. 마우스 왼쪽 버튼을 누른 채 드래그하면 한 줄이나 한 영역에 한 번에 지을 수 있습니다
-[*] 재료는 가방에 넣거나 주변 바닥에 두면 됩니다. 부족한 재료는 상세 정보에 표시됩니다
+[*] [b]창 열기:[/b] 패밀리 툴바의 "자유 건축" 버튼을 누릅니다
+[*] [b]고르기:[/b] 이름으로 검색하거나 위쪽 탭에서 찾습니다. 필요한 재료와 도구는 오른쪽에 나옵니다
+[*] [b]재료 준비:[/b] 재료는 가방, 발밑, 또는 같은 층에서 바로 옆에 손이 닿는 잠기지 않은 보관함에 두고 도구는 지니고 있어야 합니다
+[*] [b]놓기:[/b] "건축"을 누르고 땅을 클릭합니다. 왼쪽 버튼을 누른 채 드래그하면 한 줄이나 한 구역을 한 번에 짓습니다
 [/olist]
 
-[h2]✨ 주요 기능[/h2]
-[list]
-[*] [b]타일과 제작법[/b]: 기본 게임과 다른 모드의 타일, 건축 제작법을 검색하세요.
-[*] [b]재료[/b]: 부족한 재료와 내구도를 확인하고 근처의 잠기지 않은 보관함에서 재료를 가져다 씁니다.
-[*] [b]한 번에 건축[/b]: 드래그해서 벽을 한 줄로 세우고 울타리를 두르거나 바닥을 깔 수 있습니다.
-[*] [b]청사진[/b]: 집을 설계하고 지붕 도우미로 지붕을 배치한 다음 청사진대로 짓거나 공유하세요.
-[*] [b]수리[/b]: 우클릭으로 직접 지은 벽, 기둥, 창틀, 울타리를 하나씩 또는 구역 단위로 수리합니다.
-[*] [b]해체와 교체[/b]: 직접 지은 것을 해체하면 재료를 돌려받고 교체할 때는 모자란 재료만 냅니다.
-[*] [b]지하실과 배선[/b]: 허용된 곳에서 지하실을 파고 스위치로 켜고 끌 조명을 지정합니다.
-[*] [b]관리[/b]: 관리자는 건축 권한과 필요한 재료, 기술 수준을 설정할 수 있습니다.
-[/list]
-📖 [b]자세한 설명, 청사진, 자주 묻는 질문:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3830047545]Minidoracat Build Anything Mod Guide[/url] (영어)
+[h2]❓ 자주 묻는 질문[/h2]
+[b]Neat Building이나 Building Craft와 함께 쓸 수 있나요?[/b] 네. Neat Building의 벽 변형은 그 모드의 메뉴에서 지으세요. Building Craft가 있을 때 게임패드로 놓을 수 없으면 마우스를 쓰세요.
+[b]하던 세이브에 추가해도 되나요?[/b] 네, 기존 세이브에 설치하면 바로 쓸 수 있습니다. 멀티에서는 서버에서 활성화해야 합니다.
+[b]우물도 지을 수 있나요?[/b] 기본값은 꺼짐입니다. 싱글에서는 "관리" → "종류"에서 "우물과 수동 펌프"를 "모두"로 바꾸고 "적용"을 누릅니다. 멀티에서는 서버 관리자에게 요청하세요.
+[b]지붕 전체는 어떻게 짓나요?[/b] 마우스로 경사 지붕을 고르고 "지붕 도우미" → "범위 드래그"를 누릅니다. 집을 감싸듯 드래그한 뒤 "청사진대로 건축"을 누릅니다. 청사진을 계획 중이면 먼저 "완료"를 누르세요.
+[b]지붕을 지었는데 왜 아직 실외인가요?[/b] 바닥을 우클릭해 "자유 건축" > "여기는 실내인가요?"를 고르면 빠진 칸을 알려 줍니다.
+[b]좀비가 제가 지은 벽을 부수나요?[/b] 기본 설정에서는 부숩니다. 샌드박스 옵션 "좀비가 부수지 못함"을 켜면 막을 수 있습니다. 이미 지은 벽에는 싱글은 세이브를 다시 불러오고, 멀티는 서버를 재시작해야 적용됩니다.
 
-[h2]🔗 Minidoracat 모드 모음[/h2]
-모든 모드는 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat 전체 컬렉션[/url]에 모아 두었습니다. 필요한 것만 골라 구독하세요.
-제작자 서버: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]Minidoracat B42 PVE 서버 모드 모음[/url] (대만 호스팅, PVE 전용).
+[h2]➕ 이런 기능도 있습니다[/h2]
+서버가 허용하면 지하실을 팔 수 있음; 스위치마다 켜고 끌 조명을 지정; 직접 지은 벽과 울타리를 우클릭으로 수리; 이미 있는 집을 범위로 잡아 청사진으로 저장하고 공유 코드로 친구에게 전달; 게임패드 지원; 누가 무엇을 지을 수 있는지 관리자가 결정.
+📖 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3830047545]자세한 설명: 재료 표, 청사진, 배선, 샌드박스 옵션, 제거 방법[/url] (영어) | [url=https://www.youtube.com/playlist?list=PLbWYEw7B88tE]영상 강좌(전 5편)[/url]
 
-[h2]💬 버그 제보·교류[/h2]
-[list]
-[*] [url=https://github.com/Minidoracat/MinidoracatBuilderFor42/issues]GitHub Issues[/url]
-[*] [url=https://discord.gg/Gur2V67]Discord[/url]
-[/list]
+[h2]📦 선택 MOD와 지원 언어[/h2]
+선택: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3819478078]Minidoracat Safehouse[/url] (은신처 권한에 따라 지을 수 있는 곳이 정해집니다)
+지원 언어: 繁體中文, 简体中文, English, 日本語, 한국어, Русский, Español, Português, Türkçe, Français, Polski, Deutsch (번역 문제는 제보해 주세요)
 
-[h2]☕ 제작자 후원[/h2]
-도움이 되셨다면 이 페이지에 👍, GitHub에 ⭐ 부탁드립니다. 더 많은 플레이어에게 닿습니다.
-이 모드는 앞으로도 무료이며 소스는 GitHub에 공개되어 있습니다. 마음에 드셨다면 커피 한 잔 사 주세요. 후원은 서버와 모드 개발에 쓰입니다.
-[url=https://ko-fi.com/minidoracat][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_kofi.png[/img][/url] [url=https://github.com/Minidoracat/MinidoracatBuilderFor42][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_github.png[/img][/url]
-
-[b]#Minidoracat[/b]
+🔗 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat 전체 시리즈[/url] | [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]제작자 서버의 MOD 모음[/url] (대만 호스팅, 순수 PVE)
+💬 [url=https://github.com/Minidoracat/MinidoracatBuilderFor42/issues]문제 제보(GitHub)[/url] | [url=https://discord.gg/Gur2V67]Discord[/url]
+☕ 도움이 되었다면 이 페이지에 👍 부탁드립니다. MOD는 항상 무료이며, [url=https://ko-fi.com/minidoracat]커피 한 잔 사주기[/url]도 가능합니다.
 
 Workshop ID: 3830045886
 Mod ID: MinidoracatBuilderFor42
