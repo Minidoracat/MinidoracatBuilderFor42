@@ -629,10 +629,14 @@ local function sledgeFar(p, it)
         and (math.abs(it.x + 0.5 - p:getX()) > 1.6 or math.abs(it.y + 0.5 - p:getY()) > 1.6)
 end
 
--- 困在實心件裡（b.stuck）走不出去：站著不動做不做得到這一件
-local function fromHere(p, it)
-    local cells = { { x = it.x, y = it.y, z = it.z } }
+-- 困在實心件裡（b.stuck）走不出去：站著不動做不做得到第 i 件。自己腳下的地板不拆（樓上會掉下去）
+local function fromHere(b, i)
+    local p, it = b.player, b.list[i]
+    local here, cells = p:getCurrentSquare(), { { x = it.x, y = it.y, z = it.z } }
     for _, s in ipairs(it.own or {}) do cells[#cells + 1] = { x = s:getX(), y = s:getY(), z = s:getZ() } end
+    for _, c in ipairs(b.floor[i] and cells or {}) do
+        if c.x == here:getX() and c.y == here:getY() and c.z == here:getZ() then return false end
+    end
     return not sledgeFar(p, it) and Check.near(p, cells, it.north ~= nil, true) == nil
 end
 
@@ -698,7 +702,7 @@ local function queueFill(b, ponds, slope)
         local sq = not b.stuck and slope[it] and cell:getGridSquare(it.x, it.y, it.z)
         local stand
         if b.stuck then
-            stand = fromHere(b.player, it)
+            stand = fromHere(b, b.index[it])
         elseif sq then
             local flat = flatStand(b.player, sq, it.own or {})
             if flat then ISTimedActionQueue.add(ISWalkToTimedAction:new(b.player, flat)) end
@@ -762,7 +766,7 @@ unbuildStand = function(b, i)
         return true
     end
     local rt, code, extra = wireRoute(it.route), nil, nil
-    if b.stuck and not b.hold[i] and not fromHere(p, it) then
+    if b.stuck and not b.hold[i] and not fromHere(b, i) then
         code = "NO_ROOM"
     elseif rt == "s" and not b.armed[i] then
         code, extra = prepScrap(b, i)

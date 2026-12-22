@@ -4800,6 +4800,12 @@ local function dismantleScenario()
             local lg, sg = go2({ piece2(265, 0, wallS, "solid", "h") }, at(263, 261, 0))()
             check(sg and sg.done == 0 and sg.skipped.NO_ROOM == 1 and not lg:find("D", 1, true),
                 "困在實心件裡大鎚砸兩格外的：直接跳過、不白砸（" .. lg .. "）")
+            -- 腳下與隔壁是斜面格上的地板（最後一起排）：腳下那塊不拆，隔壁的照送
+            for x = 263, 264 do at(x, 261, 0).hasSlopedSurface = function() return true end end
+            local lh, sh = go2({ piece2(263, 0, floorS, "floor", "builder"), piece2(264, 0, floorS, "floor", "builder") }, at(263, 261, 0))()
+            for x = 263, 264 do at(x, 261, 0).hasSlopedSurface = function() return false end end
+            check(sh and sh.skipped.NO_ROOM == 1 and not lh:find("D1", 1, true) and lh:find("D2", 1, true) ~= nil
+                and not lh:find("W", 1, true), "困在實心件裡：腳下的斜面地板不拆、隔壁那塊照送（" .. lh .. "）")
             for x = 261, 265 do at(x, 261, 0).has = plain[x] end
             canScrap = function() return false end
             -- (z) 很長的一排，後面那格中途卸載（格子沒了、或換了一份）：不知道拆掉沒，記 NOT_LOADED（復原紀錄留著可以再按），
