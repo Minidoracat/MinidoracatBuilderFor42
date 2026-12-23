@@ -76,7 +76,7 @@ end
 
 local setting = Check.setting
 
--- 單機的本機玩家就是主機，算管理員；伺服器問連線的角色能力（UseBuildCheat：能開建造作弊的就是建造的管理員）
+-- 單機的本機玩家就是主機，算管理員；伺服器看角色能力（UseBuildCheat：能開建造作弊的就是建造的管理員）
 local isAdmin = MinidoracatBuilder.Policy.isAdmin
 
 -- 誰能用（沙盒 Enabled、WhoCanUse）；e＝項目名稱（選填），回填另看 WhoCanFill（1 和拆除一樣、2 只有管理員、3 關閉）。

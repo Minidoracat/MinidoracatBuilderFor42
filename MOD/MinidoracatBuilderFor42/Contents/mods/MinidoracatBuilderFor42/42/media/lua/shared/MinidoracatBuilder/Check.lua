@@ -125,13 +125,13 @@ local function reachable(player, c)
 end
 -- 安全屋：原版（照名字，conventions 殘餘風險）＋ Safehouse 的 v1.denies（細分權限，伺服器拒絕時它自己推通知）。
 -- 預覽時格子可能不存在：要格子的原版查詢略過（交給伺服器），denies 照座標查（格子不必存在）。
--- checkPermissions 只在伺服器回 true（LuaManager.java:3075-3078），所以客戶端預覽對能進別人安全屋的管理員會偏嚴。
+-- 能進別人安全屋的管理員不擋：伺服器照 Policy.can；客戶端由 isSafeHouse 自己看角色（SafeHouse.java:205-210）。
 -- why＝"build"（預設）、"dismantle" 或 "wire"（接線，Circuits）：拆除、接線一樣要 BUILD 權限（原版大錘、ISDismantleAction
 -- 也是），但不看 WhereCanBuild。bit＝選用的權限位元名（預設 "BUILD"，原版拆解傳 "MOVE"）。
 function Check.safehouse(player, c, preview, ...)
     local why, bit = ...
     why = why or "build"
-    if c.sq and not (isServer() and checkPermissions(player, Capability.CanGoInsideSafehouses) == true)
+    if c.sq and not (isServer() and Policy.can(player, Capability.CanGoInsideSafehouses))
         and SafeHouse.isSafeHouse(c.sq, player:getUsername(), true) ~= nil then
         return "SAFEHOUSE"
     end

@@ -268,10 +268,16 @@ function Policy.tierOf(spr, kind, ...)
     return Policy.tier(name, kind, name:match("^(.*)_%d+$"), mod, s)
 end
 
--- 管理員：伺服器問連線的角色能力 UseBuildCheat（能開建造作弊的角色；不是「開著建造作弊」）；客戶端問自己的角色
--- （客戶端的 checkPermissions 一律回 true，LuaManager.java:3075-3082；同 Entry.fillShown）；單機算
+-- 伺服器：這位玩家有沒有能力 cap。玩家的角色與 checkPermissions 都說有才算，只看一邊不夠準
+function Policy.can(player, cap)
+    local role = player:getRole()
+    return role ~= nil and role:hasCapability(cap) == true and checkPermissions(player, cap) == true
+end
+
+-- 管理員：能力 UseBuildCheat（能開建造作弊的角色；不是「開著建造作弊」）。伺服器照 Policy.can；客戶端問自己的角色
+-- （客戶端的 checkPermissions 一律回 true，LuaManager.java:3182-3191；同 Entry.fillShown）；單機算
 function Policy.isAdmin(player)
-    if isServer() then return Capability ~= nil and checkPermissions(player, Capability.UseBuildCheat) == true end
+    if isServer() then return Capability ~= nil and Policy.can(player, Capability.UseBuildCheat) end
     if isClient() then
         local role = player and player:getRole()
         return role ~= nil and role:hasCapability(Capability.UseBuildCheat) == true

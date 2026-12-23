@@ -1,5 +1,3 @@
-# 第 18c 項（server／shared 的 checkPermissions）：兩處都只在 isServer() 分支呼叫，呼叫點只有 Server.lua 的 OnClientCommand 分派
-# （拆除、接線 Circuits.lua:290）與這位玩家自己的建造動作 complete()（Server.complete → Check.item、BasementLedger.commit），
-# 都在處理這位連線玩家的請求當下，連線一定在。客戶端分支照舊問 getRole():hasCapability（Policy.isAdmin）。2026-12-01 查。
-checkPermissions in shared/MinidoracatBuilder/Check.lua:
+# 第 18c 項（server／shared 的 checkPermissions）：只剩 Policy.can 一處，先看 player:getRole():hasCapability 再看它，兩邊都說有才算；
+# Policy.isAdmin 與 Check.safehouse 都呼叫 Policy.can，而且只在 isServer() 分支。客戶端分支照舊只問角色。2026-12-23 查。
 checkPermissions in shared/MinidoracatBuilder/Policy.lua:

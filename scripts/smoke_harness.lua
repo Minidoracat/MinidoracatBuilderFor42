@@ -724,6 +724,7 @@ IsoRegions = { setPreviousFlags = function() end, squareChanged = function() reg
         return sq:HasStairs() and f + 32 or f
     end }
 Capability = { UseBuildCheat = "UseBuildCheat", CanGoInsideSafehouses = "CanGoInsideSafehouses" }
+-- 和角色（假玩家的 getRole）是兩份資料，平常一致；兩邊不一致的情況在情境十一之二
 function checkPermissions(player, cap) return player.admin == true end
 local sent = {}
 -- 只記送給玩家的（四個參數）；三個參數的是廣播（例：換地板後的 erosion），不記
@@ -745,6 +746,7 @@ local function player(o)
     function p:getOnlineID() return o.id or 1 end
     function p:getPlayerNum() return 0 end
     function p:getUsername() return o.name or "tester" end
+    function p:getRole() return { hasCapability = function() return p.admin == true end } end
     function p:isDead() return o.dead == true end
     function p:getVehicle() return nil end
     function p:getPerkLevel(perk) return o.perks and o.perks[perk] or o.woodwork or 0 end
@@ -1685,6 +1687,176 @@ check(refusedCount == 20, "限流：5 秒內第 21 個起不處理、不回覆")
     check(#got == 3 and got[1].overlap == 2 and got[1].needTop == true
         and got[2].overlap == 2 and not got[2].needTop and got[3].overlap == true and not got[3].needTop,
         "請求帶 t：o＝2 時 Check.item 收到 needTop，沒帶 t 或同格放置（o＝true）不帶")
+end)()
+
+print("情境十一之二：管理權限要角色與 checkPermissions 都說有（安全屋、只限管理員），兩邊不一致時不算")
+;(function()
+    local Policy = MinidoracatBuilder.Policy
+    local realPerm, realInst, realServer, realClient, oldCells = checkPermissions, instanceof, isServer, isClient, sb.MaxCellsPerDrag
+    sb.MaxCellsPerDrag = 4
+    -- p.caps＝角色的能力（false＝讀不到角色）；p.perm＝checkPermissions 的回答（能力表；true＝都有）
+    checkPermissions = function(p, cap) return p.perm == true or p.perm[cap] == true end
+    local INSIDE, ALL = { CanGoInsideSafehouses = true }, { UseBuildCheat = true, CanGoInsideSafehouses = true }
+    local wallS = sprite("dw11_01_0", 2211, { keys = { WallN = "" } })
+    world({ wallN, wallS })
+    local WALL, id, n, at = "walls_test_01_4", 1100, 110000, 6000
+    local function who(caps, x, y, here)
+        id = id + 1
+        local p = player({ id = id, name = "p" .. id, x = x + 0.5, y = y + 1.5, here = here })
+        p.caps, p.perm = caps, caps or {}
+        function p:getRole() return p.caps and { hasCapability = function(_, c) return p.caps[c] == true end } or nil end
+        p.inv:add(item("Base.Hammer", { HAMMER = true }))
+        for ft, k in pairs({ ["Base.Plank"] = 8, ["Base.Nails"] = 12 }) do for _ = 1, k do p.inv:add(item(ft)) end end
+        return p
+    end
+    local function spot(owner)
+        at = at + 10
+        return at, at, square(at, at, 0, { owner = owner })
+    end
+    local function code() return sent[1] and (sent[1].args.code or sent[1].cmd) or "none" end
+    local function nextN()
+        n, nowMs, sent = n + 1, nowMs + 6000, {}
+        return n
+    end
+    -- f(same)：same＝兩邊一致；不然 checkPermissions 都說有。兩種結果都要是 want
+    local function both(label, want, f)
+        local a, b = tostring(f(true)), tostring(f(false))
+        check(a == want and b == want, label .. "（一致 " .. a .. "；不一致 " .. b .. "）")
+    end
+    -- 收請求時兩邊一致，完成時照 same。between＝中間發生的事
+    local function buildAt(p, x, y, same, between)
+        Server.intent(p, { n = nextN(), e = WALL, c = { x, y, 0, 0 }, v = Entry.digest() })
+        if code() ~= "accepted" then return code() end
+        if between then between() end
+        sent = {}
+        if not same then p.perm = true end
+        Server.complete(p, n, 1)
+        return code()
+    end
+    local function onSafe(caps)
+        return function(same)
+            local x, y, sq = spot("someone")
+            local p = who(caps, x, y)
+            return buildAt(p, x, y, same) .. "/" .. #sq.objects .. "/" .. p.inv:count("Base.Plank")
+        end
+    end
+    both("一般玩家在別人的安全屋蓋：擋下、沒有新物件、不扣料", "SAFEHOUSE/0/8", onSafe({}))
+    both("讀不到角色：同一般玩家", "SAFEHOUSE/0/8", onSafe(false))
+    both("能進別人安全屋的管理員：照常蓋、照常扣料", "placed/1/4", onSafe(INSIDE))
+
+    -- 拆、修別人安全屋裡本工具蓋的牆：真請求＋逐件動作的完成端
+    instanceof = function(o, cls) return type(o) == "table" and o.class == cls end
+    local function onWall(caps, repair)
+        return function(same)
+            local x, y, sq = spot("someone")
+            sq.dropped = {}
+            function sq:AddWorldInventoryItem(ft) self.dropped[ft] = (self.dropped[ft] or 0) + 1 end
+            local o = { class = "IsoThumpable", mats = { ["Base.Plank"] = "7" }, md = { builderEntry = "dw11_01_0" }, hp = 225 }
+            for name, v in pairs({ getSprite = wallS, getSquare = sq, getObjectIndex = 0, hasModData = true, isDismantable = true,
+                isFloor = false, hasBuildMaterials = true, isCorner = false, isObjectNoContainerOrEmpty = true, isStairsObject = false,
+                hasFluid = false, isBarricaded = false, getProperties = wallS:getProperties(), getTextureName = "dw11_01_0",
+                getThumpDmg = 8, getContainerCount = 0, getName = "dw11_01_0", getKeyId = -1, isBlockAllTheSquare = false,
+                isStairs = false, isThumpable = true, getMaxHealth = 450, isConnectedSpriteGridObject = true }) do
+                o[name] = function() return v end
+            end
+            function o:getType() return wallS:getType() end
+            function o:getAttachedAnimSprite() return nil end
+            function o:getModData() return self.md end
+            function o:getBuildMaterials() return self.mats end
+            function o:getSpriteGridObjectsIncludingSelf() return javaList({ self }) end
+            function o:getHealth() return self.hp end
+            function o:setHealth(hp) self.hp = hp end
+            sq.objects[1] = o
+            local p = who(caps, x, y, sq)
+            Server.dismantleIntent(p, { n = nextN(), t = { x, y, 0, "dw11_01_0" } }, repair)
+            local first = code()
+            sent = {}
+            if not same then p.perm = true end
+            Server.dismantle(p, n, 1)
+            return first .. ">" .. code() .. "/" .. #sq.objects .. "/" .. o.hp .. "/" .. tostring(next(sq.dropped) ~= nil)
+        end
+    end
+    both("一般玩家拆別人安全屋裡的牆：牆還在、不退料", "dismantleAccepted>SAFEHOUSE/1/225/false", onWall({}))
+    both("一般玩家修別人安全屋裡的牆：耐久不變", "dismantleAccepted>SAFEHOUSE/1/225/false", onWall({}, true))
+    both("能進別人安全屋的管理員：照常拆、照常退料", "dismantleAccepted>dismantled/0/225/true", onWall(INSIDE))
+    both("能進別人安全屋的管理員：照常修滿", "dismantleAccepted>dismantled/1/450/false", onWall(INSIDE, true))
+    instanceof = realInst
+
+    -- Check.safehouse 其他呼叫者用的參數
+    for _, a in ipairs({ { "蓋、修理", false, "build" }, { "接線", false, "wire" }, { "原版拆解", false, "dismantle", "MOVE" },
+        { "大鎚", false, "dismantle", "BUILD" }, { "樓梯平台", true, "dismantle" } }) do
+        both("一般玩家在別人的安全屋：" .. a[1], "SAFEHOUSE", function(same)
+            local x, y, sq = spot("someone")
+            local p = who({}, x, y)
+            if not same then p.perm = true end
+            return Check.safehouse(p, { x = x, y = y, z = 0, sq = sq }, a[2], a[3], a[4])
+        end)
+    end
+
+    -- 只限管理員：收請求時、完成時（收下後才改沙盒）、只給管理員的項目
+    both("收下後才改成只限管理員：一般玩家完成時擋下", "NOT_ALLOWED/0", function(same)
+        local x, y, sq = spot(nil)
+        local oldWho = sb.WhoCanUse
+        local r = buildAt(who({}, x, y), x, y, same, function() sb.WhoCanUse = 2 end)
+        sb.WhoCanUse = oldWho
+        return r .. "/" .. #sq.objects
+    end)
+    for _, a in ipairs({ { "WhoCanUse", WALL, "NOT_ALLOWED" }, { "WhoCanFill", Entry.DIG_FILL, "FILL_DENIED" } }) do
+        both(a[1] .. "＝2 收請求：一般玩家擋下", a[3], function(same)
+            local x, y = spot(nil)
+            local p = who({}, x, y)
+            if not same then p.perm = true end
+            local old = sb[a[1]]
+            sb[a[1]] = 2
+            Server.intent(p, { n = nextN(), e = a[2], c = { x, y, 0, 0 }, v = Entry.digest() })
+            sb[a[1]] = old
+            return code()
+        end)
+    end
+    both("只給管理員的項目：一般玩家鎖住、管理員不鎖", "true/false", function(same)
+        local p, m = who({}, 1, 1), who(ALL, 1, 1)
+        if not same then p.perm, m.perm = true, true end
+        return tostring(Policy.locked({ admin = true }, p)) .. "/" .. tostring(Policy.locked({ admin = true }, m))
+    end)
+
+    -- 四種組合：兩邊都有才算；兩種能力各管各的
+    local x, y, sq = spot("someone")
+    local c = { x = x, y = y, z = 0, sq = sq }
+    local function verdict(caps, perm)
+        local p = who(caps, x, y)
+        p.perm = perm
+        return tostring(Policy.isAdmin(p)) .. "/" .. tostring(Check.safehouse(p, c, false))
+    end
+    check(verdict(ALL, ALL) == "true/nil" and verdict({}, ALL) == "false/SAFEHOUSE" and verdict(ALL, {}) == "false/SAFEHOUSE"
+        and verdict({}, {}) == "false/SAFEHOUSE" and verdict(false, ALL) == "false/SAFEHOUSE", "角色與 checkPermissions 都有才算管理員")
+    local CHEAT = { UseBuildCheat = true }
+    check(verdict(CHEAT, ALL) == "true/SAFEHOUSE" and verdict(INSIDE, ALL) == "false/nil"
+        and verdict(ALL, CHEAT) == "true/SAFEHOUSE" and verdict(ALL, INSIDE) == "false/nil",
+        "建造管理員與能進別人安全屋是兩種能力，各管各的")
+
+    -- 裝了 Safehouse MOD：denies 照問、照擋
+    both("Safehouse MOD 不准的格子照擋、不扣料", "PERM_DENIED/0/8/true", function(same)
+        local asked = false
+        MinidoracatSafehouse = { v1 = { API_MAJOR = 1, CAPABILITIES = { denies = true }, BITS = { BUILD = 4, USE = 1 },
+            denies = function(_, _, _, _, bit) asked = asked or bit == 4 return true end } }
+        local mx, my, msq = spot(nil)
+        local p = who({}, mx, my)
+        local r = buildAt(p, mx, my, same)
+        MinidoracatSafehouse = nil
+        return r .. "/" .. #msq.objects .. "/" .. p.inv:count("Base.Plank") .. "/" .. tostring(asked)
+    end)
+
+    -- 客戶端只看自己的角色，安全屋交給引擎的 isSafeHouse（它自己看角色）；單機算管理員
+    local plain, boss = who({}, x, y), who(ALL, x, y)
+    plain.perm, boss.perm = true, true
+    isServer = function() return false end
+    isClient = function() return true end
+    local cp, cb, cs = Policy.isAdmin(plain), Policy.isAdmin(boss), Check.safehouse(boss, c, true)
+    isClient = function() return false end
+    local sp = Policy.isAdmin(plain)
+    isServer, isClient = realServer, realClient
+    check(cp == false and cb == true and cs == "SAFEHOUSE" and sp == true, "客戶端照角色、安全屋照 isSafeHouse 的結果；單機算管理員")
+    checkPermissions, sb.MaxCellsPerDrag = realPerm, oldCells
 end)()
 
 print("情境十二：放置（假格子、假背包）：放好才扣料、擋下時世界與背包都不動")
