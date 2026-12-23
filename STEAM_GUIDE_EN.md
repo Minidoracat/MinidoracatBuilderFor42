@@ -1068,7 +1068,8 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [/list]
 [h3]Materials tab[/h3]
 [list]
-[*] [b]Materials list[/b]: what the unbuilt pieces need together. It counts only what you carry and what is on the ground nearby, not supply boxes.
+[*] [b]Materials list[/b]: what the unbuilt pieces need together. On hand is what you carry plus the ground nearby. With supply boxes there's also a Boxes column, and Short is what's still missing after both.
+[*] [b]"The materials are in your supply boxes, not picked up yet"[/b]: you're not short. Press Build from blueprint and your character fetches them. If you can't carry more, drop a few things first.
 [*] [b]Enough for the whole thing?[/b]: each piece's frame only checks itself, so go by this list.
 [*] [b]Pieces that can't be built[/b]: grouped by reason. Press Show and those pieces flash in the world.
 [*] [b]"Waiting for nearby pieces to be built first"[/b]: needs no action. Once the nearby pieces are in place, Build from blueprint carries on with them.
@@ -1121,7 +1122,7 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [*] [b]Containers you didn't pick[/b]: your character makes no trips to them.
 [*] [b]Before moving, replacing, adding or removing containers[/b]: stop using the supply boxes on that tile, then pick them again when you're done. The game remembers them as "container number N on this tile", so if the order changes, materials come from the wrong one.
 [*] [b]Stop using one[/b]: right-click it and choose Build Anything > Stop using as blueprint supply box, or press Remove on the Materials tab. Nothing inside is touched.
-[*] [b]Boxes it can't use[/b]: too far or not loaded, gone, in someone else's safehouse, locked, or no free spot next to it. They're skipped this round.
+[*] [b]Boxes it can't use[/b]: too far or not loaded, gone, in someone else's safehouse, locked, or no free spot next to it. They're skipped this round, and the Materials tab shows why under that box. A box with no free spot next to it still counts in the Boxes column; ones that can't be opened don't.
 [*] [b]Not enough in the boxes[/b]: if together they don't have everything a piece needs, nothing is taken for that piece.
 [*] [b]Carrying too much[/b]: if you can't carry even one piece's worth, those pieces wait, and it goes back for more once you carry less.
 [*] [b]Bring these yourself[/b]: tools, plus the clay cement, concrete, torch fuel and welding rods the hardcore options use up. They're never fetched from supply boxes.
@@ -1271,6 +1272,7 @@ Players who can change sandbox options can decide in game what every player can 
 [*] [b]Tools and consumables[/b]: stay automatic.
 [*] [b]Dirt, grass, gravel and sand floors[/b]: the materials can't list that same sack, because it's charged by uses.
 [*] [b]When the materials are ignored[/b]: if an item isn't loaded or an amount is wrong (out of range, too many kinds, below the minimum), the automatic price applies. Who can build and the skill still apply.
+[*] [b]When the skill is ignored[/b]: if you removed the mod that adds the skill, or the level is wrong, Admins only and Off still apply and just the skill is dropped. Entries set to Everyone or No separate setting are skipped.
 [*] [b]Any other mistake[/b]: the server skips the whole entry.
 [*] [b]Room left[/b]: the top shows about how many more entries fit, up to 32,000 bytes in total.
 [*] [b]Multi-tile items[/b]: multi-tile furniture, stairs and door sets can only be set on the tile the catalog lists, and other facings follow that tile.
@@ -1342,7 +1344,7 @@ Also on the Minidoracat Build Anything page. You can change them on the Sources,
 [tr][td]Admin-only kinds / Admin-only sources (mod IDs) / Admin-only tilesets[/td][td]Empty[/td][td]Kind IDs, mod IDs or tileset names separated by semicolons[/td][td]Only admins can build these; players still see them in the catalog with a lock. See Admin panel[/td][/tr]
 [tr][td]Open tilesets[/td][td]Empty[/td][td]Tileset names separated by semicolons[/td][td]Everyone can build these even when Other tilesets is Admins only[/td][/tr]
 [tr][td]Other tilesets[/td][td]Everyone[/td][td]Everyone / Admins only[/td][td]Who can build tilesets not listed in the two options above[/td][/tr]
-[tr][td]Per-item settings[/td][td]Empty[/td][td]One entry per tile, separated by semicolons[/td][td]Who can build, skill and materials for single tiles, for example fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2; easiest to edit on the admin panel's Per item page. A bad entry is skipped (only its materials if they just have unloaded items or wrong amounts) and logged in the server's console.txt; up to 32,000 bytes[/td][/tr]
+[tr][td]Per-item settings[/td][td]Empty[/td][td]One entry per tile, separated by semicolons[/td][td]Who can build, skill and materials for single tiles, for example fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2; easiest to edit on the admin panel's Per item page. A bad entry is skipped (only its materials if they just have unloaded items or wrong amounts; only its skill if the skill doesn't exist or the level is wrong but the entry says admin or off) and logged in the server's console.txt; up to 32,000 bytes[/td][/tr]
 [/table]
 === ⚙️ Sandbox options: what can be built
 The other page, Minidoracat Build Anything: what can be built, has 27 checkboxes, all on by default except Wells and Hand Pumps, Water, Basements and Trees. A kind that is off can't be seen or built by players, and things already built stay and can still be dismantled.

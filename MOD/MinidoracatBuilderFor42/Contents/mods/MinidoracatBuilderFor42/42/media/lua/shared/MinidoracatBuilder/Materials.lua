@@ -445,6 +445,58 @@ function Materials.summary(player, ...)
         cheat = Materials.cheat(player), player = player }
 end
 
+-- 一個箱子頂層可當材料的件數，讀到才查（每種一次 Java 查詢）：鍵同摘要的 items（Base.Nails 只算散釘），USE 字首＝剩餘次數合計
+function Materials.count(c)
+    return setmetatable({}, { __index = function(t, k)
+        local n = 0
+        if k:sub(1, #USE) == USE then
+            local l = c:getAllType(k:sub(#USE + 1))
+            for i = 0, l:size() - 1 do n = n + l:get(i):getCurrentUses() end
+        elseif k:sub(1, #FULL) == FULL then
+            n = c:getCountTypeEval(k:sub(#FULL + 1), pristine)
+        else
+            n = c:getCountTypeEval(k, whole)
+        end
+        rawset(t, k, n)
+        return n
+    end })
+end
+
+-- 摘要 S 加上照圖蓋的材料箱（boxes＝{ { c＝容器, n＝Materials.count(c) }… }）的副本，讀到才查；扣它（take）不動 S，但 S 要
+-- 等它用完才能扣。工具與天然地面袋子以外的耗材照 S：照圖蓋不去箱子拿那些
+function Materials.with(S, boxes)
+    local parts = {}
+    local function sum(k)
+        local n = 0
+        for _, b in ipairs(boxes) do n = n + b.n[k] end
+        return n
+    end
+    local items = setmetatable({}, { __index = function(t, k)
+        local n, box = S.items[k], sum(k)
+        if k == NAILS then box = box + sum(NAILS_BOX) * PER_BOX end
+        local p = S.parts[k]
+        parts[k] = { p[1], p[2], p[3] + box }
+        rawset(t, k, n + box)
+        return n + box
+    end })
+    local uses = setmetatable({}, { __index = function(t, key)
+        local n = S.uses[key] + (MinidoracatBuilder.Cost.BAGS[key] and sum(USE .. key) or 0)
+        rawset(t, key, n)
+        return n
+    end })
+    local per = setmetatable({}, { __index = function(t, ft)
+        local v = S.per[ft]
+        for _, b in ipairs(boxes) do
+            if v > 0 then break end
+            local l = b.c:getSomeTypeEval(ft, whole, 1)
+            if l:size() > 0 then v = l:get(0):getMaxUses() end
+        end
+        rawset(t, ft, v)
+        return v
+    end })
+    return { items = items, uses = uses, tools = S.tools, levels = S.levels, parts = parts, per = per, cheat = S.cheat, player = S.player }
+end
+
 -- n 照 plan 的順序（身上 → 地上 → 容器）分給 p（{ 身上, 地上, 容器 }）：回各處分到的 { 身上, 地上, 容器 }
 local function spread(n, p)
     local a = math.max(0, math.min(n, p[1]))

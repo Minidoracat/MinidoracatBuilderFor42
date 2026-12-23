@@ -183,8 +183,8 @@ local function leftCode(p, state, detail)
 end
 
 -- 整張藍圖：{ n＝片數, done＝蓋好的（PlanCheck 算出蓋好的，或這一輪送出後伺服器回蓋好、PlanCheck 還沒重查的）, left＝沒蓋的,
--- short＝{ n, need＝{ [fullType]＝還差幾個 }, tools＝{ 缺的工具標籤 } }, blocked＝{ [碼]＝片數 },
--- skill＝{ n, perks＝{ [技能]＝要幾級 } }, boxes＝{ [第幾個材料箱]＝跳過的原因 } }
+-- short＝{ n, need＝{ [fullType]＝還差幾個 }, tools＝{ 缺的工具標籤 } }（材料箱裡有的不算缺：那些片記成 blocked.IN_BOX）,
+-- blocked＝{ [碼]＝片數 }, skill＝{ n, perks＝{ [技能]＝要幾級 } }, boxes＝{ [第幾個材料箱]＝跳過的原因 } }
 local function buildSummary()
     local PM, PC = B.PlanMode, planCheck()
     local plan = PM and PM.plan and PM.plan()
@@ -193,6 +193,14 @@ local function buildSummary()
     for i, why in pairs(st.badIndex or {}) do out.boxes[i] = why end
     if not (plan and PC and PC.state) then return out end
     local P, waits = B.Plan, nil
+    -- 缺多少照整張的合計（PlanCheck.materials，和面板同一套）
+    local m = PC.materials and st.player and PC.materials(st.player, Runner.stock(st.player).list)
+    local inBox = m and m.inBox or {}
+    local function codeOf(p, state, detail)
+        local code, sk = leftCode(p, state, detail)
+        if code == "NO_MATERIAL" and inBox[p] then return "IN_BOX", nil end
+        return code, sk
+    end
     local function tally(code, sk)
         if code == "NO_MATERIAL" or code == "NO_TOOL" then
             out.short.n = out.short.n + 1
@@ -212,12 +220,12 @@ local function buildSummary()
             return
         end
         out.left = out.left + 1
-        local code, sk = leftCode(p, state, detail)
+        local code, sk = codeOf(p, state, detail)
         -- 在等同格地板的地面覆蓋（狀態 ok）：照那片地板沒蓋的原因說
         local f = not code and st.held and st.held[p]
         if f then
             local fs, fd = PC.state(f)
-            code, sk = leftCode(f, fs, fd)
+            code, sk = codeOf(f, fs, fd)
         end
         -- 樓上還沒有格子時是 WAIT（PlanCheck：等同格的地板；地面覆蓋、家具、掛件這些要同格地板的種類都是，Place.emptyOk）：
         -- 同格的地板看完整張才知道，先記著
@@ -247,17 +255,15 @@ local function buildSummary()
             local f = x and floors[cellKey(x, y, z)]
             if f then
                 local fs, fd = PC.state(f)
-                local fc, fsk = leftCode(f, fs, fd)
+                local fc, fsk = codeOf(f, fs, fd)
                 if fc then code, sk = fc, fsk end
             end
             tally(code, sk)
         end
     end
-    -- 缺多少照整張的合計（PlanCheck.materials，和面板同一套）
-    local m = PC.materials and st.player and PC.materials(st.player)
     if m then
         for ft, n in pairs(m.need or {}) do
-            local have = (m.have or {})[ft] or 0
+            local have = ((m.have or {})[ft] or 0) + ((m.box or {})[ft] or 0)
             if n > have then out.short.need[ft] = n - have end
         end
         for _, t in ipairs(m.tools or {}) do
@@ -274,11 +280,9 @@ function Runner.summary()
     return summary
 end
 
--- heavy：這一輪是背不動收尾。缺料那句照身上與腳邊的料算、不算材料箱，背不動的片也算進去，會和第一句「背不動」矛盾，
--- 不寫；真的缺料的片放下東西再按一次就會照常列出（2026-12-04 導覽試跑 tour-build：寫成「20 片缺料，還差木板 ×68」）
-local function summaryLines(s, heavy)
+local function summaryLines(s)
     local lines = {}
-    if s.short.n > 0 and not heavy then
+    if s.short.n > 0 then
         local what = Messages.missing(s.short.need, s.short.tools)
         lines[#lines + 1] = getText("IGUI_MBLD_Run_Short", tostring(s.short.n), what)
     end
@@ -335,19 +339,18 @@ local function halt(state, code, ...)
     if plan or not summary then summary = buildSummary() end
     summaryAt = getTimestampMs()
     if not quiet and st.player then
-        local lines, heavy = {}, false
+        local lines = {}
         -- 有片因為背不動先放著（st.later）才收尾：通知第一句直接說，不埋在材料箱那行（使用者 2026-12-03 裁定；導覽試跑
         -- tour-build 背不動時只看得到材料頁一行小字）
         if code == "LEFT" then
             for _ in pairs(st.later) do -- Kahlua 沒有 next
-                heavy = true
                 lines[1] = getText("IGUI_MBLD_Run_Heavy")
                 break
             end
         end
         lines[#lines + 1] = reasonText(code, detail, extra)
         if code == "LEFT" then
-            for _, l in ipairs(summaryLines(summary, heavy)) do lines[#lines + 1] = l end
+            for _, l in ipairs(summaryLines(summary)) do lines[#lines + 1] = l end
         end
         -- 片數照這一份總結（伺服器回蓋好、PlanCheck 還沒重查的也算；PlanCheck.counts 在藍圖收起或改過還沒同步時是 0）。
         -- 藍圖不在了、也沒有收起前的那一份（PLAN_GONE）：只寫「照圖蓋」，不寫 0／0
@@ -492,6 +495,35 @@ local function openBox(player, b)
     return container
 end
 
+local function boxKey(b) return b.x .. "," .. b.y .. "," .. b.z .. "," .. b.index end
+
+Runner.STOCK_MS = 5000
+local counted = {} -- boxKey → 上次數的那份
+
+-- 點名的材料箱現在有什麼：{ boxes＝Runner.boxes(), why＝{ [第幾個]＝拿不到的原因碼 }, list＝打得開的 { c＝容器, n＝Materials.count,
+-- size, at }…（一個都沒點名時是 nil） }。容器與件數沒變就沿用上次數的（面板每秒問一次），同件數換了東西最多 STOCK_MS 後
+-- 看得到。走不過去、上次沒拿到的照樣算（箱子裡真的有），原因照樣列
+function Runner.stock(player)
+    local out, keep, now = { boxes = Runner.boxes(), why = {} }, {}, getTimestampMs()
+    for i, b in ipairs(out.boxes) do
+        out.list = out.list or {}
+        local key = boxKey(b)
+        local c, why = openBox(player, b)
+        if c then
+            local e, size = counted[key], c:getItems():size()
+            if not e or e.c ~= c or e.size ~= size or math.abs(now - e.at) >= Runner.STOCK_MS then
+                e = { c = c, n = Materials.count(c), size = size, at = now }
+            end
+            keep[key], out.list[#out.list + 1] = e, e
+            local bad = st.bad and st.bad[key]
+            if bad == "NO_ROOM" or bad == "FAILED" then why = bad end
+        end
+        out.why[i] = why
+    end
+    counted = keep
+    return out
+end
+
 -- 這一批要的種類各最多幾件（sets＝{ { [鍵]＝數量 }… }，一片一組；鍵＝Materials.keyOf，要全新的帶 Materials.FULL；
 -- 天然地面的袋子鍵帶 Materials.USE、數量是次數）；要釘子時另算幾盒釘子盒
 local function wanted(sets)
@@ -629,8 +661,6 @@ local function choose(player, cands, sets, want)
     end
     return out, heavy
 end
-
-local function boxKey(b) return b.x .. "," .. b.y .. "," .. b.z .. "," .. b.index end
 
 -- 箱子這一趟不能用：why 列進總結。hard＝這一輪都不再試（不見、鎖住、走不到）；沒有要的、背不動只是這一批的事
 local function boxFailed(o, why, hard)

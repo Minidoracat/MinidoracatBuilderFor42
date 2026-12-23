@@ -1500,7 +1500,13 @@ function Panel:reload(...)
     end
     local map, bad = Policy.check(s.Items)
     for name, rec in pairs(map) do b.items[name] = Policy.encode({ [name] = rec }):sub(1, -2) end -- 草稿同寫法：不含結尾「;」
-    for _, x in ipairs(bad) do b.bad[partName(x.part)] = x end
+    local live = Policy.parse(s.Items)
+    for _, x in ipairs(bad) do
+        local name = partName(x.part)
+        b.bad[name] = x
+        -- 同一張圖另有合法的一筆，但壞的這筆的限制較嚴、正在生效：列壞的這筆，才看得出為什麼不開放
+        if map[name] and live[name].who ~= map[name].who then b.items[name] = nil end
+    end
     for _, r in ipairs(Admin.RULES) do
         local v = s[r.key]
         if v == nil then v = r.default end
