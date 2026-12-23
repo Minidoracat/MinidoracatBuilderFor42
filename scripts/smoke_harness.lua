@@ -356,6 +356,7 @@ square = function(x, y, z, o)
         end
         return flags[k] == true
     end
+    function sq:canStand() return not (self:has(IsoFlagType.solid) or self:has(IsoFlagType.solidtrans)) end
     function sq:hasRainBlockingTile() return flags.solidfloor == true or flags.BlockRain == true end
     -- 照引擎：只有邊方向列舉的版本（IsoGridSquare.java:3634-3680），傳 boolean 會丟錯
     local function edgeArg(dir)
@@ -4535,7 +4536,7 @@ local function dismantleScenario()
         isServer, isClient, sb.MaxCellsPerDrag = function() return false end, function() return false end, 32
         for x = 259, 267 do for y = 259, 263 do engineSq(x, y, 0) end end
         for x = 260, 266 do engineSq(x, 261, -1) end
-        local queued, blocked, here = {}, {}, nil
+        local queued, blocked, here, instant = {}, {}, nil, false
         ISTimedActionQueue = { clear = function() queued = {} end, isPlayerDoingAction = function() return false end,
             add = function(x)
                 local cur = queued[1]
@@ -4544,6 +4545,11 @@ local function dismantleScenario()
                     table.insert(queued, 1 + cur._numAddedActions, x)
                 else
                     queued[#queued + 1] = x
+                    -- instant＝佇列空著時排進去的當場就開始（ISTimedActionQueue:addToQueue）；其他案例等 run 才跑
+                    if instant and #queued == 1 and x.Type == "MinidoracatBuilderStandAction" then
+                        if not x:waitToStart() then x:start() end
+                        table.remove(queued, 1)
+                    end
                 end
             end,
             getTimedActionQueue = function() return { queue = queued } end }
@@ -4553,7 +4559,7 @@ local function dismantleScenario()
             local best, far
             for _, d in ipairs({ { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }) do
                 local n = getCell():getGridSquare(sq:getX() + d[1], sq:getY() + d[2], sq:getZ())
-                local ok = n ~= nil and not blocked[n]
+                local ok = n ~= nil and not blocked[n] and not n:has(IsoFlagType.solid)
                 for _, s in ipairs(skip or {}) do if s == n then ok = false end end
                 if ok then
                     local dist = math.abs(n:getX() + 0.5 - p:getX()) + math.abs(n:getY() + 0.5 - p:getY())
@@ -4607,19 +4613,44 @@ local function dismantleScenario()
         local function shape()
             local out = {}
             for k, a in ipairs(queued) do
-                out[k] = a.walk and ("W" .. a.walk:getX()) or (a.Type == "MinidoracatBuilderStandAction" and "S" or "D") .. a.i
+                out[k] = a.walk and ("W" .. a.walk:getX()) or a.tool and "E"
+                    or (a.Type == "MinidoracatBuilderStandAction" and "S" or "D") .. a.i
             end
             return table.concat(out, " ")
+        end
+        -- 走得到：從所在格一格一格經過有地板、站得住的格子（斜著走，引擎也要中間兩格都能走，VGAStar.java:202-243）；
+        -- 人就在實心件那格時起點是擋住的，哪裡都走不到（undorow-mp 實機：第一段走路 5 毫秒就失敗）
+        local function reaches(to)
+            if here:has(IsoFlagType.solid) then return false end
+            local seen, open = { [here] = true }, { here }
+            while open[1] do
+                local s = table.remove(open)
+                if s == to then return true end
+                for _, d in ipairs({ { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }) do
+                    local n = getCell():getGridSquare(s:getX() + d[1], s:getY() + d[2], s:getZ())
+                    if n and not seen[n] and not blocked[n] and not n:has(IsoFlagType.solid) then
+                        seen[n], open[#open + 1] = true, n
+                    end
+                end
+            end
+            return false
         end
         local function run()
             local log, guard = {}, 0
             while queued[1] and guard < 100 do
                 guard = guard + 1
                 local a = queued[1]
-                if a.walk then
+                if a.walk and not reaches(a.walk) then -- 走不到：走路當場停，整串清空（ISBaseTimedAction.stop → resetQueue）
+                    queued = {}
+                    log[#log + 1] = "!W" .. a.walk:getX()
+                elseif a.walk then
                     table.remove(queued, 1)
                     moveTo(a.walk)
                     log[#log + 1] = "W" .. a.walk:getX()
+                elseif a.tool then -- 換工具（E）
+                    table.remove(queued, 1)
+                    a.tool()
+                    log[#log + 1] = "E"
                 elseif a.Type == "MinidoracatBuilderStandAction" then
                     if not a:waitToStart() then a:start() end
                     table.remove(queued, 1)
@@ -4669,8 +4700,10 @@ local function dismantleScenario()
         check(qc == "S1" and lc == "S1 D1" and gone({ 263 }), "拆地板、人沒站在上面：不多走一趟（" .. qc .. " → " .. lc .. "）")
         -- (d) 輪到時站在上面、四周站不了：那一件 NO_ROOM 跳過、不送，後面照拆
         local qd, rd = go({ 264, 262 }, nil, 264)
-        blocked = { [at(263, 261, 0)] = true, [at(265, 261, 0)] = true, [at(264, 260, 0)] = true, [at(264, 262, 0)] = true }
+        local crowd = { at(263, 261, 0), at(265, 261, 0), at(264, 260, 0), at(264, 262, 0) } -- 四周都有別人站著
+        for _, sq in ipairs(crowd) do sq.moving = { {} } end
         local ld, sd = rd()
+        for _, sq in ipairs(crowd) do sq.moving = {} end
         check(qd == "S1 S2" and ld == "S1 S2 W261 D2" and gone({ 262 }) and has(at(264, 261, 0), floors[264])
             and sd and sd.done == 1 and sd.skipped.NO_ROOM == 1 and not sd.stopped,
             "輪到時站在那一件上、四周沒有能站的：NO_ROOM 跳過（不送、地板還在），後面的件照拆（" .. qd .. " → " .. ld .. "）")
@@ -4690,6 +4723,11 @@ local function dismantleScenario()
         check(qg == "S1 S2 S3" and lg:sub(1, 9) == "S1 W260 D" and not lg:find("OCCUPIED", 1, true)
             and gone({ 261, 262, 263 }) and sg and sg.done == 3,
             "一次拆一排、人站在還沒拆的那件上：站位不挑同一批還沒拆的格子（" .. qg .. " → " .. lg .. "）")
+        -- 佇列空著時第一件的站位動作在排隊途中就開始了：這時也要看得到排在後面的件
+        instant = true
+        local qv = go({ 261, 262, 263 }, nil, 262)
+        instant = false
+        check(qv == "W260 D1 S2 S3", "佇列空著、第一件當場開始：照樣避開後面還沒拆的格子（" .. qv .. "）")
         -- (h) 別人站著的格子不挑站位（unbuild-mp 實機：拆完 262 再拆 264，最近的鄰格 263 有 B，走過去被擋、拆到一半停下）
         local qh, rh = go({ 262, 264 }, nil, 261)
         at(263, 261, 0).moving = { {} }
@@ -4786,6 +4824,303 @@ local function dismantleScenario()
         ISBuildMenu = keepMenu
         check(qe == "D1" and le == "D1:OCCUPIED" and has(at(263, 261, 0), floors[263]),
             "建造作弊拆自己腳下的地板：照舊不排站位、不走開，伺服器回 OCCUPIED、地板還在（" .. qe .. " → " .. le .. "）")
+        -- 原版路線（route s＝原版拆解、h＝大鎚）：站位和拿工具也是輪到那一件才做（issue #36）。拆掉的二樓地板那格站不了（blocked），
+        -- 人站在被拆的那格上＝掉下樓（fell）。包成函式：外層的區域變數快到 Lua 的 200 個上限
+        ;(function()
+            local keep2 = { ISMoveableSpriteProps, ISMoveablesAction, ISDestroyStuffAction, ISDestroyCursor, buildUtil,
+                ISWorldObjectContextMenu, P.getPrimaryHandItem, P.getSecondaryHandItem }
+            local fell, hand, swings, tool, drift = false, nil, {}, true, nil -- drift＝換工具的時候人走到哪一格
+            local function canScrap() return true end
+            function P:getPrimaryHandItem() return hand end
+            function P:getSecondaryHandItem() return nil end
+            local function none() return {} end
+            buildUtil = { getStairObjects = none, getDoubleDoorObjects = none, getGarageDoorObjects = none, getGraveObjects = none }
+            ISDestroyCursor = nil
+            ISMoveableSpriteProps = { fromObject = function(o)
+                return { object = o, canScrap = canScrap(o), canScrapObject = function() return { canScrap = true } end,
+                    hasScrapTool = function(_, _, second) return second or tool end }
+            end }
+            local function tear(o)
+                local sq = o:getSquare()
+                sq.removeHere(o)
+                if sq:getZ() > 0 and o.floor then
+                    fell = fell or here == sq
+                    blocked[sq] = true
+                end
+                return true
+            end
+            local function act(o, near)
+                return { getDuration = function() return 1 end, complete = function()
+                    local sq = o:getSquare()
+                    return (not near or (math.abs(sq:getX() - here:getX()) <= 1.6 and math.abs(sq:getY() - here:getY()) <= 1.6))
+                        and tear(o) end }
+            end
+            ISMoveablesAction = { new = function(_, _, _, _, _, o) return act(o) end }
+            ISDestroyStuffAction = { getDuration = function() return 1 end, -- 原版大鎚離太遠不砸（hasSledgehammerInRange）
+                new = function(_, _, o) swings[#swings + 1] = hand return act(o, true) end }
+            local function piece2(x, z, spr, kind, route)
+                local sq = at(x, 261, z)
+                local o = ours(sq, spr, {})
+                if route ~= "builder" then o.md = {} end
+                return { x = x, y = 261, z = z, name = spr:getName(), kind = kind, route = route, own = {}, obj = o }
+            end
+            local function go2(items, start)
+                here, blocked, queued, Server.unbuilds, C.pendingUnbuild, fell = nil, {}, {}, {}, nil, false
+                moveTo(start)
+                local sum
+                nowMs = nowMs + 6000
+                C.dismantleMany(P, items, function(s) sum = s end)
+                return function() local r = run() return r, sum end
+            end
+            -- (p) 二樓一排 5 塊、站在中間復原（後蓋的先拆），只有兩頭 260、266 不拆：一次拆完、沒掉下去
+            for x = 260, 266 do engineSq(x, 261, 1, { flags = { solidfloor = true } }) end
+            local hammer = P.inv:add(item("Base.Hammer", { HAMMER = true }))
+            local sledge = P.inv:add(item("Base.Sledgehammer", { SLEDGEHAMMER = true }))
+            function sledge:getType() return "Sledgehammer" end
+            local equips = {}
+            ISWorldObjectContextMenu = { equip = function(_, now, it)
+                if now ~= it then
+                    equips[#equips + 1] = it == sledge and "sledge" or "hammer"
+                    ISTimedActionQueue.add({ tool = function()
+                        hand = it
+                        if drift then moveTo(drift) end
+                    end })
+                end
+                return it
+            end }
+            local function row(route)
+                local items = {}
+                for x = 265, 261, -1 do items[#items + 1] = piece2(x, 1, floorS, "floor", route) end
+                return go2(items, at(263, 261, 1))
+            end
+            local lp, sp = row("scrap")()
+            check(sp and sp.done == 5 and not sp.stopped and not fell,
+                "原版拆解的二樓地板一排 5 塊、站在中間：輪到每一塊才找站位，一次拆完、沒掉下去（" .. lp .. " "
+                    .. tostring(sp and sp.done) .. "/5" .. (fell and " 掉下去" or "") .. "）")
+            -- (q) 站在自己要拆的實心件那格上框 3 件：不走回那一格（實心，走不上去），一次拆完
+            local items = {}
+            for x = 263, 265 do items[#items + 1] = piece2(x, 0, wallS, "solid", "s") end
+            local rq = go2(items, at(264, 261, 0))
+            blocked[at(264, 261, 0)] = true
+            local lq, sq3 = rq()
+            check(sq3 and sq3.done == 3 and not sq3.stopped,
+                "原版拆解：站在要拆的實心件那格上框 3 件，一次拆完（" .. lq .. " " .. tostring(sq3 and sq3.done) .. "/3）")
+            -- (r) 大鎚拆同一排：一樣一次拆完，大鎚只拿一次
+            canScrap = function() return false end
+            local lr, sr = row("h")()
+            check(sr and sr.done == 5 and not sr.stopped and not fell and #equips == 1 and swings[5] == sledge,
+                "大鎚拆二樓地板一排 5 塊、站在中間：一次拆完、沒掉下去，大鎚拿一次（" .. lr .. " " .. tostring(sr and sr.done)
+                    .. "/5 " .. table.concat(equips, " ") .. "）")
+            -- (s) 拆解要鎚子、下一件要大鎚：每件輪到時照手上的換，大鎚那件不會拿著鎚子去（伺服器查主手，回 NO_TOOL）
+            tool, equips = hammer, {}
+            local mixed = { piece2(263, 0, wallS, "solid", "s"), piece2(264, 0, wallS, "solid", "h") }
+            canScrap = function(o) return o == mixed[1].obj end
+            local ls, ss = go2(mixed, at(262, 261, 0))()
+            check(ss and ss.done == 2 and table.concat(equips, " ") == "hammer sledge",
+                "先原版拆解再大鎚：每件輪到時才換工具，兩件都拆（" .. ls .. " " .. table.concat(equips, " ") .. "）")
+            -- (t) 前一件一樓地板走原版拆解：伺服器把同一件換成泥土的圖，圖換了就能找站位，不必等滿
+            tool, canScrap = true, function() return true end
+            local g = { piece2(262, 0, floorS, "floor", "s"), piece2(263, 0, floorS, "floor", "s") }
+            at(262, 261, 0).has = function(_, k) return k == IsoFlagType.solidfloor end
+            go2(g, at(261, 261, 0))
+            local ug = C.pendingUnbuild
+            ug.res[1], ug.result[ug.list[1]] = { cmd = "dismantled" }, true
+            local same = C.standReady(ug.n, 2)
+            ug.armed[2] = true
+            local twice = C.standReady(ug.n, 2)
+            ug.armed[2] = nil
+            g[1].obj.getSprite = function() return wallS end
+            local dirt = C.standReady(ug.n, 2)
+            check(same == false and twice == true and dirt == true,
+                "前一件一樓地板原版拆解：圖還沒換先等，換成泥土就拿工具；拿好工具再找站位不重等一輪（" .. tostring(same) .. "/"
+                    .. tostring(twice) .. "/" .. tostring(dirt) .. "）")
+            -- (u) 角落牆展開的兩面記同一件：第一面砸掉後它已不在格上，第二面照座標走過去、送給伺服器，不當成 GONE；
+            -- 一般的件不在了照舊 GONE、不送
+            canScrap = function() return false end
+            local face = piece2(264, 0, wallS, "wall", "h")
+            local west, other = {}, piece2(262, 0, wallS, "wall", "h")
+            for k, v in pairs(face) do west[k] = v end
+            west.name = "dw_01_west"
+            go2({ face, west, other }, at(263, 261, 0))
+            local uc = C.pendingUnbuild
+            at(264, 261, 0).removeHere(face.obj)
+            at(262, 261, 0).removeHere(other.obj)
+            queued = {}
+            C.stand(uc.n, 2)
+            C.stand(uc.n, 3)
+            check(shape() == "D2" and uc.result[west] == nil and uc.result[other] == "GONE",
+                "大鎚拆角落牆第二面：第一面砸掉後照樣送；一般的件不在了記 GONE（" .. shape() .. " " .. tostring(uc.result[other]) .. "）")
+            -- 二樓地板換一批乾淨的格子（前面幾輪拆掉的都還擺著）
+            local function fresh() for x = 260, 266 do engineSq(x, 261, 1, { flags = { solidfloor = true } }) end end
+            -- (w) 換工具的時候玩家自己走到要拆的二樓地板上：拿好之後才找站位，走開再拆、不掉下去
+            fresh()
+            hand, drift = nil, at(262, 261, 1)
+            local lw, sw = go2({ piece2(262, 1, floorS, "floor", "h") }, at(261, 261, 1))()
+            drift = nil
+            check(sw and sw.done == 1 and not fell and lw:find("E", 1, true) ~= nil,
+                "換大鎚時走到要拆的二樓地板上：先走開再拆、沒掉下去（" .. lw .. (fell and " 掉下去" or "") .. "）")
+            -- 開搬運作弊也一樣：找不到站位就跳過，不照原版放行（腳下的地板會被拆掉）
+            fresh()
+            canScrap = function() return true end
+            local keepDef = ISMoveableDefinitions
+            ISMoveableDefinitions = setmetatable({ cheat = true }, { __index = keepDef })
+            local rc2 = go2({ piece2(262, 1, floorS, "floor", "s") }, at(262, 261, 1))
+            blocked = { [at(261, 261, 1)] = true, [at(263, 261, 1)] = true }
+            local lc2, sc2 = rc2()
+            ISMoveableDefinitions = keepDef
+            check(sc2 and sc2.done == 0 and sc2.skipped.NO_ROOM == 1 and not fell,
+                "搬運作弊、站在要拆的二樓地板上走不開：NO_ROOM 跳過、沒掉下去（" .. lc2 .. "）")
+            -- (x) 一格寬走道用大鎚：離兩格時原版不砸（兩軸各 1.6 格），要走上後面還沒拆的那格才砸得到
+            fresh()
+            canScrap = function() return false end
+            local rx = go2({ piece2(262, 1, floorS, "floor", "h"), piece2(261, 1, floorS, "floor", "h") }, at(260, 261, 1))
+            blocked = { [at(263, 261, 1)] = true }
+            local lx, sx = rx()
+            check(sx and sx.done == 2 and not fell, "大鎚拆一格寬走道的二樓地板、離兩格：走近再砸，兩塊都拆、沒掉下去（"
+                .. lx .. " " .. tostring(sx and sx.done) .. "/2）")
+            -- (x3) 大鎚拆有西牆的二樓地板、人在牆西北邊：以那一格為中心找站位，不照牆後那格找（只剩兩格外的可站，砸不到）
+            for x = 260, 266 do squares[x .. ",261,1"] = nil end
+            for _, c in ipairs({ { 261, 259 }, { 261, 260 }, { 262, 259 }, { 262, 260 }, { 262, 261 }, { 263, 261 }, { 264, 261 } }) do
+                engineSq(c[1], c[2], 1, { flags = { solidfloor = true } })
+            end
+            local t3 = piece2(262, 1, floorS, "floor", "h")
+            local has3 = at(262, 261, 1).has
+            at(262, 261, 1).has = function(s, k) return k == IsoFlagType.collideW or has3(s, k) end
+            local l3, s3 = go2({ t3 }, at(261, 259, 1))()
+            check(s3 and s3.done == 1 and not fell, "大鎚拆有西牆的二樓地板：站到緊鄰的格子砸得到（" .. l3 .. "）")
+            for _, c in ipairs({ "261,259", "261,260", "262,259", "262,260" }) do squares[c .. ",1"] = nil end
+            -- (x2) 一格寬的走道只拆中間兩塊、站在後拆的那塊上：不走到另一頭（先拆的那塊沒了就回不來）
+            fresh()
+            canScrap = function() return true end
+            local rw = go2({ piece2(263, 1, floorS, "floor", "s"), piece2(262, 1, floorS, "floor", "s") }, at(262, 261, 1))
+            local lw2, sw2 = rw()
+            check(sw2 and sw2.done == 2 and not sw2.stopped and not fell, "一格寬的走道拆中間兩塊、站在後拆的那塊上：兩塊都拆、沒掉下去（"
+                .. lw2 .. " " .. tostring(sw2 and sw2.done) .. "/2）")
+            canScrap = function() return false end
+            -- (y) 前一件把人帶到遠處：本工具拆的非地板件也輪到才看要不要走，不用排隊當下的位置
+            local far = { piece2(266, 0, wallS, "solid", "h"), piece2(260, 0, boxS, "container", "builder") }
+            local ly, sy = go2(far, at(261, 261, 0))()
+            check(sy and sy.done == 2, "先拆 5 格外的、再拆原本就在旁邊的：走回來再拆，兩件都拆（" .. ly .. " "
+                .. tostring(sy and sy.done) .. "/2）")
+            -- (y2) 前一件把人帶到遠處，最後一起排的水面也照輪到時的位置找站位（排隊時人就在 261 旁邊）
+            local ry2 = go2({ piece2(266, 0, wallS, "solid", "h"), piece2(260, 0, floorS, "water", "builder"),
+                piece2(261, 0, floorS, "water", "builder") }, at(262, 261, 0))
+            local qy2 = shape()
+            local ly2 = ry2()
+            check(qy2 == "S1 S2" and ly2:find("^S1 W265 D1 S2 W262 D3") ~= nil,
+                "先拆 4 格外的、再填旁邊的兩格水面：輪到水面才走回來（" .. qy2 .. " → " .. ly2 .. "）")
+            -- (y3) 一排 5 件實心物件、站在中間那件的格子上：先原地拆腳下那件，格子空出來才走得出去。拆好的消息比物件拿掉的
+            -- 同步先到時等一下；本工具蓋的實心件同樣
+            local plain = {}
+            local function solids(route, spr, kind)
+                local items = {}
+                for x = 261, 265 do
+                    local sq, i = at(x, 261, 0), #items + 1
+                    items[i] = piece2(x, 0, spr, kind, route)
+                    if not plain[x] then plain[x] = sq.has end
+                    local o = items[i].obj
+                    sq.has = function(s, k)
+                        if k == IsoFlagType.solid then return has(s, o) end
+                        return plain[x](s, k)
+                    end
+                end
+                return go2(items, at(263, 261, 0))
+            end
+            for _, c in ipairs({ { "scrap", wallS, "solid" }, { "h", wallS, "solid" }, { "builder", boxS, "container" } }) do
+                canScrap = function() return c[1] == "scrap" end
+                local ls, ss = solids(c[1], c[2], c[3])()
+                check(ss and ss.done == 5 and not ss.stopped and ls:find("D3", 1, true) == (ls:find("D", 1, true)),
+                    "站在一排實心件中間那件上（" .. c[1] .. "）：先原地拆腳下那件，5 件都拆（" .. ls .. " "
+                        .. tostring(ss and ss.done) .. "/5）")
+            end
+            solids("scrap", wallS, "solid")
+            local uh = C.pendingUnbuild
+            local first, second = uh.after[1], uh.after[2]
+            local pend = C.standReady(uh.n, 1)
+            uh.res[3], uh.result[uh.list[3]] = { cmd = "dismantled" }, true
+            local stale = C.standReady(uh.n, 1)
+            at(263, 261, 0).removeHere(uh.list[3].obj)
+            local free = C.standReady(uh.n, 1)
+            check(first == 3 and second == 1 and pend == false and stale == false and free == true,
+                "腳下那件排第一；下一件等它的結果、再等那格空出來（" .. tostring(first) .. "/" .. tostring(second) .. " "
+                    .. tostring(pend) .. "/" .. tostring(stale) .. "/" .. tostring(free) .. "）")
+            C.pendingUnbuild = nil
+            for _, it in ipairs(uh.list) do at(it.x, 261, 0).removeHere(it.obj) end -- 這一批沒跑完，收掉
+            -- 指定哪幾格被哪一件擋住（by[x]＝那一件；true＝一直擋著）
+            local function solidBy(by)
+                for x = 261, 265 do
+                    local o = by[x]
+                    at(x, 261, 0).has = function(s, k)
+                        if k == IsoFlagType.solid then return o == true or (o ~= nil and has(o:getSquare(), o)) end
+                        return plain[x](s, k)
+                    end
+                end
+            end
+            -- 站在兩格家具沒被掃描當代表的那一片上（own 是空的，照 Area.item 的原版路線）：照樣先拆它
+            canScrap = function() return true end
+            local farS, couch = piece2(261, 0, wallS, "solid", "scrap"), piece2(264, 0, wallS, "solid", "scrap")
+            local part = ours(at(263, 261, 0), wallS, {})
+            couch.obj.getSpriteGridObjectsIncludingSelf = function() return javaList({ couch.obj, part }) end
+            couch.obj.isConnectedSpriteGridObject = function() return true end
+            solidBy({ [261] = farS.obj, [263] = couch.obj, [264] = couch.obj })
+            local lm, sm = go2({ farS, couch }, at(263, 261, 0))()
+            check(sm and sm.done == 2 and not sm.stopped and lm:find("^S2 D2 S1") ~= nil,
+                "站在兩格家具的另一片上：先原地拆它，再去拆遠的（" .. lm .. "）")
+            at(263, 261, 0).removeHere(part)
+            -- 同一格先砸窗框再砸實心件：窗框那件也不走路
+            canScrap = function() return false end
+            local winS = sprite("df_win_01_0", 6123, { flags = { "cutN" } })
+            local win, body = piece2(263, 0, winS, "windowFrame", "h"), piece2(263, 0, wallS, "solid", "h")
+            local farH = piece2(261, 0, wallS, "solid", "h")
+            solidBy({ [261] = farH.obj, [263] = body.obj })
+            luautils.walkAdjWindowOrDoor = function() ISTimedActionQueue.add(ISWalkToTimedAction:new(P, at(263, 260, 0))) return true end
+            local lw3, sw3 = go2({ win, body, farH }, at(263, 261, 0))()
+            luautils.walkAdjWindowOrDoor = nil
+            check(sw3 and sw3.done == 3 and not sw3.stopped and lw3:find("^S1 D1 S2 D2 S3") ~= nil,
+                "同一格先砸窗框再砸實心件：都原地砸，再去砸遠的（" .. lw3 .. "）")
+            -- 困住的那格不在這一批：走不出去，原地構得到的照拆，構不到的跳過，不排注定失敗的走路
+            canScrap = function() return true end
+            local out, close = piece2(259, 0, wallS, "solid", "scrap"), piece2(264, 0, wallS, "solid", "scrap")
+            solidBy({ [263] = true, [264] = close.obj })
+            local lk, sk = go2({ out, close }, at(263, 261, 0))()
+            check(sk and sk.done == 1 and sk.skipped.NO_ROOM == 1 and not sk.stopped,
+                "困在這一批以外的實心件裡：4 格外的跳過、隔壁的原地拆，沒有停下（" .. lk .. "）")
+            -- 最後一起排的水面也一樣；大鎚構不到兩格外，直接跳過、不白砸
+            solidBy({ [263] = true })
+            local lf = go2({ piece2(264, 0, floorS, "water", "builder"), piece2(265, 0, floorS, "water", "builder") }, at(263, 261, 0))()
+            check(not lf:find("W", 1, true) and lf:find("D2", 1, true) ~= nil,
+                "困在實心件裡填兩格構得到的水面：不排走路、兩格都送出（" .. lf .. "）") -- 假水面沒有帳本，伺服器會拒絕，只看順序
+            canScrap = function() return false end
+            local lg, sg = go2({ piece2(265, 0, wallS, "solid", "h") }, at(263, 261, 0))()
+            check(sg and sg.done == 0 and sg.skipped.NO_ROOM == 1 and not lg:find("D", 1, true),
+                "困在實心件裡大鎚砸兩格外的：直接跳過、不白砸（" .. lg .. "）")
+            -- 腳下與隔壁是斜面格上的地板（最後一起排）：腳下那塊不拆，隔壁的照送
+            for x = 263, 264 do at(x, 261, 0).hasSlopedSurface = function() return true end end
+            local lh, sh = go2({ piece2(263, 0, floorS, "floor", "builder"), piece2(264, 0, floorS, "floor", "builder") }, at(263, 261, 0))()
+            for x = 263, 264 do at(x, 261, 0).hasSlopedSurface = function() return false end end
+            check(sh and sh.skipped.NO_ROOM == 1 and not lh:find("D1", 1, true) and lh:find("D2", 1, true) ~= nil
+                and not lh:find("W", 1, true), "困在實心件裡：腳下的斜面地板不拆、隔壁那塊照送（" .. lh .. "）")
+            for x = 261, 265 do at(x, 261, 0).has = plain[x] end
+            canScrap = function() return false end
+            -- (z) 很長的一排，後面那格中途卸載（格子沒了、或換了一份）：不知道拆掉沒，記 NOT_LOADED（復原紀錄留著可以再按），
+            -- 不記 GONE
+            local lost = { piece2(262, 0, wallS, "solid", "s"), piece2(264, 0, wallS, "solid", "s"),
+                piece2(265, 0, wallS, "solid", "h") }
+            go2(lost, at(261, 261, 0))
+            local uz = C.pendingUnbuild
+            lost[2].obj.getSquare = function() return nil end -- 卸載：格子沒了、物件的格子清掉
+            squares["264,261,0"] = nil
+            at(265, 261, 0).removeHere(lost[3].obj)
+            engineSq(265, 261, 0) -- 重新載入：同座標換了一份，物件還指著舊的那格
+            C.stand(uz.n, 2)
+            C.stand(uz.n, 3)
+            check(uz.result[lost[2]] == "NOT_LOADED" and uz.result[lost[3]] == "NOT_LOADED",
+                "輪到時那格卸載了或換過一份：NOT_LOADED（" .. tostring(uz.result[lost[2]]) .. "/" .. tostring(uz.result[lost[3]]) .. "）")
+            ISMoveableSpriteProps, ISMoveablesAction, ISDestroyStuffAction, ISDestroyCursor, buildUtil,
+                ISWorldObjectContextMenu, P.getPrimaryHandItem, P.getSecondaryHandItem =
+                keep2[1], keep2[2], keep2[3], keep2[4], keep2[5], keep2[6], keep2[7], keep2[8]
+            for x = 260, 266 do squares[x .. ",261,1"] = nil end
+        end)()
         for x = 259, 267 do
             for y = 259, 263 do squares[x .. "," .. y .. ",0"] = nil end
             squares[x .. ",261,-1"] = nil
@@ -9680,68 +10015,81 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
     local function item3(x, y, name, kind) return { x = x, y = y, z = 0, name = name, kind = kind or "wall", north = true,
         own = {}, route = "builder" } end
     local D1, DB, D2 = obj(S(112, 114), wallN), obj(S(113, 114), boxS, nil, { full = true }), obj(S(114, 114), wallN)
-    local gone = { getSquare = function() return nil end }
+    local gone = { getSquare = function() return S(115, 114) end } -- 拆掉的物件 getSquare() 照樣有值，不在格上
     local summary
     sb.MaxCellsPerDrag = 4 -- 原版路線也送進同一張清單（r），四件要放得下
     local nm = Client.dismantleMany(P, { item3(112, 114, "cs_wall_01_1"),
         { x = 115, y = 114, z = 0, name = "cs_x_01_0", route = "scrap", obj = gone },
         item3(113, 114, "cs_box_01_0", "container"), item3(114, 114, "cs_wall_01_1") }, function(s) summary = s end)
     local b = Client.pendingUnbuild
-    check(b and b.n == nm and #b.list == 4 and #queued == 3 and queued[1].i == 1 and queued[2].i == 3 and queued[3].i == 4
-        and b.skipped.GONE == 1 and b.left == 3,
-        "dismantleMany：全部件照順序送一張清單、收下後照順序排（第 i 件）；原版拆解那件已經不在：當場記成跳過")
-    for _, a in ipairs(queued) do a:complete() end
-    sb.MaxCellsPerDrag = 3
-    check(summary and summary.done == 2 and summary.total == 4 and summary.skipped.NOT_EMPTY == 1 and summary.skipped.GONE == 1
-        and summary.refund["Base.Plank"] == 8 and summary.stopped == false and Client.pendingUnbuild == nil
-        and not has(S(112, 114), D1) and has(S(113, 114), DB) and not has(S(114, 114), D2),
-        "dismantleMany：中間那件跳過後照拆下一件；全部輪完呼叫 onDone（拆好件數、跳過的原因×數、退料合計、沒停下）")
-    -- 停下：做完第一件後佇列空了（玩家走開），過 IDLE 就算停下
-    local E1, E2 = obj(S(112, 115), wallN), obj(S(113, 115), wallN)
-    summary = nil
-    Client.dismantleMany(P, { item3(112, 115, "cs_wall_01_1"), item3(113, 115, "cs_wall_01_1") }, function(s) summary = s end)
-    queued[1]:complete()
-    queued = {}
-    Client.tickUnbuild()
-    nowMs = nowMs + 2000
-    Client.tickUnbuild()
-    check(summary and summary.done == 1 and summary.total == 2 and summary.stopped == true and has(S(113, 115), E2)
-        and not has(S(112, 115), E1), "dismantleMany：佇列空了還沒輪完＝停下（onDone 的 stopped、拆好幾件）")
-    -- 整批被拒（總開關關掉）：清佇列、說原因、onDone 帶 refused
-    nowMs = nowMs + 6000
-    summary, told = nil, {}
-    Client.dismantleMany(P, { item3(113, 115, "cs_wall_01_1") }, function(s) summary = s end)
-    sb.Enabled = false
-    queued[1]:complete()
-    sb.Enabled = nil
-    check(summary and summary.refused == "OFF" and summary.stopped == true and #queued == 0 and #told == 1
-        and told[1].text == "IGUI_MBLD_UnbuildRefuse_OFF" and has(S(113, 115), E2),
-        "dismantleMany：整批被拒（OFF）清掉佇列、通知原因、onDone 帶 refused")
-    -- 拆到一半才被拒（第二件移除出錯 INTERNAL）：說原因之外照停下跳總結（拆了幾件、退了什麼）
-    nowMs = nowMs + 6000
-    told = {}
-    local XS2 = S(111, 113)
-    local baseX2 = XS2.transmitRemoveItemFromSquare
-    local G1, G2 = obj(S(111, 114), wallN), obj(XS2, wallN)
-    function XS2:transmitRemoveItemFromSquare(o, safely)
-        if o == G2 then return -1 end
-        return baseX2(self, o, safely)
-    end
-    Client.dismantleMany(P, { item3(111, 114, "cs_wall_01_1"), item3(111, 113, "cs_wall_01_1") })
-    queued[1]:complete()
-    if queued[2] then queued[2]:complete() end
-    XS2.transmitRemoveItemFromSquare = baseX2
-    check(#told == 2 and told[1].text == "IGUI_MBLD_UnbuildRefuse_INTERNAL" and told[2].title == "IGUI_MBLD_UnbuildStopped"
-        and not has(S(111, 114), G1) and has(XS2, G2),
-        "dismantleMany：拆到一半才被拒（INTERNAL）：先說原因，再照停下跳總結（不吞掉已拆的件數與退料）")
-    XS2.objects = {}
-    -- 右鍵拆一件（沒給 onDone）：Client 自己跳拆除完成的通知
-    nowMs = nowMs + 6000
-    told = {}
-    Client.dismantle(P, E2, "wall", {})
-    queued[1]:complete()
-    check(#told == 1 and told[1].title == "IGUI_MBLD_UnbuildDone" and not has(S(113, 115), E2) and Client.pendingUnbuild == nil,
-        "Client.dismantle＝一件的清單；沒給 onDone 時自己跳「拆除完成」")
+    ;(function() -- 外層的 local 快到 200 個上限
+        local stands = b and b.n == nm and #b.list == 4 and #queued == 4 and b.left == 4
+        for i, act in ipairs(queued) do stands = stands and act.Type == "MinidoracatBuilderStandAction" and act.i == i end
+        check(stands, "dismantleMany：全部件照順序送一張清單、收下後照順序排（第 i 件），每件只排站位動作，輪到才看")
+        -- 輪到第 i 件：站位動作排出拆除動作（沒排＝跳過），接著做完它
+        local function turn(i)
+            local n = #queued
+            Client.stand(Client.pendingUnbuild.n, i)
+            local act = queued[n + 1]
+            if act then act:complete() end
+            return act ~= nil
+        end
+        turn(1)
+        check(not turn(2) and b.skipped.GONE == 1 and b.left == 2, "dismantleMany：原版拆解那件輪到時已經不在：記成跳過、不排拆除動作")
+        turn(3)
+        turn(4)
+        sb.MaxCellsPerDrag = 3
+        check(summary and summary.done == 2 and summary.total == 4 and summary.skipped.NOT_EMPTY == 1 and summary.skipped.GONE == 1
+            and summary.refund["Base.Plank"] == 8 and summary.stopped == false and Client.pendingUnbuild == nil
+            and not has(S(112, 114), D1) and has(S(113, 114), DB) and not has(S(114, 114), D2),
+            "dismantleMany：中間那件跳過後照拆下一件；全部輪完呼叫 onDone（拆好件數、跳過的原因×數、退料合計、沒停下）")
+        -- 停下：做完第一件後佇列空了（玩家走開），過 IDLE 就算停下
+        local E1, E2 = obj(S(112, 115), wallN), obj(S(113, 115), wallN)
+        summary = nil
+        Client.dismantleMany(P, { item3(112, 115, "cs_wall_01_1"), item3(113, 115, "cs_wall_01_1") }, function(s) summary = s end)
+        turn(1)
+        queued = {}
+        Client.tickUnbuild()
+        nowMs = nowMs + 2000
+        Client.tickUnbuild()
+        check(summary and summary.done == 1 and summary.total == 2 and summary.stopped == true and has(S(113, 115), E2)
+            and not has(S(112, 115), E1), "dismantleMany：佇列空了還沒輪完＝停下（onDone 的 stopped、拆好幾件）")
+        -- 整批被拒（總開關關掉）：清佇列、說原因、onDone 帶 refused
+        nowMs = nowMs + 6000
+        summary, told = nil, {}
+        Client.dismantleMany(P, { item3(113, 115, "cs_wall_01_1") }, function(s) summary = s end)
+        sb.Enabled = false
+        turn(1)
+        sb.Enabled = nil
+        check(summary and summary.refused == "OFF" and summary.stopped == true and #queued == 0 and #told == 1
+            and told[1].text == "IGUI_MBLD_UnbuildRefuse_OFF" and has(S(113, 115), E2),
+            "dismantleMany：整批被拒（OFF）清掉佇列、通知原因、onDone 帶 refused")
+        -- 拆到一半才被拒（第二件移除出錯 INTERNAL）：說原因之外照停下跳總結（拆了幾件、退了什麼）
+        nowMs = nowMs + 6000
+        told = {}
+        local XS2 = S(111, 113)
+        local baseX2 = XS2.transmitRemoveItemFromSquare
+        local G1, G2 = obj(S(111, 114), wallN), obj(XS2, wallN)
+        function XS2:transmitRemoveItemFromSquare(o, safely)
+            if o == G2 then return -1 end
+            return baseX2(self, o, safely)
+        end
+        Client.dismantleMany(P, { item3(111, 114, "cs_wall_01_1"), item3(111, 113, "cs_wall_01_1") })
+        turn(1)
+        if queued[1] then turn(2) end
+        XS2.transmitRemoveItemFromSquare = baseX2
+        check(#told == 2 and told[1].text == "IGUI_MBLD_UnbuildRefuse_INTERNAL" and told[2].title == "IGUI_MBLD_UnbuildStopped"
+            and not has(S(111, 114), G1) and has(XS2, G2),
+            "dismantleMany：拆到一半才被拒（INTERNAL）：先說原因，再照停下跳總結（不吞掉已拆的件數與退料）")
+        XS2.objects = {}
+        -- 右鍵拆一件（沒給 onDone）：Client 自己跳拆除完成的通知
+        nowMs = nowMs + 6000
+        told = {}
+        Client.dismantle(P, E2, "wall", {})
+        turn(1)
+        check(#told == 1 and told[1].title == "IGUI_MBLD_UnbuildDone" and not has(S(113, 115), E2) and Client.pendingUnbuild == nil,
+            "Client.dismantle＝一件的清單；沒給 onDone 時自己跳「拆除完成」")
+    end)()
     isServer, sendClientCommand, ISTimedActionQueue, luautils = realIsServer, realSend, realQ, realLu
     MinidoracatBuilder.Messages.toast = realToast
     instanceof = realInst
@@ -9916,7 +10264,8 @@ print("情境三十四：建造作弊照原版不走過去、不限距離（使�
     if w2 then
         nowMs = nowMs + 6000
         MinidoracatBuilder.Client.dismantle(P, w2, "wall", {})
-        check(walks == 2 and #queued == 1, "作弊關：本工具拆的照舊先走過去")
+        if queued[1] then queued[1]:start() end -- 輪到站位動作才走過去，拆除動作由它排
+        check(walks == 2 and #queued == 2 and queued[2].Type == "MinidoracatBuilderDismantleAction", "作弊關：本工具拆的照舊先走過去")
     end
     -- 2026-11-23 回饋（換層蓋牆）：上一層的格邊先走到正下方同一條邊旁邊（樓上那格沒有地板時找不到站位），走不到才照
     -- 上一層找；同一層照舊；上一層那格還沒有、正下方也走不到時照樣送（每筆＝walkAdjWall 看過的樓層／排了幾個動作）
@@ -9942,8 +10291,9 @@ print("情境三十四：建造作弊照原版不走過去、不限距離（使�
         seen, reach = {}, { [0] = true }
         nowMs = nowMs + 6000
         MinidoracatBuilder.Client.dismantle(P, w2, "wall", {})
+        if queued[1] then queued[1]:start() end
         w2.getSquare = realSq
-        check(table.concat(seen, ",") == "0" and #queued == 1, "拆上一層的牆：也先走到正下方那條邊旁邊（" .. table.concat(seen, ",") .. "）")
+        check(table.concat(seen, ",") == "0" and #queued == 2, "拆上一層的牆：也先走到正下方那條邊旁邊（" .. table.concat(seen, ",") .. "）")
     end
     -- 2026-11-24 回饋（樓上往外手拖一排地板，蓋 1～3 格就停）：地板、屋頂第 2 格起，排隊當下找不到站位的先排站位動作，
     -- 輪到時（前一格已蓋好）才找、走路插在它後面；還是找不到、也不能原地蓋才停在那一格。作弊、牆照舊。
@@ -15085,6 +15435,7 @@ print("情境三十九之二：地下室的紀錄與登錄（Store.unpos、Basem
                 r.p.pos.x, r.p.pos.y, r.p.pos.z = px, py, pz
                 nowMs = nowMs + 6000
                 C.dismantleMany(r.p, { item }, function() end, true)
+                C.stand(C.pendingUnbuild.n, 1)
                 return zs[1] or {}
             end
             local okS, wTop = pcall(standAt, x + 1.5, Y0 + 0.5, 0)
@@ -18960,6 +19311,9 @@ print("情境四十七：水面（使用者 2026-11-13 選 pond=do、cost=shovel
     nowMs = nowMs + 6000
     MinidoracatBuilder.Client.dismantleMany(P, { fillItem(w3, 490, 490), fillItem(w2, 490, 492), fillItem(w1, 491, 492) }, nil)
     local ub = MinidoracatBuilder.Client.pendingUnbuild
+    -- 整組共用一個站位動作，輪到才照當時的位置排（前面的件會把人帶走）
+    local function turn() if #q == 1 and q[1].start then table.remove(q, 1):start() end end
+    turn()
     check(#q == 3 and q[1].i == 3 and q[2].walk == at(491, 492) and q[3].i == 2 and ub and ub.skipped.NO_ROOM == 1,
         "一次填平好幾格：近的先排；沒有站位的走到緊鄰、前面排過的那格再填；旁邊沒有排過的才跳過（NO_ROOM 1 格）")
     -- 舊版照地板蓋的坡道片（斜面格上的地板）：站位挑緊鄰、不是斜面的空格；四周都是斜面的走到緊鄰、前面排過的那一格
@@ -18982,11 +19336,13 @@ print("情境四十七：水面（使用者 2026-11-13 選 pond=do、cost=shovel
     end
     nowMs = nowMs + 6000
     MinidoracatBuilder.Client.dismantleMany(P, { oldRamp(1483), oldRamp(1482), oldRamp(1481) }, nil)
+    turn()
     check(#q == 6 and q[1].walk == at(1480, 1481) and q[2].i == 3 and q[3].walk == at(1481, 1481) and q[4].i == 2
         and q[5].walk == at(1482, 1481) and q[6].i == 1 and #vanillaWalks == 0,
         "拆舊坡道片（斜面格上的地板）：近的先排、站緊鄰的平地；四周都是斜面的站前面排過的那一格，不站隔壁的坡道格")
     nowMs = nowMs + 6000
     MinidoracatBuilder.Client.dismantleMany(P, { oldRamp(1482) }, nil)
+    turn()
     check(#q == 1 and q[1].i == 1 and #vanillaWalks == 1 and vanillaWalks[1] == at(1482, 1481),
         "拆舊坡道片：只拆一片、四周都是斜面時照原版走到旁邊（不跳過）")
     P.pos = keepPos
@@ -46549,10 +46905,12 @@ print("情境五十四：一區掃描（角落牆展開／整組去重／窗牆�
         if rv == "s" then hasS = true elseif rv == "h" then hasH = true end
     end
     Client.onServerCommand("dismantleAccepted", { n = lastCmd.args.n })
-    -- 佇列裡還有補的走路（Client 的 stayHere）：只跑拆除動作，照它的第幾件回報
+    -- 原版路線的拆除動作由站位動作排在最後面：邊走邊跑，照它的第幾件回報
     local anims = {}
     for _, act in ipairs(queued) do
-        if act.i then
+        if act.Type == "MinidoracatBuilderStandAction" then
+            act:start()
+        elseif act.i then
             local i = act.i
             act.setActionAnim = function(_, a) anims[#anims + 1] = a end
             act.setOverrideHandModels = function() end
@@ -46573,8 +46931,8 @@ print("情境五十四：一區掃描（角落牆展開／整組去重／窗牆�
         local n = Client.repairMany(P, { repairTarget(oOurScrap), repairTarget(oOurWall) }, function(s) result = s end)
         local request = sentCmd[#sentCmd]
         Client.onServerCommand("dismantleAccepted", { n = n })
-        local duration
-        for _, act in ipairs(queued) do if act.i == 1 then duration = act:getDuration() end end
+        Client.stand(n, 1)
+        local duration = queued[#queued].getDuration and queued[#queued]:getDuration()
         Client.onServerCommand("dismantleSkipped", { n = n, i = 1, code = "NO_TOOL", tools = { "HAMMER" } })
         Client.onServerCommand("dismantleSkipped", { n = n, i = 2, code = "NO_MATERIAL", need = { ["Base.Nails"] = 2 } })
         B.Server = srv
@@ -46665,6 +47023,8 @@ print("情境五十四：一區掃描（角落牆展開／整組去重／窗牆�
     Client.dismantleMany(P, { { x = 540, y = 540, z = 1, name = "p54_fl_01_0", kind = "floor", north = false,
         own = {}, route = "h", obj = oFloorUp } }, function() end)
     Client.onServerCommand("dismantleAccepted", { n = sentCmd[#sentCmd].args.n })
+    queued[1]:start()
+    queued[2]:start() -- 原版路線的地板：先拿工具，再找站位
     local actF = queued[#queued]
     local animF
     actF.setActionAnim = function(_, a) animF = a end
@@ -46677,12 +47037,15 @@ print("情境五十四：一區掃描（角落牆展開／整組去重／窗牆�
         "五十四(6) 地板 h 路線動畫 DestroyFloor、caloriesModifier=8、PlayHitSound 播 SledgehammerHit 並記肌力疲勞（"
         .. tostring(animF) .. "/" .. tostring(actF.caloriesModifier) .. "/" .. tostring(sounds[1]) .. "）")
 
-    -- 五十四(7) 一批兩件大鎚：第二件照第一件裝備後的手比對（equipFor 推算），不照現在手上的；前面已排動作、
-    -- 這件已在旁邊不必走時補一個走回現在這格（stayHere），免得被前面的動作帶走
+    -- 五十四(7) 一批兩件大鎚：輪到那一件才拿工具，照當下手上的比對（第二件已經拿著，不再排）；排隊當下只有站位動作，
+    -- 已在旁邊不必走的不排走路
     local hammerItem = item("Base.Hammer", { HAMMER = true })
     P2Hand = hammerItem
     local eq = {}
-    ISWorldObjectContextMenu = { equip = function(_, hand, it) eq[#eq + 1] = hand; return it end }
+    ISWorldObjectContextMenu = { equip = function(_, hand, it) -- 換上之後手上就是它（裝備動作做完）
+        if hand ~= it then eq[#eq + 1], P2Hand = hand, it end
+        return it
+    end }
     local oW2 = mk(sq3, sWall)
     sentCmd, queued = {}, {}
     Client.dismantleMany(P, {
@@ -46690,13 +47053,12 @@ print("情境五十四：一區掃描（角落牆展開／整組去重／窗牆�
         { x = 542, y = 540, z = 0, name = "p54_wl_01_0", kind = "wall", north = true, own = {}, route = "h", obj = oW2 },
     }, function() end)
     Client.onServerCommand("dismantleAccepted", { n = sentCmd[#sentCmd].args.n })
-    local walksHome, acts = 0, 0
-    for _, a in ipairs(queued) do
-        if a.i then acts = acts + 1 elseif a.sq == sq1 then walksHome = walksHome + 1 end
-    end
-    check(#eq == 2 and eq[1] == hammerItem and eq[2] == sledge and acts == 2 and walksHome == 1,
-        "五十四(7) 兩件大鎚：第二件照推算的手（大鎚）比對、只補一次走回原地（eq=" .. #eq .. " acts=" .. acts
-        .. " walks=" .. walksHome .. "）")
+    local early, stands = #eq, #queued
+    for k = 1, stands do queued[k]:start() end
+    check(early == 0 and stands == 2 and #eq == 1 and eq[1] == hammerItem and P2Hand == sledge and #queued == 4
+        and queued[3].i == 1 and queued[4].i == 2,
+        "五十四(7) 兩件大鎚：排隊當下不拿工具，輪到第一件換上大鎚、第二件已拿著不再排，沒有多排走路（eq=" .. #eq .. " queued="
+        .. #queued .. "）")
 
     -- 8. 原版拆解的 Thumpable 樓梯：走 ISThumpableSpriteProps（scrapThumpable）時原版連另外兩片一起拆，一區只列 1 件；
     -- 圖本身能拆解（一般材質拆解，只拆那片）的三片各列；樓梯查詢丟錯時三片各列、標 INTERNAL，掃描不中斷
