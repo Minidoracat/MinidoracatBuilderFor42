@@ -1502,11 +1502,13 @@ function Panel:reload(...)
     -- 照現行設定列（草稿同寫法：不含結尾「;」）：同名的壞筆限制較嚴、正在生效時，看到的、只改一欄存回去的都是那個限制
     local live = Policy.parse(s.Items)
     for name in pairs(map) do b.items[name] = Policy.encode({ [name] = live[name] }):sub(1, -2) end
-    -- 同一張圖好幾筆都壞：留限制正在生效的那筆，改好存回去才不會放寬
+    -- 同一張圖好幾筆都壞：留和現在生效的最像的那筆（給誰先比，再比技能；沒有生效的就留沒寫給誰的），改好存回去才不會放寬
+    local like = {}
     for _, x in ipairs(bad) do
         local name = partName(x.part)
-        local rec, now = Policy.read(x.part), live[name]
-        if not b.bad[name] or (rec and now and rec.who == now.who) then b.bad[name] = x end
+        local rec, now = Policy.read(x.part), live[name] or EMPTY
+        local k = rec and (rec.who == now.who and 2 or 0) + (rec.perk == now.perk and 1 or 0) or 0
+        if not like[name] or k >= like[name] then like[name], b.bad[name] = k, x end
     end
     for _, r in ipairs(Admin.RULES) do
         local v = s[r.key]

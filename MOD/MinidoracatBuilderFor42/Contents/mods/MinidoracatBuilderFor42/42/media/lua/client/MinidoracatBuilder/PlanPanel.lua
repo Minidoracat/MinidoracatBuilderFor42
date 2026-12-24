@@ -80,11 +80,11 @@ local function itemLabel(key)
 end
 
 -- 材料表的列：{ { 名稱, 需要, 手邊, 缺, box＝箱子裡的 }… }（缺的在前，再照名稱），工具 { { 名稱, 有沒有 }… }，配方 { { id, n, items } }，
--- 缺的合計。boxes＝Runner.stock 的 list：箱子裡有的不算缺，箱子就夠的片在 inBox
+-- 缺的合計。boxes＝Runner.stock 的 list：箱子裡有的不算缺，箱子就夠的片在 inBox；m＝剛算好的 PlanCheck.materials（省略就在這裡算）
 function P.materials(player, ...)
-    local boxes = ...
+    local boxes, m = ...
     local PC = B.PlanCheck
-    local m = PC and PC.materials and PC.materials(player, boxes) or { need = {}, have = {}, tools = {}, recipes = {} }
+    m = m or PC and PC.materials and PC.materials(player, boxes) or { need = {}, have = {}, tools = {}, recipes = {} }
     local rows, short = {}, {}
     for key, n in pairs(m.need or {}) do
         local have, box = (m.have or {})[key] or 0, (m.box or {})[key]
@@ -160,8 +160,9 @@ function P.flash(pieces)
     return n
 end
 
--- 狀態行：進度、照圖蓋在做什麼、停下的原因
-function P.statusLines()
+-- 狀態行：進度、照圖蓋在做什麼、停下的原因。選用參數＝這次重整剛算好的 PlanCheck.materials
+function P.statusLines(...)
+    local m = ...
     local R, out = B.Runner, {}
     local c = B.PlanCheck and B.PlanCheck.counts and B.PlanCheck.counts()
     local done, total = c and c.done or 0, c and c.n or 0
@@ -170,20 +171,19 @@ function P.statusLines()
     local pr = R and R.progress and R.progress()
     if ACTIVE[state] and pr and pr.name then line = line .. "  " .. getText("IGUI_MBLD_Plan_Now", pr.name) end
     out[1] = { line, "text" }
+    -- 總結先算：停下的原因也寫剩幾片，兩行要同一份
+    local s = (state == "paused" or state == "done") and R and R.summary and R.summary(m) or nil
     local on, why = P.autoText()
     if not on then
         out[#out + 1] = { why, "warning" }
     elseif P.note then
         out[#out + 1] = { P.note, "warning" }
     elseif R and R.reason then
-        local _, text = R.reason()
-        if text then out[#out + 1] = { text, "textMuted" } end
+        local code, text = R.reason()
+        if text and not (code == "LEFT" and s and s.left == 0) then out[#out + 1] = { text, "textMuted" } end -- 剩的自己蓋完了
     end
-    if (state == "paused" or state == "done") and R and R.summary then
-        local s = R.summary()
-        if s and s.left > 0 then
-            out[#out + 1] = { getText("IGUI_MBLD_Plan_Left", tostring(s.left), tostring(s.short.n), tostring(s.skill.n)), "textMuted" }
-        end
+    if s and s.left > 0 then
+        out[#out + 1] = { getText("IGUI_MBLD_Plan_Left", tostring(s.left), tostring(s.short.n), tostring(s.skill.n)), "textMuted" }
     end
     return out
 end
@@ -511,14 +511,16 @@ function Panel:refresh()
     local PM = B.PlanMode
     self.saveBtn:setEnabled(not (PM and PM.state and PM.state() == "place")) -- 跟著游標時位置還沒定，PlanMode.save 回 PLACING
     self.win:setTitle(getText("IGUI_MBLD_Plan_Title", plan.name or ""))
-    local lines = P.statusLines()
+    -- 材料頁開著時合計只算一次，狀態行的總結用同一份
+    local pl, PC = self.page == "mat" and getSpecificPlayer(self.pn) or nil, B.PlanCheck
+    local stock = pl and R and R.stock and R.stock(pl) or { boxes = {}, why = {} }
+    local m = pl and PC and PC.materials and PC.materials(pl, stock.list) or nil
+    local lines = P.statusLines(m)
     while #lines > 3 do table.remove(lines) end
     L.setLines(self.status, lines)
     if self.page ~= "mat" then return end
-    local pl = getSpecificPlayer(self.pn)
-    local stock = pl and R and R.stock and R.stock(pl) or { boxes = {}, why = {} }
     local boxes = stock.boxes
-    local mat = P.materials(pl, stock.list)
+    local mat = P.materials(pl, stock.list, m)
     local groups = P.groups(mat)
     local sig = signature(mat, groups, boxes)
     if sig ~= self.sig then

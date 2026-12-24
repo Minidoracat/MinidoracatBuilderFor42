@@ -23837,6 +23837,12 @@ end)()
         local _, g14 = run(bag, pot, turf, many(BAG, 1, 4, 4), { crate(many("Base.Twigs", 1)) })
         local _, g15 = run(bag, pot, turf, many(BAG, 2, 4, 4), { crate(many("Base.Twigs", 1)) })
         check(g14 == "1" and g15 == "1,2", "材料箱：草地用掉一次的那袋不能再當盆栽的整袋；兩袋才兩片都夠（" .. g14 .. "｜" .. g15 .. "）")
+        -- 成本用不到袋子的藍圖：不為了袋子去翻每個箱子（面板每秒算一次）
+        local dug, noBag = 0, crate(many(PLANK, 4))
+        local some = noBag.c.getSomeTypeEval
+        noBag.c.getSomeTypeEval = function(...) dug = dug + 1 return some(...) end
+        local _, gn = run(four, four, { { "a", "ok" }, { "a", "ok" } }, many(PLANK, 4), { noBag })
+        check(gn == "1,2" and dug == 0, "材料箱：成本用不到袋子就不去箱子裡找袋子（找了 " .. dug .. " 次）")
         -- 同一種又收整件又收次數（管理員把噴槍寫進材料、開原版材料）：箱子補整件，次數只算手邊的，箱子那件的次數不倒扣手邊
         local weld = { items = { [TORCH] = 1 }, uses = { [TORCH] = 5 }, tools = {} }
         local _, g16 = run(weld, weld, { short, short }, many(TORCH, 1, 6, 10), { crate(many(TORCH, 2, 10, 10)) })
@@ -23860,6 +23866,29 @@ end)()
             for _ = 1, 20 do PC.tick(K) end
             local m3, n3 = PC.materials(K, { crate(many(ZIP, 2)) }), 0
             for _ in pairs(m3.inBox) do n3 = n3 + 1 end
+            -- 差額過期就照原價：藍圖搬走還沒重查、搬到還沒讀進來的地方、改了沙盒價錢還沒重查；搬回來重查又照差額
+            local at, mult = 200, sb.CostMultiplier
+            B.PlanMode.origin = function() return at, 200, 0 end
+            local function need(ticks)
+                for _ = 1, ticks do PC.tick(K) end
+                return PC.materials(K).need[ZIP]
+            end
+            at = 240
+            local moved, unloaded = need(0), need(20)
+            at = 200
+            local back = need(20)
+            sb.CostMultiplier = 2
+            local priced = need(0)
+            sb.CostMultiplier = mult
+            check(moved == 12 and unloaded == 12 and back == 3 and priced == 12,
+                "材料合計：原地替換的差額只用在還算數的結果，搬走、沒讀進來、改了價錢都照原價（" .. tostring(moved) .. "／"
+                .. tostring(unloaded) .. "／" .. tostring(back) .. "／" .. tostring(priced) .. "）")
+            -- 舊的那件帳本在伺服器、退料是估的（建造作弊蓋的沒收過料，伺服器會照全價收）：照原價列，不寫成不用帶
+            B.Check.item = function()
+                return nil, nil, { replace = { estimated = true }, need = { items = {}, uses = {}, tools = {}, strict = {} } }
+            end
+            PC.reset()
+            check(need(20) == 12, "材料合計：退料是估的就照原價列（" .. tostring(PC.materials(K).need[ZIP]) .. "）")
             check(m3.need[ZIP] == 3 and m3.box[ZIP] == 2 and n3 == 2,
                 "材料合計：原地替換的片照差額算（三片各差 1、箱子 2：需要 3、兩片夠），不照新圖的原價（需要 "
                 .. tostring(m3.need[ZIP]) .. "、夠 " .. n3 .. "）")
@@ -28434,8 +28463,9 @@ end)()
         store = { boxes = {} }
         for i = 1, 25 do R.addBox(countable(square(170 + i, 101, 0), {})) end
         local function recounted(a, b)
-            local n = 0
-            for i, e in ipairs(b) do if e ~= a[i] then n = n + 1 end end
+            local was, n = {}, 0
+            for _, e in ipairs(a) do was[e.c] = e end
+            for _, e in ipairs(b) do if e ~= was[e.c] then n = n + 1 end end
             return n
         end
         local l1 = R.stock(K).list
@@ -28445,6 +28475,11 @@ end)()
         local l3 = R.stock(K).list
         check(#l1 == 25 and recounted(l1, l2) == 20 and recounted(l1, l3) == 25 and recounted(l2, l3) == 5,
             "Runner.stock：25 箱同時到期，這一次重數 20 箱、下一次數完其餘 5 箱（" .. recounted(l1, l2) .. "／" .. recounted(l2, l3) .. "）")
+        nowMs = nowMs + R.STOCK_MS
+        local l4 = R.stock(K).list
+        nowMs = nowMs + R.STOCK_MS
+        check(recounted(l3, l4) == 20 and recounted(l3, R.stock(K).list) == 25,
+            "Runner.stock：隔 STOCK_MS 才問一次（只開平面圖頁）時接著上次停的地方數，後面的箱子不會一直是舊的")
         store = { boxes = {} }
     end
 
@@ -28491,6 +28526,46 @@ end)()
         R.start(K)
         drive()
         check(R.state() == "done" and (R.reason()) == "LEFT" and asked == 1, "照圖蓋收尾：總結只算一次（" .. asked .. " 次）")
+    end
+
+    -- 停下後照現況說：這一輪缺工具跳過的兩片，補了工具、重查成蓋得起就不再算缺料；自己蓋好的不算剩下，
+    -- 停下的原因和下一行的片數是同一份，剩 0 片就不寫那句
+    do
+        newPlan()
+        local k1, k2 = (63 + OX) .. "," .. OY .. ",0", (64 + OX) .. "," .. OY .. ",0"
+        CODE[k1] = { code = "NO_TOOL", extra = { tools = { "HAMMER" } } }
+        CODE[k2] = CODE[k1]
+        local p1, p2, built = put("rn_wall", 63, 0, 0), put("rn_wall", 64, 0, 0), put("rn_wall", 65, 0, 0)
+        S.materials = function() return { need = {}, have = {}, tools = {} } end
+        local function numbers()
+            local out, text = {}, getText
+            getText = function(k, ...) return table.concat({ k, ... }, ",") end
+            for _, l in ipairs(B.PlanPanel.statusLines()) do
+                out[#out + 1] = l[1]:match("^IGUI_MBLD_Run_LEFT,(%d+)") or l[1]:match("^IGUI_MBLD_Plan_Left,(%d+)")
+            end
+            getText = text
+            return table.concat(out, ",")
+        end
+        R.start(K)
+        drive()
+        local b1 = R.summary()
+        nowMs = nowMs + R.STOCK_MS
+        local b2 = R.summary()
+        S[p1] = "done"
+        nowMs = nowMs + R.STOCK_MS
+        local one = numbers()
+        S[p2] = "done"
+        nowMs = nowMs + R.STOCK_MS
+        local none = numbers()
+        S[built] = "ok" -- 剛蓋好的又拆了：不再算蓋好
+        nowMs = nowMs + R.STOCK_MS
+        local again = R.summary().left
+        CODE[k1], CODE[k2] = nil, nil
+        check((R.reason()) == "LEFT" and b1.left == 2 and b1.short.n == 2 and b2.left == 2 and b2.short.n == 0,
+            "總結：停下當下寫缺工具；補了工具、重查成蓋得起，下一次重算就不算缺料（" .. b1.short.n .. "→" .. b2.short.n .. "）")
+        check(one == "1,1" and none == "" and again == 1,
+            "狀態行：自己蓋好一片，兩行同時寫剩 1 片；全蓋好就不寫這一輪剩幾片；拆掉的重新算剩下（" .. one .. "｜" .. none .. "｜"
+            .. again .. "）")
     end
 
     -- 旁邊沒地方站的箱子：整輪跳過、改去下一個；每個箱子這一趟只掃一遍（不因前面的箱子走不到而重掃）
@@ -44592,6 +44667,24 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
         for name, who in pairs(was7) do if now7[name].who ~= who then wide = wide .. " " .. name end end
         check(wide == "" and now7.po_wall_01_0.who == "off" and now7.pw_wall_01_0.items["Base.Plank"] == 2,
             "管理頁：只改技能就套用，給誰不變、不會放寬（" .. wide .. "）")
+        -- 都壞、一筆都沒生效：留沒寫給誰的那筆，改好技能存回去照種類，不會跟著另一筆變成開放；限制一樣時留技能正在生效的那筆
+        local keep7 = sb.Items
+        clean(1)
+        sb.AdminKinds = "wall"
+        sb.Items = "pw_wall_01_0|open|Nope:3;pw_wall_01_0|Nope:3;pf_table_01_0|Woodwork:6|Base.Nope:1;pf_table_01_0|Nope:3;"
+            .. "pc_chair_01_1|Nope:3;pc_chair_01_1|Woodwork:6|Base.Nope:1;"
+        p:reload()
+        local was8, tb, ch8 = tier("pw_wall_01_0"), p:itemPart("pf_table_01_0"), p:itemPart("pc_chair_01_1")
+        p:openItem("pw_wall_01_0")
+        p.cur.perk, p.cur.level = "Woodwork", 2
+        p:checkItem()
+        local ok8 = ap(p.edit) == "OK"
+        check(was8 == "admin" and ok8 and tier("pw_wall_01_0") == "admin" and Policy.parse(sb.Items).pw_wall_01_0.level == 2
+            and tb == "pf_table_01_0|Woodwork:6|Base.Nope:1" and ch8 == "pc_chair_01_1|Woodwork:6|Base.Nope:1",
+            "管理頁：同名都壞、沒有一筆生效時只改技能，照樣只給管理員；限制一樣時列技能正在生效的那筆（" .. tostring(sb.Items) .. "）")
+        clean(1)
+        sb.Items = keep7
+        p:reload()
         local m7 = Admin.mergeItems(sb.Items, { pw_wall_01_0 = "pw_wall_01_0|open" })
         check(Policy.parse(m7).pw_wall_01_0.who == "open", "管理頁改好那張（開放）：同名的壞筆一起換掉，限制解除（" .. tostring(m7) .. "）")
         -- 關掉編輯器（返回）：拿掉編輯器後不再讀它的等級、加材料鈕（E2E f1130pui-a3：closeItem 後 syncItems 讀 nil 的 cur）

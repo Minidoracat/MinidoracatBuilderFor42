@@ -695,7 +695,7 @@ local function pooled(need)
     for _, t in ipairs(need.tools) do key[#key + 1] = t end
     key = table.concat(key, "|")
     PlanCheck.costMemo[key] = PlanCheck.costMemo[key] or need
-    return PlanCheck.costMemo[key]
+    return key
 end
 
 local function judge(player, r, sq, needTop)
@@ -731,7 +731,8 @@ local function judge(player, r, sq, needTop)
         overlap = r.o == 2 and 2 or r.o == 1,
         needTop = needTop or nil,
     })
-    r.pay = info and info.need and pooled(info.need) or nil
+    -- 退料是估的（帳本在伺服器：一樓地板、燈、家電）就照原價列：舊的可能沒收過料，不能先寫成不用帶
+    r.pay = info and info.need and not info.replace.estimated and pooled(info.need) or nil
     if code == nil then return "ok", nil end
     if SHORT[code] then return "short", code end
     if FAR[code] then return "far", code end
@@ -742,6 +743,7 @@ local function evaluate(player, p, r)
     syncMemo()
     local id, x, y, z, d, o, w = PlanCheck.resolve(p)
     r.id, r.x, r.y, r.z, r.d, r.o, r.w = id, x, y, z, d, o, w
+    r.pay = nil
     if not (id and x) then
         r.s, r.c = nil, nil
         return
@@ -762,7 +764,6 @@ local function evaluate(player, p, r)
     r.sig = sigOf((r.wx == 0 and r.wy == 0) and sq or cell:getGridSquare(x + r.wx, y + r.wy, z))
     -- 多格組：sweep 隔 STALE_MS 重查整片（圖塊的只在蓋好後回，配方的蓋好沒都回）
     r.group = (ok and group) or nil
-    r.pay = nil
     if ok and done then
         r.s, r.c = "done", nil
         return
@@ -1031,11 +1032,11 @@ end
 local function spend(W, t)
     Materials.take(W, t)
     for ft in pairs(Cost.BAGS) do
-        local whole, per = t.items[ft], W.per[ft]
+        local whole = t.items[ft]
         if whole then
-            W.uses[ft] = math.max(0, W.uses[ft] - whole * per)
-        elseif t.uses[ft] and per > 0 then
-            W.items[ft] = math.min(W.items[ft], math.floor(W.uses[ft] / per))
+            W.uses[ft] = math.max(0, W.uses[ft] - whole * W.per[ft])
+        elseif t.uses[ft] and W.per[ft] > 0 then -- W.per 讀到才查（會翻手邊與每個箱子）：成本用不到袋子就不讀
+            W.items[ft] = math.min(W.items[ft], math.floor(W.uses[ft] / W.per[ft]))
         end
     end
 end
@@ -1090,8 +1091,9 @@ function PlanCheck.materials(player, ...)
             if isRecipe(it.id) then
                 recipeN[it.id] = (recipeN[it.id] or 0) + 1
             else
-                local r = cur and cur.rec[p]
-                local c = r and r.pay or costOf(it.id, p.d, p.x + ox, p.y + oy, p.w)
+                -- 差額只在那份結果還算數（沒搬、沒換項目）、設定沒變（變了 costMemo 會清空）時用，不然照原價
+                local pay = state and cur and cur.rec[p] and cur.rec[p].pay
+                local c = pay and PlanCheck.costMemo[pay] or costOf(it.id, p.d, p.x + ox, p.y + oy, p.w)
                 if c then
                     list[#list + 1] = c
                     if boxes and (state == "ok" or state == "short" and detail ~= "NO_TOOL") then
