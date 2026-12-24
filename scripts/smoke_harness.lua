@@ -10184,7 +10184,7 @@ print("情境三十二：建造請求每格帶朝向、拆除清單（跳過不�
         P.pressedMovement, P.pressedCancelAction, queued, told = nil, nil, {}, {}
         nowMs = nowMs + 6000
     end)()
-    local function item3(x, y, name, kind) return { x = x, y = y, z = 0, name = name, kind = kind or "wall", north = true,
+    local function item3(x, y, name, kind) return { x = x, y = y, z = 0, name = name, kind = kind or "wall", side = "N",
         own = {}, route = "builder" } end
     local D1, DB, D2 = obj(S(112, 114), wallN), obj(S(113, 114), boxS, nil, { full = true }), obj(S(114, 114), wallN)
     local gone = { getSquare = function() return S(115, 114) end } -- 拆掉的物件 getSquare() 照樣有值，不在格上
@@ -32799,7 +32799,7 @@ end)()
         sendClientCommand = function() end
         for i = 1, 8 do CL.build(K, "pp_a", { { OX + i, OY + 40, 0, 0 } }) end
         for i = 1, 2 do
-            CL.dismantleMany(K, { { x = OX + i, y = OY + 41, z = 0, name = "pp_a", kind = "wall", north = true, own = {},
+            CL.dismantleMany(K, { { x = OX + i, y = OY + 41, z = 0, name = "pp_a", kind = "wall", side = "N", own = {},
                 route = "builder" } })
         end
         isClient, sendClientCommand = realIsClient, realSend
@@ -36753,6 +36753,7 @@ print("情境（貼牆疊圖從牆的任一側動手）：從室內掛東牆、�
 ;(function()
     nowMs = nowMs + 180000
     local C, Dismantle, Area = MinidoracatBuilder.Client, MinidoracatBuilder.Dismantle, MinidoracatBuilder.Area
+    local Place = MinidoracatBuilder.Place
     local keepMap, keepOrder, keepMD = spriteMap, spriteOrder, sb.MaxDistance
     local keepServer, keepClient, keepLu, keepQ = isServer, isClient, luautils, ISTimedActionQueue
     local keepFind, keepWalk = AdjacentFreeTileFinder, ISWalkToTimedAction
@@ -36772,8 +36773,8 @@ print("情境（貼牆疊圖從牆的任一側動手）：從室內掛東牆、�
         and Rules.wallSide("wallObject", trimW) == "W" and Rules.wallSide("wallObject", trimN) == "N"
         and Rules.wallSide("wallOverlay", cutW) == "W" and Rules.wallSide("wallObject", trimSE) == nil
         and Rules.wallSide("wallOverlay", cutNW) == nil and Rules.wallSide("attached", lamp) == nil
-        and Rules.wallSide("wallObject", sign) == nil and Entry.edgeNorth("wallObject", trimN) == true
-        and Entry.edgeNorth("wallObject", trimW) == false and Entry.edgeNorth("attached", lamp) == nil,
+        and Rules.wallSide("wallObject", sign) == nil and Place.edgeSide("wallObject", trimN, 9300, 9311, 0) == "N"
+        and Place.edgeSide("wallObject", trimW, 9301, 9300, 0) == "W" and Place.edgeSide("attached", lamp, 9301, 9300, 0) == nil,
         "貼在北／西邊的：照地圖掛牆的疊圖（N、W）與只帶一條 cut 的牆面裝飾；掛東南角的、兩條 cut 都帶的、貼牆放在自己那格的家具、"
         .. "能搬的掛牆物不算")
     -- 房間 (9300,9300) 一格：東邊 (9301,9300) 與南邊 (9300,9311) 隔著牆（走不到），再過去那格沒有（土或屋外）。
@@ -36825,7 +36826,7 @@ print("情境（貼牆疊圖從牆的任一側動手）：從室內掛東牆、�
     east.objects[#east.objects + 1] = lampObj -- Area.item 照格上的物件清單看物件還在不在
     local itL = Area.item({ obj = lampObj, kind = "attached", route = "builder", name = "hanglamp_01_0" })
     table.remove(east.objects)
-    check(itW.north == false and itL.north == nil, "一區拆除的項目：掛在西牆的照格邊走（north＝false），貼牆家具不是格邊（nil）")
+    check(itW.side == "W" and itL.side == nil, "一區拆除的項目：掛在西牆的照格邊走（side＝W），貼牆家具不是格邊（nil）")
 
     -- 客戶端：照原版的 walkAdj 先換成牆後那格、直接拿去用（luautils.lua:136-138），那格不存在就丟錯
     isServer, isClient = function() return false end, function() return false end
@@ -36873,6 +36874,238 @@ print("情境（貼牆疊圖從牆的任一側動手）：從室內掛東牆、�
         "9305,9300,0", "9301,9301,0" }) do squares[k] = nil end
     isServer, isClient, luautils, ISTimedActionQueue = keepServer, keepClient, keepLu, keepQ
     AdjacentFreeTileFinder, ISWalkToTimedAction = keepFind, keepWalk
+    sb.MaxDistance = keepMD
+    spriteMap, spriteOrder = keepMap, keepOrder
+end)()
+
+print("情境（二樓外牆的裝飾不用鋪地板，issue #37）：貼得到牆、窗、欄杆的才放，牆角柱要兩面牆，牆角線條掛在柱上，隔著牆裝與拆，材料頁說缺什麼")
+;(function()
+    nowMs = nowMs + 180000
+    local B = MinidoracatBuilder
+    local C, Place, Dismantle, Overlays, PP = B.Client, B.Place, B.Dismantle, B.Overlays, B.PlanPanel
+    local keepMap, keepOrder, keepMD, keepInst = spriteMap, spriteOrder, sb.MaxDistance, instanceof
+    local keepLu, keepQ, keepFind, keepWalk = luautils, ISTimedActionQueue, AdjacentFreeTileFinder, ISWalkToTimedAction
+    local keepServer, keepClient, keepPC, keepEach, keepMode = isServer, isClient, B.PlanCheck, B.Plan.each, B.PlanMode
+    instanceof = function(o, cls) return type(o) == "table" and o.class ~= nil and (o.class == cls or cls == "IsoObject") end
+    local list = {}
+    local function tile(name, flags, keys)
+        local s = sprite("i37_" .. name .. "_0", 29100 + #list, { flags = flags, keys = keys })
+        list[#list + 1] = s
+        return s
+    end
+    local wallN = tile("walln", { "WallN", "collideN", "cutN" }, { WallN = "" })
+    local wallW = tile("wallw", { "WallW", "collideW", "cutW" }, { WallW = "" })
+    local rail = tile("rail", { "HoppableN", "collideN" })
+    local post = tile("post", { "WallSE" })
+    local stake = tile("stake", {}, { HitByCar = "", CanScrap = "" })
+    local floorS = tile("floor", { "solidfloor" })
+    tile("n", { "attachedN" }) tile("w", { "attachedW" }) tile("s", { "attachedS" }) tile("e", { "attachedE" })
+    tile("nw", { "attachedNW" }) tile("se", { "attachedSE" }) tile("ne2", { "attachedN", "attachedE" })
+    tile("woN", { "WallOverlay", "attachedN" })
+    local line = tile("line", { "WallOverlay", "attachedE" })
+    tile("woSE", { "WallOverlay", "attachedSE" }) tile("bare", { "WallOverlay" }) tile("ceil", { "attachedCeiling" })
+    tile("nsolid", { "attachedN", "solid" }) tile("ntrans", { "attachedN", "solidtrans" })
+    tile("nblock", { "attachedN" }, { BlocksPlacement = "" }) tile("ncollide", { "attachedN", "collideN" })
+    tile("ncut", { "attachedN", "cutN" })
+    local ngrid, zero, one = tile("ngrid", { "attachedN" }), function() return 0 end, function() return 1 end
+    ngrid.grid = { getAnchorSprite = function() return ngrid end, getSpriteGridPosX = zero, getSpriteGridPosY = zero, getLevels = one,
+        getHeight = one, getWidth = one, getSprite = function() return ngrid end }
+    local cur = tile("curtain", {})
+    world(list)
+
+    -- 房子：屋裡 (X..X+1, Y..Y+1) 兩層都有地板；南牆、東牆照地圖存在屋外那格的北邊、西邊。三樓（z=2）同樣一圈牆
+    local X, Y = 9400, 9400
+    local made = {}
+    local function put(sq, spr)
+        local o = { class = "IsoThumpable", att = {}, md = {} }
+        function o:getSprite() return spr end
+        function o:getProperties() return spr:getProperties() end
+        function o:getSquare() return sq end
+        function o:getAttachedAnimSprite() return javaList(self.att) end
+        function o:addAttachedAnimSprite(s) self.att[#self.att + 1] = { getParentSprite = function() return s end } end
+        function o:RemoveAttachedAnim(i) table.remove(self.att, i + 1) end
+        function o:hasModData() return next(self.md) ~= nil end
+        function o:getModData() return self.md end
+        function o:transmitUpdatedSpriteToClients() end
+        function o:transmitModData() end
+        function o:isFloor() return spr == floorS end
+        sq.objects[#sq.objects + 1] = o
+        return o
+    end
+    local function cell(x, y, z, sprites, more)
+        local o = { flags = {}, noReach = true }
+        for k, v in pairs(more or {}) do o[k] = v end
+        for _, s in ipairs(sprites or {}) do
+            for _, f in ipairs({ "WallN", "collideN", "cutN", "WallW", "collideW", "cutW", "HoppableN", "WallSE", "solidfloor" }) do
+                if s:getProperties():has(F[f]) then o.flags[f] = true end
+            end
+        end
+        local sq = square(x, y, z, o)
+        made[#made + 1] = x .. "," .. y .. "," .. z
+        for _, s in ipairs(sprites or {}) do
+            local it = put(sq, s)
+            if s == floorS then o.floor = it end
+        end
+        local function find(k, notSE)
+            for _, it in ipairs(sq.objects) do
+                local p = it.getProperties and it:getProperties()
+                if p and p:has(k) and not (notSE and p:has(F.WallSE)) then return it end
+            end
+            return nil
+        end
+        function sq:getWall(north) return find(north and F.cutN or F.cutW, true) end
+        function sq:getWallSE() return find(F.WallSE) end
+        function sq:hasFloor(north) -- 照引擎：沒有地板時看北鄰或西鄰有沒有（IsoGridSquare.java:3496-3509）
+            local side = getCell():getGridSquare(north and x or x - 1, north and y - 1 or y, z)
+            return o.floor ~= nil or (side ~= nil and side:has(F.solidfloor))
+        end
+        sq.dropped = {}
+        function sq:AddWorldInventoryItem(ft) self.dropped[ft] = (self.dropped[ft] or 0) + 1 end
+        return sq
+    end
+    for z = 1, 2 do
+        cell(X, Y, z, { floorS, wallN, wallW }, { noReach = false })
+        cell(X + 1, Y, z, { floorS, wallN }, { noReach = false })
+        cell(X, Y + 1, z, { floorS, wallW }, { noReach = false })
+        cell(X + 1, Y + 1, z, { floorS }, { noReach = false })
+        cell(X, Y + 2, z, { wallN })
+        cell(X + 1, Y + 2, z, { wallN })
+        cell(X + 2, Y, z, { wallW })
+        cell(X + 2, Y + 1, z, { wallW })
+    end
+    cell(X + 10, Y, 1, { rail })
+    cell(X + 12, Y, 1, { rail, floorS }) -- 有地板的格子：照舊，不算隔著牆裝
+    cell(X + 14, Y, 1, { wallN }).has = function(_, k) return k == F.canBeCut or k == F.collideN or k == F.cutN end -- 高草
+
+    -- 同一格問三條路：伺服器（補出空格子後的 Place.check）、游標與照圖蓋的預覽（Check.item），要同一個答案
+    local K = player({ id = 29101, x = X + 1.5, y = Y + 1.5, z = 1, cheat = true })
+    local function ask(name, x, y, z)
+        name = "i37_" .. name .. "_0"
+        local s, k = spriteMap[name], x .. "," .. y .. "," .. z
+        local pre = Check.item(K, name, 0, { x, y, z, 0 }, { preview = true, walk = true })
+        local had = squares[k]
+        local srv = Place.check(Rules.classify(s), s, had or square(x, y, z), nil, nil, nil, nil, false) == true
+        squares[k] = had
+        return srv, (pre == nil) == srv, tostring(pre)
+    end
+    local function all(want, cases)
+        local bad = {}
+        for _, c in ipairs(cases) do
+            local ok, same, pre = ask(c[1], X + c[2], Y + c[3], c[4])
+            if ok ~= want or not same then
+                bad[#bad + 1] = c[1] .. "@" .. c[2] .. "," .. c[3] .. "," .. c[4] .. "=" .. tostring(ok) .. "/" .. pre
+            end
+        end
+        return #bad == 0, #bad == 0 and "" or "（不對的：" .. table.concat(bad, " ") .. "）"
+    end
+    local ok, bad = all(true, { { "n", 0, 2, 1 }, { "n", 1, 2, 2 }, { "w", 2, 0, 1 }, { "w", 2, 1, 2 }, { "s", 0, -1, 1 }, { "s", 1, -1, 2 },
+        { "e", -1, 0, 1 }, { "e", -1, 1, 2 }, { "nw", 2, 2, 1 }, { "se", -1, -1, 1 }, { "n", 10, 0, 1 }, { "woN", 10, 0, 1 },
+        { "line", 0, 2, 1 }, { "line", 2, 0, 1 }, { "post", 2, 2, 1 }, { "post", 2, 2, 2 } })
+    check(ok, "二樓、三樓外牆外側沒有地板：貼北／西（自己那格的牆）、貼南／東（鄰格的牆，那格還沒有格子）、兩種牆角、欄杆、"
+        .. "牆角柱都放得下，伺服器與預覽同一個答案" .. bad)
+    ok, bad = all(false, { { "n", 0, 3, 1 }, { "s", 0, -2, 1 }, { "e", -2, 0, 1 }, { "w", 3, 0, 1 }, -- 離牆一格
+        { "n", 2, 0, 1 }, { "w", 0, 2, 1 }, { "s", 2, 0, 1 }, { "e", 0, 2, 1 }, { "nw", 2, 0, 1 }, { "se", 0, -1, 1 }, -- 貼錯邊
+        { "n", 0, 2, 3 }, { "n", 2, 2, 1 }, { "line", 2, 2, 1 }, { "woSE", 2, 2, 1 }, { "ne2", 0, 2, 1 }, -- 沒有牆、沒有柱子、只有一邊
+        { "bare", 0, 2, 1 }, { "ceil", 0, 2, 1 }, -- 分不出貼哪邊、天花板
+        { "nsolid", 0, 2, 1 }, { "ntrans", 0, 2, 1 }, { "nblock", 0, 2, 1 }, { "ncollide", 0, 2, 1 }, { "ncut", 0, 2, 1 },
+        { "ngrid", 0, 2, 1 }, { "n", 14, 0, 1 }, -- 擋路的、會被當成牆的、多格的、格上有高草
+        { "post", 0, 2, 1 }, { "post", 1, 2, 1 }, { "post", 2, -1, 1 }, { "post", -1, 2, 1 }, { "post", 2, 2, 3 }, { "stake", 2, 2, 1 } })
+    check(ok, "反面：離牆一格、貼錯邊、沒有牆、擋路或會被當成牆的、多格的、格上有高草、只接一面牆的柱子、欄杆柱照樣放不下" .. bad)
+    cell(X + 20, Y, 1, { post })
+    ok, bad = all(false, { { "post", 20, 0, 2 }, { "nw", 20, 0, 1 } })
+    check(ok, "反面：正下方有柱子不算，一根柱子不能一路往上疊" .. bad)
+
+    -- 牆角的線條：有柱子就掛在柱上（照地圖），沒有柱子掛在牆頭；拆掉照帳本退、柱子留著。一般樓層（有地板）照舊是獨立物件
+    local corner = cell(X + 2, Y + 2, 1, { post })
+    local lineName, lamp = line:getName(), corner.objects[1]
+    local P = player({ id = 29102, x = X + 1.5, y = Y + 1.5, z = 1, here = squares[(X + 1) .. "," .. (Y + 1) .. ",1"] })
+    P.inv:add(item("Base.Hammer", { HAMMER = true }))
+    sb.MaxDistance = 3
+    local pay = Cost.of("wallObject", line, 1).items
+    give(P, pay)
+    local put1, cmd, args = build(P, 2910201, lineName, { X + 2, Y + 2, 1 })
+    local host, edge = Place.host(corner, line, "wallObject")
+    check(put1 and cmd == "placed" and #corner.objects == 1 and Place.attachedAt(lamp, lineName) ~= nil and host == lamp and edge == "SE"
+        and Overlays.get(corner, lineName, "SE") ~= nil,
+        "沒開建造作弊、站在屋裡隔著牆：牆角的線條掛到牆角柱上，格子不多物件，帳本記在柱子那條邊（" .. tostring(args.code) .. "）")
+    check(Check.item(K, lineName, 0, { X + 2, Y + 2, 1, 0 }, { preview = true, walk = true }) == "SAME_TILE", "同一張不能再掛一次：SAME_TILE")
+    local ov = Dismantle.overlay(corner, lineName)
+    local near = ov and Dismantle.check(P, "wallObject", Dismantle.overlayPlan(ov))
+    sent = {}
+    Server.dismantleIntent(P, { n = 2910202, t = { X + 2, Y + 2, 1, lineName } })
+    Server.dismantle(P, 2910202, 1)
+    local back = P:getCurrentSquare().dropped
+    local full = true
+    for ft, n in pairs(pay) do full = full and back[ft] == n end
+    check(ov ~= nil and near == nil and sent[#sent].cmd == "dismantled" and #corner.objects == 1 and Place.attachedAt(lamp, lineName) == nil
+        and Overlays.get(corner, lineName, "SE") == nil and full, "拆牆角的線條：同樣隔著牆就能拆，退料、柱子留著、帳本清掉（"
+        .. tostring(near) .. "）")
+    local up = cell(X + 30, Y, 1, { floorS, post })
+    check(Place.host(up, line, "wallObject") == nil and Place.edgeSide("wallObject", line, X + 30, Y, 1) == nil
+        and Place.edgeSide("attached", spriteMap["i37_n_0"], X + 12, Y, 1) == nil,
+        "反面：有地板的樓層照舊：牆角線條是獨立物件，裝飾要走得到才能裝")
+
+    -- 隔著牆（屋外那格走不到）：貼得到牆的伺服器放行，距離照查；貼錯邊的照舊要走得到
+    local function srv(name, x, y) return tostring((Check.item(P, "i37_" .. name .. "_0", 0, { X + x, Y + y, 1 }))) end
+    local got = table.concat({ srv("n", 1, 2), srv("w", 2, 1), srv("n", 2, 1) }, " ")
+    P.pos.x = X - 3.5
+    got = got .. " " .. srv("w", 2, 1)
+    P.pos.x = X + 1.5
+    check(got == "nil nil UNREACHABLE TOO_FAR", "伺服器：站在屋裡隔著牆裝得上；貼錯邊 UNREACHABLE、超過距離 TOO_FAR（" .. got .. "）")
+
+    -- 客戶端站位：貼南、貼東、西北角的照鄰格那條邊走；三樓牆角柱那格還沒有格子、四周只有斜對角屋裡站得住
+    isServer, isClient = function() return false end, function() return false end
+    local queued, walls = {}, {}
+    ISTimedActionQueue = { clear = function() queued = {} end, add = function(a) queued[#queued + 1] = a end,
+        isPlayerDoingAction = function() return false end, getTimedActionQueue = function() return { queue = queued } end }
+    ISWalkToTimedAction = { new = function(_, _, loc) return { walk = loc } end }
+    AdjacentFreeTileFinder = { Find = function() return nil end }
+    luautils = { getCorrectSquareForWall = harnessWallSquare, walkAdj = function() return false end, walkAdjWall = function(_, sq, north)
+        walls[#walls + 1] = (sq:getX() - X) .. "," .. (sq:getY() - Y) .. "," .. tostring(north)
+        return sq:getFloor() ~= nil
+    end }
+    local function walk(name, x, y, z)
+        nowMs = nowMs + 6000
+        queued, walls = {}, {}
+        local e = Entry.resolve("i37_" .. name .. "_0")
+        C.pending = { n = 2910301, e = e.name, entry = e, kind = e.kind, cells = { { X + x, Y + y, z, 0 } }, player = P }
+        C.onServerCommand("accepted", { n = 2910301 })
+        local w = queued[1] and queued[1].walk
+        return table.concat(walls, " ") .. ">" .. (w and (w:getX() - X) .. "," .. (w:getY() - Y) or "") .. ">" .. #queued
+    end
+    P.pos = { x = X + 0.5, y = Y + 0.5, z = 2 }
+    got = table.concat({ walk("s", 1, -1, 2), walk("e", -1, 1, 2), walk("se", -1, -1, 2), walk("post", 2, 2, 2), walk("post", 2, 5, 2) }, " ")
+    check(got == "1,0,true>>1 0,1,false>>1 0,0,true>>1 >1,1>2 >>1",
+        "站位：貼南、貼東、西北角的照鄰格那條邊找；三樓牆角柱走到斜對角屋裡那格；四周沒有能站的照舊送出（" .. got .. "）")
+    local obj = put(cell(X + 1, Y - 1, 1), spriteMap["i37_s_0"])
+    obj.md.builderEntry = "i37_s_0"
+    local it = B.Area.item({ obj = obj, kind = "attached", route = "builder", name = "i37_s_0" })
+    check(it and it.side == "S", "一區拆除的項目帶同一條邊（貼南）")
+
+    -- 材料頁：放不下的片分得出缺地板、窗簾缺屋頂；拒絕碼還是 BLOCKED 的照舊一組，在等旁邊的（WAIT）不改寫
+    cell(X + 40, Y, 1, { floorS }, { flags = { exterior = true, solidfloor = true } })
+    local pieces = { { "n", 0, 3, "BLOCKED" }, { "post", 0, 2, "BLOCKED" }, { "nsolid", 0, 2, "BLOCKED" }, { "curtain", 40, 0, "BLOCKED" },
+        { "nsolid", 40, 0, "BLOCKED" }, { "n", 0, 3, "WAIT" }, { "n", 0, 3, "SAFEHOUSE" } }
+    local realOf = Entry.resolve
+    Entry.resolve = function(id) -- 窗簾的分類靠型別，這裡只要種類
+        if id == "i37_curtain_0" then return { name = id, spr = cur, kind = "curtain" } end
+        return realOf(id)
+    end
+    B.PlanMode = { plan = function() return pieces end }
+    B.Plan.each = function(l, f) for _, p in ipairs(l) do f(p) end end
+    B.PlanCheck = { state = function(p) return "blocked", p[4] end,
+        resolve = function(p) return "i37_" .. p[1] .. "_0", X + p[2], Y + p[3], 1, 0 end }
+    local by = {}
+    for _, g in ipairs(PP.groups({})) do by[g.code] = g end
+    B.PlanCheck, B.Plan.each, B.PlanMode, Entry.resolve = keepPC, keepEach, keepMode, realOf
+    check(by.noFloor and by.noFloor.n == 3 and by.noFloor.text == "IGUI_MBLD_Plan_Grp_noFloor" and by.noRoof and by.noRoof.n == 1
+        and by.noRoof.text == "IGUI_MBLD_Plan_Grp_noRoof" and by.BLOCKED and by.BLOCKED.n == 1 and by.WAIT and by.WAIT.n == 1
+        and by.SAFEHOUSE and by.SAFEHOUSE.n == 1, "材料頁：樓上沒有地板、窗簾上面沒有屋頂各成一組，寫明缺什麼；有地板的、在等旁邊的、別的原因照舊")
+
+    C.pending = nil
+    for _, k in ipairs(made) do squares[k] = nil end
+    isServer, isClient, luautils, ISTimedActionQueue = keepServer, keepClient, keepLu, keepQ
+    AdjacentFreeTileFinder, ISWalkToTimedAction, instanceof = keepFind, keepWalk, keepInst
     sb.MaxDistance = keepMD
     spriteMap, spriteOrder = keepMap, keepOrder
 end)()
@@ -47729,7 +47962,7 @@ print("情境五十四：一區掃描（角落牆展開／整組去重／窗牆�
     function P:stopOrTriggerSound() end
     function P:addCombatMuscleStrain() strained = true end
     sentCmd, queued = {}, {}
-    Client.dismantleMany(P, { { x = 540, y = 540, z = 1, name = "p54_fl_01_0", kind = "floor", north = false,
+    Client.dismantleMany(P, { { x = 540, y = 540, z = 1, name = "p54_fl_01_0", kind = "floor", side = "W",
         own = {}, route = "h", obj = oFloorUp } }, function() end)
     Client.onServerCommand("dismantleAccepted", { n = sentCmd[#sentCmd].args.n })
     queued[1]:start()
@@ -47758,8 +47991,8 @@ print("情境五十四：一區掃描（角落牆展開／整組去重／窗牆�
     local oW2 = mk(sq3, sWall)
     sentCmd, queued = {}, {}
     Client.dismantleMany(P, {
-        { x = 541, y = 540, z = 0, name = "p54_wl_01_0", kind = "wall", north = true, own = {}, route = "h", obj = oMapWall },
-        { x = 542, y = 540, z = 0, name = "p54_wl_01_0", kind = "wall", north = true, own = {}, route = "h", obj = oW2 },
+        { x = 541, y = 540, z = 0, name = "p54_wl_01_0", kind = "wall", side = "N", own = {}, route = "h", obj = oMapWall },
+        { x = 542, y = 540, z = 0, name = "p54_wl_01_0", kind = "wall", side = "N", own = {}, route = "h", obj = oW2 },
     }, function() end)
     Client.onServerCommand("dismantleAccepted", { n = sentCmd[#sentCmd].args.n })
     local early, stands = #eq, #queued

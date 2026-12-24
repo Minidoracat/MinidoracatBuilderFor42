@@ -666,7 +666,8 @@ function Dismantle.check(player, kind, plan, ...)
     if plan.foreign then return "NOT_OURS", { x = cells[1].x, y = cells[1].y, z = cells[1].z } end
     if not preview then
         local spr = plan.overlay and plan.overlay.spr or plan.remove[1]:getSprite()
-        local code, extra = Check.near(player, cells, Entry.edgeNorth(kind, spr) ~= nil, false)
+        local c = cells[1]
+        local code, extra = Check.near(player, cells, Place.edgeSide(kind, spr, c.x, c.y, c.z) ~= nil, false)
         if code then return code, extra end
     end
     for _, c in ipairs(cells) do

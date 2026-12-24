@@ -219,6 +219,8 @@
   "IGUI_MBLD_Plan_Grp_missing": "Cette tile n'est pas disponible ici (son mod est désactivé ou une mise à jour l'a retirée).",
   "IGUI_MBLD_Plan_Grp_off": "Le serveur a désactivé ces objets.",
   "IGUI_MBLD_Plan_Grp_closed": "Cette tile n'est pas ouverte à la construction.",
+  "IGUI_MBLD_Plan_Grp_noFloor": "Cette case n'a pas de sol. Posez d'abord un sol.",
+  "IGUI_MBLD_Plan_Grp_noRoof": "Il n'y a ni toit ni sol au-dessus du rideau. Construisez-en un d'abord.",
   "IGUI_MBLD_Plan_Where": "Montrer",
   "IGUI_MBLD_Plan_Boxes": "%1 caisses de matériaux. La construction du plan y prend ce qui manque :",
   "IGUI_MBLD_Plan_NoBoxes": "Aucune caisse de matériaux pour l'instant. Faites un clic droit sur une caisse pour en ajouter une.",

@@ -219,6 +219,8 @@
   "IGUI_MBLD_Plan_Grp_missing": "このタイルはここにありません（MOD が無効か、更新で削除されました）。",
   "IGUI_MBLD_Plan_Grp_off": "サーバーがこれらの項目を無効にしています。",
   "IGUI_MBLD_Plan_Grp_closed": "このタイルは建築の対象外です。",
+  "IGUI_MBLD_Plan_Grp_noFloor": "このマスには床がありません。先に床を敷いてください。",
+  "IGUI_MBLD_Plan_Grp_noRoof": "カーテンの上に屋根か床がありません。先に建ててください。",
   "IGUI_MBLD_Plan_Where": "場所",
   "IGUI_MBLD_Plan_Boxes": "材料箱 %1 個。設計図からの建築で材料が足りないとき、ここから取ります：",
   "IGUI_MBLD_Plan_NoBoxes": "材料箱はまだありません。箱を右クリックすると追加できます。",

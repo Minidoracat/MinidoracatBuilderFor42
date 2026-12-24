@@ -131,14 +131,97 @@ function Place.wallOn(sq, north)
 end
 Place.EDGES = { "N", "W", "SE" }
 
+-- 樓上那條邊真的有牆、框、窗或柵欄（照座標查，格子不必存在；裝飾片不算，見 holdsEdge）。edge＝"SE" 是牆角柱
+-- （這一段的函式掛在 Place 上：這個檔案的 local 已到 190 個的預算）
+function Place.edgeOn(x, y, z, edge)
+    local sq = getCell():getGridSquare(x, y, z)
+    if not sq then return false end
+    if Place.wallAt(sq, edge) then return true end
+    local objects = sq:getObjects()
+    for i = 0, objects:size() - 1 do
+        local p = objects:get(i):getProperties()
+        if p and holdsEdge(p, edge) then return true end -- 柵欄多半沒有 cut，wallAt 找不到
+    end
+    return false
+end
+
+-- 兩面牆在這格的西北角交會：房子的東南角外側，西鄰格有北牆、北鄰格有西牆（原版補牆角柱的同一個位置，ISBuildUtil.lua:57-102）
+function Place.cornerAt(x, y, z)
+    local cell = getCell()
+    local w, n = cell:getGridSquare(x - 1, y, z), cell:getGridSquare(x, y - 1, z)
+    return w ~= nil and n ~= nil and Place.wallAt(w, "N") ~= nil and Place.wallAt(n, "W") ~= nil
+end
+
+-- 固定的貼牆裝飾（Rules.trim）在樓上沒有地板的格子上，要貼的那一邊真的有牆、窗或柵欄就放得下（使用者 2026-12-24，卡 #606；
+-- 二樓以上的外牆外側，地圖上的房子都是這樣）。回那條邊："N"、"W" 是這格的；"S"、"E" 是南鄰格的北邊、東鄰格的西邊；"SE" 是
+-- 房子的東南角（這格的西北角，牆角柱的位置）；"NW" 是房子的西北角（東南鄰格的北、西邊）。其他（一樓、有地板、那一邊什麼都
+-- 沒有）回 nil：照舊要地板。照座標查、不要這格存在。
+-- 旗標照圖塊的 attached 屬性，兩個都帶的兩邊都要有。牆角的：WallOverlay＋attachedE 與 attachedSE 是貼在牆角柱上的一條直線
+-- （attachedE 的也有直接貼在牆頭的）；沒有 WallOverlay 的 attachedNW 圍在房子東南角外面，attachedSE 圍在西北角外面
+Place.TRIM = { { F.attachedN, 0, 0, "N", "N" }, { F.attachedW, 0, 0, "W", "W" }, { F.attachedS, 0, 1, "N", "S" },
+    { F.attachedE, 1, 0, "W", "E" } }
+function Place.trimSide(kind, spr, x, y, z)
+    if z <= 0 or not Rules.trim(kind, spr) then return nil end
+    local sq = getCell():getGridSquare(x, y, z)
+    if sq and sq:getFloor() then return nil end
+    local p = spr:getProperties()
+    local line, edgeOn = p:has(F.WallOverlay), Place.edgeOn
+    if p:has(F.attachedSE) then
+        if line then return edgeOn(x, y, z, "SE") and "SE" or nil end
+        return edgeOn(x + 1, y + 1, z, "N") and edgeOn(x + 1, y + 1, z, "W") and "NW" or nil
+    end
+    if p:has(F.attachedNW) then
+        if Place.cornerAt(x, y, z) then return "SE" end
+        return edgeOn(x, y, z, "N") and edgeOn(x, y, z, "W") and "W" or nil
+    end
+    if line and p:has(F.attachedE) then
+        for _, e in ipairs(Place.EDGES) do
+            if edgeOn(x, y, z, e) then return e end
+        end
+        return nil
+    end
+    local side
+    for _, t in ipairs(Place.TRIM) do
+        if p:has(t[1]) then
+            if not edgeOn(x + t[2], y + t[3], z, t[4]) then return nil end
+            side = side or t[5]
+        end
+    end
+    return side
+end
+
+-- 在一條格邊上動手的：佔格邊的種類（Entry.EDGE）、貼在北／西邊上的（Rules.wallSide）與樓上外牆外側的裝飾（Place.trimSide）。
+-- 回那條邊（同 trimSide），其他回 nil。這些從那條邊的任一側都能動手：伺服器不查走不走得到（Check.near 的 edge；距離、樓層差、
+-- 安全屋照查），客戶端站在那條邊的任一側（Client 的 walkNear）
+function Place.edgeSide(kind, spr, x, y, z)
+    if kind == "post" then return "SE" end
+    if Entry.EDGE[kind] then return Entry.north(kind, spr) and "N" or "W" end
+    return Rules.wallSide(kind, spr) or Place.trimSide(kind, spr, x, y, z)
+end
+
+-- 牆角的線條（WallOverlay＋attachedE，例 walls_detailing_01_12）：地圖讀檔掛到那格帶 cut 的那一件（CellLoader.java:236-243），
+-- 獨立放會和柱子的深度打架。只在樓上沒有地板的格子照做，先找牆角柱；已經掛著的之後鋪了地板也認得。一般樓層照舊建獨立物件：
+-- 不動既有的外觀與存檔（所以不寫進 Rules.onWall，Place.migrate 也不會改掛）
+function Place.lineHost(sq, spr, kind)
+    local p = spr:getProperties()
+    if sq:getZ() <= 0 or not p:has(F.WallOverlay) or not p:has(F.attachedE) or not Rules.trim(kind, spr) then return nil, nil end
+    local host, edge
+    for _, e in ipairs({ "SE", "N", "W" }) do -- 先掛牆角柱
+        local o = Place.wallAt(sq, e)
+        if o and attachedAt(o, spr:getName()) then return o, e end
+        if o and not host and not sq:getFloor() then host, edge = o, e end
+    end
+    return host, edge
+end
+
 -- spr（種類 kind；省略時照 Rules.classify）掛上去的那一件與邊：地面覆蓋（Rules.onFloor）掛在那格的地板、邊是 nil；
--- 牆面疊圖（Rules.onWall）掛在 Place.wallAt。不掛的種類、或那一件不在時回 nil（牆面疊圖仍回邊）
+-- 牆面疊圖（Rules.onWall）掛在 Place.wallAt，牆角的線條見 Place.lineHost。不掛的種類、或那一件不在時回 nil（牆面疊圖仍回邊）
 function Place.host(sq, spr, kind)
     kind = kind or Rules.classify(spr)
     if Rules.onFloor(kind, spr) then return sq:getFloor(), nil end
     local edge = Rules.onWall(kind, spr)
     if edge then return Place.wallAt(sq, edge), edge end
-    return nil, nil
+    return Place.lineHost(sq, spr, kind)
 end
 
 -- 這條格邊已經有東西：牆、牆角、門框、窗框、柵欄、門、窗，以及其他擋這條邊的物件
@@ -508,14 +591,18 @@ local function supports(sq)
     return sq ~= nil and (sq:has(F.solidfloor) or roofPiece(sq))
 end
 
--- 樓上的牆沒有地板時另外兩種撐法（只認牆，kind＝wall；柱子不算）。山牆片和一般牆的屬性一樣（WallN／WallW＋wall），
+-- 樓上的牆角柱（WallSE）沒有地板時，兩面牆在那個角交會就放得下（Place.cornerAt；使用者 2026-12-24，卡 #606）。正下方有柱子不算：
+-- 認了的話一根柱子可以一路往上疊；欄杆柱（沒有 WallSE）、只接一面牆的照舊要地板。
+-- 樓上的牆沒有地板時另外兩種撐法（只認牆，kind＝wall）。山牆片和一般牆的屬性一樣（WallN／WallW＋wall），
 -- 伺服器分不出，所以照兩端都查得到的事實放行，兩種都沒有的照舊要地板（不浮空）：
 -- 一、正下方那格同一條邊有牆（Place.wallOn：牆、門框、窗框，單獨佔邊的牆型窗也算）：屋頂下的山牆疊在一樓的牆上，那一格在
 -- 屋頂層沒有地板（地圖房子同樣）。
 -- 二、這條邊兩側的格子同一層有屋頂片：牆是那片屋頂的端牆。單斜往上一層接的山牆片正下方那層是空的（建築編輯器在那裡放整面
 -- 的別款牆），靠旁邊的屋頂片撐。照座標查（那一格不必存在）
-local function wallHeld(x, y, z, kind, n, w)
-    if kind ~= "wall" or not (n or w) or z <= 0 then return false end
+local function wallHeld(x, y, z, kind, spr, n, w)
+    if z <= 0 then return false end
+    if kind == "post" then return spr:getProperties():has(F.WallSE) and Place.cornerAt(x, y, z) end
+    if kind ~= "wall" or not (n or w) then return false end
     local cell = getCell()
     local below = cell:getGridSquare(x, y, z - 1)
     if below and (not n or Place.wallOn(below, true) ~= nil) and (not w or Place.wallOn(below, false) ~= nil) then return true end
@@ -525,7 +612,7 @@ end
 -- 那一格還沒有（客戶端預覽上一層，Check.item）時格邊的東西（Entry.EDGE）照座標查支撐與框，條件同伺服器補出空格子後
 -- Place.check 的那一段；不查的話預覽說能蓋、伺服器回 BLOCKED，照圖蓋那一輪就跳過那片。一般的門要門框、一般的窗要窗框，
 -- 空格子一定沒有；其餘要地板：格子不在＝自己沒有地板，剩引擎 hasFloor(north) 看的鄰格地板（IsoGridSquare.java:3496-3509：
--- 北邊的看北鄰，否則看西鄰）與 wallHeld（只認牆）。一樓以下不查。只查這兩樣：樓梯出入口、門的配對圖等照舊交給伺服器
+-- 北邊的看北鄰，否則看西鄰）與 wallHeld（牆、牆角柱）。一樓以下不查。只查這兩樣：樓梯出入口、門的配對圖等照舊交給伺服器
 function Place.edgeHeldAt(kind, spr, x, y, z)
     if z <= 0 then return true end
     local p = spr:getProperties()
@@ -533,10 +620,11 @@ function Place.edgeHeldAt(kind, spr, x, y, z)
     if kind == "window" and not Rules.framedWindow(spr) then return false end
     local n, w = Entry.edges(kind, spr)
     local side = getCell():getGridSquare(n and x or x - 1, n and y - 1 or y, z)
-    return (side ~= nil and side:has(F.solidfloor)) or wallHeld(x, y, z, kind, n, w)
+    return (side ~= nil and side:has(F.solidfloor)) or wallHeld(x, y, z, kind, spr, n, w)
 end
 -- 那一格還沒有（客戶端預覽）時，伺服器補出的空格子上 Place.check 還可能放行的種類；其餘都要這格的地板（floorUnder、
--- 原版搬家具的 hasTileFloor、疊放的 overlapOk、牆面疊圖沒有可掛的那件就往下照獨立物件判斷），z ~= 0 一律放不下。
+-- 原版搬家具的 hasTileFloor、疊放的 overlapOk、牆面疊圖沒有可掛的那件就往下照獨立物件判斷），z ~= 0 一律放不下
+-- （樓上外牆外側的裝飾例外，Check.item 另問 Place.trimSide）。
 -- 屋頂、地板、格邊另外照座標查；挖掘的格子本來就沒有格子；樓梯、坡道只有平台片不要地板。窗簾不算：伺服器補的格子
 -- roomId −1、haveRoof false（IsoGridSquare.java:1096-1110），createNewGridSquare 重算屬性時設成 exterior（:7306-7307），curtainOk 第一關就擋
 function Place.emptyOk(kind, spr, role)
@@ -1131,8 +1219,8 @@ function Place.check(kind, spr, sq, ...)
             or (w and buildUtil.stairIsBlockingPlacement(sq, true, false)) then
             return false
         end
-        -- 樓上的牆要踩在地板上（ISWoodenWall:isValid），或疊在正下方同一條邊的牆上、靠著同一層的屋頂片（wallHeld）
-        if not floorUnder(sq) and not sq:hasFloor(n) and not wallHeld(sq:getX(), sq:getY(), sq:getZ(), kind, n, w) then
+        -- 樓上的牆要踩在地板上（ISWoodenWall:isValid），或疊在正下方同一條邊的牆上、靠著同一層的屋頂片；牆角柱看兩面牆（wallHeld）
+        if not floorUnder(sq) and not sq:hasFloor(n) and not wallHeld(sq:getX(), sq:getY(), sq:getZ(), kind, spr, n, w) then
             return false
         end
         if not n and not w then return not has(sq, F.WallSE, replacing) end -- 柱子
@@ -1191,7 +1279,7 @@ function Place.check(kind, spr, sq, ...)
         end
         return true, (props.isTableTop or props.isTable) and props.yOffsetCursor or 0
     end
-    if not floorUnder(sq) or vegetation(sq) then return false end
+    if vegetation(sq) or not (floorUnder(sq) or Place.trimSide(kind, spr, sq:getX(), sq:getY(), sq:getZ())) then return false end
     -- 實心或擋放置的東西（含不能搬的實心容器）不疊在已經實心、已經擋放置的格子上
     if kind == "solid" or kind == "container" or p:has(F.solid) or p:has(F.solidtrans) then
         local solid = replacing and (has(sq, F.solid, replacing) or has(sq, F.solidtrans, replacing))

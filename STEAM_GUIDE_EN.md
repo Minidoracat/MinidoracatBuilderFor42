@@ -224,7 +224,7 @@ Roofs fade out while you build. Change that with Roof display at the top of the 
 [*] [b]Turning it on[/b]: select furniture, a container or a solid object and press Same tile below the details, or press Shift+O while placing. It stays on until you turn it off.
 [*] [b]While it is on[/b]: nothing is replaced in place.
 [*] [b]Limit[/b]: up to 3 blocking objects and containers per tile; admins can change it (see Sandbox options and defaults).
-[*] [b]Tiles you can't use[/b]: no floor, stairs or a stair landing, water, someone standing there, or the same tile already there.
+[*] [b]Tiles you can't use[/b]: no floor (trim on outside walls upstairs is an exception, see Walls from the second floor up), stairs or a stair landing, water, someone standing there, or the same tile already there.
 [*] [b]Not needed for[/b]: small things that sit on tables, and crates vanilla lets you stack (see Stacking crates under Furniture and containers).
 [*] [b]Removing the middle piece[/b]: the one above stays where it was.
 [/list]
@@ -293,6 +293,8 @@ Roofs fade out while you build. Change that with Roof display at the top of the 
 [*] [b]With a floor underneath[/b]: you can build.
 [*] [b]Walls without a floor[/b]: they also go up when the square right below has a wall on the same edge, or when the square on either side of that edge has a roof piece on the same level (gable walls, for example).
 [*] [b]Fences, posts, door frames and window frames[/b]: need a floor on this square or on the square across that edge.
+[*] [b]Wall corner posts[/b]: also fit without a floor where two walls meet at that corner.
+[*] [b]Trim on the outside of a wall[/b]: window trim, sign letters and wall lines that can't be moved, take one tile and don't block the way only need a wall, window or railing on the side they attach to, so you don't have to lay a floor outside first. You can add and remove them from indoors, through the wall.
 [*] [b]Walls from build recipes[/b]: work as in vanilla and can't change level.
 [/list]
 [h3]Wall overlays[/h3]

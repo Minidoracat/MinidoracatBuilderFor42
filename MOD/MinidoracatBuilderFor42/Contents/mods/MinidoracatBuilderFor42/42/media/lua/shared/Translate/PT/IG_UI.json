@@ -219,6 +219,8 @@
   "IGUI_MBLD_Plan_Grp_missing": "Este tile não está disponível aqui (o mod dele está desativado ou uma atualização removeu-o).",
   "IGUI_MBLD_Plan_Grp_off": "O servidor desativou estes itens.",
   "IGUI_MBLD_Plan_Grp_closed": "Este tile não está disponível para construção.",
+  "IGUI_MBLD_Plan_Grp_noFloor": "Este quadrado não tem piso. Coloque um piso primeiro.",
+  "IGUI_MBLD_Plan_Grp_noRoof": "Não há telhado nem piso acima da cortina. Construa um deles primeiro.",
   "IGUI_MBLD_Plan_Where": "Ver",
   "IGUI_MBLD_Plan_Boxes": "%1 caixas de materiais. A construção pelo projeto tira materiais delas:",
   "IGUI_MBLD_Plan_NoBoxes": "Ainda não há caixas de materiais. Clique numa caixa com o botão direito para a adicionar.",

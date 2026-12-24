@@ -9,7 +9,7 @@ MinidoracatBuilder.Entry = Entry
 local Rules, Sources = MinidoracatBuilder.Rules, MinidoracatBuilder.Sources
 
 -- 規則版本：伺服器怎麼判斷種類、成本、可放置有變就加一。客戶端版本不同時請求會被拒（STALE），提示重開視窗。
-Entry.VERSION = 42
+Entry.VERSION = 43
 local NO_TILE_ID = 20000000 -- 非 tiledef sprite 的預設 id（IsoSprite.java:129-130）
 local MAX_NAME = 128
 
@@ -942,16 +942,6 @@ function Entry.north(kind, spr)
     end
     local f = spr:getProperties():get("Facing")
     return f == "N" or f == "S"
-end
-
--- 在一條格邊上動手的：佔格邊的種類（Entry.EDGE）與貼在北／西邊上的（Rules.wallSide）。回那條邊是不是北邊，其他回 nil。
--- 這些從那條邊的任一側都能動手：伺服器不查走不走得到（Check.near 的 edge；距離、樓層差、安全屋照查），客戶端站在
--- 那條邊的任一側（Client 的 walkNear）
-function Entry.edgeNorth(kind, spr)
-    if Entry.EDGE[kind] then return Entry.north(kind, spr) end
-    local side = Rules.wallSide(kind, spr)
-    if side then return side == "N" end
-    return nil
 end
 
 -- 一格的施工時間（timed action 的 tick，伺服器每 tick 20 ms）。照原版建造：200 − 木工等級 × 5（BuildAction.java:84-99）。

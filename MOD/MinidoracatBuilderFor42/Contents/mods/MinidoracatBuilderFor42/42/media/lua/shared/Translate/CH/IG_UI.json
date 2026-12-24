@@ -219,6 +219,8 @@
   "IGUI_MBLD_Plan_Grp_missing": "這裡沒有這張圖（MOD 沒啟用或更新拿掉了）。",
   "IGUI_MBLD_Plan_Grp_off": "伺服器關掉了這些項目。",
   "IGUI_MBLD_Plan_Grp_closed": "這張不開放建造。",
+  "IGUI_MBLD_Plan_Grp_noFloor": "這格沒有地板，先鋪地板。",
+  "IGUI_MBLD_Plan_Grp_noRoof": "窗簾上面沒有屋頂或樓板，先蓋好再掛。",
   "IGUI_MBLD_Plan_Where": "在哪",
   "IGUI_MBLD_Plan_Boxes": "材料箱 %1 個，照圖蓋缺料時會去拿：",
   "IGUI_MBLD_Plan_NoBoxes": "還沒有材料箱。在箱子上按右鍵就能加。",

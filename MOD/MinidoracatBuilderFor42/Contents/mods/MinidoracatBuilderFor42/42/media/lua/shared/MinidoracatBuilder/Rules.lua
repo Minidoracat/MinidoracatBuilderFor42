@@ -666,9 +666,22 @@ function Rules.onWall(kind, spr)
     return nil
 end
 
+-- 固定的貼牆裝飾（窗飾、招牌字、欄杆配件、牆角的線條）：附著物與掛牆物裡單格、不能搬、不擋路，也不會被當成牆（不帶 cut，
+-- 帶的話 Place.wallOn 會拿它撐上一層）的。樓上沒有地板的格子也能貼在真的有的那面牆上（Place.trimSide）
+local BULKY = { solid, solidtrans, "BlocksPlacement", collideN, collideW, cutN, cutW }
+function Rules.trim(kind, spr)
+    if (kind ~= "attached" and kind ~= "wallObject") or spr:getSpriteGrid() ~= nil then return false end
+    local p = spr:getProperties()
+    if p:has("IsMoveAble") then return false end
+    for i = 1, #BULKY do
+        if p:has(BULKY[i]) then return false end
+    end
+    return true
+end
+
 -- 貼在格子北邊或西邊那條邊上的（不佔邊）：照地圖掛在那條邊牆上的牆面疊圖（Rules.onWall 的 "N"／"W"），以及帶 cutN 或
 -- cutW 的牆面裝飾（wallOverlay）。回那條邊（"N"／"W"），其他回 nil：掛在東南角的、兩條邊都佔的，貼牆放在自己那格的
--- 家具（attached、能搬的掛牆物）也不算。這些和佔格邊的種類一樣從那條邊的任一側動手（Entry.edgeNorth）：牆的另一側
+-- 家具（attached、能搬的掛牆物）也不算。這些和佔格邊的種類一樣從那條邊的任一側動手（Place.edgeSide）：牆的另一側
 -- 常是沒挖的土或屋外，要走到目標格本身旁邊就得繞路，或根本到不了
 function Rules.wallSide(kind, spr)
     local side = Rules.onWall(kind, spr)

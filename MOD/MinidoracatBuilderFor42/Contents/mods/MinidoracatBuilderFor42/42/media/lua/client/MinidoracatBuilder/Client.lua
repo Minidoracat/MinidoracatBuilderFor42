@@ -15,7 +15,7 @@ MinidoracatBuilder = MinidoracatBuilder or {}
 local Client = MinidoracatBuilder.Client or {}
 MinidoracatBuilder.Client = Client
 local Entry, Messages, Materials = MinidoracatBuilder.Entry, MinidoracatBuilder.Messages, MinidoracatBuilder.Materials
-local Check = MinidoracatBuilder.Check
+local Check, Place = MinidoracatBuilder.Check, MinidoracatBuilder.Place
 
 local LOG = "[MinidoracatBuilderFor42] "
 local MODULE = "MinidoracatBuilder"
@@ -57,20 +57,28 @@ function Client.sent()
     sends[#sends + 1] = t
 end
 
--- 走到 (x, y, z) 旁邊。在格邊上動手的（north＝Entry.edgeNorth 不是 nil）照原版牆的寫法（ISBuildingObject:walkTo）站在
+-- 每種邊（Place.edgeSide）是哪一格的北邊或西邊：{ dx, dy, 是不是北邊 }
+local SIDE = { N = { 0, 0, true }, W = { 0, 0, false }, S = { 0, 1, true }, E = { 1, 0, false }, SE = { 0, 0, false },
+    NW = { 1, 1, true } }
+local standBeside, fillStand
+-- 走到 (x, y, z) 旁邊。在格邊上動手的（side＝Place.edgeSide 不是 nil）照原版牆的寫法（ISBuildingObject:walkTo）站在
 -- 那條邊的任一側；在上一層的先走到正下方同一條邊旁邊（樓上那格沒有地板時 walkAdjWall 找不到站位），走不到才照上一層找。
+-- 樓上的牆角（"SE"）外面沒有地板，站得住的只有斜對角的屋裡那格，原版不看斜角：改找四周站得住的（standBeside）。
 -- 其他不站在 own（同一件的其他格）上，在上一層的（屋頂）走到正下方那格旁邊。回 false＝旁邊沒有站得到的空格
 -- （luautils.walkAdj／walkAdjWall 沒排走路）；格子沒載入回 nil，照樣送，伺服器回 NOT_LOADED。
 -- reach＝牆後那格和這格之間還隔著牆（一格寬的走道）時不換過去，站那邊構不到這格；從樓下往上蓋時不看（樓下的牆不擋，Check.near）
-local function walkNear(player, north, x, y, z, ...)
+local function walkNear(player, side, x, y, z, ...)
     local own, reach = ...
     local cell = getCell()
-    if north ~= nil then
-        local below = z > math.floor(player:getZ()) and cell:getGridSquare(x, y, z - 1)
-        if below and luautils.walkAdjWall(player, below, north, true) then return true end
-        local sq = cell:getGridSquare(x, y, z)
+    if side ~= nil then
+        local s = SIDE[side]
+        local below = z > math.floor(player:getZ()) and cell:getGridSquare(x + s[1], y + s[2], z - 1)
+        if below and luautils.walkAdjWall(player, below, s[3], true) then return true end
+        local sq = cell:getGridSquare(x + s[1], y + s[2], z)
+        if sq and luautils.walkAdjWall(player, sq, s[3], true) then return true end
+        if side == "SE" and standBeside(player, x, y, z, false) then return true end
         if not sq then return nil end
-        return luautils.walkAdjWall(player, sq, north, true)
+        return false
     end
     if z > math.floor(player:getZ()) then z, reach = z - 1, nil end
     local sq = cell:getGridSquare(x, y, z)
@@ -114,11 +122,10 @@ end
 -- 已挖的，standBeside；隔著土牆動手），沒挖的鄰格沒有地板站不了；不在地下一層（地面點下去）不找站位、回 true：
 -- 交給伺服器回 DIG_LEVEL 說該在哪一層挖，找站位會先失敗、誤報 DIG_STAND（第 1 格 queue、第 2 格起 Client.stand 都走這裡）
 -- away＝先不站有人的鄰格（skipOccupied），都有人才照原版挑
-local standBeside, fillStand
 local function walkTo(player, kind, spr, c, ...)
     local away = ...
-    local north = Entry.edgeNorth(kind, spr)
-    if north ~= nil then return walkNear(player, north, c[1], c[2], c[3]) end
+    local side = Place.edgeSide(kind, spr, c[1], c[2], c[3])
+    if side ~= nil then return walkNear(player, side, c[1], c[2], c[3]) end
     if kind == "dig" and spr:getName() == Entry.DIG_FILL then return fillStand(player, c[1], c[2]) end
     if kind == "dig" and spr:getName() == Entry.DIG_CELL then
         if c[3] ~= -1 then return true end
@@ -637,7 +644,7 @@ local function fromHere(b, i)
     for _, c in ipairs(b.floor[i] and cells or {}) do
         if c.x == here:getX() and c.y == here:getY() and c.z == here:getZ() then return false end
     end
-    return not sledgeFar(p, it) and Check.near(p, cells, it.north ~= nil, true) == nil
+    return not sledgeFar(p, it) and Check.near(p, cells, it.side ~= nil, true) == nil
 end
 
 local function floorStand(b, i)
@@ -660,7 +667,7 @@ local function floorStand(b, i)
     for pass = 1, 2 do
         local skip = unbuildSkip(b, i, it, pass == 1)
         -- walkNear 回 nil＝格子沒載入：照送，伺服器回 NOT_LOADED
-        if not b.stuck and walkNear(p, it.north, it.x, it.y, it.z, skip) ~= false then return true end
+        if not b.stuck and walkNear(p, it.side, it.x, it.y, it.z, skip) ~= false then return true end
         if stay(skip) then return true end
     end
     return false
@@ -708,7 +715,7 @@ local function queueFill(b, ponds, slope)
             if flat then ISTimedActionQueue.add(ISWalkToTimedAction:new(b.player, flat)) end
             stand = flat ~= nil
         else
-            stand = walkNear(b.player, it.north, it.x, it.y, it.z, it.own or {})
+            stand = walkNear(b.player, it.side, it.x, it.y, it.z, it.own or {})
         end
         if stand == false and not b.stuck then
             for _, f in ipairs(filled) do
@@ -721,7 +728,7 @@ local function queueFill(b, ponds, slope)
             end
         end
         if stand == false and sq then
-            stand = walkNear(b.player, it.north, it.x, it.y, it.z, it.own or {})
+            stand = walkNear(b.player, it.side, it.x, it.y, it.z, it.own or {})
         end
         if stand == false then
             resolve(b, b.index[it], "NO_ROOM", { code = "NO_ROOM" })
@@ -774,7 +781,7 @@ unbuildStand = function(b, i)
         code, extra = prepSmash(b, i)
     elseif b.floor[i] then
         code = not floorStand(b, i) and "NO_ROOM" or nil
-    elseif not b.stuck and (entryNear(p, it) or walkNear(p, it.north, it.x, it.y, it.z, it.own or {})) == false then
+    elseif not b.stuck and (entryNear(p, it) or walkNear(p, it.side, it.x, it.y, it.z, it.own or {})) == false then
         code = "NO_ROOM"
     end
     if code then
@@ -954,8 +961,8 @@ local function sendMany(player, items, onDone, repair)
     return n
 end
 
--- 拆一串（一區拆除，或右鍵拆一件）：items[i] = { x, y, z, name（sprite 名稱）, kind, north（Entry.edgeNorth：在格邊上
--- 動手的那條邊是不是北邊，其他 nil）, own（同一件各片所在的格子，走路時不站上去）, route = "builder"（本工具拆）
+-- 拆一串（一區拆除，或右鍵拆一件）：items[i] = { x, y, z, name（sprite 名稱）, kind, side（Place.edgeSide：在格邊上
+-- 動手的是哪一條邊，其他 nil）, own（同一件各片所在的格子，走路時不站上去）, route = "builder"（本工具拆）
 -- | "scrap" | "s"（原版拆解／拆卸，obj＝物件） | "h"（原版大鎚）, obj }，照拆的順序。
 -- 全部照順序送一筆拆除請求，伺服器收下後照 items 的順序排動作。
 -- 全部輪完、被拒或停下時呼叫 onDone({ done, total, skipped = { [碼] = 件數 }, refund = { [fullType] = 件數 }, stopped,
@@ -977,8 +984,9 @@ end
 function Client.dismantle(player, obj, kind, ...)
     local own = ...
     local spr, sq = obj:getSprite(), obj:getSquare()
-    return Client.dismantleMany(player, { { x = sq:getX(), y = sq:getY(), z = sq:getZ(), name = spr:getName(), kind = kind,
-        north = Entry.edgeNorth(kind, spr), own = own, route = "builder", obj = obj } })
+    local x, y, z = sq:getX(), sq:getY(), sq:getZ()
+    return Client.dismantleMany(player, { { x = x, y = y, z = z, name = spr:getName(), kind = kind,
+        side = Place.edgeSide(kind, spr, x, y, z), own = own, route = "builder", obj = obj } })
 end
 
 -- dismantleAccepted：{ n }；dismantleRefused：{ n, i（0＝請求本身）, code, x, y, z }；

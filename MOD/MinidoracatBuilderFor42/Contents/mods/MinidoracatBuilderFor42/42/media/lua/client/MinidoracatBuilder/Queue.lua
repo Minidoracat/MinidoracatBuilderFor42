@@ -357,7 +357,7 @@ function Queue.undoLast(player)
                 why = "NOT_OURS"
             end
         elseif why == nil then
-            it = { x = p.x, y = p.y, z = p.z, name = p.name, kind = p.kind, north = p.north, own = {}, route = "builder" }
+            it = { x = p.x, y = p.y, z = p.z, name = p.name, kind = p.kind, side = p.side, own = {}, route = "builder" }
         end
         if it then
             run.items[#run.items + 1] = it
@@ -400,7 +400,7 @@ local function piece(g, a, tile)
     local sq = getCell():getGridSquare(x, y, z)
     local obj = sq and objAt(sq, name)
     local ov = sq and not obj and Dismantle.overlay(sq, name)
-    return { x = x, y = y, z = z, name = name, e = g.name, kind = g.entry.kind, north = Entry.edgeNorth(g.entry.kind, put),
+    return { x = x, y = y, z = z, name = name, e = g.name, kind = g.entry.kind, side = B.Place.edgeSide(g.entry.kind, put, x, y, z),
         a = a, cells = cells, sq = sq, obj = obj, host = ov and ov.host or nil }
 end
 

@@ -219,6 +219,8 @@
   "IGUI_MBLD_Plan_Grp_missing": "여기에 없는 타일입니다(모드가 꺼져 있거나 업데이트에서 빠짐).",
   "IGUI_MBLD_Plan_Grp_off": "서버에서 이 항목들을 비활성화했습니다.",
   "IGUI_MBLD_Plan_Grp_closed": "건축할 수 없는 타일입니다.",
+  "IGUI_MBLD_Plan_Grp_noFloor": "이 칸에는 바닥이 없습니다. 먼저 바닥을 까세요.",
+  "IGUI_MBLD_Plan_Grp_noRoof": "커튼 위에 지붕이나 바닥이 없습니다. 먼저 지으세요.",
   "IGUI_MBLD_Plan_Where": "위치",
   "IGUI_MBLD_Plan_Boxes": "재료 상자 %1개. 청사진대로 건축할 때 여기서 재료를 가져옵니다:",
   "IGUI_MBLD_Plan_NoBoxes": "아직 재료 상자가 없습니다. 상자를 우클릭해 추가하세요.",

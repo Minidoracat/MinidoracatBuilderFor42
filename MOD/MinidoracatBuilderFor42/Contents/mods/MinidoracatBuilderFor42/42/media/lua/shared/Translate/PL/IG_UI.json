@@ -219,6 +219,8 @@
   "IGUI_MBLD_Plan_Grp_missing": "Tego kafelka tu nie ma (jego mod jest wyłączony albo usunęła go aktualizacja).",
   "IGUI_MBLD_Plan_Grp_off": "Serwer wyłączył te elementy.",
   "IGUI_MBLD_Plan_Grp_closed": "Ten kafelek nie jest dostępny do budowy.",
+  "IGUI_MBLD_Plan_Grp_noFloor": "To pole nie ma podłogi. Najpierw połóż podłogę.",
+  "IGUI_MBLD_Plan_Grp_noRoof": "Nad zasłoną nie ma dachu ani podłogi. Najpierw zbuduj jedno z nich.",
   "IGUI_MBLD_Plan_Where": "Pokaż",
   "IGUI_MBLD_Plan_Boxes": "Skrzynie z materiałami: %1. Budowanie według projektu bierze z nich materiały:",
   "IGUI_MBLD_Plan_NoBoxes": "Nie ma jeszcze skrzyń z materiałami. Kliknij skrzynię PPM, by ją dodać.",

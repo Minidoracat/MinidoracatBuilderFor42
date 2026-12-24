@@ -105,6 +105,35 @@ function P.materials(player, ...)
         inBox = m.inBox or {} }
 end
 
+-- 「這格放不下」（BLOCKED）裡看得出缺什麼的：樓上那格沒有地板 "noFloor"、窗簾上面沒有屋頂或樓板 "noRoof"，其他 nil。只換這一頁
+-- 的說明，拒絕碼照舊是 BLOCKED（PlanCheck 照它重查、找在等誰）。要種在天然地面上的不算：鋪了地板照樣放不下
+local GROWS = { plant = true, tree = true, water = true }
+local function lacking(p)
+    local Entry, Place = B.Entry, B.Place
+    local id, x, y, z, d = B.PlanCheck.resolve(p)
+    local entry = id and x and Entry.resolve(id)
+    local spr = entry and Entry.face(entry, d)
+    if not spr then return nil end
+    local kind, cell = entry.kind, getCell()
+    if kind == "curtain" then
+        local sq = cell:getGridSquare(x, y, z)
+        return sq and sq:has(IsoFlagType.exterior) and "noRoof" or nil
+    end
+    -- 門窗缺的是框，不是地板
+    if GROWS[kind] or kind == "door" or kind == "window" then return nil end
+    for _, c in ipairs(Entry.cells(spr)) do
+        local cx, cy, cz = x + c[1], y + c[2], z + c[3]
+        local sq = cell:getGridSquare(cx, cy, cz)
+        if cz > 0 and not (sq and sq:getFloor()) then
+            if Entry.EDGE[kind] and not Place.edgeHeldAt(kind, c[4], cx, cy, cz)
+                or not Place.emptyOk(kind, c[4], c[5]) and not Place.trimSide(kind, c[4], cx, cy, cz) then
+                return "noFloor"
+            end
+        end
+    end
+    return nil
+end
+
 -- 這裡蓋不了的片照原因分組：{ { code, n, pieces＝{ 最多 FLASH_MAX 片 }, text }… }，片多的在前
 function P.groups(mat)
     local plan, PC = planOf(), B.PlanCheck
@@ -118,6 +147,7 @@ function P.groups(mat)
             code = detail == "NO_TOOL" and "NO_TOOL" or mat and mat.inBox[p] and "IN_BOX" or "NO_MATERIAL"
         elseif s == "blocked" then
             code = detail or "BLOCKED"
+            if code == "BLOCKED" then code = lacking(p) or code end
         elseif (s == "off" and detail == "ADMIN_ONLY") or (s == "closed" and detail == "ROOF_STRIPPED") then
             code = detail -- 只給管理員、原版斜屋頂被別的 MOD 拿掉屬性：和關掉的同色，原因句另列（Runner.codeText）
         else
@@ -135,7 +165,7 @@ function P.groups(mat)
     local R = B.Runner
     for _, g in ipairs(out) do
         local c = g.code
-        if c == "missing" or c == "off" or c == "closed" then
+        if c == "missing" or c == "off" or c == "closed" or c == "noFloor" or c == "noRoof" then
             g.text = getText("IGUI_MBLD_Plan_Grp_" .. c)
         elseif c == "NO_MATERIAL" or c == "NO_TOOL" then
             g.text = Messages.refusal(c, { need = mat and mat.short or {}, tools = mat and mat.missTools or {} })

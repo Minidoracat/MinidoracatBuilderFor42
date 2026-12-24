@@ -219,6 +219,8 @@
   "IGUI_MBLD_Plan_Grp_missing": "Diese Kachel gibt es hier nicht (ihr Mod ist aus oder ein Update hat sie entfernt).",
   "IGUI_MBLD_Plan_Grp_off": "Der Server hat diese Objekte deaktiviert.",
   "IGUI_MBLD_Plan_Grp_closed": "Diese Kachel ist nicht zum Bauen freigegeben.",
+  "IGUI_MBLD_Plan_Grp_noFloor": "Diese Kachel hat keinen Boden. Leg zuerst einen Boden.",
+  "IGUI_MBLD_Plan_Grp_noRoof": "Über dem Vorhang fehlt ein Dach oder ein Boden. Bau das zuerst.",
   "IGUI_MBLD_Plan_Where": "Zeigen",
   "IGUI_MBLD_Plan_Boxes": "%1 Materialkisten. Bauen nach Plan holt fehlendes Material daraus:",
   "IGUI_MBLD_Plan_NoBoxes": "Noch keine Materialkisten. Rechtsklick auf eine Kiste, um eine hinzuzufügen.",

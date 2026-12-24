@@ -219,6 +219,8 @@
   "IGUI_MBLD_Plan_Grp_missing": "这里没有这个图块（模组没启用或更新时删掉了）。",
   "IGUI_MBLD_Plan_Grp_off": "服务器关闭了这些项目。",
   "IGUI_MBLD_Plan_Grp_closed": "这个图块不开放建造。",
+  "IGUI_MBLD_Plan_Grp_noFloor": "这格没有地板，先铺地板。",
+  "IGUI_MBLD_Plan_Grp_noRoof": "窗帘上面没有屋顶或楼板，先建好再挂。",
   "IGUI_MBLD_Plan_Where": "位置",
   "IGUI_MBLD_Plan_Boxes": "材料箱 %1 个，按图建造缺料时会去取：",
   "IGUI_MBLD_Plan_NoBoxes": "还没有材料箱。在箱子上点右键就能添加。",

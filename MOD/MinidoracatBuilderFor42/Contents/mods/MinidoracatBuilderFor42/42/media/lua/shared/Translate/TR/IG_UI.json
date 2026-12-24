@@ -219,6 +219,8 @@
   "IGUI_MBLD_Plan_Grp_missing": "Bu tile burada yok (modu kapalı ya da bir güncelleme kaldırmış).",
   "IGUI_MBLD_Plan_Grp_off": "Sunucu bu öğeleri kapattı.",
   "IGUI_MBLD_Plan_Grp_closed": "Bu tile inşaya açık değil.",
+  "IGUI_MBLD_Plan_Grp_noFloor": "Bu karede zemin yok. Önce zemin döşe.",
+  "IGUI_MBLD_Plan_Grp_noRoof": "Perdenin üstünde çatı veya zemin yok. Önce birini inşa et.",
   "IGUI_MBLD_Plan_Where": "Göster",
   "IGUI_MBLD_Plan_Boxes": "%1 malzeme sandığı. Plana göre inşa, malzemeleri bunlardan alır:",
   "IGUI_MBLD_Plan_NoBoxes": "Henüz malzeme sandığı yok. Eklemek için bir sandığa sağ tıkla.",

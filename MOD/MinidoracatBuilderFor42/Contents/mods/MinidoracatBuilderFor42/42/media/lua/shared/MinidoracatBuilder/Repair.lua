@@ -33,7 +33,7 @@ function Repair.check(player, obj, preview)
     if B.Policy.locked(e, player) then return "ADMIN_ONLY" end
     local c = { sq = sq, x = sq:getX(), y = sq:getY(), z = sq:getZ() }
     if not preview then
-        local code, extra = Check.near(player, { c }, Entry.edgeNorth(kind, spr) ~= nil, false)
+        local code, extra = Check.near(player, { c }, B.Place.edgeSide(kind, spr, c.x, c.y, c.z) ~= nil, false)
         if code then return code, extra end
     end
     local code = Check.safehouse(player, c, preview, "build")

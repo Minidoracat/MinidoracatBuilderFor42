@@ -90,7 +90,7 @@ local function reach(player, cells)
 end
 
 -- 同一層：玩家走得到最近那一格嗎。在兩格圍成的範圍外加一圈裡，沿 canReachTo 找路：牆（含透明牆）、關著的門窗都擋
--- （IsoGridSquare.java:934-956；照 pitfalls「伺服器驗證要查可及性」）。在格邊上動手的（Entry.edgeNorth）從哪一側都能蓋，不查。
+-- （IsoGridSquare.java:934-956；照 pitfalls「伺服器驗證要查可及性」）。在格邊上動手的（Place.edgeSide）從哪一側都能蓋，不查。
 -- 只讀已有的格子（getGridSquare 不建格子）。ponytail：範圍最大約 (2×MaxDistance＋3)² 格，每次判斷跑一次。
 local function reachable(player, c)
     local pz = math.floor(player:getZ())
@@ -148,7 +148,7 @@ end
 local safehouseCode = Check.safehouse
 
 -- 玩家離 cells（{ x, y, z, role }）最近一格不超過 MaxDistance、樓層差 ≤ 1，同一層的還要走得到（edge＝在格邊上動手的，
--- Entry.edgeNorth 不是 nil：從哪一側都能動手，不查）。預覽時最近那一格還沒有格子就不查走得到（伺服器會補格子再查）。回 code, extra 或 nil。
+-- Place.edgeSide 不是 nil：從哪一側都能動手，不查）。預覽時最近那一格還沒有格子就不查走得到（伺服器會補格子再查）。回 code, extra 或 nil。
 -- 建造作弊不查（同 Check.inReach：角色不走過去，原地蓋、原地拆）。
 function Check.near(player, cells, edge, preview)
     if Materials.cheat(player) then return nil end
@@ -277,7 +277,8 @@ function Check.item(player, name, d, anchor, ...)
         end
     else
         -- 挖的格子是實心土，不查走得到；回填照拆除（Dismantle.check）：同一層要走得到，隔一層照格距
-        local edge = Entry.edgeNorth(entry.kind, spr) ~= nil or entry.kind == "dig" and name ~= Entry.DIG_FILL
+        local edge = Place.edgeSide(entry.kind, spr, anchor[1], anchor[2], anchor[3]) ~= nil
+            or entry.kind == "dig" and name ~= Entry.DIG_FILL
         local why, extra = Check.near(player, cells, edge, preview)
         if why == "TOO_FAR" then extra = { x = anchor[1], y = anchor[2], z = anchor[3] } end
         if why then return why, extra, info end
@@ -408,10 +409,11 @@ function Check.item(player, name, d, anchor, ...)
             or (entry.kind == "floor" and not Place.floorAt(c.x, c.y, c.z, planned))
             or (Entry.EDGE[entry.kind] and not Place.edgeHeldAt(entry.kind, c.spr, c.x, c.y, c.z))
             or Rules.onFloor(entry.kind, c.spr)
-            or (c.z ~= 0 and not Place.emptyOk(entry.kind, c.spr, c.role)) then
+            or (c.z ~= 0 and not Place.emptyOk(entry.kind, c.spr, c.role)
+                and not Place.trimSide(entry.kind, c.spr, c.x, c.y, c.z)) then
             -- 預覽：上一層的格子常常還沒建，屋頂、地板與格邊的東西（牆、框、柵欄、門窗）照座標查撐不撐得住；
             -- 地面覆蓋（半格這類）要掛在那格的地板上，沒有格子就沒有地板（伺服器補了格子照樣走上面那段，回同一個 BLOCKED）；
-            -- 其他要地板的種類（掛件、牆上物件、家具…，Place.emptyOk）伺服器補出的空格子上也放不下
+            -- 其他要地板的種類（掛件、牆上物件、家具…，Place.emptyOk）伺服器補出的空格子上也放不下，貼得到牆的裝飾例外
             return "BLOCKED", { x = c.x, y = c.y, z = c.z }, info
         elseif needTop then
             -- 格子還不存在就沒有檯面（照圖蓋要等檯面的片，同上面有格子時的 NO_SURFACE）

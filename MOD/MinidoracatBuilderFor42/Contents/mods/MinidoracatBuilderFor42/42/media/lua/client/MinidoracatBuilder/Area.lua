@@ -389,8 +389,9 @@ function Area.item(t)
     if not sq then return nil end
     local own = {}
     for i, o in ipairs(t.plan and t.plan.remove or {}) do own[i] = o:getSquare() end
-    local it = { x = sq:getX(), y = sq:getY(), z = sq:getZ(), name = t.name, kind = t.kind,
-        north = Entry.edgeNorth(t.kind, t.overlay and t.overlay.spr or t.obj:getSprite()), own = own, route = t.route,
+    local x, y, z = sq:getX(), sq:getY(), sq:getZ()
+    local it = { x = x, y = y, z = z, name = t.name, kind = t.kind,
+        side = MinidoracatBuilder.Place.edgeSide(t.kind, t.overlay and t.overlay.spr or t.obj:getSprite(), x, y, z), own = own, route = t.route,
         obj = t.obj, host = t.overlay and t.overlay.host }
     return Client.still(it) and it or nil
 end

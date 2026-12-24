@@ -219,6 +219,8 @@
   "IGUI_MBLD_Plan_Grp_missing": "This tile isn't available here (its mod is off or an update removed it).",
   "IGUI_MBLD_Plan_Grp_off": "The server turned these items off.",
   "IGUI_MBLD_Plan_Grp_closed": "This tile isn't open for building.",
+  "IGUI_MBLD_Plan_Grp_noFloor": "This square has no floor. Lay a floor first.",
+  "IGUI_MBLD_Plan_Grp_noRoof": "There is no roof or floor above the curtain. Build one first.",
   "IGUI_MBLD_Plan_Where": "Show",
   "IGUI_MBLD_Plan_Boxes": "%1 supply boxes. Building from the blueprint takes materials from them:",
   "IGUI_MBLD_Plan_NoBoxes": "No supply boxes yet. Right-click a box to add one.",
