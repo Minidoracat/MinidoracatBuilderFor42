@@ -7974,7 +7974,8 @@ print("情境二十六之二：牆上疊圖照地圖掛在牆上（使用者 202
     IsoThumpable.new = realNew
     local NW7 = Place.wallAt(H7, "W")
     check(okT7 and okR7 and cmdR7 == "placed" and NW7 and NW7 ~= OW7 and hung(NW7) == LN and hung(NN7) == ""
-        and Overlays.get(H7, LN, "W") ~= nil and Overlays.get(H7, LN, "N") == nil,
+        and Overlays.get(H7, LN, "W") ~= nil and Overlays.get(H7, LN, "N") == nil
+        and Place.nearSide("wallObject", lineS, 44, 49, 1) == "SE", -- 西牆那一側也算走得到
         "掛在西牆的牆角線條，同格多了北牆再換西牆：掛回西牆、帳本還在西邊（" .. tostring(cmdR7) .. "）")
 
     -- 讀檔改掛：42.22.2-0.8.0 以前蓋的獨立牆上疊圖，帳本建好後的下一個 tick 掛到那條邊的牆；沒有牆的照舊
@@ -37128,11 +37129,15 @@ print("情境（二樓外牆的裝飾不用鋪地板，issue #37）：貼得到�
     got = both()
     inner.noReach = true
     got = got .. " | " .. both()
+    -- 牆角的：貼著那個角的四格都算。屋外西鄰那格有地板（陽台）時原版先挑它站
+    P.pos.x, P.pos.y = X + 1.5, Y + 2.5
+    got = got .. " | " .. srv("nw", 2, 2) .. " " .. tostring((Dismantle.check(P, "wallObject", Dismantle.overlayPlan(hangs))))
     inner.noReach = false
     Place.detach(corner.objects[1], lineName)
     Overlays.forget(corner, lineName, "SE")
     P.pos.x, P.pos.y = X + 1.5, Y + 1.5
-    check(got == "nil nil | UNREACHABLE UNREACHABLE", "隔著要貼的那面牆可以；中間還有別的牆、走不到屋裡那格時裝與拆都 UNREACHABLE（" .. got .. "）")
+    check(got == "nil nil | UNREACHABLE UNREACHABLE | nil nil",
+        "隔著要貼的那面牆可以；中間還有別的牆、走不到屋裡那格時裝與拆都 UNREACHABLE；牆角的站在屋外西鄰也可以（" .. got .. "）")
 
     -- 客戶端站位：貼南、貼東、西北角的照鄰格那條邊走；三樓牆角柱那格還沒有格子、四周只有斜對角屋裡站得住
     isServer, isClient = function() return false end, function() return false end

@@ -90,7 +90,8 @@ local function reach(player, cells)
 end
 
 -- 同一層：玩家走得到最近那一格嗎。在兩格圍成的範圍外加一圈裡，沿 canReachTo 找路：牆（含透明牆）、關著的門窗都擋
--- （IsoGridSquare.java:934-956；照 pitfalls「伺服器驗證要查可及性」）。o＝牆另一側那格的位移（BEYOND）或 nil：走得到那格也算。
+-- （IsoGridSquare.java:934-956；照 pitfalls「伺服器驗證要查可及性」）。o＝牆另一側那格的位移（BEYOND）或 nil：走得到那格也算，
+-- 牆角的（斜的）貼著那個角的四格都算。
 -- 只讀已有的格子（getGridSquare 不建格子）。ponytail：範圍最大約 (2×MaxDistance＋3)² 格，每次判斷跑一次。
 -- 樓上外牆外側的裝飾（Place.trimSide 的邊）：要貼的那面牆的另一側是哪一格，牆角是斜對角那格
 local BEYOND = { N = { 0, -1 }, W = { -1, 0 }, S = { 0, 1 }, E = { 1, 0 }, SE = { -1, -1 }, NW = { 1, 1 } }
@@ -109,7 +110,7 @@ local function reachable(player, c, o)
         local sq = queue[head]
         head = head + 1
         local x, y = sq:getX(), sq:getY()
-        if x == c.x and y == c.y or x == bx and y == by then return true end
+        if (x == c.x or x == bx) and (y == c.y or y == by) then return true end
         for dy = -1, 1 do
             for dx = -1, 1 do
                 local nx, ny = x + dx, y + dy

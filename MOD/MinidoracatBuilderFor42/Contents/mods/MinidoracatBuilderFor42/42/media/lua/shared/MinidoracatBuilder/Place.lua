@@ -201,10 +201,11 @@ function Place.edgeSide(kind, spr, x, y, z)
 end
 
 -- 伺服器怎麼查走不走得到（Check.near 的 edge；距離、樓層差、安全屋照查）：佔格邊的與牆面疊圖不查，回 true；樓上外牆外側的
--- 裝飾只免掉要貼的那一面牆，回那條邊；其他回 nil，要走得到那一格
+-- 裝飾只免掉要貼的那一面牆，回那條邊（牆角的線條不管掛在哪一件都在那個角上，回 "SE"）；其他回 nil，要走得到那一格
 function Place.nearSide(kind, spr, x, y, z)
     if Entry.EDGE[kind] or Rules.wallSide(kind, spr) then return true end
-    return Place.trimSide(kind, spr, x, y, z)
+    local side, p = Place.trimSide(kind, spr, x, y, z), spr:getProperties()
+    return side and p:has(F.WallOverlay) and p:has(F.attachedE) and "SE" or side
 end
 
 -- 牆角的線條（WallOverlay＋attachedE，例 walls_detailing_01_12）：地圖讀檔掛到那格帶 cut 的那一件（CellLoader.java:236-243），
