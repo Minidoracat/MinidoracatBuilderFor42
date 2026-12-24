@@ -1224,19 +1224,34 @@ local function bareCursor(player, r, L, containers)
 end
 
 -- 裝在窗框上的配方（原版 needWindowFrame，只有窗）要站哪：東牆、南牆的窗框記在屋外那格的西邊、北邊，樓上那格沒有地板。原版
--- 照圖蓋時（沒畫過游標，isWallLike 是 nil）只找那格旁邊的空格，隔著窗框的屋裡不算，走不到（issue #38）。二樓以上、窗框另一側
--- 有地板時，兩側都給原版 walkAdjSquares 找：站在哪一側旁邊都行，中間有別的牆的不算，引擎挑走得到的最近一格。那一側四周都
--- 站不了（只有一格、隔著關著的門）就站那格本身。一樓、窗框另一側沒有地板的（樓上的北牆、西牆）照原版。
--- 只掛在實例上，手動放、拖一排、照圖蓋同一份；先清佇列同原版牆類（walkAdjWall），不然「已經在旁邊」是照走過去之前的位置算
+-- 照圖蓋時（沒畫過游標，isWallLike 是 false）只找那格旁邊的空格，隔著窗框的屋裡不算，走不到（issue #38）。二樓以上、窗框另一側
+-- 有地板時自己找：窗框兩側那兩格，和它們旁邊沒隔著牆、門、窗框的格子（原版 privTrySquareForWalls，斜的四條邊都要通）。已經站在
+-- 其中一格就原地裝，不然整份一次交給引擎，挑走得到的最近一格。不用 luautils.walkAdjSquares：它原地那關（canReachTo）斜角會
+-- 漏掉窗框牆，兩側本身又不能站，直的走不到也不會改試斜的。一樓、窗框另一側沒有地板的（樓上的北牆、西牆）照原版。
+-- 只掛在實例上，手動放與照圖蓋同一份；先清佇列同原版牆類（walkAdjWall），不然「已經站在」是照走過去之前的位置算
 local function windowWalk(self, x, y, z)
     local player, cell = self.character, getCell()
     local sq = cell:getGridSquare(x, y, z)
     local across = z > 0 and sq and cell:getGridSquare(self.north and x or x - 1, self.north and y - 1 or y, z) or nil
     if not (across and across:getFloor()) then return ISBuildIsoEntity.walkTo(self, x, y, z) end
     ISTimedActionQueue.clear(player)
-    if player:getCurrentSquare() == across or luautils.walkAdjSquares(player, { sq, across }, true, true) then return true end
-    if not across:canStand() then return false end
-    ISTimedActionQueue.add(ISWalkToTimedAction:new(player, across))
+    local here, goals = player:getCurrentSquare(), {}
+    for _, side in ipairs({ across, sq }) do
+        for dy = -1, 1 do
+            for dx = -1, 1 do
+                local t = cell:getGridSquare(side:getX() + dx, side:getY() + dy, z)
+                if t and (t == side or AdjacentFreeTileFinder.privTrySquareForWalls(side, t)) then
+                    if t == here then return true end
+                    if t:canStand() then
+                        local n = #goals
+                        goals[n + 1], goals[n + 2], goals[n + 3] = t:getX() + 0.5, t:getY() + 0.5, z
+                    end
+                end
+            end
+        end
+    end
+    if not goals[1] then return false end
+    ISTimedActionQueue.add(ISPathFindAction:pathToNearest(player, goals))
     return true
 end
 

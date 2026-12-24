@@ -21520,7 +21520,7 @@ print("情境（排程與轉向）：配方項目照圖蓋（Recipes.runCells）
 
     -- 樓上東牆、南牆的窗（issue #38）：窗框記在屋外那格的西、北邊，那格沒有地板；站在窗框兩側都行，照圖蓋與手動同一份
     drag[2] = nil
-    local realNew, keepLu, keepWalk = ISBuildIsoEntity.new, luautils, ISWalkToTimedAction
+    local realNew, keepFinder, keepPath = ISBuildIsoEntity.new, AdjacentFreeTileFinder, ISPathFindAction
     ISBuildIsoEntity.new = function(...)
         local o = realNew(...)
         o.needWindowFrame = o.objectInfo.win
@@ -21531,67 +21531,95 @@ print("情境（排程與轉向）：配方項目照圖蓋（Recipes.runCells）
     R.byId[rWin.id] = rWin
     R.list = { n = 4, rWall, rBox, rPaint, rWin }
     R.gen = R.gen + 1
-    local asked, near, at, walks, clears = {}, true, nil, {}, 0
-    function ISBuildIsoEntity:walkTo() asked[#asked + 1] = "vanilla" return "vanilla" end
-    luautils = { walkAdjSquares = function(p, sqs, diagonal)
-        local t = {}
-        for i, s in ipairs(sqs) do t[i] = s:getX() .. "," .. s:getY() .. "," .. s:getZ() end
-        asked[#asked + 1] = (p == P and diagonal and "adj " or "? ") .. table.concat(t, " ")
-        return near
-    end }
-    ISWalkToTimedAction = { new = function(_, _, s) return { to = s:getX() .. "," .. s:getY() .. "," .. s:getZ() } end }
-    local realClear = ISTimedActionQueue.clear
-    ISTimedActionQueue.add = function(a) walks[#walks + 1] = a.to end
-    function P:getCurrentSquare() return at end
-    local function room(x, y, z, flags) return square(x, y, z, { floor = {}, flags = flags or { solidfloor = true } }) end
-    -- 屋裡 (60,60)；東牆的窗框在 (61,60) 西邊、南牆的在 (60,61) 北邊；樓上兩格屋外都沒有地板
-    for z = 0, 1 do
-        room(60, 60, z)
-        square(61, 60, z, { floor = z == 0 and {} or nil })
-        square(60, 61, z, { floor = z == 0 and {} or nil })
-        square(59, 60, z, { floor = z == 0 and {} or nil })
-        square(60, 59, z, { floor = z == 0 and {} or nil })
+    local CW, CN = IsoFlagType.cutW, IsoFlagType.cutN
+    -- 照原版 privTrySquareForWalls（AdjacentFreeTileFinder.lua:4-46；沒有門的部分）：直的看中間那條邊，斜的四條邊都要通
+    local open
+    local function open2(s, x, y) return open(s, getCell():getGridSquare(x, y, s:getZ())) end
+    open = function(s, t)
+        if not s or not t then return false end
+        local sx, sy, tx, ty = s:getX(), s:getY(), t:getX(), t:getY()
+        if sy == ty and sx ~= tx and (sx < tx and t or s):has(CW) then return false end
+        if sx == tx and sy ~= ty and (sy < ty and t or s):has(CN) then return false end
+        return sx == tx or sy == ty or open2(s, tx, sy) and open2(s, sx, ty) and open2(t, tx, sy) and open2(t, sx, ty)
     end
-    -- 一格一格問那個游標要站哪（d：1 西邊、2 北邊）；回 結果|問了什麼|排了什麼走路
-    local function stand(o, x, y, z, d)
-        asked, walks, clears = {}, {}, 0
+    AdjacentFreeTileFinder = { privTrySquareForWalls = open }
+    ISPathFindAction = { pathToNearest = function(_, p, t) return { p = p, goals = t } end }
+    local at, asked, walks, clears = nil, 0, {}, 0
+    function ISBuildIsoEntity:walkTo() asked = asked + 1 return "vanilla" end
+    local realClear = ISTimedActionQueue.clear
+    ISTimedActionQueue.add = function(a)
+        local t = {}
+        for i = 1, #a.goals, 3 do
+            t[#t + 1] = (a.goals[i] - 0.5) .. "," .. (a.goals[i + 1] - 0.5) .. (a.goals[i + 2] == 1 and "" or "?")
+        end
+        walks[#walks + 1] = (a.p == P and "" or "?") .. table.concat(t, " "):gsub("%.0", "")
+    end
+    function P:getCurrentSquare() return at end
+    -- 屋裡 58..60 × 58..60、兩層都有地板；東牆在 x=61 的西邊、南牆在 y=61 的北邊（那幾格都是窗框），樓上的屋外沒有地板。
+    -- set＝另外的牆與實心物件：{ ["x,y"] = { cutW =, cutN =, solid =, floor = } }
+    local function house(set)
+        for z = 0, 1 do
+            for x = 57, 61 do
+                for y = 57, 61 do
+                    local inside = x >= 58 and x <= 60 and y >= 58 and y <= 60
+                    local c = z == 1 and set and set[x .. "," .. y] or {}
+                    local floor = (z == 0 or inside or c.floor) and {} or nil
+                    local sq = square(x, y, z, { floor = floor, flags = { solidfloor = floor ~= nil, solid = c.solid,
+                        cutW = c.cutW or x == 61 and y >= 58 and y <= 60, cutN = c.cutN or y == 61 and x >= 58 and x <= 60 } })
+                    function sq:canStand() return floor ~= nil and not c.solid end -- 照引擎：沒有地板不能站（IsoGridSquare.java:11158）
+                end
+            end
+        end
+    end
+    -- 站在 (px, py, pz) 問那個游標：(x, y, z) 西邊（d=1）或北邊（d=2）的窗要站哪；回 結果|清了幾次佇列|交給引擎挑的格子
+    local function stand(o, x, y, z, d, px, py, pz)
+        at, asked, walks, clears = getCell():getGridSquare(px, py, pz), 0, {}, 0
         ISTimedActionQueue.clear = function() clears = clears + 1 end
         o.north = d == 2
         local r = o:walkTo(x, y, z)
         ISTimedActionQueue.clear = realClear
-        return tostring(r) .. "|" .. table.concat(asked, ";") .. "|" .. table.concat(walks, ";")
+        return tostring(r) .. "|" .. clears .. "|" .. table.concat(walks, ";")
     end
     on, can, hammer = false, true, true
+    house()
     local hand = R.build(2, rWin.id)
     getCell():setDrag(nil, 2)
     queue = {}
-    R.runCells(P, rWin.id, { { 61, 60, 1, 1 } }, keep)
+    R.runCells(P, rWin.id, { { 61, 59, 1, 1 } }, keep)
     local auto = queue[1] and queue[1].cursor
     R.stopCells(P)
     queue = {}
-    at = getCell():getGridSquare(60, 60, 0) -- 樓下正下方：不算已經在旁邊
+    -- 從樓下正下方問：不算已經站在旁邊
     local res = {}
     for i, o in ipairs({ hand, auto }) do
-        res[i] = stand(o, 61, 60, 1, 1) .. " / " .. stand(o, 60, 61, 1, 2)
+        res[i] = stand(o, 61, 59, 1, 1, 60, 59, 0) .. " / " .. stand(o, 59, 61, 1, 2, 59, 60, 0)
     end
-    check(auto ~= nil and auto ~= hand and res[1] == "true|adj 61,60,1 60,60,1| / true|adj 60,61,1 60,60,1|" and res[2] == res[1] and clears == 1,
-        "樓上東牆、南牆的窗：窗框兩側那兩格都找站位，手動與照圖蓋一樣（" .. tostring(res[1]) .. "；" .. tostring(res[2]) .. "）")
-    local got = stand(auto, 60, 60, 1, 1) .. " / " .. stand(auto, 60, 60, 1, 2) .. " / " .. stand(auto, 61, 60, 0, 1) .. " / " .. stand(auto, 60, 61, 0, 2)
-        .. " " .. clears
-    check(got == "vanilla|vanilla| / vanilla|vanilla| / vanilla|vanilla| / vanilla|vanilla| 0",
+    check(auto ~= nil and auto ~= hand and res[1] == "true|1|59,58 60,58 59,59 60,59 59,60 60,60 / true|1|58,59 59,59 60,59 58,60 59,60 60,60"
+        and res[2] == res[1], "樓上東牆、南牆的窗：站屋裡那側的六格都行，一次交給引擎挑，手動與照圖蓋一樣（" .. tostring(res[1]) .. "；"
+        .. tostring(res[2]) .. "）")
+    local got = stand(auto, 58, 59, 1, 1, 59, 59, 1) .. " / " .. stand(auto, 59, 58, 1, 2, 59, 59, 1) .. " / " .. stand(auto, 61, 59, 0, 1, 60, 59, 0)
+        .. " / " .. stand(auto, 59, 61, 0, 2, 59, 60, 0)
+    check(got == "vanilla|0| / vanilla|0| / vanilla|0| / vanilla|0|",
         "樓上西牆、北牆（窗框外側沒有地板）與一樓的窗：照原版找站位（" .. got .. "）")
-    at = getCell():getGridSquare(60, 60, 1)
-    got = stand(auto, 61, 60, 1, 1)
-    at, near = getCell():getGridSquare(50, 60, 1), false
-    got = got .. " / " .. stand(auto, 61, 60, 1, 1)
-    room(60, 60, 1, { solidfloor = true, solid = true })
-    got = got .. " / " .. stand(auto, 61, 60, 1, 1)
-    check(got == "true|| / true|adj 61,60,1 60,60,1|60,60,1 / false|adj 61,60,1 60,60,1|",
-        "已經站在窗框另一側就不走；兩側旁邊都站不了時站窗框另一側那格，那格也站不了就不送（" .. got .. "）")
+    got = stand(auto, 61, 59, 1, 1, 60, 59, 1) .. " / " .. stand(auto, 61, 59, 1, 1, 59, 60, 1)
+    -- 窗框兩側都有地板，另一側被東西佔住：站在窗框那格也行
+    house({ ["61,59"] = { cutW = true, floor = true }, ["60,59"] = { solid = true } })
+    got = got .. " / " .. stand(auto, 61, 59, 1, 1, 61, 59, 1)
+    check(got == "true|1| / true|1| / true|1|", "已經站在窗框兩側或旁邊就不走，也先清佇列（" .. got .. "）")
+    -- 斜對角：要拐過去的兩條路各隔著一面窗框（原版 canReachTo 斜的不看窗框，會當成構得到）
+    house({ ["60,59"] = { cutW = true, cutN = true } })
+    got = stand(auto, 61, 59, 1, 1, 59, 58, 1)
+    -- 另一側那格被東西佔住：斜的站位和直的同一批交給引擎，不先挑直的
+    house({ ["60,59"] = { solid = true } })
+    got = got .. " / " .. stand(auto, 61, 59, 1, 1, 58, 59, 1)
+    house({ ["60,59"] = { solid = true, cutW = true }, ["60,60"] = { solid = true, cutW = true }, ["60,58"] = { solid = true, cutW = true } })
+    got = got .. " / " .. stand(auto, 61, 59, 1, 1, 59, 59, 1)
+    check(got == "true|1|60,59 60,60 / true|1|59,58 60,58 59,59 59,60 60,60 / false|1|",
+        "中間還隔著別的牆或窗框的格子不算；兩側都沒有地方站就不送（" .. got .. "）")
     local plainCursor = R.build(2, rBox.id)
     getCell():setDrag(nil, 2)
     check(rawget(plainCursor, "walkTo") == nil and rawget(hand, "walkTo") ~= nil, "不是裝在窗框上的配方照原版找站位，不掛這一份")
-    R.byId[rWin.id], luautils, ISWalkToTimedAction = nil, keepLu, keepWalk
+    R.byId[rWin.id], AdjacentFreeTileFinder, ISPathFindAction = nil, keepFinder, keepPath
     R.gen = R.gen + 1
 
     drag[2] = nil
