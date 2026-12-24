@@ -1499,16 +1499,19 @@ function Panel:reload(...)
         for id in pairs(parseSet(s[m[2]])) do m[1][id] = m[3] end
     end
     local map, bad = Policy.check(s.Items)
-    -- 照現行設定列（草稿同寫法：不含結尾「;」）：同名的壞筆限制較嚴、正在生效時，看到的、只改一欄存回去的都是那個限制
-    local live = Policy.parse(s.Items)
-    for name in pairs(map) do b.items[name] = Policy.encode({ [name] = live[name] }):sub(1, -2) end
-    -- 同一張圖好幾筆都壞：留和現在生效的最像的那筆（給誰先比，再比技能；沒有生效的就留沒寫給誰的），改好存回去才不會放寬
-    local like = {}
+    -- 同一張圖有合法的筆、或好幾筆都壞：列現行設定（給誰、技能、材料可能來自不同筆；草稿同寫法，不含結尾「;」），只改一欄
+    -- 存回去，其他欄才會和現在生效的一樣。只有一筆壞的照原文列，標出哪裡壞
+    local live, many = Policy.parse(s.Items), {}
+    for name in pairs(map) do many[name] = true end
     for _, x in ipairs(bad) do
         local name = partName(x.part)
-        local rec, now = Policy.read(x.part), live[name] or EMPTY
-        local k = rec and (rec.who == now.who and 2 or 0) + (rec.perk == now.perk and 1 or 0) or 0
-        if not like[name] or k >= like[name] then like[name], b.bad[name] = k, x end
+        local old = b.bad[name]
+        if old then many[name] = true end
+        -- 都沒生效時不留寫 open 的那筆（改好技能就會放寬），除非每一筆都是
+        if not old or (Policy.read(old.part) or EMPTY).who == "open" then b.bad[name] = x end
+    end
+    for name in pairs(many) do
+        if live[name] then b.items[name] = Policy.encode({ [name] = live[name] }):sub(1, -2) end
     end
     for _, r in ipairs(Admin.RULES) do
         local v = s[r.key]

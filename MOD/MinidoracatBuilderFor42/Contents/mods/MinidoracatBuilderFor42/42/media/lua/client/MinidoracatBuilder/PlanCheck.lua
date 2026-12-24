@@ -695,7 +695,7 @@ local function pooled(need)
     for _, t in ipairs(need.tools) do key[#key + 1] = t end
     key = table.concat(key, "|")
     PlanCheck.costMemo[key] = PlanCheck.costMemo[key] or need
-    return key
+    return PlanCheck.costMemo[key]
 end
 
 local function judge(player, r, sq, needTop)
@@ -731,8 +731,12 @@ local function judge(player, r, sq, needTop)
         overlap = r.o == 2 and 2 or r.o == 1,
         needTop = needTop or nil,
     })
-    -- 退料是估的（帳本在伺服器：一樓地板、燈、家電）就照原價列：舊的可能沒收過料，不能先寫成不用帶
-    r.pay = info and info.need and not info.replace.estimated and pooled(info.need) or nil
+    local need = info and info.need
+    -- 退料是估的（帳本在伺服器：一樓地板、燈、家電）材料就照原價列：舊的可能沒收過料，不能先寫成不用帶。拆舊的工具照列
+    if need and info.replace.estimated then
+        need = { items = info.total.items, uses = need.uses, tools = need.tools, strict = need.strict }
+    end
+    r.pay, r.payAt = need and pooled(need) or nil, memoDigest
     if code == nil then return "ok", nil end
     if SHORT[code] then return "short", code end
     if FAR[code] then return "far", code end
@@ -1091,9 +1095,9 @@ function PlanCheck.materials(player, ...)
             if isRecipe(it.id) then
                 recipeN[it.id] = (recipeN[it.id] or 0) + 1
             else
-                -- 差額只在那份結果還算數（沒搬、沒換項目）、設定沒變（變了 costMemo 會清空）時用，不然照原價
-                local pay = state and cur and cur.rec[p] and cur.rec[p].pay
-                local c = pay and PlanCheck.costMemo[pay] or costOf(it.id, p.d, p.x + ox, p.y + oy, p.w)
+                -- 差額只在那份結果還算數（沒搬、沒換項目）、是照現在的設定算的時用，不然照原價
+                local r = state and cur and cur.rec[p]
+                local c = r and r.payAt == memoDigest and r.pay or costOf(it.id, p.d, p.x + ox, p.y + oy, p.w)
                 if c then
                     list[#list + 1] = c
                     if boxes and (state == "ok" or state == "short" and detail ~= "NO_TOOL") then

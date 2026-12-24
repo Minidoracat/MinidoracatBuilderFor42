@@ -23879,16 +23879,37 @@ end)()
             local back = need(20)
             sb.CostMultiplier = 2
             local priced = need(0)
-            sb.CostMultiplier = mult
-            check(moved == 12 and unloaded == 12 and back == 3 and priced == 12,
-                "材料合計：原地替換的差額只用在還算數的結果，搬走、沒讀進來、改了價錢都照原價（" .. tostring(moved) .. "／"
-                .. tostring(unloaded) .. "／" .. tostring(back) .. "／" .. tostring(priced) .. "）")
-            -- 舊的那件帳本在伺服器、退料是估的（建造作弊蓋的沒收過料，伺服器會照全價收）：照原價列，不寫成不用帶
+            -- 先重查的那片算出同樣內容的差額：還沒重查的照樣不能用舊的
+            local item2, checked = B.Check.item, 0
+            B.Check.item = function(...)
+                checked = checked + 1
+                return item2(...)
+            end
+            for _ = 1, 20 do
+                if checked == 0 then
+                    nowMs = nowMs + 1000
+                    clockStep = 50 -- 一片就用完一幀的時間
+                    PC.tick(K)
+                    clockStep = 0
+                end
+            end
+            local some = PC.materials(K).need[ZIP]
+            B.Check.item, sb.CostMultiplier = item2, mult
+            check(moved == 12 and unloaded == 12 and back == 3 and priced == 12 and checked == 1 and some == 9,
+                "材料合計：原地替換的差額只用在還算數的結果，搬走、沒讀進來、改了價錢都照原價；改價後先重查一片，只有那片照差額（"
+                .. tostring(moved) .. "／" .. tostring(unloaded) .. "／" .. tostring(back) .. "／" .. tostring(priced) .. "／"
+                .. tostring(some) .. "，重查 " .. checked .. " 片）")
+            -- 舊的那件帳本在伺服器、退料是估的（建造作弊蓋的沒收過料，伺服器會照全價收）：材料照原價列，不寫成不用帶；
+            -- 拆舊的要的工具照列
             B.Check.item = function()
-                return nil, nil, { replace = { estimated = true }, need = { items = {}, uses = {}, tools = {}, strict = {} } }
+                return "NO_TOOL", { tools = { "MASONS_TROWEL" } }, { replace = { estimated = true }, total = { items = { [ZIP] = 4 } },
+                    need = { items = {}, uses = {}, tools = { "HAMMER", "MASONS_TROWEL" }, strict = {} } }
             end
             PC.reset()
-            check(need(20) == 12, "材料合計：退料是估的就照原價列（" .. tostring(PC.materials(K).need[ZIP]) .. "）")
+            local whole, tags = need(20), {}
+            for i, t in ipairs(PC.materials(K).tools) do tags[i] = t.tag end
+            check(whole == 12 and table.concat(tags, ",") == "HAMMER,MASONS_TROWEL",
+                "材料合計：退料是估的，材料照原價列、拆舊的工具照列（" .. tostring(whole) .. "｜" .. table.concat(tags, ",") .. "）")
             check(m3.need[ZIP] == 3 and m3.box[ZIP] == 2 and n3 == 2,
                 "材料合計：原地替換的片照差額算（三片各差 1、箱子 2：需要 3、兩片夠），不照新圖的原價（需要 "
                 .. tostring(m3.need[ZIP]) .. "、夠 " .. n3 .. "）")
@@ -44644,17 +44665,17 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
         check(m6 == "pc_chair_01_1|admin;pw_wall_01_0|off;pw_wall_01_0|open|Base.Nope:1;"
             and Policy.parse(m6).pw_wall_01_0.who == "off",
             "逐項合併只改別張：同名的壞筆排到最後，現行設定照舊照合法的 off（" .. tostring(m6) .. "）")
-        -- 同一張圖好幾筆、其中有壞的：一筆合法就列現在生效的設定（限制取較嚴的，技能、材料照合法那筆）；都壞就列限制正在
-        -- 生效的那筆、照舊標紅。只改技能再套用，限制與合法那筆的其他欄都不變（1224 審查：列最後一筆會把 off 存成 open）
+        -- 同一張圖好幾筆、其中有壞的：列合起來現在生效的設定，只改一欄再套用，其他欄都和現在生效的一樣（1224 審查：挑其中
+        -- 一筆來列，會把 off 存成 open，或把 6 級存成 2 級）
         clean(1)
         sb.Items = "pw_wall_01_0|admin|Nope:3|Base.Nails:9;pw_wall_01_0|open|Woodwork:6|Base.Plank:2;"
             .. "pc_chair_01_1|off;pc_chair_01_1|open|Base.Nope:1;"
             .. "po_wall_01_0|off|Nope:3;po_wall_01_0|open|Nope:3;pm_floor_01_0|off|Nope:3;pm_floor_01_0|x|y|z|w;"
         p:reload()
         check(p:itemPart("pw_wall_01_0") == "pw_wall_01_0|admin|Woodwork:6|Base.Plank:2" and p:itemWhy(p:itemPart("pw_wall_01_0")) == nil
-            and p:itemPart("pc_chair_01_1") == "pc_chair_01_1|off" and p:itemPart("po_wall_01_0") == "po_wall_01_0|off|Nope:3"
-            and p:itemWhy(p:itemPart("po_wall_01_0")) ~= nil and p:itemPart("pm_floor_01_0") == "pm_floor_01_0|off|Nope:3",
-            "管理頁：同名有一筆合法就列現在生效的設定，都壞列限制正在生效的那筆（" .. tostring(p:itemPart("pw_wall_01_0")) .. "｜"
+            and p:itemPart("pc_chair_01_1") == "pc_chair_01_1|off" and p:itemPart("po_wall_01_0") == "po_wall_01_0|off"
+            and p:itemWhy(p:itemPart("po_wall_01_0")) == nil and p:itemPart("pm_floor_01_0") == "pm_floor_01_0|off",
+            "管理頁：同名好幾筆就列合起來現在生效的設定，不管有沒有合法的（" .. tostring(p:itemPart("pw_wall_01_0")) .. "｜"
             .. tostring(p:itemPart("po_wall_01_0")) .. "｜" .. tostring(p:itemPart("pm_floor_01_0")) .. "）")
         local ch7, was7 = {}, {}
         for _, name in ipairs({ "pw_wall_01_0", "pc_chair_01_1", "po_wall_01_0", "pm_floor_01_0" }) do
@@ -44667,21 +44688,54 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
         for name, who in pairs(was7) do if now7[name].who ~= who then wide = wide .. " " .. name end end
         check(wide == "" and now7.po_wall_01_0.who == "off" and now7.pw_wall_01_0.items["Base.Plank"] == 2,
             "管理頁：只改技能就套用，給誰不變、不會放寬（" .. wide .. "）")
-        -- 都壞、一筆都沒生效：留沒寫給誰的那筆，改好技能存回去照種類，不會跟著另一筆變成開放；限制一樣時留技能正在生效的那筆
+        -- 每一種壞法的筆兩兩、三三排在一起，從清單打開只改技能（或只清掉材料）就套用：誰能蓋、技能門檻都不能變寬
         local keep7 = sb.Items
-        clean(1)
-        sb.AdminKinds = "wall"
-        sb.Items = "pw_wall_01_0|open|Nope:3;pw_wall_01_0|Nope:3;pf_table_01_0|Woodwork:6|Base.Nope:1;pf_table_01_0|Nope:3;"
-            .. "pc_chair_01_1|Nope:3;pc_chair_01_1|Woodwork:6|Base.Nope:1;"
-        p:reload()
-        local was8, tb, ch8 = tier("pw_wall_01_0"), p:itemPart("pf_table_01_0"), p:itemPart("pc_chair_01_1")
-        p:openItem("pw_wall_01_0")
-        p.cur.perk, p.cur.level = "Woodwork", 2
-        p:checkItem()
-        local ok8 = ap(p.edit) == "OK"
-        check(was8 == "admin" and ok8 and tier("pw_wall_01_0") == "admin" and Policy.parse(sb.Items).pw_wall_01_0.level == 2
-            and tb == "pf_table_01_0|Woodwork:6|Base.Nope:1" and ch8 == "pc_chair_01_1|Woodwork:6|Base.Nope:1",
-            "管理頁：同名都壞、沒有一筆生效時只改技能，照樣只給管理員；限制一樣時列技能正在生效的那筆（" .. tostring(sb.Items) .. "）")
+        local forms = { "open|Nope:3", "Nope:3", "x", "admin|Nope:3", "admin|Woodwork:2|Base.Nope:1", "Woodwork:6|Base.Nope:1", "open",
+            "admin|Base.Plank:abc", "off|Base.Nope:1", "open|Woodwork:6|Base.Nope:1", "Woodwork:99", "Woodwork:4" } -- 三筆的只排前 7 種
+        local RANK, broke, tried, onlyDel = { open = 1, admin = 2, off = 3 }, {}, 0, 0
+        local function trial(list)
+            clean(1)
+            sb.AdminKinds = "wall"
+            local seg, opens = {}, 0
+            for i, f in ipairs(list) do
+                seg[i] = "pw_wall_01_0|" .. f .. ";"
+                if f:sub(1, 5) == "open|" and f:find("Nope", 1, true) then opens = opens + 1 end
+            end
+            local raw = table.concat(seg)
+            for _, edit in ipairs({ "skill", "items" }) do
+                sb.Items = raw
+                local live, was = Policy.parse(raw).pw_wall_01_0, tier("pw_wall_01_0")
+                p:reload()
+                p:openItem("pw_wall_01_0")
+                local cur8 = p.cur
+                if cur8.broken then
+                    onlyDel = onlyDel + 1
+                else
+                    if edit == "skill" then cur8.perk, cur8.level = "Woodwork", 8 else cur8.rows = {} end
+                    p:checkItem()
+                    if not cur8.bad and p.n > 0 and ap(p.edit) == "OK" then
+                        tried = tried + 1
+                        local now = Policy.parse(sb.Items).pw_wall_01_0
+                        local need8 = live and live.perk and live.level or 0
+                        if RANK[tier("pw_wall_01_0")] < RANK[was] and not (opens == #list and not live)
+                            or edit == "items" and need8 > (now and now.perk and now.level or 0) then
+                            broke[#broke + 1] = edit .. ":" .. raw .. "→" .. sb.Items
+                        end
+                    end
+                end
+            end
+        end
+        local out8 = print
+        print = function() end -- 每一筆壞的都記一行，幾百組會洗版
+        for i = 1, #forms do
+            for j = 1, #forms do
+                trial({ forms[i], forms[j] })
+                for k = 1, math.max(i, j) <= 7 and 7 or 0 do trial({ forms[i], forms[j], forms[k] }) end
+            end
+        end
+        print = out8
+        check(#broke == 0 and tried > 300 and onlyDel > 0, "管理頁：同名的壞筆與合法筆排成兩筆、三筆（" .. tried
+            .. " 次套用），只改技能或只清材料都不會變寬（" .. #broke .. " 種變寬：" .. tostring(broke[1]) .. "）")
         clean(1)
         sb.Items = keep7
         p:reload()
