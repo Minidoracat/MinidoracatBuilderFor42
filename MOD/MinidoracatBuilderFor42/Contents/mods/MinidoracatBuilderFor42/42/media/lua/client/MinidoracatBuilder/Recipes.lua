@@ -1225,9 +1225,10 @@ end
 
 -- 裝在窗框上的配方（原版 needWindowFrame，只有窗）要站哪：東牆、南牆的窗框記在屋外那格的西邊、北邊，樓上那格沒有地板。原版
 -- 照圖蓋時（沒畫過游標，isWallLike 是 false）只找那格旁邊的空格，隔著窗框的屋裡不算，走不到（issue #38）。二樓以上、窗框另一側
--- 有地板時自己找：窗框兩側那兩格，和它們旁邊沒隔著牆、門、窗框的格子（原版 privTrySquareForWalls，斜的四條邊都要通）。已經站在
--- 其中一格就原地裝，不然整份一次交給引擎，挑走得到的最近一格。不用 luautils.walkAdjSquares：它原地那關（canReachTo）斜角會
--- 漏掉窗框牆，兩側本身又不能站，直的走不到也不會改試斜的。一樓、窗框另一側沒有地板的（樓上的北牆、西牆）照原版。
+-- 有地板時自己找：窗框兩側那兩格，和它們旁邊沒隔著牆、門、窗的格子。已經站在其中一格就原地裝，不然整份一次交給引擎，挑走得到的
+-- 最近一格。隔沒隔著要兩個原版判斷都過：privTrySquareForWalls 斜的四條邊都看，但門框裡裝著關上的全高窗時當成通的；canReachTo
+-- 看得到那扇窗，斜的卻漏掉窗框牆。不用 luautils.walkAdjSquares：它原地只看 canReachTo，兩側本身又不能站，直的走不到也不會
+-- 改試斜的。一樓、窗框另一側沒有地板的（樓上的北牆、西牆）照原版。
 -- 只掛在實例上，手動放與照圖蓋同一份；先清佇列同原版牆類（walkAdjWall），不然「已經站在」是照走過去之前的位置算
 local function windowWalk(self, x, y, z)
     local player, cell = self.character, getCell()
@@ -1240,7 +1241,7 @@ local function windowWalk(self, x, y, z)
         for dy = -1, 1 do
             for dx = -1, 1 do
                 local t = cell:getGridSquare(side:getX() + dx, side:getY() + dy, z)
-                if t and (t == side or AdjacentFreeTileFinder.privTrySquareForWalls(side, t)) then
+                if t and (t == side or AdjacentFreeTileFinder.privTrySquareForWalls(side, t) and t:canReachTo(side)) then
                     if t == here then return true end
                     if t:canStand() then
                         local n = #goals

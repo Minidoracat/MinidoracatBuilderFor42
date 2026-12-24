@@ -21606,15 +21606,19 @@ print("情境（排程與轉向）：配方項目照圖蓋（Recipes.runCells）
     house({ ["61,59"] = { cutW = true, floor = true }, ["60,59"] = { solid = true } })
     got = got .. " / " .. stand(auto, 61, 59, 1, 1, 61, 59, 1)
     check(got == "true|1| / true|1| / true|1|", "已經站在窗框兩側或旁邊就不走，也先清佇列（" .. got .. "）")
-    -- 斜對角：要拐過去的兩條路各隔著一面窗框（原版 canReachTo 斜的不看窗框，會當成構得到）
-    house({ ["60,59"] = { cutW = true, cutN = true } })
+    -- 斜對角：要拐過去的兩條路，靠玩家那一段各隔著一面窗框（原版 canReachTo 斜的只看靠窗那一段，會當成構得到）
+    house({ ["60,58"] = { cutW = true }, ["59,59"] = { cutN = true } })
     got = stand(auto, 61, 59, 1, 1, 59, 58, 1)
+    -- 中間的門框裝著關上的全高窗：privTrySquareForWalls 當成通的，只有 canReachTo 看得到（noReach）
+    house()
+    getCell():getGridSquare(60, 59, 1).noReach = { [getCell():getGridSquare(59, 59, 1)] = true }
+    got = got .. " / " .. stand(auto, 61, 59, 1, 1, 59, 59, 1)
     -- 另一側那格被東西佔住：斜的站位和直的同一批交給引擎，不先挑直的
     house({ ["60,59"] = { solid = true } })
     got = got .. " / " .. stand(auto, 61, 59, 1, 1, 58, 59, 1)
     house({ ["60,59"] = { solid = true, cutW = true }, ["60,60"] = { solid = true, cutW = true }, ["60,58"] = { solid = true, cutW = true } })
     got = got .. " / " .. stand(auto, 61, 59, 1, 1, 59, 59, 1)
-    check(got == "true|1|60,59 60,60 / true|1|59,58 60,58 59,59 59,60 60,60 / false|1|",
+    check(got == "true|1|60,58 59,59 60,59 59,60 60,60 / true|1|59,58 60,58 60,59 59,60 60,60 / true|1|59,58 60,58 59,59 59,60 60,60 / false|1|",
         "中間還隔著別的牆或窗框的格子不算；兩側都沒有地方站就不送（" .. got .. "）")
     local plainCursor = R.build(2, rBox.id)
     getCell():setDrag(nil, 2)
