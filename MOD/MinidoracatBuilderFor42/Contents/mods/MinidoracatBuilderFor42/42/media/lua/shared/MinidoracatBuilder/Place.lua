@@ -176,6 +176,10 @@ function Place.trimSide(kind, spr, x, y, z)
         return edgeOn(x, y, z, "N") and edgeOn(x, y, z, "W") and "W" or nil
     end
     if line and p:has(F.attachedE) then
+        -- 掛得到牆的回它掛的（要掛的）那一件的邊：掛在牆頭時只有那面牆的兩側碰得到，不是牆角的四格
+        local host, side = nil, nil
+        if sq then host, side = Place.lineHost(sq, spr, kind) end
+        if host then return side end
         for _, e in ipairs(Place.LINE) do
             if edgeOn(x, y, z, e) then return e end
         end
@@ -201,11 +205,10 @@ function Place.edgeSide(kind, spr, x, y, z)
 end
 
 -- 伺服器怎麼查走不走得到（Check.near 的 edge；距離、樓層差、安全屋照查）：佔格邊的與牆面疊圖不查，回 true；樓上外牆外側的
--- 裝飾只免掉要貼的那一面牆，回那條邊（牆角的線條不管掛在哪一件都在那個角上，回 "SE"）；其他回 nil，要走得到那一格
+-- 裝飾只免掉要貼的那一面牆，回那條邊；其他回 nil，要走得到那一格
 function Place.nearSide(kind, spr, x, y, z)
     if Entry.EDGE[kind] or Rules.wallSide(kind, spr) then return true end
-    local side, p = Place.trimSide(kind, spr, x, y, z), spr:getProperties()
-    return side and p:has(F.WallOverlay) and p:has(F.attachedE) and "SE" or side
+    return Place.trimSide(kind, spr, x, y, z)
 end
 
 -- 牆角的線條（WallOverlay＋attachedE，例 walls_detailing_01_12）：地圖讀檔掛到那格帶 cut 的那一件（CellLoader.java:236-243），

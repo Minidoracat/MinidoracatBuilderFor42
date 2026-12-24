@@ -7975,7 +7975,7 @@ print("情境二十六之二：牆上疊圖照地圖掛在牆上（使用者 202
     local NW7 = Place.wallAt(H7, "W")
     check(okT7 and okR7 and cmdR7 == "placed" and NW7 and NW7 ~= OW7 and hung(NW7) == LN and hung(NN7) == ""
         and Overlays.get(H7, LN, "W") ~= nil and Overlays.get(H7, LN, "N") == nil
-        and Place.nearSide("wallObject", lineS, 44, 49, 1) == "SE", -- 西牆那一側也算走得到
+        and Place.nearSide("wallObject", lineS, 44, 49, 1) == "W" and Place.edgeSide("wallObject", lineS, 44, 49, 1) == "W",
         "掛在西牆的牆角線條，同格多了北牆再換西牆：掛回西牆、帳本還在西邊（" .. tostring(cmdR7) .. "）")
 
     -- 讀檔改掛：42.22.2-0.8.0 以前蓋的獨立牆上疊圖，帳本建好後的下一個 tick 掛到那條邊的牆；沒有牆的照舊
@@ -37138,6 +37138,33 @@ print("情境（二樓外牆的裝飾不用鋪地板，issue #37）：貼得到�
     P.pos.x, P.pos.y = X + 1.5, Y + 1.5
     check(got == "nil nil | UNREACHABLE UNREACHABLE | nil nil",
         "隔著要貼的那面牆可以；中間還有別的牆、走不到屋裡那格時裝與拆都 UNREACHABLE；牆角的站在屋外西鄰也可以（" .. got .. "）")
+    -- 線條掛在北牆的牆頭（沒有柱子、不是牆角）：只有北牆兩側碰得到。人在西鄰、和那兩格都隔著牆時，裝與拆都不行
+    local head = squares[(X + 1) .. "," .. (Y + 2) .. ",1"]
+    local function ends()
+        local a = srv("line", 1, 2)
+        Place.attach(head, line, { ["Base.Plank"] = 1 }, nil)
+        local b = tostring((Dismantle.check(P, "wallObject", Dismantle.overlayPlan(Dismantle.overlay(head, lineName)))))
+        Place.detach(Place.wallAt(head, "N"), lineName)
+        Overlays.forget(head, lineName, "N")
+        return a .. " " .. b
+    end
+    got = ends()
+    inner.noReach = true
+    P.pos.x, P.pos.y = X + 0.5, Y + 2.5
+    got = got .. " | " .. ends()
+    inner.noReach = false
+    -- 房子西北角外側的（NW）：貼著那個角的東鄰可以，四格都走不到就不行
+    cell(X, Y - 1, 1)
+    cell(X - 1, Y - 1, 1)
+    P.pos.x, P.pos.y = X + 0.5, Y - 0.5
+    got = got .. " | " .. srv("se", -1, -1)
+    local nook = squares[X .. "," .. Y .. ",1"]
+    nook.noReach = true
+    P.pos.x, P.pos.y = X + 1.5, Y + 1.5
+    got = got .. " " .. srv("se", -1, -1)
+    nook.noReach = false
+    check(got == "nil nil | UNREACHABLE UNREACHABLE | nil UNREACHABLE",
+        "掛在牆頭的線條只認那面牆的兩側：從隔著別面牆的西鄰裝拆都 UNREACHABLE；西北角的站東鄰可以、四格都走不到不行（" .. got .. "）")
 
     -- 客戶端站位：貼南、貼東、西北角的照鄰格那條邊走；三樓牆角柱那格還沒有格子、四周只有斜對角屋裡站得住
     isServer, isClient = function() return false end, function() return false end
