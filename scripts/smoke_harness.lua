@@ -37165,6 +37165,16 @@ print("情境（二樓外牆的裝飾不用鋪地板，issue #37）：貼得到�
     nook.noReach = false
     check(got == "nil nil | UNREACHABLE UNREACHABLE | nil UNREACHABLE",
         "掛在牆頭的線條只認那面牆的兩側：從隔著別面牆的西鄰裝拆都 UNREACHABLE；西北角的站東鄰可以、四格都走不到不行（" .. got .. "）")
+    -- 靠欄杆獨立放著的線條，同格後來加了西牆：還是從欄杆兩側拆；新放的才掛到西牆
+    cell(X + 70, Y, 1, { rail, line, wallW })
+    cell(X + 70, Y - 1, 1)
+    cell(X + 72, Y, 1, { rail, wallW })
+    P.pos.x, P.pos.y = X + 70.5, Y - 0.5
+    local side = Place.nearSide("wallObject", line, X + 70, Y, 1)
+    got = tostring(side) .. " " .. tostring((Check.near(P, { { x = X + 70, y = Y, z = 1 } }, side, false))) .. " "
+        .. tostring(Place.edgeSide("wallObject", line, X + 70, Y, 1)) .. " " .. tostring(Place.nearSide("wallObject", line, X + 72, Y, 1))
+    P.pos.x, P.pos.y = X + 1.5, Y + 1.5
+    check(got == "N nil N W", "靠欄杆獨立放著的線條，後來加了西牆照樣從欄杆那邊拆；新放的掛西牆（" .. got .. "）")
 
     -- 客戶端站位：貼南、貼東、西北角的照鄰格那條邊走；三樓牆角柱那格還沒有格子、四周只有斜對角屋裡站得住
     isServer, isClient = function() return false end, function() return false end

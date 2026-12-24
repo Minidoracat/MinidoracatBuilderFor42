@@ -176,9 +176,10 @@ function Place.trimSide(kind, spr, x, y, z)
         return edgeOn(x, y, z, "N") and edgeOn(x, y, z, "W") and "W" or nil
     end
     if line and p:has(F.attachedE) then
-        -- 掛得到牆的回它掛的（要掛的）那一件的邊：掛在牆頭時只有那面牆的兩側碰得到，不是牆角的四格
+        -- 掛得到牆的回它掛的（要掛的）那一件的邊：掛在牆頭時只有那面牆的兩側碰得到，不是牆角的四格。
+        -- 已經獨立放著的（靠沒有 cut 的欄杆、先鋪地板放的）不會掛，之後加的牆不算它的，照下面找
         local host, side = nil, nil
-        if sq then host, side = Place.lineHost(sq, spr, kind) end
+        if sq and not hasSprite(sq, spr:getName()) then host, side = Place.lineHost(sq, spr, kind) end
         if host then return side end
         for _, e in ipairs(Place.LINE) do
             if edgeOn(x, y, z, e) then return e end
