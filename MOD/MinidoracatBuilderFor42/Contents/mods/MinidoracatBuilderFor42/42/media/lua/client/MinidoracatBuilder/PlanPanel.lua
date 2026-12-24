@@ -79,16 +79,18 @@ local function itemLabel(key)
     return getItemName(key) or key
 end
 
--- 材料表的列：{ { 名稱, 需要, 有, 缺 }… }（缺的在前，再照名稱），工具 { { 名稱, 有沒有 }… }，配方 { { id, n, items } }，缺的合計
-function P.materials(player)
+-- 材料表的列：{ { 名稱, 需要, 手邊, 缺, box＝箱子裡的 }… }（缺的在前，再照名稱），工具 { { 名稱, 有沒有 }… }，配方 { { id, n, items } }，
+-- 缺的合計。boxes＝Runner.stock 的 list：箱子裡有的不算缺，箱子就夠的片在 inBox；m＝剛算好的 PlanCheck.materials（省略就在這裡算）
+function P.materials(player, ...)
+    local boxes, m = ...
     local PC = B.PlanCheck
-    local m = PC and PC.materials and PC.materials(player) or { need = {}, have = {}, tools = {}, recipes = {} }
+    m = m or PC and PC.materials and PC.materials(player, boxes) or { need = {}, have = {}, tools = {}, recipes = {} }
     local rows, short = {}, {}
     for key, n in pairs(m.need or {}) do
-        local have = (m.have or {})[key] or 0
-        local miss = math.max(0, n - have)
+        local have, box = (m.have or {})[key] or 0, (m.box or {})[key]
+        local miss = math.max(0, n - have - (box or 0))
         if miss > 0 then short[key] = miss end
-        rows[#rows + 1] = { itemLabel(key), n, have, miss }
+        rows[#rows + 1] = { itemLabel(key), n, have, miss, box = box }
     end
     L.sort(rows, function(a, b)
         if (a[4] > 0) ~= (b[4] > 0) then return a[4] > 0 end
@@ -99,7 +101,8 @@ function P.materials(player)
         tools[i] = { Messages.tools({ t.tag }), t.has == true }
         if not t.has then missTools[#missTools + 1] = t.tag end
     end
-    return { rows = rows, tools = tools, recipes = m.recipes or {}, cheat = m.cheat == true, short = short, missTools = missTools }
+    return { rows = rows, tools = tools, recipes = m.recipes or {}, cheat = m.cheat == true, short = short, missTools = missTools,
+        inBox = m.inBox or {} }
 end
 
 -- 這裡蓋不了的片照原因分組：{ { code, n, pieces＝{ 最多 FLASH_MAX 片 }, text }… }，片多的在前
@@ -112,7 +115,7 @@ function P.groups(mat)
         if s == nil or s == "done" or s == "ok" or s == "far" then return end
         local code
         if s == "short" then
-            code = detail == "NO_TOOL" and "NO_TOOL" or "NO_MATERIAL"
+            code = detail == "NO_TOOL" and "NO_TOOL" or mat and mat.inBox[p] and "IN_BOX" or "NO_MATERIAL"
         elseif s == "blocked" then
             code = detail or "BLOCKED"
         elseif (s == "off" and detail == "ADMIN_ONLY") or (s == "closed" and detail == "ROOF_STRIPPED") then
@@ -157,8 +160,9 @@ function P.flash(pieces)
     return n
 end
 
--- 狀態行：進度、照圖蓋在做什麼、停下的原因
-function P.statusLines()
+-- 狀態行：進度、照圖蓋在做什麼、停下的原因。選用參數＝這次重整剛算好的 PlanCheck.materials
+function P.statusLines(...)
+    local m = ...
     local R, out = B.Runner, {}
     local c = B.PlanCheck and B.PlanCheck.counts and B.PlanCheck.counts()
     local done, total = c and c.done or 0, c and c.n or 0
@@ -167,20 +171,19 @@ function P.statusLines()
     local pr = R and R.progress and R.progress()
     if ACTIVE[state] and pr and pr.name then line = line .. "  " .. getText("IGUI_MBLD_Plan_Now", pr.name) end
     out[1] = { line, "text" }
+    -- 總結先算：停下的原因也寫剩幾片，兩行要同一份
+    local s = (state == "paused" or state == "done") and R and R.summary and R.summary(m) or nil
     local on, why = P.autoText()
     if not on then
         out[#out + 1] = { why, "warning" }
     elseif P.note then
         out[#out + 1] = { P.note, "warning" }
     elseif R and R.reason then
-        local _, text = R.reason()
-        if text then out[#out + 1] = { text, "textMuted" } end
+        local code, text = R.reason()
+        if text and not (code == "LEFT" and s and s.left == 0) then out[#out + 1] = { text, "textMuted" } end -- 剩的自己蓋完了
     end
-    if (state == "paused" or state == "done") and R and R.summary then
-        local s = R.summary()
-        if s and s.left > 0 then
-            out[#out + 1] = { getText("IGUI_MBLD_Plan_Left", tostring(s.left), tostring(s.short.n), tostring(s.skill.n)), "textMuted" }
-        end
+    if s and s.left > 0 then
+        out[#out + 1] = { getText("IGUI_MBLD_Plan_Left", tostring(s.left), tostring(s.short.n), tostring(s.skill.n)), "textMuted" }
     end
     return out
 end
@@ -508,22 +511,26 @@ function Panel:refresh()
     local PM = B.PlanMode
     self.saveBtn:setEnabled(not (PM and PM.state and PM.state() == "place")) -- 跟著游標時位置還沒定，PlanMode.save 回 PLACING
     self.win:setTitle(getText("IGUI_MBLD_Plan_Title", plan.name or ""))
-    local lines = P.statusLines()
+    -- 材料頁開著時合計只算一次，狀態行的總結用同一份
+    local pl, PC = self.page == "mat" and getSpecificPlayer(self.pn) or nil, B.PlanCheck
+    local stock = pl and R and R.stock and R.stock(pl) or { boxes = {}, why = {} }
+    local m = pl and PC and PC.materials and PC.materials(pl, stock.list) or nil
+    local lines = P.statusLines(m)
     while #lines > 3 do table.remove(lines) end
     L.setLines(self.status, lines)
     if self.page ~= "mat" then return end
-    local mat = P.materials(getSpecificPlayer(self.pn))
+    local boxes = stock.boxes
+    local mat = P.materials(pl, stock.list, m)
     local groups = P.groups(mat)
-    local boxes = R and R.boxes and R.boxes() or {}
     local sig = signature(mat, groups, boxes)
     if sig ~= self.sig then
         self.sig = sig
         self:buildMat(mat, groups, boxes)
     end
-    self:fillMat(mat, groups, boxes)
+    self:fillMat(mat, groups, stock)
 end
 
--- 材料表：名稱靠左（截字），需要／有／缺靠右
+-- 材料表：名稱靠左（截字），其他欄靠右
 local function drawTable(el)
     local c, f, fh = el.colors, el.font, el.fh
     local UI = MinidoracatUI and MinidoracatUI.v1
@@ -532,7 +539,7 @@ local function drawTable(el)
         local col = c[r.tok or "text"] or c.text
         local name = UI and UI.Text and UI.Text.fit and UI.Text.fit(r[1], el.nameW, f) or r[1]
         el:drawText(name, 0, y, col.r, col.g, col.b, 1, f)
-        for k = 2, 4 do
+        for k = 2, #el.colX do
             if r[k] then el:drawTextRight(tostring(r[k]), el.colX[k], y, col.r, col.g, col.b, 1, f) end
         end
     end
@@ -550,13 +557,22 @@ function Panel:buildMat(mat, groups, boxes)
     add(self.matHead)
     local tbl = newPane(box, 0, 0, cw, 1)
     local tm = getTextManager()
-    local numW = tm:MeasureStringX(self.font, "00000") + 12
-    for _, k in ipairs({ "IGUI_MBLD_Plan_ColNeed", "IGUI_MBLD_Plan_ColHave", "IGUI_MBLD_Plan_ColShort" }) do
-        numW = math.max(numW, tm:MeasureStringX(self.font, getText(k)) + 12)
+    -- 有點名材料箱才有「箱子」那欄；手邊那欄也寫工具有沒有。每欄照自己的字寬，多一欄時名稱才不會被擠掉
+    local cols = { { "IGUI_MBLD_Plan_ColNeed" }, { "IGUI_MBLD_Plan_ColHave", "IGUI_MBLD_Plan_ToolHave", "IGUI_MBLD_Plan_ToolMissing" } }
+    if #boxes > 0 then cols[3] = { "IGUI_MBLD_Plan_ColBox" } end
+    cols[#cols + 1] = { "IGUI_MBLD_Plan_ColShort" }
+    local x = cw - 4
+    for _, c in ipairs(cols) do
+        c.w = tm:MeasureStringX(self.font, "00000")
+        for _, k in ipairs(c) do c.w = math.max(c.w, tm:MeasureStringX(self.font, getText(k))) end
+        x = x - c.w - 12
     end
     tbl.colors, tbl.font, tbl.fh, tbl.rows = self.colors, self.font, self.fh, {}
-    tbl.colX = { 0, cw - 4 - numW * 2, cw - 4 - numW, cw - 4 }
-    tbl.nameW = cw - 8 - numW * 3
+    tbl.nameW, tbl.colX = x - 4, { 0 }
+    for i, c in ipairs(cols) do
+        x = x + c.w + 12
+        tbl.colX[i + 1] = x
+    end
     tbl.render = drawTable
     self.matTable = tbl
     add(tbl)
@@ -588,31 +604,35 @@ function Panel:buildMat(mat, groups, boxes)
     end
 end
 
-function Panel:fillMat(mat, groups, boxes)
-    local head = {}
+function Panel:fillMat(mat, groups, stock)
+    local boxes, head = stock.boxes, {}
     if mat.cheat then head[#head + 1] = { getText("IGUI_MBLD_Plan_Cheat"), "textMuted" } end
     if #mat.rows == 0 and #mat.recipes == 0 then head[#head + 1] = { getText("IGUI_MBLD_Plan_NoMaterials"), "textMuted" } end
-    if #mat.rows > 0 then head[#head + 1] = { getText("IGUI_MBLD_Plan_MatScope"), "textMuted" } end
+    if #mat.rows > 0 then
+        head[#head + 1] = { getText(#boxes > 0 and "IGUI_MBLD_Plan_MatScopeBox" or "IGUI_MBLD_Plan_MatScope"), "textMuted" }
+    end
     L.setLines(self.matHead, head)
     local rows = {}
+    -- 一列：沒點名材料箱時沒有「箱子」那欄；照圖蓋不去箱子拿的（工具、配方片的材料）那欄空著
+    local function add(tok, name, need, have, box, miss)
+        rows[#rows + 1] = #boxes > 0 and { name, need, have, box, miss, tok = tok } or { name, need, have, miss, tok = tok }
+    end
     if #mat.rows > 0 then
-        rows[1] = { getText("IGUI_MBLD_Plan_ColItem"), getText("IGUI_MBLD_Plan_ColNeed"), getText("IGUI_MBLD_Plan_ColHave"),
-            getText("IGUI_MBLD_Plan_ColShort"), tok = "textMuted" }
+        add("textMuted", getText("IGUI_MBLD_Plan_ColItem"), getText("IGUI_MBLD_Plan_ColNeed"), getText("IGUI_MBLD_Plan_ColHave"),
+            getText("IGUI_MBLD_Plan_ColBox"), getText("IGUI_MBLD_Plan_ColShort"))
     end
     for _, r in ipairs(mat.rows) do
-        rows[#rows + 1] = { r[1], r[2], r[3], r[4] > 0 and r[4] or "-", tok = r[4] > 0 and "warning" or "text" }
+        add(r[4] > 0 and "warning" or "text", r[1], r[2], r[3], r.box, r[4] > 0 and r[4] or "-")
     end
-    for _, t in ipairs(mat.tools) do
-        rows[#rows + 1] = { getText("IGUI_MBLD_Plan_Tool", t[1]), nil,
-            getText(t[2] and "IGUI_MBLD_Plan_ToolHave" or "IGUI_MBLD_Plan_ToolMissing"), nil,
-            tok = t[2] and "text" or "warning" } -- 有／沒有寫在「有」那欄（寫在「缺」欄會讀反）
+    for _, t in ipairs(mat.tools) do -- 有／沒有寫在「手邊」那欄（寫在「缺」欄會讀反）
+        add(t[2] and "text" or "warning", getText("IGUI_MBLD_Plan_Tool", t[1]), nil,
+            getText(t[2] and "IGUI_MBLD_Plan_ToolHave" or "IGUI_MBLD_Plan_ToolMissing"), nil, nil)
     end
     for _, rc in ipairs(mat.recipes) do
-        rows[#rows + 1] = { getText("IGUI_MBLD_Plan_Recipe", L.itemName(rc.id), tostring(rc.n)), tok = "textMuted" }
+        add("textMuted", getText("IGUI_MBLD_Plan_Recipe", L.itemName(rc.id), tostring(rc.n)), nil, nil, nil, nil)
         for _, it in ipairs(rc.items or {}) do
             local miss = math.max(0, (it.need or 0) - (it.have or 0))
-            rows[#rows + 1] = { "  " .. tostring(it.name), it.need, it.have, miss > 0 and miss or "-",
-                tok = it.ok == false and "warning" or "text" }
+            add(it.ok == false and "warning" or "text", "  " .. tostring(it.name), it.need, it.have, nil, miss > 0 and miss or "-")
         end
     end
     self.matTable.rows = rows
@@ -622,9 +642,9 @@ function Panel:fillMat(mat, groups, boxes)
     self.groups = groups
     for i, g in ipairs(groups) do
         if self.groupRows[i] then
-            -- 在等旁邊先蓋好的不是出錯：不用警告色。「在哪」鈕每組同名：提示（滑鼠停留、手把焦點都會顯示）寫是哪一組
+            -- 在等旁邊先蓋好的、料在材料箱裡的不是出錯：不用警告色。「在哪」鈕每組同名：提示（滑鼠停留、手把焦點都會顯示）寫是哪一組
             local s = getText("IGUI_MBLD_Plan_Group", tostring(g.n), g.text)
-            L.setLines(self.groupRows[i], { { s, g.code == "WAIT" and "textMuted" or "warning" } })
+            L.setLines(self.groupRows[i], { { s, (g.code == "WAIT" or g.code == "IN_BOX") and "textMuted" or "warning" } })
             self.groupBtns[i]:setTooltip(s)
         end
     end
@@ -632,7 +652,10 @@ function Panel:fillMat(mat, groups, boxes)
         "textMuted" } })
     for i, b in ipairs(boxes) do
         if self.boxRows[i] then
-            L.setLines(self.boxRows[i], { { getText("IGUI_MBLD_Plan_Box", tostring(i), tostring(b.x), tostring(b.y), Messages.floor(b.z)), "text" } })
+            local line = { { getText("IGUI_MBLD_Plan_Box", tostring(i), tostring(b.x), tostring(b.y), Messages.floor(b.z)), "text" } }
+            local why = stock.why[i]
+            if why then line[2] = { getText("IGUI_MBLD_RunBox_" .. why), "warning" } end
+            L.setLines(self.boxRows[i], line)
         end
     end
     -- 由上往下排（字的行數會變）

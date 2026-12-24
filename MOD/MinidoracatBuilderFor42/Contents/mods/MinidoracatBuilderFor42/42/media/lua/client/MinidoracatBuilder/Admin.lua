@@ -184,7 +184,7 @@ end
 Admin.partName = partName
 
 -- raw：伺服器現在的 Items；changes[圖名] = 一筆字串（Policy.encode 的寫法，結尾「;」可省）或 ""（拿掉）。
--- 每筆都照伺服器同一套 Policy.read＋validate 驗（伺服器讀時還會再驗，壞的整筆略過、只有材料壞的只丟材料）。沒改到的照舊；
+-- 每筆都照伺服器同一套 Policy.read＋validate 驗（伺服器讀時還會再驗，壞筆留下什麼見 Policy 的 build）。沒改到的照舊；
 -- 現在就壞的筆（別的 MOD 沒載入、手改打錯）原樣留著，除非這次改了同一張圖。回字串，或 nil＋BAD_ITEM＋圖名
 function Admin.mergeItems(raw, changes)
     local map, bad = Policy.check(raw)
@@ -1499,8 +1499,20 @@ function Panel:reload(...)
         for id in pairs(parseSet(s[m[2]])) do m[1][id] = m[3] end
     end
     local map, bad = Policy.check(s.Items)
-    for name, rec in pairs(map) do b.items[name] = Policy.encode({ [name] = rec }):sub(1, -2) end -- 草稿同寫法：不含結尾「;」
-    for _, x in ipairs(bad) do b.bad[partName(x.part)] = x end
+    -- 同一張圖有合法的筆、或好幾筆都壞：列現行設定（給誰、技能、材料可能來自不同筆；草稿同寫法，不含結尾「;」），只改一欄
+    -- 存回去，其他欄才會和現在生效的一樣。只有一筆壞的照原文列，標出哪裡壞
+    local live, many = Policy.parse(s.Items), {}
+    for name in pairs(map) do many[name] = true end
+    for _, x in ipairs(bad) do
+        local name = partName(x.part)
+        local old = b.bad[name]
+        if old then many[name] = true end
+        -- 都沒生效時不留寫 open 的那筆（改好技能就會放寬），除非每一筆都是
+        if not old or (Policy.read(old.part) or EMPTY).who == "open" then b.bad[name] = x end
+    end
+    for name in pairs(many) do
+        if live[name] then b.items[name] = Policy.encode({ [name] = live[name] }):sub(1, -2) end
+    end
     for _, r in ipairs(Admin.RULES) do
         local v = s[r.key]
         if v == nil then v = r.default end

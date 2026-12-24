@@ -50,6 +50,7 @@ PlanCheck.WAIT_MS = 100 -- 「在等旁邊」的名單最多多久重算一次
 --   ver＝片的狀態變過幾次, wait, wVer, wAt＝waiting 的名單與算的時候, rq＝還沒排完的重排請求（見 requeue） }
 local cur
 local canonMemo, itemMemo, cellsMemo, memoDigest = {}, {}, {}, nil
+PlanCheck.costMemo = {} -- 材料合計的成本（costOf、pooled）
 local supPlan, supRev, supMap = nil, nil, nil
 
 -- 自己能不能蓋只給管理員的（同 Policy.locked）；只有連線的客戶端要問角色，單機一律能
@@ -685,6 +686,18 @@ function PlanCheck.supportAt(map, piece) return topNeed(map[Place.key(piece.x, p
 
 -- ===== 算一片 =====
 
+-- 原地替換的片要付的（Check.item 的 info.need：扣掉拆舊的退料）。內容一樣的共用一個表，合計才能成組算
+local function pooled(need)
+    local key = {}
+    for i, t in ipairs({ need.items, need.uses, need.strict }) do
+        for k, v in pairs(t) do key[#key + 1] = i .. k .. "=" .. tostring(v) end
+    end
+    for _, t in ipairs(need.tools) do key[#key + 1] = t end
+    key = table.concat(key, "|")
+    PlanCheck.costMemo[key] = PlanCheck.costMemo[key] or need
+    return PlanCheck.costMemo[key]
+end
+
 local function judge(player, r, sq, needTop)
     local id, x, y, z, d = r.id, r.x, r.y, r.z, r.d
     local recipe = isRecipe(id)
@@ -713,11 +726,17 @@ local function judge(player, r, sq, needTop)
     -- 車庫門比這裡一次能蓋的寬（伺服器 Server.intent 照 max(2, MaxCellsPerDrag) 擋，回 BAD_REQUEST）：說清楚是太寬
     if r.w and r.w > math.max(2, Check.setting("MaxCellsPerDrag", 32)) then return "blocked", "DOOR_WIDE" end
     local a = { x, y, z, d, r.w }
-    local code = Check.item(player, id, d, a, {
+    local code, _, info = Check.item(player, id, d, a, {
         preview = true, walk = true, summary = cur.S,
         overlap = r.o == 2 and 2 or r.o == 1,
         needTop = needTop or nil,
     })
+    local need = info and info.need
+    -- 退料是估的（帳本在伺服器：一樓地板、燈、家電）材料就照原價列：舊的可能沒收過料，不能先寫成不用帶。拆舊的工具照列
+    if need and info.replace.estimated then
+        need = { items = info.total.items, uses = need.uses, tools = need.tools, strict = need.strict }
+    end
+    r.pay, r.payAt = need and pooled(need) or nil, memoDigest
     if code == nil then return "ok", nil end
     if SHORT[code] then return "short", code end
     if FAR[code] then return "far", code end
@@ -728,6 +747,7 @@ local function evaluate(player, p, r)
     syncMemo()
     local id, x, y, z, d, o, w = PlanCheck.resolve(p)
     r.id, r.x, r.y, r.z, r.d, r.o, r.w = id, x, y, z, d, o, w
+    r.pay = nil
     if not (id and x) then
         r.s, r.c = nil, nil
         return
@@ -977,7 +997,6 @@ end
 
 -- ===== 材料合計 =====
 
-PlanCheck.costMemo = {}
 -- 一片的成本（Cost.forCells＋Cost.sum，同 Check.item 算 info.total 的那一套），照放下的圖名與寬度記住
 local function costOf(id, d, x, y, w)
     local entry = Entry.resolve(id)
@@ -995,10 +1014,64 @@ local function costOf(id, d, x, y, w)
     return c
 end
 
+-- 同一份成本 c 的 n 片一起付要多少
+local function times(c, n)
+    local t = { items = {}, uses = {}, tools = c.tools, strict = c.strict }
+    for ft, k in pairs(c.items) do t.items[ft] = k * n end
+    for key, k in pairs(c.uses or {}) do t.uses[key] = k * n end
+    return t
+end
+
+local function pays(W, t)
+    local missing, noTool = Materials.short(W, t)
+    if missing or noTool then return false end
+    -- 要全新的同時也佔一件：前面的片把總數用掉了，剩下的全新件數就不算數（take 只記總數）
+    for ft in pairs(t.strict or {}) do
+        if t.items[ft] and W.items[ft] < t.items[ft] then return false end
+    end
+    return true
+end
+
+-- 從 W 扣掉 t。天然地面的袋子另外互扣：有的片照次數收（草地），有的收整袋（盆栽），拆用過的不能再當整袋、拿走的整袋不能再算次數
+local function spend(W, t)
+    Materials.take(W, t)
+    for ft in pairs(Cost.BAGS) do
+        local whole = t.items[ft]
+        if whole then
+            W.uses[ft] = math.max(0, W.uses[ft] - whole * W.per[ft])
+        elseif t.uses[ft] and W.per[ft] > 0 then -- W.per 讀到才查（會翻手邊與每個箱子）：成本用不到袋子就不讀
+            W.items[ft] = math.min(W.items[ft], math.floor(W.uses[ft] / W.per[ft]))
+        end
+    end
+end
+
+-- 手邊加材料箱付得起的片：{ [片]＝true }。W＝手邊＋材料箱（Materials.with）；groups＝{ { c＝成本, ok＝{ 單獨看就蓋得起的片… },
+-- short＝{ 缺料的片… } }… }。先扣本來就蓋得起的，再照藍圖順序扣缺的；同一份成本的片一次算（4,096 片也只查幾十次），照圖蓋
+-- 實際的先後不同，所以是估的，可能差幾片
+local function covered(W, groups)
+    local out = {}
+    for _, kind in ipairs({ "ok", "short" }) do
+        for _, g in ipairs(groups) do
+            local list = g[kind]
+            local lo, hi = 0, #list
+            while lo < hi do
+                local mid = math.ceil((lo + hi) / 2)
+                if pays(W, times(g.c, mid)) then lo = mid else hi = mid - 1 end
+            end
+            if lo > 0 then spend(W, times(g.c, lo)) end
+            for i = 1, lo do out[list[i]] = true end
+        end
+    end
+    return out
+end
+
 -- 還沒蓋好的片（狀態不是 done；這裡蓋不了的項目不算）合計：
--- { need＝{ [fullType 或 use:鍵]＝數量 }, have＝{ 同鍵：現有 }, tools＝{ { tag, has }… }, cheat,
+-- { need＝{ [fullType 或 use:鍵]＝數量 }, have＝{ 同鍵：身上與腳邊的 }, tools＝{ { tag, has }… }, cheat,
 --   recipes＝{ { id, n＝片數, items＝{ { name, need, have, ok }… }, tools＝{ … } }… }（配方的材料照 Recipes.needs，名稱是顯示名） }
-function PlanCheck.materials(player)
+-- 第二個參數＝點名的材料箱（Runner.stock 的 list；沒點名是 nil）。有給就多回 box＝{ 同鍵：箱子裡的 }（照圖蓋不去箱子拿的
+-- 耗材沒有這一項）、inBox＝{ [片]＝true }：手邊加箱子付得起的片（covered）
+function PlanCheck.materials(player, ...)
+    local boxes = ...
     local out = { need = {}, have = {}, tools = {}, recipes = {}, cheat = false }
     local M = B.PlanMode
     local plan = M and M.plan and M.plan()
@@ -1011,17 +1084,30 @@ function PlanCheck.materials(player)
     end
     local all, toolSeen, recipeN = {}, {}, {}
     local list = {}
+    local groups, byCost = {}, {} -- 同一份成本（costMemo 的同一個表）的片一組，照第一次出現的順序
     -- 要耐久全滿的需求（那一片的 cost.strict）：種類 → { 件數, 那片的成本（Materials.keyOf 照它取 FULL 鍵） }
     local strictNeed = {}
     B.Plan.each(plan, function(p)
         local it = plan.items[p.it]
-        if it and PlanCheck.state(p) ~= "done" and PlanCheck.item(it.id) == "ok" then
+        local state, detail = nil, nil
+        if it then state, detail = PlanCheck.state(p) end
+        if it and state ~= "done" and PlanCheck.item(it.id) == "ok" then
             if isRecipe(it.id) then
                 recipeN[it.id] = (recipeN[it.id] or 0) + 1
             else
-                local c = costOf(it.id, p.d, p.x + ox, p.y + oy, p.w)
+                -- 差額只在那份結果還算數（沒搬、沒換項目）、是照現在的設定算的時用，不然照原價
+                local r = state and cur and cur.rec[p]
+                local c = r and r.payAt == memoDigest and r.pay or costOf(it.id, p.d, p.x + ox, p.y + oy, p.w)
                 if c then
                     list[#list + 1] = c
+                    if boxes and (state == "ok" or state == "short" and detail ~= "NO_TOOL") then
+                        local g = byCost[c]
+                        if not g then
+                            g = { c = c, ok = {}, short = {} }
+                            byCost[c], groups[#groups + 1] = g, g
+                        end
+                        g[state][#g[state] + 1] = p
+                    end
                     for ft in pairs(c.strict or {}) do
                         local n = c.items[ft]
                         if n then
@@ -1035,45 +1121,61 @@ function PlanCheck.materials(player)
         end
     end)
     all = Cost.sum(list)
+    -- 摘要 S 裡這些需求用得上的件數（會扣 S）：{ [鍵]＝件數或次數 }
+    local function usable(S)
+        local got = {}
+        local NAILS, NAILS_BOX = "Base.Nails", "Base.NailsBox"
+        local haveBox
+        -- 同時要整盒與散釘時：照 Materials.short 的扣盒順序先從摘要扣掉整盒，避免同一盒算進散釘又算進整盒。整張藍圖當一筆付，
+        -- 整盒先拿身上的、地上的盒不拆：照圖蓋逐片扣料、散釘那片先蓋時，實際可能比這裡算的夠（保守估，只多報不少報）
+        if all.items[NAILS_BOX] and all.items[NAILS] then
+            haveBox = S.items[NAILS_BOX]
+            Materials.take(S, { items = { [NAILS_BOX] = all.items[NAILS_BOX] } })
+        end
+        -- 現有＝這些需求用得上的件數：耐久全滿的先給嚴格需求，一般需求吃剩下的（磨損的只算到一般需求那麼多）。
+        -- 這樣「現有 ≥ 需求」就蓋得起（釘子見上，保守），和伺服器挑料（Materials.plan 每片照自己的 strict）一致；顯示仍一種一列
+        for ft, n in pairs(all.items) do
+            local have
+            if ft == NAILS_BOX and haveBox ~= nil then
+                have = haveBox
+            elseif ft == NAILS or ft == NAILS_BOX then
+                have = S.items[ft] -- 釘子與釘子盒沒有耐久，照 Materials.short 不分全新
+            else
+                local s = strictNeed[ft]
+                have = S.items[ft]
+                if s then
+                    local full = S.items[Materials.keyOf(s[2], ft)]
+                    have = full + math.min(have - full, n - s[1])
+                end
+            end
+            got[ft] = have
+        end
+        -- 同一種同時當整件與耗材時，照 Materials.short 的 wholeUses 扣掉被當整件挑走的件數×單件次數
+        for key in pairs(all.uses or {}) do
+            local have = S.uses[key]
+            local w = all.items[key]
+            if w then
+                local used = math.min(w, got[key] or 0) * S.per[key]
+                have = have > used and have - used or 0
+            end
+            got[Materials.USE .. key] = have
+        end
+        return got
+    end
+    for ft, n in pairs(all.items) do out.need[ft] = n end
+    for key, n in pairs(all.uses or {}) do out.need[Materials.USE .. key] = n end
     local S = Materials.summary(player, true)
     out.cheat = S.cheat
-    local NAILS, NAILS_BOX = "Base.Nails", "Base.NailsBox"
-    local haveBox
-    -- 同時要整盒與散釘時：照 Materials.short 的扣盒順序先從摘要扣掉整盒，避免同一盒算進散釘又算進整盒。整張藍圖當一筆付，
-    -- 整盒先拿身上的、地上的盒不拆：照圖蓋逐片扣料、散釘那片先蓋時，實際可能比這裡算的夠（保守估，只多報不少報）
-    if all.items[NAILS_BOX] and all.items[NAILS] then
-        haveBox = S.items[NAILS_BOX]
-        Materials.take(S, { items = { [NAILS_BOX] = all.items[NAILS_BOX] } })
-    end
-    -- 現有＝這些需求用得上的件數：耐久全滿的先給嚴格需求，一般需求吃剩下的（磨損的只算到一般需求那麼多）。
-    -- 這樣「現有 ≥ 需求」就蓋得起（釘子見上，保守），和伺服器挑料（Materials.plan 每片照自己的 strict）一致；顯示仍一種一列
-    for ft, n in pairs(all.items) do
-        out.need[ft] = n
-        local have
-        if ft == NAILS_BOX and haveBox ~= nil then
-            have = haveBox
-        elseif ft == NAILS or ft == NAILS_BOX then
-            have = S.items[ft] -- 釘子與釘子盒沒有耐久，照 Materials.short 不分全新
-        else
-            local s = strictNeed[ft]
-            have = S.items[ft]
-            if s then
-                local full = S.items[Materials.keyOf(s[2], ft)]
-                have = full + math.min(have - full, n - s[1])
-            end
+    -- 加了箱子的兩份先算完（讀到才查 S），最後才扣 S 自己
+    local total = boxes and usable(Materials.with(S, boxes))
+    if boxes then out.inBox = covered(Materials.with(S, boxes), groups) end
+    out.have = usable(S)
+    if total then
+        out.box = {}
+        for k, n in pairs(total) do out.box[k] = n - out.have[k] end
+        for key in pairs(all.uses or {}) do
+            if not Cost.BAGS[key] then out.box[Materials.USE .. key] = nil end
         end
-        out.have[ft] = have
-    end
-    -- 同一種同時當整件與耗材時，照 Materials.short 的 wholeUses 扣掉被當整件挑走的件數×單件次數
-    for key, n in pairs(all.uses or {}) do
-        out.need[Materials.USE .. key] = n
-        local have = S.uses[key]
-        local w = all.items[key]
-        if w then
-            local used = math.min(w, out.have[key] or 0) * S.per[key]
-            have = have > used and have - used or 0
-        end
-        out.have[Materials.USE .. key] = have
     end
     for _, t in ipairs(all.tools) do
         if not toolSeen[t] then

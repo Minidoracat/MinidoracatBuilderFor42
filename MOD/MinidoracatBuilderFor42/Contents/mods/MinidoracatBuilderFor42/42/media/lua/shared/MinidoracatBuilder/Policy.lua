@@ -7,7 +7,8 @@
 --   材料：物品:數量，多種用「+」連（例 Base.Plank:3+Base.Nails:2，數量 1–100，最多 6 種）
 -- 例：fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2;  只改分級：walls_exterior_house_01_0|admin;
 -- 壞的一筆整筆略過、記一行 log，不丟錯；只有材料壞了（物品沒載入、數量、種類數、下限）的只丟材料、給誰與技能照舊
--- （build 的 live）。同一張圖寫兩次，後面的贏；但材料壞了救回的那筆不蓋過合法的那筆。
+-- （build 的 live）；技能壞了（技能 MOD 移除、等級超界）而且寫了 admin／off 的只丟技能，那張圖照樣不開放。同一張圖寫
+-- 兩次，後面的贏；但救回的那筆不蓋過合法的那筆，只有它的 admin／off 照樣算（取較嚴的）。
 --
 -- 優先序：任何一層「關」就是關（Entry.resolve 回 DISABLED，管理員也不能蓋）；否則單張寫了給誰照單張；再否則取種類、
 -- 來源、圖塊組三者最嚴的（圖塊組不在 AdminTilesets／OpenTilesets 就照 NewTilesets）。
@@ -121,15 +122,24 @@ local ITEMS_WHY = { TOO_MANY = true, ITEM = true, COUNT = true, FLOOR = true }
 -- 整份字串 → map＝{ [圖名]＝rec }（只收合法的）, bad＝{ { part, why, detail }… }（給管理頁標出來）。
 -- live＝現行設定（Policy.parse）：壞筆、重複各記一行；只有材料壞了的筆（別的 MOD 沒載入、更新後下限變高）材料不生效、
 -- 照自動價收，給誰與技能照舊：整筆略過會把只給管理員、關掉的放寬成所有人能蓋。救回的筆只剩圖名時不佔位（會遮住請求那張
--- 的覆寫），也不蓋過同名的合法筆（管理頁存檔把壞筆排到最後，順序會變）。管理頁（Policy.check）照舊整筆列進 bad
+-- 的覆寫），也不蓋過同名的合法筆（管理頁存檔把壞筆排到最後，順序會變）。技能壞了的筆（卡 #581：移除技能 MOD）只在寫了
+-- admin／off 時丟掉技能再驗一次，材料也壞再照上面救；open 不救（會蓋過種類、來源、圖塊組的只給管理員），沒寫給誰的照舊
+-- 略過。救回的 admin／off 記在 limits，最後和同名那筆取較嚴的：原來是哪一筆贏，存檔重排過就分不出來。管理頁
+-- （Policy.check）照舊整筆列進 bad
 local function build(raw, live)
-    local map, bad, salvaged = {}, {}, {}
+    local map, bad, salvaged, limits = {}, {}, {}, {}
     for part in (raw or ""):gmatch("[^;]+") do
         part = trim(part)
         if part ~= "" then
             local rec, why = Policy.read(part)
             local ok, detail
             if rec then ok, why, detail = Policy.validate(rec) end
+            local fixed = false
+            if live and not ok and (why == "PERK" or why == "LEVEL") and (rec.who == "admin" or rec.who == "off") then
+                print(LOG .. "'" .. part .. "': skill ignored (" .. why .. "), still " .. rec.who)
+                rec.perk, rec.level, fixed = nil, nil, true
+                ok, why, detail = Policy.validate(rec)
+            end
             -- 規則版本 37 以前下限逼寫進的袋子（BAG，issue #25）：兩邊都拿掉那幾袋照合法筆用，給誰、技能、其他材料與同名筆的
             -- 先後照舊。不當壞筆救回：救回的輸給前面同名的合法筆、管理頁存檔又把壞筆排到最後，管理員限制會被前面那筆開放
             -- 蓋掉；管理頁存檔時那幾袋就不寫回去
@@ -141,14 +151,14 @@ local function build(raw, live)
                 if not left then rec.items = nil end
                 ok, why, detail = Policy.validate(rec)
             end
-            local fixed = live and not ok and ITEMS_WHY[why] and (rec.who ~= nil or rec.perk ~= nil)
-            if fixed then
+            if live and not ok and ITEMS_WHY[why] and (rec.who ~= nil or rec.perk ~= nil) then
                 print(LOG .. "'" .. part .. "': materials ignored (" .. why .. (detail and (" " .. tostring(detail)) or "")
                     .. "), automatic price")
-                rec.items = nil
+                rec.items, fixed = nil, true
                 ok = Policy.validate(rec)
             end
             if ok then
+                if fixed and (rec.who == "admin" or rec.who == "off") and limits[rec.name] ~= "off" then limits[rec.name] = rec.who end
                 local prev = map[rec.name]
                 local keepPrev = fixed and prev and not salvaged[prev]
                 if live and prev then
@@ -165,6 +175,9 @@ local function build(raw, live)
                 end
             end
         end
+    end
+    for name, who in pairs(limits) do
+        if map[name].who ~= "off" then map[name].who = who end
     end
     return map, bad
 end
