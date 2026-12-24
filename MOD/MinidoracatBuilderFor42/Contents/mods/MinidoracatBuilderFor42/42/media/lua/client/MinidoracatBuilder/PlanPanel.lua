@@ -108,20 +108,32 @@ end
 -- 「這格放不下」（BLOCKED）裡看得出缺什麼的：樓上那格沒有地板 "noFloor"、窗簾上面沒有屋頂或樓板 "noRoof"，其他 nil。只換這一頁
 -- 的說明，拒絕碼照舊是 BLOCKED（PlanCheck 照它重查、找在等誰）。要種在天然地面上的不算：鋪了地板照樣放不下
 local GROWS = { plant = true, tree = true, water = true }
-local function lacking(p)
-    local Entry, Place = B.Entry, B.Place
-    local id, x, y, z, d = B.PlanCheck.resolve(p)
-    local entry = id and x and Entry.resolve(id)
+-- 這一項（朝向、車庫門寬度一樣的共用）的種類與佔地；看不出缺什麼的回 false。一般的門窗缺的是框，不是地板
+local function shapeOf(id, d, w)
+    local Entry = B.Entry
+    local entry = Entry.resolve(id)
     local spr = entry and Entry.face(entry, d)
-    if not spr then return nil end
-    local kind, cell = entry.kind, getCell()
-    if kind == "curtain" then
-        local sq = cell:getGridSquare(x, y, z)
-        return sq and sq:has(IsoFlagType.exterior) and "noRoof" or nil
+    if not spr or GROWS[entry.kind] or B.Place.needsFrame(entry.kind, spr) then return false end
+    local set = entry.kind == "door" and Entry.doorSet(spr)
+    return { kind = entry.kind, cells = set and set.garage and Entry.groupCells(set, w or 2) or Entry.cells(spr) }
+end
+local function lacking(p, memo)
+    local Entry, Place = B.Entry, B.Place
+    local id, x, y, z, d, _, w = B.PlanCheck.resolve(p)
+    if not (id and x) then return nil end
+    local key = id .. "/" .. tostring(d) .. "/" .. tostring(w)
+    local s = memo[key]
+    if s == nil then
+        s = shapeOf(id, d, w)
+        memo[key] = s
     end
-    -- 門窗缺的是框，不是地板
-    if GROWS[kind] or kind == "door" or kind == "window" then return nil end
-    for _, c in ipairs(Entry.cells(spr)) do
+    if not s then return nil end
+    local kind, cell = s.kind, getCell()
+    if kind == "curtain" then
+        local sq = cell:getGridSquare(x, y, z) -- 樓上還沒有格子＝屋外的空中
+        return (sq == nil or sq:has(IsoFlagType.exterior)) and "noRoof" or nil
+    end
+    for _, c in ipairs(s.cells) do
         local cx, cy, cz = x + c[1], y + c[2], z + c[3]
         local sq = cell:getGridSquare(cx, cy, cz)
         if cz > 0 and not (sq and sq:getFloor()) then
@@ -138,7 +150,7 @@ end
 function P.groups(mat)
     local plan, PC = planOf(), B.PlanCheck
     if not (plan and PC and PC.state) then return {} end
-    local by, out = {}, {}
+    local by, out, memo = {}, {}, {}
     Plan.each(plan, function(p)
         local s, detail = PC.state(p)
         if s == nil or s == "done" or s == "ok" or s == "far" then return end
@@ -147,7 +159,7 @@ function P.groups(mat)
             code = detail == "NO_TOOL" and "NO_TOOL" or mat and mat.inBox[p] and "IN_BOX" or "NO_MATERIAL"
         elseif s == "blocked" then
             code = detail or "BLOCKED"
-            if code == "BLOCKED" then code = lacking(p) or code end
+            if code == "BLOCKED" then code = lacking(p, memo) or code end
         elseif (s == "off" and detail == "ADMIN_ONLY") or (s == "closed" and detail == "ROOF_STRIPPED") then
             code = detail -- 只給管理員、原版斜屋頂被別的 MOD 拿掉屬性：和關掉的同色，原因句另列（Runner.codeText）
         else

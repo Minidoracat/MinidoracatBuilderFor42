@@ -667,8 +667,9 @@ function Rules.onWall(kind, spr)
 end
 
 -- 固定的貼牆裝飾（窗飾、招牌字、欄杆配件、牆角的線條）：附著物與掛牆物裡單格、不能搬、不擋路，也不會被當成牆（不帶 cut，
--- 帶的話 Place.wallOn 會拿它撐上一層）的。樓上沒有地板的格子也能貼在真的有的那面牆上（Place.trimSide）
-local BULKY = { solid, solidtrans, "BlocksPlacement", collideN, collideW, cutN, cutW }
+-- 帶的話 Place.wallOn 會拿它撐上一層）或地板（帶 solidfloor 的能讓旁邊接著鋪）的。樓上沒有地板的格子也能貼在真的有的那面
+-- 牆上（Place.trimSide）
+local BULKY = { solid, solidtrans, solidfloor, "BlocksPlacement", collideN, collideW, cutN, cutW }
 function Rules.trim(kind, spr)
     if (kind ~= "attached" and kind ~= "wallObject") or spr:getSpriteGrid() ~= nil then return false end
     local p = spr:getProperties()

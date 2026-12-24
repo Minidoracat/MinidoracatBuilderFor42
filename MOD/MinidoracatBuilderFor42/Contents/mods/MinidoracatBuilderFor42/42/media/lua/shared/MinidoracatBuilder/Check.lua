@@ -90,23 +90,26 @@ local function reach(player, cells)
 end
 
 -- 同一層：玩家走得到最近那一格嗎。在兩格圍成的範圍外加一圈裡，沿 canReachTo 找路：牆（含透明牆）、關著的門窗都擋
--- （IsoGridSquare.java:934-956；照 pitfalls「伺服器驗證要查可及性」）。在格邊上動手的（Place.edgeSide）從哪一側都能蓋，不查。
+-- （IsoGridSquare.java:934-956；照 pitfalls「伺服器驗證要查可及性」）。o＝牆另一側那格的位移（BEYOND）或 nil：走得到那格也算。
 -- 只讀已有的格子（getGridSquare 不建格子）。ponytail：範圍最大約 (2×MaxDistance＋3)² 格，每次判斷跑一次。
-local function reachable(player, c)
+-- 樓上外牆外側的裝飾（Place.trimSide 的邊）：要貼的那面牆的另一側是哪一格，牆角是斜對角那格
+local BEYOND = { N = { 0, -1 }, W = { -1, 0 }, S = { 0, 1 }, E = { 1, 0 }, SE = { -1, -1 }, NW = { 1, 1 } }
+local function reachable(player, c, o)
     local pz = math.floor(player:getZ())
     if c.z ~= pz then return true end -- 上下樓層另由樓層差限制
     local px, py = math.floor(player:getX()), math.floor(player:getY())
     local cell = getCell()
     local start = cell:getGridSquare(px, py, pz)
     if not start then return false end
-    local x0, x1 = math.min(px, c.x) - 1, math.max(px, c.x) + 1
-    local y0, y1 = math.min(py, c.y) - 1, math.max(py, c.y) + 1
+    local bx, by = c.x + (o and o[1] or 0), c.y + (o and o[2] or 0)
+    local x0, x1 = math.min(px, c.x, bx) - 1, math.max(px, c.x, bx) + 1
+    local y0, y1 = math.min(py, c.y, by) - 1, math.max(py, c.y, by) + 1
     local seen, queue, head = { [px .. "," .. py] = true }, { start }, 1
     while queue[head] do
         local sq = queue[head]
         head = head + 1
         local x, y = sq:getX(), sq:getY()
-        if x == c.x and y == c.y then return true end
+        if x == c.x and y == c.y or x == bx and y == by then return true end
         for dy = -1, 1 do
             for dx = -1, 1 do
                 local nx, ny = x + dx, y + dy
@@ -147,8 +150,8 @@ function Check.safehouse(player, c, preview, ...)
 end
 local safehouseCode = Check.safehouse
 
--- 玩家離 cells（{ x, y, z, role }）最近一格不超過 MaxDistance、樓層差 ≤ 1，同一層的還要走得到（edge＝在格邊上動手的，
--- Place.edgeSide 不是 nil：從哪一側都能動手，不查）。預覽時最近那一格還沒有格子就不查走得到（伺服器會補格子再查）。回 code, extra 或 nil。
+-- 玩家離 cells（{ x, y, z, role }）最近一格不超過 MaxDistance、樓層差 ≤ 1，同一層的還要走得到（edge＝Place.nearSide：true 不查，
+-- 一條邊的走得到那面牆的任一側就算）。預覽時最近那一格還沒有格子就不查走得到（伺服器會補格子再查）。回 code, extra 或 nil。
 -- 建造作弊不查（同 Check.inReach：角色不走過去，原地蓋、原地拆）。
 function Check.near(player, cells, edge, preview)
     if Materials.cheat(player) then return nil end
@@ -157,8 +160,8 @@ function Check.near(player, cells, edge, preview)
         local c = nearest or cells[1]
         return "TOO_FAR", { x = c.x, y = c.y, z = c.z }
     end
-    if not edge and not (preview and not getCell():getGridSquare(nearest.x, nearest.y, nearest.z))
-        and not reachable(player, nearest) then
+    if edge ~= true and not (preview and not getCell():getGridSquare(nearest.x, nearest.y, nearest.z))
+        and not reachable(player, nearest, edge and BEYOND[edge] or nil) then
         return "UNREACHABLE", { x = nearest.x, y = nearest.y, z = nearest.z }
     end
     return nil
@@ -277,8 +280,8 @@ function Check.item(player, name, d, anchor, ...)
         end
     else
         -- 挖的格子是實心土，不查走得到；回填照拆除（Dismantle.check）：同一層要走得到，隔一層照格距
-        local edge = Place.edgeSide(entry.kind, spr, anchor[1], anchor[2], anchor[3]) ~= nil
-            or entry.kind == "dig" and name ~= Entry.DIG_FILL
+        local edge = entry.kind == "dig" and name ~= Entry.DIG_FILL
+            or Place.nearSide(entry.kind, spr, anchor[1], anchor[2], anchor[3])
         local why, extra = Check.near(player, cells, edge, preview)
         if why == "TOO_FAR" then extra = { x = anchor[1], y = anchor[2], z = anchor[3] } end
         if why then return why, extra, info end

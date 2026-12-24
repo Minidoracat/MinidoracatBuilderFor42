@@ -7958,6 +7958,24 @@ print("情境二十六之二：牆上疊圖照地圖掛在牆上（使用者 202
     check(okT6 and up6 == LN and okR6 and cmdR6 == "placed" and NW6 and NW6 ~= OW6 and hung(NW6) == LN
         and Overlays.get(H6, LN, "N") ~= nil and Place.lineHost(H6, lineS, "wallObject") == NW6,
         "樓上掛在牆頭的牆角線條，外側鋪了地板再換牆：照原本那條邊掛回新牆、帳本留著")
+    -- 沒鋪地板，掛在西牆之後同格多了北牆（新掛時先挑北牆）：換西牆照樣掛回西牆
+    nowMs = nowMs + 60000
+    local wallW2 = sprite("wo_wall_01_3", 2731, { flags = { "WallW", "cutW" }, keys = { WallW = "" } })
+    world({ wallS, wall2S, wallWS, wallW2, trimN, trimW, trimSE, signS, gridT, lineS })
+    local H7 = edgeSq(44, 49, { WallW = true }, 1)
+    function H7:getFloor() return nil end
+    local OW7 = wallOf(H7, wallWS, true)
+    give(Pl, Cost.of("wallObject", lineS, 1).items)
+    local okT7 = build(Pl, 2728, LN, { 44, 49, 1 })
+    local NN7 = wallOf(H7, wallS)
+    give(Pl, (Check.net(Cost.sum(Cost.forCells("wall", { wallW2 }, 1)).items, OW7.mats)))
+    IsoThumpable.new = attNew
+    local okR7, cmdR7 = build(Pl, 2729, "wo_wall_01_3", { 44, 49, 1 })
+    IsoThumpable.new = realNew
+    local NW7 = Place.wallAt(H7, "W")
+    check(okT7 and okR7 and cmdR7 == "placed" and NW7 and NW7 ~= OW7 and hung(NW7) == LN and hung(NN7) == ""
+        and Overlays.get(H7, LN, "W") ~= nil and Overlays.get(H7, LN, "N") == nil,
+        "掛在西牆的牆角線條，同格多了北牆再換西牆：掛回西牆、帳本還在西邊（" .. tostring(cmdR7) .. "）")
 
     -- 讀檔改掛：42.22.2-0.8.0 以前蓋的獨立牆上疊圖，帳本建好後的下一個 tick 掛到那條邊的牆；沒有牆的照舊
     local function legacy(sq, spr)
@@ -36927,6 +36945,7 @@ print("情境（二樓外牆的裝飾不用鋪地板，issue #37）：貼得到�
     tile("nsolid", { "attachedN", "solid" }) tile("ntrans", { "attachedN", "solidtrans" })
     tile("nblock", { "attachedN" }, { BlocksPlacement = "" }) tile("ncollide", { "attachedN", "collideN" })
     tile("ncut", { "attachedN", "cutN" })
+    tile("sfloor", { "WallOverlay", "FloorOverlay", "attachedS", "solidfloor" }) tile("pfloor", { "WallSE", "solidfloor" })
     local ngrid, zero, one = tile("ngrid", { "attachedN" }), function() return 0 end, function() return 1 end
     ngrid.grid = { getAnchorSprite = function() return ngrid end, getSpriteGridPosX = zero, getSpriteGridPosY = zero, getLevels = one,
         getHeight = one, getWidth = one, getSprite = function() return ngrid end }
@@ -37029,8 +37048,10 @@ print("情境（二樓外牆的裝飾不用鋪地板，issue #37）：貼得到�
         { "bare", 0, 2, 1 }, { "ceil", 0, 2, 1 }, -- 分不出貼哪邊、天花板
         { "nsolid", 0, 2, 1 }, { "ntrans", 0, 2, 1 }, { "nblock", 0, 2, 1 }, { "ncollide", 0, 2, 1 }, { "ncut", 0, 2, 1 },
         { "ngrid", 0, 2, 1 }, { "n", 14, 0, 1 }, { "line", 14, 0, 1 }, -- 擋路的、會被當成牆的、多格的、格上有高草
-        { "post", 0, 2, 1 }, { "post", 1, 2, 1 }, { "post", 2, -1, 1 }, { "post", -1, 2, 1 }, { "post", 2, 2, 3 }, { "stake", 2, 2, 1 } })
-    check(ok, "反面：離牆一格、貼錯邊、沒有牆、擋路或會被當成牆的、多格的、格上有高草、只接一面牆的柱子、欄杆柱照樣放不下" .. bad)
+        { "post", 0, 2, 1 }, { "post", 1, 2, 1 }, { "post", 2, -1, 1 }, { "post", -1, 2, 1 }, { "post", 2, 2, 3 }, { "stake", 2, 2, 1 },
+        { "sfloor", 0, -1, 1 }, { "pfloor", 2, 2, 1 } }) -- 兼當地板的裝飾與柱子：放了旁邊就能接著鋪地板
+    check(ok and Rules.classify(spriteMap["i37_sfloor_0"]) == "wallObject" and Rules.classify(spriteMap["i37_pfloor_0"]) == "post",
+        "反面：離牆一格、貼錯邊、沒有牆、擋路或會被當成牆的、多格的、格上有高草、只接一面牆的柱子、欄杆柱、兼當地板的照樣放不下" .. bad)
     cell(X + 20, Y, 1, { post })
     ok, bad = all(false, { { "post", 20, 0, 2 }, { "nw", 20, 0, 1 } })
     check(ok, "反面：正下方有柱子不算，一根柱子不能一路往上疊" .. bad)
@@ -37099,6 +37120,19 @@ print("情境（二樓外牆的裝飾不用鋪地板，issue #37）：貼得到�
     got = got .. " " .. srv("w", 2, 1)
     P.pos.x = X + 1.5
     check(got == "nil nil UNREACHABLE TOO_FAR", "伺服器：站在屋裡隔著牆裝得上；貼錯邊 UNREACHABLE、超過距離 TOO_FAR（" .. got .. "）")
+    -- 只免掉要貼的那面牆：屋裡那格被另一道牆圍起來、走不到時，裝與拆都不行
+    Place.attach(corner, line, { ["Base.Plank"] = 1 }, nil)
+    local inner, hangs = squares[(X + 1) .. "," .. (Y + 1) .. ",1"], Dismantle.overlay(corner, lineName)
+    P.pos.x, P.pos.y = X + 0.5, Y + 0.5
+    local function both() return srv("n", 1, 2) .. " " .. tostring((Dismantle.check(P, "wallObject", Dismantle.overlayPlan(hangs)))) end
+    got = both()
+    inner.noReach = true
+    got = got .. " | " .. both()
+    inner.noReach = false
+    Place.detach(corner.objects[1], lineName)
+    Overlays.forget(corner, lineName, "SE")
+    P.pos.x, P.pos.y = X + 1.5, Y + 1.5
+    check(got == "nil nil | UNREACHABLE UNREACHABLE", "隔著要貼的那面牆可以；中間還有別的牆、走不到屋裡那格時裝與拆都 UNREACHABLE（" .. got .. "）")
 
     -- 客戶端站位：貼南、貼東、西北角的照鄰格那條邊走；三樓牆角柱那格還沒有格子、四周只有斜對角屋裡站得住
     isServer, isClient = function() return false end, function() return false end
@@ -37131,23 +37165,41 @@ print("情境（二樓外牆的裝飾不用鋪地板，issue #37）：貼得到�
 
     -- 材料頁：放不下的片分得出缺地板、窗簾缺屋頂；拒絕碼還是 BLOCKED 的照舊一組，在等旁邊的（WAIT）不改寫
     cell(X + 40, Y, 1, { floorS }, { flags = { exterior = true, solidfloor = true } })
+    -- 缺地板的另外三種：牆型窗、柵欄門、三格寬的車庫門只有尾片那格沒有地板；一般的窗缺的是窗框、還沒有格子的窗簾缺屋頂
+    cell(X + 50, Y - 1, 1, { floorS }) cell(X + 51, Y - 1, 1, { floorS })
     local pieces = { { "n", 0, 3, "BLOCKED" }, { "post", 0, 2, "BLOCKED" }, { "nsolid", 0, 2, "BLOCKED" }, { "curtain", 40, 0, "BLOCKED" },
-        { "nsolid", 40, 0, "BLOCKED" }, { "n", 0, 3, "WAIT" }, { "n", 0, 3, "SAFEHOUSE" } }
-    local realOf = Entry.resolve
-    Entry.resolve = function(id) -- 窗簾的分類靠型別，這裡只要種類
-        if id == "i37_curtain_0" then return { name = id, spr = cur, kind = "curtain" } end
+        { "nsolid", 40, 0, "BLOCKED" }, { "n", 0, 3, "WAIT" }, { "n", 0, 3, "SAFEHOUSE" }, { "pane", 60, 0, "BLOCKED" },
+        { "gate", 60, 0, "BLOCKED" }, { "garage", 50, 0, "BLOCKED", 3 }, { "garage", 50, 0, "BLOCKED", 2 }, { "window", 60, 0, "BLOCKED" },
+        { "curtain", 60, 0, "BLOCKED" } }
+    local realOf, realSet = Entry.resolve, Entry.doorSet
+    local pane = sprite("i37_pane_0", 29180, { flags = { "WindowN" }, type = IsoObjectType.wall })
+    local gate = sprite("i37_gate_0", 29181, { flags = { "doorN", "HoppableN" } })
+    local garage = sprite("i37_garage_0", 29182, { flags = { "doorN" }, keys = { GarageDoor = "" } })
+    local kinds = { curtain = { cur, "curtain" }, pane = { pane, "window" }, gate = { gate, "door" }, garage = { garage, "door" },
+        window = { sprite("i37_window_0", 29183, { flags = { "WindowN" } }), "window" } }
+    Entry.resolve = function(id) -- 窗簾、門窗的分類靠型別，這裡只要種類
+        local k = kinds[id:match("^i37_(%a+)_0$")]
+        if k then return { name = id, spr = k[1], kind = k[2] } end
         return realOf(id)
     end
+    Entry.doorSet = function(s) return s == garage and { garage = true, north = true, parts = { garage, garage, garage } } or realSet(s) end
     B.PlanMode = { plan = function() return pieces end }
     B.Plan.each = function(l, f) for _, p in ipairs(l) do f(p) end end
     B.PlanCheck = { state = function(p) return "blocked", p[4] end,
-        resolve = function(p) return "i37_" .. p[1] .. "_0", X + p[2], Y + p[3], 1, 0 end }
-    local by = {}
-    for _, g in ipairs(PP.groups({})) do by[g.code] = g end
-    B.PlanCheck, B.Plan.each, B.PlanMode, Entry.resolve = keepPC, keepEach, keepMode, realOf
-    check(by.noFloor and by.noFloor.n == 3 and by.noFloor.text == "IGUI_MBLD_Plan_Grp_noFloor" and by.noRoof and by.noRoof.n == 1
-        and by.noRoof.text == "IGUI_MBLD_Plan_Grp_noRoof" and by.BLOCKED and by.BLOCKED.n == 1 and by.WAIT and by.WAIT.n == 1
-        and by.SAFEHOUSE and by.SAFEHOUSE.n == 1, "材料頁：樓上沒有地板、窗簾上面沒有屋頂各成一組，寫明缺什麼；有地板的、在等旁邊的、別的原因照舊")
+        resolve = function(p) return "i37_" .. p[1] .. "_0", X + p[2], Y + p[3], 1, 0, nil, p[5] end }
+    local by, seen = {}, {}
+    for _, g in ipairs(PP.groups({})) do
+        by[g.code] = g
+        for _, p in ipairs(g.pieces) do seen[#seen + 1] = g.code .. ":" .. p[1] .. (p[5] or "") end
+    end
+    B.PlanCheck, B.Plan.each, B.PlanMode, Entry.resolve, Entry.doorSet = keepPC, keepEach, keepMode, realOf, realSet
+    seen = " " .. table.concat(seen, " ") .. " "
+    check(by.noFloor and by.noFloor.n == 6 and by.noFloor.text == "IGUI_MBLD_Plan_Grp_noFloor" and by.noRoof and by.noRoof.n == 2
+        and by.noRoof.text == "IGUI_MBLD_Plan_Grp_noRoof" and by.BLOCKED and by.BLOCKED.n == 3 and by.WAIT and by.WAIT.n == 1
+        and by.SAFEHOUSE and by.SAFEHOUSE.n == 1 and seen:find(" noFloor:pane ", 1, true) and seen:find(" noFloor:gate ", 1, true)
+        and seen:find(" noFloor:garage3 ", 1, true) and seen:find(" BLOCKED:garage2 ", 1, true) and seen:find(" BLOCKED:window ", 1, true),
+        "材料頁：樓上沒有地板、窗簾上面沒有屋頂各成一組，寫明缺什麼（牆型窗、柵欄門、寬車庫門只缺尾片也算）；有地板的、缺窗框的、"
+        .. "在等旁邊的、別的原因照舊（" .. seen .. "）")
 
     C.pending = nil
     for _, k in ipairs(made) do squares[k] = nil end

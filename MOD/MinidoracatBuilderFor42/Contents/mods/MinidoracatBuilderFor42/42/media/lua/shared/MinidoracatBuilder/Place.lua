@@ -192,12 +192,19 @@ function Place.trimSide(kind, spr, x, y, z)
 end
 
 -- 在一條格邊上動手的：佔格邊的種類（Entry.EDGE）、貼在北／西邊上的（Rules.wallSide）與樓上外牆外側的裝飾（Place.trimSide）。
--- 回那條邊（同 trimSide），其他回 nil。這些從那條邊的任一側都能動手：伺服器不查走不走得到（Check.near 的 edge；距離、樓層差、
--- 安全屋照查），客戶端站在那條邊的任一側（Client 的 walkNear）
+-- 回那條邊（同 trimSide），其他回 nil。這些從那條邊的任一側都能動手：客戶端站在那條邊的任一側（Client 的 walkNear），
+-- 伺服器見 Place.nearSide
 function Place.edgeSide(kind, spr, x, y, z)
     if kind == "post" then return "SE" end
     if Entry.EDGE[kind] then return Entry.north(kind, spr) and "N" or "W" end
     return Rules.wallSide(kind, spr) or Place.trimSide(kind, spr, x, y, z)
+end
+
+-- 伺服器怎麼查走不走得到（Check.near 的 edge；距離、樓層差、安全屋照查）：佔格邊的與牆面疊圖不查，回 true；樓上外牆外側的
+-- 裝飾只免掉要貼的那一面牆，回那條邊；其他回 nil，要走得到那一格
+function Place.nearSide(kind, spr, x, y, z)
+    if Entry.EDGE[kind] or Rules.wallSide(kind, spr) then return true end
+    return Place.trimSide(kind, spr, x, y, z)
 end
 
 -- 牆角的線條（WallOverlay＋attachedE，例 walls_detailing_01_12）：地圖讀檔掛到那格帶 cut 的那一件（CellLoader.java:236-243），
@@ -602,7 +609,10 @@ end
 -- 的別款牆），靠旁邊的屋頂片撐。照座標查（那一格不必存在）
 local function wallHeld(x, y, z, kind, spr, n, w)
     if z <= 0 then return false end
-    if kind == "post" then return spr:getProperties():has(F.WallSE) and Place.cornerAt(x, y, z) end
+    if kind == "post" then
+        local p = spr:getProperties() -- 帶 solidfloor 的能讓旁邊接著鋪地板，同 Rules.trim 不放
+        return p:has(F.WallSE) and not p:has(F.solidfloor) and Place.cornerAt(x, y, z)
+    end
     if kind ~= "wall" or not (n or w) then return false end
     local cell = getCell()
     local below = cell:getGridSquare(x, y, z - 1)
@@ -616,12 +626,15 @@ end
 -- 北邊的看北鄰，否則看西鄰）與 wallHeld（牆、牆角柱）。一樓以下不查。只查這兩樣：樓梯出入口、門的配對圖等照舊交給伺服器
 function Place.edgeHeldAt(kind, spr, x, y, z)
     if z <= 0 then return true end
-    local p = spr:getProperties()
-    if kind == "door" and not Rules.grouped(p) and not Rules.gate(p) then return false end
-    if kind == "window" and not Rules.framedWindow(spr) then return false end
+    if Place.needsFrame(kind, spr) then return false end
     local n, w = Entry.edges(kind, spr)
     local side = getCell():getGridSquare(n and x or x - 1, n and y - 1 or y, z)
     return (side ~= nil and side:has(F.solidfloor)) or wallHeld(x, y, z, kind, spr, n, w)
+end
+-- 要裝進現成的框裡的：一般的門（門框）、一般的窗（窗框）
+function Place.needsFrame(kind, spr)
+    local p = spr:getProperties()
+    return kind == "door" and not Rules.grouped(p) and not Rules.gate(p) or kind == "window" and not Rules.framedWindow(spr)
 end
 -- 那一格還沒有（客戶端預覽）時，伺服器補出的空格子上 Place.check 還可能放行的種類；其餘都要這格的地板（floorUnder、
 -- 原版搬家具的 hasTileFloor、疊放的 overlapOk、牆面疊圖沒有可掛的那件就往下照獨立物件判斷），z ~= 0 一律放不下
@@ -1942,12 +1955,12 @@ end
 
 -- 把 spr 掛到 sq 上它該掛的那一件（Place.host），寫記號、同步、記帳本（items＝拆了退什麼）。拆回用的紀錄（Place.undo；
 -- attached 欄位分辨紀錄與物件）在掛上之前就記進 placed（給了的話），後面幾步出錯時照樣拆得回；也當回傳值。
--- was＝換牆前掛的那條邊：牆角的線條掛上之後鋪了地板，Place.lineHost 就不替它找新的那一件，照原本那條邊掛回。
+-- was＝換牆前掛的那條邊，給了就掛回那條邊：牆角的線條掛上之後鋪了地板，Place.lineHost 就不替它找；多了別面牆或牆角柱時會挑到別件。
 -- 沒有那一件、附加圖滿了丟錯（Place.check 已擋）。
 function Place.attach(sq, spr, items, ...)
     local placed, was = ...
-    local host, edge = Place.host(sq, spr, nil) -- 後面的參數明寫：Kahlua 少傳的參數不保證是 nil
-    if not host and was then host, edge = Place.wallAt(sq, was), was end
+    local host, edge = was and Place.wallAt(sq, was), was
+    if not was then host, edge = Place.host(sq, spr, nil) end -- 後面的參數明寫：Kahlua 少傳的參數不保證是 nil
     if not host then error("nothing to hang on at " .. at(sq)) end
     if attachedCount(host) >= MAX_ATTACHED then error("overlays full at " .. at(sq)) end
     local name = spr:getName()
