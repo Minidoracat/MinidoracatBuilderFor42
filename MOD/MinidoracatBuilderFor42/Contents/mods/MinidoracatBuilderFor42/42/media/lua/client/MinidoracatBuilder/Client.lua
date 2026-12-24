@@ -644,7 +644,10 @@ local function fromHere(b, i)
     for _, c in ipairs(b.floor[i] and cells or {}) do
         if c.x == here:getX() and c.y == here:getY() and c.z == here:getZ() then return false end
     end
-    return not sledgeFar(p, it) and Check.near(p, cells, it.side ~= nil, true) == nil
+    -- 本工具拆的照伺服器同一份（Dismantle.check）：樓上外牆的裝飾只免掉要貼的那面牆；原版路線照舊
+    local edge, spr = it.side ~= nil, not wireRoute(it.route) and Entry.sprite(it.name)
+    if spr then edge = Place.nearSide(it.kind, spr, it.x, it.y, it.z) end
+    return not sledgeFar(p, it) and Check.near(p, cells, edge, true) == nil
 end
 
 local function floorStand(b, i)

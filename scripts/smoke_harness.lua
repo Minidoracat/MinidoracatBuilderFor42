@@ -21518,6 +21518,82 @@ print("情境（排程與轉向）：配方項目照圖蓋（Recipes.runCells）
     done(false)
     check(R.row(2) == nil and toasts[#toasts] == "IGUI_MBLD_Refuse_WALK", "關掉規劃：手放的一排被打斷照舊通知")
 
+    -- 樓上東牆、南牆的窗（issue #38）：窗框記在屋外那格的西、北邊，那格沒有地板；站在窗框兩側都行，照圖蓋與手動同一份
+    drag[2] = nil
+    local realNew, keepLu, keepWalk = ISBuildIsoEntity.new, luautils, ISWalkToTimedAction
+    ISBuildIsoEntity.new = function(...)
+        local o = realNew(...)
+        o.needWindowFrame = o.objectInfo.win
+        return o
+    end
+    local rWin = { id = "recipe:QT.Win", recipe = cr, info = info("qt_rwin_01_1", "qt_rwin_01_0"), kind = "window" }
+    rWin.info.win = true
+    R.byId[rWin.id] = rWin
+    R.list = { n = 4, rWall, rBox, rPaint, rWin }
+    R.gen = R.gen + 1
+    local asked, near, at, walks, clears = {}, true, nil, {}, 0
+    function ISBuildIsoEntity:walkTo() asked[#asked + 1] = "vanilla" return "vanilla" end
+    luautils = { walkAdjSquares = function(p, sqs, diagonal)
+        local t = {}
+        for i, s in ipairs(sqs) do t[i] = s:getX() .. "," .. s:getY() .. "," .. s:getZ() end
+        asked[#asked + 1] = (p == P and diagonal and "adj " or "? ") .. table.concat(t, " ")
+        return near
+    end }
+    ISWalkToTimedAction = { new = function(_, _, s) return { to = s:getX() .. "," .. s:getY() .. "," .. s:getZ() } end }
+    local realClear = ISTimedActionQueue.clear
+    ISTimedActionQueue.add = function(a) walks[#walks + 1] = a.to end
+    function P:getCurrentSquare() return at end
+    local function room(x, y, z, flags) return square(x, y, z, { floor = {}, flags = flags or { solidfloor = true } }) end
+    -- 屋裡 (60,60)；東牆的窗框在 (61,60) 西邊、南牆的在 (60,61) 北邊；樓上兩格屋外都沒有地板
+    for z = 0, 1 do
+        room(60, 60, z)
+        square(61, 60, z, { floor = z == 0 and {} or nil })
+        square(60, 61, z, { floor = z == 0 and {} or nil })
+        square(59, 60, z, { floor = z == 0 and {} or nil })
+        square(60, 59, z, { floor = z == 0 and {} or nil })
+    end
+    -- 一格一格問那個游標要站哪（d：1 西邊、2 北邊）；回 結果|問了什麼|排了什麼走路
+    local function stand(o, x, y, z, d)
+        asked, walks, clears = {}, {}, 0
+        ISTimedActionQueue.clear = function() clears = clears + 1 end
+        o.north = d == 2
+        local r = o:walkTo(x, y, z)
+        ISTimedActionQueue.clear = realClear
+        return tostring(r) .. "|" .. table.concat(asked, ";") .. "|" .. table.concat(walks, ";")
+    end
+    on, can, hammer = false, true, true
+    local hand = R.build(2, rWin.id)
+    getCell():setDrag(nil, 2)
+    queue = {}
+    R.runCells(P, rWin.id, { { 61, 60, 1, 1 } }, keep)
+    local auto = queue[1] and queue[1].cursor
+    R.stopCells(P)
+    queue = {}
+    at = getCell():getGridSquare(60, 60, 0) -- 樓下正下方：不算已經在旁邊
+    local res = {}
+    for i, o in ipairs({ hand, auto }) do
+        res[i] = stand(o, 61, 60, 1, 1) .. " / " .. stand(o, 60, 61, 1, 2)
+    end
+    check(auto ~= nil and auto ~= hand and res[1] == "true|adj 61,60,1 60,60,1| / true|adj 60,61,1 60,60,1|" and res[2] == res[1] and clears == 1,
+        "樓上東牆、南牆的窗：窗框兩側那兩格都找站位，手動與照圖蓋一樣（" .. tostring(res[1]) .. "；" .. tostring(res[2]) .. "）")
+    local got = stand(auto, 60, 60, 1, 1) .. " / " .. stand(auto, 60, 60, 1, 2) .. " / " .. stand(auto, 61, 60, 0, 1) .. " / " .. stand(auto, 60, 61, 0, 2)
+        .. " " .. clears
+    check(got == "vanilla|vanilla| / vanilla|vanilla| / vanilla|vanilla| / vanilla|vanilla| 0",
+        "樓上西牆、北牆（窗框外側沒有地板）與一樓的窗：照原版找站位（" .. got .. "）")
+    at = getCell():getGridSquare(60, 60, 1)
+    got = stand(auto, 61, 60, 1, 1)
+    at, near = getCell():getGridSquare(50, 60, 1), false
+    got = got .. " / " .. stand(auto, 61, 60, 1, 1)
+    room(60, 60, 1, { solidfloor = true, solid = true })
+    got = got .. " / " .. stand(auto, 61, 60, 1, 1)
+    check(got == "true|| / true|adj 61,60,1 60,60,1|60,60,1 / false|adj 61,60,1 60,60,1|",
+        "已經站在窗框另一側就不走；兩側旁邊都站不了時站窗框另一側那格，那格也站不了就不送（" .. got .. "）")
+    local plainCursor = R.build(2, rBox.id)
+    getCell():setDrag(nil, 2)
+    check(rawget(plainCursor, "walkTo") == nil and rawget(hand, "walkTo") ~= nil, "不是裝在窗框上的配方照原版找站位，不掛這一份")
+    R.byId[rWin.id], luautils, ISWalkToTimedAction = nil, keepLu, keepWalk
+    R.gen = R.gen + 1
+
     drag[2] = nil
     getSpecificPlayer, getCell, BuildLogic, ISBuildIsoEntity, ISBuildingObject = real.spec, real.cell, real.BL, real.ISB, real.IBO
     ISTimedActionQueue, ISInventoryPaneContextMenu, JoypadState, Msg.toast = real.TAQ, real.ctx, real.joy, real.toast
@@ -37204,6 +37280,30 @@ print("情境（二樓外牆的裝飾不用鋪地板，issue #37）：貼得到�
     obj.md.builderEntry = "i37_s_0"
     local it = B.Area.item({ obj = obj, kind = "attached", route = "builder", name = "i37_s_0" })
     check(it and it.side == "S", "一區拆除的項目帶同一條邊（貼南）")
+    -- 困在實心件裡（走不出去）拆隔著牆的裝飾：要貼的那面牆的另一側構得到才排動作，中間還有別的牆的跳過（伺服器同一份 nearSide）
+    local cage, side1 = squares[(X + 1) .. "," .. (Y + 1) .. ",1"], squares[(X + 1) .. "," .. Y .. ",1"]
+    local band = put(squares[(X + 2) .. "," .. Y .. ",1"], spriteMap["i37_w_0"])
+    band.md.builderEntry = "i37_w_0"
+    it = B.Area.item({ obj = band, kind = "attached", route = "builder", name = "i37_w_0" })
+    local cageHas, onLoad = cage.has, B.Server.dismantleIntent
+    cage.has = function(s, k) return k == F.solid or cageHas(s, k) end
+    B.Server.dismantleIntent = function() end
+    local function trapped()
+        P.pos = { x = X + 1.5, y = Y + 1.5, z = 1 }
+        local res
+        C.dismantleMany(P, { it }, function(r) res = r end)
+        local n = C.pendingUnbuild.n
+        C.onServerCommand("dismantleAccepted", { n = n })
+        queued = {}
+        C.stand(n, 1)
+        C.pendingUnbuild = nil
+        return #queued .. (res and res.skipped.NO_ROOM and "NO_ROOM" or "")
+    end
+    got = tostring(it and it.side) .. " " .. trapped()
+    side1.noReach = true
+    got = got .. " " .. trapped()
+    side1.noReach, cage.has, B.Server.dismantleIntent = false, cageHas, onLoad
+    check(got == "W 1 0NO_ROOM", "困在實心件裡拆隔牆的裝飾：牆另一側構得到就原地拆；中間還有別的牆就跳過、不白等一次工時（" .. got .. "）")
 
     -- 材料頁：放不下的片分得出缺地板、窗簾缺屋頂；拒絕碼還是 BLOCKED 的照舊一組，在等旁邊的（WAIT）不改寫
     cell(X + 40, Y, 1, { floorS }, { flags = { exterior = true, solidfloor = true } })

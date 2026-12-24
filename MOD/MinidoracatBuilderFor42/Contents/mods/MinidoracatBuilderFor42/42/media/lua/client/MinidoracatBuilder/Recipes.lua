@@ -1223,8 +1223,26 @@ local function bareCursor(player, r, L, containers)
     return o
 end
 
+-- 裝在窗框上的配方（原版 needWindowFrame，只有窗）要站哪：東牆、南牆的窗框記在屋外那格的西邊、北邊，樓上那格沒有地板。原版
+-- 照圖蓋時（沒畫過游標，isWallLike 是 nil）只找那格旁邊的空格，隔著窗框的屋裡不算，走不到（issue #38）。二樓以上、窗框另一側
+-- 有地板時，兩側都給原版 walkAdjSquares 找：站在哪一側旁邊都行，中間有別的牆的不算，引擎挑走得到的最近一格。那一側四周都
+-- 站不了（只有一格、隔著關著的門）就站那格本身。一樓、窗框另一側沒有地板的（樓上的北牆、西牆）照原版。
+-- 只掛在實例上，手動放、拖一排、照圖蓋同一份；先清佇列同原版牆類（walkAdjWall），不然「已經在旁邊」是照走過去之前的位置算
+local function windowWalk(self, x, y, z)
+    local player, cell = self.character, getCell()
+    local sq = cell:getGridSquare(x, y, z)
+    local across = z > 0 and sq and cell:getGridSquare(self.north and x or x - 1, self.north and y - 1 or y, z) or nil
+    if not (across and across:getFloor()) then return ISBuildIsoEntity.walkTo(self, x, y, z) end
+    ISTimedActionQueue.clear(player)
+    if player:getCurrentSquare() == across or luautils.walkAdjSquares(player, { sq, across }, true, true) then return true end
+    if not across:canStand() then return false end
+    ISTimedActionQueue.add(ISWalkToTimedAction:new(player, across))
+    return true
+end
+
 local function isoCursor(player, r, L, containers)
     local o = bareCursor(player, r, L, containers)
+    if o.needWindowFrame then o.walkTo = windowWalk end
     local inv, cr = player:getInventory(), r.recipe
     o.equipBothHandItem = toolOf(cr:getToolBoth(), inv)
     o.firstItem = toolOf(cr:getToolRight(), inv)
