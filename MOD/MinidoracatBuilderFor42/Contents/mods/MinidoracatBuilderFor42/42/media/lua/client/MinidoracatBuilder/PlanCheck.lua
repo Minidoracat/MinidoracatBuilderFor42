@@ -50,6 +50,7 @@ PlanCheck.WAIT_MS = 100 -- 「在等旁邊」的名單最多多久重算一次
 --   ver＝片的狀態變過幾次, wait, wVer, wAt＝waiting 的名單與算的時候, rq＝還沒排完的重排請求（見 requeue） }
 local cur
 local canonMemo, itemMemo, cellsMemo, memoDigest = {}, {}, {}, nil
+PlanCheck.costMemo = {} -- 材料合計的成本（costOf、pooled）
 local supPlan, supRev, supMap = nil, nil, nil
 
 -- 自己能不能蓋只給管理員的（同 Policy.locked）；只有連線的客戶端要問角色，單機一律能
@@ -685,6 +686,18 @@ function PlanCheck.supportAt(map, piece) return topNeed(map[Place.key(piece.x, p
 
 -- ===== 算一片 =====
 
+-- 原地替換的片要付的（Check.item 的 info.need：扣掉拆舊的退料）。內容一樣的共用一個表，合計才能成組算
+local function pooled(need)
+    local key = {}
+    for i, t in ipairs({ need.items, need.uses, need.strict }) do
+        for k, v in pairs(t) do key[#key + 1] = i .. k .. "=" .. tostring(v) end
+    end
+    for _, t in ipairs(need.tools) do key[#key + 1] = t end
+    key = table.concat(key, "|")
+    PlanCheck.costMemo[key] = PlanCheck.costMemo[key] or need
+    return PlanCheck.costMemo[key]
+end
+
 local function judge(player, r, sq, needTop)
     local id, x, y, z, d = r.id, r.x, r.y, r.z, r.d
     local recipe = isRecipe(id)
@@ -713,11 +726,12 @@ local function judge(player, r, sq, needTop)
     -- 車庫門比這裡一次能蓋的寬（伺服器 Server.intent 照 max(2, MaxCellsPerDrag) 擋，回 BAD_REQUEST）：說清楚是太寬
     if r.w and r.w > math.max(2, Check.setting("MaxCellsPerDrag", 32)) then return "blocked", "DOOR_WIDE" end
     local a = { x, y, z, d, r.w }
-    local code = Check.item(player, id, d, a, {
+    local code, _, info = Check.item(player, id, d, a, {
         preview = true, walk = true, summary = cur.S,
         overlap = r.o == 2 and 2 or r.o == 1,
         needTop = needTop or nil,
     })
+    r.pay = info and info.need and pooled(info.need) or nil
     if code == nil then return "ok", nil end
     if SHORT[code] then return "short", code end
     if FAR[code] then return "far", code end
@@ -748,6 +762,7 @@ local function evaluate(player, p, r)
     r.sig = sigOf((r.wx == 0 and r.wy == 0) and sq or cell:getGridSquare(x + r.wx, y + r.wy, z))
     -- 多格組：sweep 隔 STALE_MS 重查整片（圖塊的只在蓋好後回，配方的蓋好沒都回）
     r.group = (ok and group) or nil
+    r.pay = nil
     if ok and done then
         r.s, r.c = "done", nil
         return
@@ -977,7 +992,6 @@ end
 
 -- ===== 材料合計 =====
 
-PlanCheck.costMemo = {}
 -- 一片的成本（Cost.forCells＋Cost.sum，同 Check.item 算 info.total 的那一套），照放下的圖名與寬度記住
 local function costOf(id, d, x, y, w)
     local entry = Entry.resolve(id)
@@ -1013,23 +1027,35 @@ local function pays(W, t)
     return true
 end
 
--- 身上缺料的片裡，加上材料箱就夠的：{ [片]＝true }。W＝身上＋材料箱（Materials.with）；groups＝{ { c＝成本, ok＝本來就蓋得起
--- 幾片, 缺料的片… }… }。先扣掉本來就蓋得起的，再照藍圖順序扣缺的；同一份成本的片一次算（4,096 片也只查幾十次），照圖蓋實際的
--- 先後不同，所以是估的，可能差幾片。
--- shortcut: 同一種袋子又當整袋又照次數時不互扣（要管理員把那袋寫進別種東西的材料），有人遇到再補；材料表有扣
+-- 從 W 扣掉 t。天然地面的袋子另外互扣：有的片照次數收（草地），有的收整袋（盆栽），拆用過的不能再當整袋、拿走的整袋不能再算次數
+local function spend(W, t)
+    Materials.take(W, t)
+    for ft in pairs(Cost.BAGS) do
+        local whole, per = t.items[ft], W.per[ft]
+        if whole then
+            W.uses[ft] = math.max(0, W.uses[ft] - whole * per)
+        elseif t.uses[ft] and per > 0 then
+            W.items[ft] = math.min(W.items[ft], math.floor(W.uses[ft] / per))
+        end
+    end
+end
+
+-- 手邊加材料箱付得起的片：{ [片]＝true }。W＝手邊＋材料箱（Materials.with）；groups＝{ { c＝成本, ok＝{ 單獨看就蓋得起的片… },
+-- short＝{ 缺料的片… } }… }。先扣本來就蓋得起的，再照藍圖順序扣缺的；同一份成本的片一次算（4,096 片也只查幾十次），照圖蓋
+-- 實際的先後不同，所以是估的，可能差幾片
 local function covered(W, groups)
     local out = {}
-    for _, g in ipairs(groups) do
-        if g.ok > 0 then Materials.take(W, times(g.c, g.ok)) end
-    end
-    for _, g in ipairs(groups) do
-        local lo, hi = 0, #g
-        while lo < hi do
-            local mid = math.ceil((lo + hi) / 2)
-            if pays(W, times(g.c, mid)) then lo = mid else hi = mid - 1 end
+    for _, kind in ipairs({ "ok", "short" }) do
+        for _, g in ipairs(groups) do
+            local list = g[kind]
+            local lo, hi = 0, #list
+            while lo < hi do
+                local mid = math.ceil((lo + hi) / 2)
+                if pays(W, times(g.c, mid)) then lo = mid else hi = mid - 1 end
+            end
+            if lo > 0 then spend(W, times(g.c, lo)) end
+            for i = 1, lo do out[list[i]] = true end
         end
-        if lo > 0 then Materials.take(W, times(g.c, lo)) end
-        for i = 1, lo do out[g[i]] = true end
     end
     return out
 end
@@ -1038,7 +1064,7 @@ end
 -- { need＝{ [fullType 或 use:鍵]＝數量 }, have＝{ 同鍵：身上與腳邊的 }, tools＝{ { tag, has }… }, cheat,
 --   recipes＝{ { id, n＝片數, items＝{ { name, need, have, ok }… }, tools＝{ … } }… }（配方的材料照 Recipes.needs，名稱是顯示名） }
 -- 第二個參數＝點名的材料箱（Runner.stock 的 list；沒點名是 nil）。有給就多回 box＝{ 同鍵：箱子裡的 }（照圖蓋不去箱子拿的
--- 耗材沒有這一項）、inBox＝{ [片]＝true }：身上缺料、加上箱子就夠的片
+-- 耗材沒有這一項）、inBox＝{ [片]＝true }：手邊加箱子付得起的片（covered）
 function PlanCheck.materials(player, ...)
     local boxes = ...
     local out = { need = {}, have = {}, tools = {}, recipes = {}, cheat = false }
@@ -1064,18 +1090,17 @@ function PlanCheck.materials(player, ...)
             if isRecipe(it.id) then
                 recipeN[it.id] = (recipeN[it.id] or 0) + 1
             else
-                local c = costOf(it.id, p.d, p.x + ox, p.y + oy, p.w)
+                local r = cur and cur.rec[p]
+                local c = r and r.pay or costOf(it.id, p.d, p.x + ox, p.y + oy, p.w)
                 if c then
                     list[#list + 1] = c
-                    local g = byCost[c]
-                    if not g then
-                        g = { c = c, ok = 0 }
-                        byCost[c], groups[#groups + 1] = g, g
-                    end
-                    if state == "ok" then
-                        g.ok = g.ok + 1
-                    elseif state == "short" and detail ~= "NO_TOOL" then
-                        g[#g + 1] = p
+                    if boxes and (state == "ok" or state == "short" and detail ~= "NO_TOOL") then
+                        local g = byCost[c]
+                        if not g then
+                            g = { c = c, ok = {}, short = {} }
+                            byCost[c], groups[#groups + 1] = g, g
+                        end
+                        g[state][#g[state] + 1] = p
                     end
                     for ft in pairs(c.strict or {}) do
                         local n = c.items[ft]

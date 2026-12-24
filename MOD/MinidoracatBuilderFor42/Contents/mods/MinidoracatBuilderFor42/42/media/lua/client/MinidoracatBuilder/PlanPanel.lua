@@ -81,7 +81,8 @@ end
 
 -- 材料表的列：{ { 名稱, 需要, 手邊, 缺, box＝箱子裡的 }… }（缺的在前，再照名稱），工具 { { 名稱, 有沒有 }… }，配方 { { id, n, items } }，
 -- 缺的合計。boxes＝Runner.stock 的 list：箱子裡有的不算缺，箱子就夠的片在 inBox
-function P.materials(player, boxes)
+function P.materials(player, ...)
+    local boxes = ...
     local PC = B.PlanCheck
     local m = PC and PC.materials and PC.materials(player, boxes) or { need = {}, have = {}, tools = {}, recipes = {} }
     local rows, short = {}, {}
@@ -524,7 +525,7 @@ function Panel:refresh()
         self.sig = sig
         self:buildMat(mat, groups, boxes)
     end
-    self:fillMat(mat, groups, boxes, stock.why)
+    self:fillMat(mat, groups, stock)
 end
 
 -- 材料表：名稱靠左（截字），其他欄靠右
@@ -601,8 +602,8 @@ function Panel:buildMat(mat, groups, boxes)
     end
 end
 
-function Panel:fillMat(mat, groups, boxes, why)
-    local head = {}
+function Panel:fillMat(mat, groups, stock)
+    local boxes, head = stock.boxes, {}
     if mat.cheat then head[#head + 1] = { getText("IGUI_MBLD_Plan_Cheat"), "textMuted" } end
     if #mat.rows == 0 and #mat.recipes == 0 then head[#head + 1] = { getText("IGUI_MBLD_Plan_NoMaterials"), "textMuted" } end
     if #mat.rows > 0 then
@@ -650,7 +651,8 @@ function Panel:fillMat(mat, groups, boxes, why)
     for i, b in ipairs(boxes) do
         if self.boxRows[i] then
             local line = { { getText("IGUI_MBLD_Plan_Box", tostring(i), tostring(b.x), tostring(b.y), Messages.floor(b.z)), "text" } }
-            if why[i] then line[2] = { getText("IGUI_MBLD_RunBox_" .. why[i]), "warning" } end
+            local why = stock.why[i]
+            if why then line[2] = { getText("IGUI_MBLD_RunBox_" .. why), "warning" } end
             L.setLines(self.boxRows[i], line)
         end
     end

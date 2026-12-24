@@ -194,7 +194,7 @@ end
 -- replacing），info.replace＝{ obj, kind, plan, had, estimated }；舊的不能拆（裡面有東西、框上裝著門窗）回 NOT_EMPTY／ATTACHED。
 -- had＝舊的退料表：伺服器照 Place.refundOf（查不到是 nil，Server.complete 回 NOT_OURS，一樓地板照一般蓋）；預覽照
 -- Dismantle.estimateRefund。地板一律換；其他只在舊的擋住新的時（不帶 replacing 的 Place.check 放不下）才換。
--- had 有值時 info.pay, info.back＝Check.net(total.items, had)（要補的、會退的）。
+-- had 有值時 info.pay, info.back＝Check.net(total.items, had)（要補的、會退的），info.need＝這次要付的整份（補的料、耗材、工具）。
 -- opts.preview：客戶端預覽（見檔頭）；opts.summary＝Materials.summary 的結果，有才查材料（建造作弊不查，照伺服器；
 -- 替換時只查要補的料與新舊工具）。
 -- opts.walk（配 preview）：游標預覽，Client.build 會先走到旁邊再蓋，所以距離只照 Server.intent 收請求的規則
@@ -447,6 +447,7 @@ function Check.item(player, name, d, anchor, ...)
         info.pay, info.back = Check.net(total.items, info.replace.had)
         local tools = Cost.sum({ total, { items = {}, tools = Dismantle.tools(oldKind, info.replace.plan) } }).tools
         need = { items = info.pay, tools = tools, uses = total.uses, strict = total.strict } -- 耗材不在舊的退料表裡：照付
+        info.need = need
     end
     local S = preview and opts.summary
     if S and not S.cheat then

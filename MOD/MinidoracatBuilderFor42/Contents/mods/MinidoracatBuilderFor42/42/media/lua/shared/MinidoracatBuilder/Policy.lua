@@ -157,8 +157,8 @@ local function build(raw, live)
                 rec.items, fixed = nil, true
                 ok = Policy.validate(rec)
             end
-            if fixed and (rec.who == "admin" or rec.who == "off") and limits[rec.name] ~= "off" then limits[rec.name] = rec.who end
             if ok then
+                if fixed and (rec.who == "admin" or rec.who == "off") and limits[rec.name] ~= "off" then limits[rec.name] = rec.who end
                 local prev = map[rec.name]
                 local keepPrev = fixed and prev and not salvaged[prev]
                 if live and prev then

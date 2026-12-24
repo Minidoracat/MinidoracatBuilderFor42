@@ -184,7 +184,7 @@ end
 Admin.partName = partName
 
 -- raw：伺服器現在的 Items；changes[圖名] = 一筆字串（Policy.encode 的寫法，結尾「;」可省）或 ""（拿掉）。
--- 每筆都照伺服器同一套 Policy.read＋validate 驗（伺服器讀時還會再驗，壞的整筆略過、只有材料壞的只丟材料）。沒改到的照舊；
+-- 每筆都照伺服器同一套 Policy.read＋validate 驗（伺服器讀時還會再驗，壞筆留下什麼見 Policy 的 build）。沒改到的照舊；
 -- 現在就壞的筆（別的 MOD 沒載入、手改打錯）原樣留著，除非這次改了同一張圖。回字串，或 nil＋BAD_ITEM＋圖名
 function Admin.mergeItems(raw, changes)
     local map, bad = Policy.check(raw)
@@ -1499,13 +1499,14 @@ function Panel:reload(...)
         for id in pairs(parseSet(s[m[2]])) do m[1][id] = m[3] end
     end
     local map, bad = Policy.check(s.Items)
-    for name, rec in pairs(map) do b.items[name] = Policy.encode({ [name] = rec }):sub(1, -2) end -- 草稿同寫法：不含結尾「;」
+    -- 照現行設定列（草稿同寫法：不含結尾「;」）：同名的壞筆限制較嚴、正在生效時，看到的、只改一欄存回去的都是那個限制
     local live = Policy.parse(s.Items)
+    for name in pairs(map) do b.items[name] = Policy.encode({ [name] = live[name] }):sub(1, -2) end
+    -- 同一張圖好幾筆都壞：留限制正在生效的那筆，改好存回去才不會放寬
     for _, x in ipairs(bad) do
         local name = partName(x.part)
-        b.bad[name] = x
-        -- 同一張圖另有合法的一筆，但壞的這筆的限制較嚴、正在生效：列壞的這筆，才看得出為什麼不開放
-        if map[name] and live[name].who ~= map[name].who then b.items[name] = nil end
+        local rec, now = Policy.read(x.part), live[name]
+        if not b.bad[name] or (rec and now and rec.who == now.who) then b.bad[name] = x end
     end
     for _, r in ipairs(Admin.RULES) do
         local v = s[r.key]
