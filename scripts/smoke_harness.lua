@@ -37942,6 +37942,24 @@ end)()
     K2.getInventory = function() error("fits 不該翻背包") end
     local okInv, fitInv = pcall(B.Recipes.fits, K2, BENCH, 302, 302, 0, 1)
     check(okInv and fitInv == true, "檢查：問地形不翻背包找工具（換了玩家物件重建游標）（" .. tostring(fitInv) .. "）")
+    -- 裝在窗框上的（issue #38）：樓上最外排東、南邊沒有格子也照問，格子還不存在就是還沒有窗框；不然窗框蓋好前就算能蓋、太早送
+    do
+        local plainNew, K3 = ISBuildIsoEntity.new, player({ x = 305.5, y = 305.5, z = 0 })
+        ISBuildIsoEntity.new = function(...)
+            local o = plainNew(...)
+            o.needWindowFrame = true
+            return o
+        end
+        squares["312,302,0"], bad["311,302,0"] = nil, true
+        local early, whyE = B.Recipes.fits(K3, BENCH, 310, 302, 0, 1)
+        bad["311,302,0"] = nil
+        local framed = B.Recipes.fits(K3, BENCH, 310, 302, 0, 1)
+        local none, whyN = B.Recipes.fits(K3, BENCH, 302, 302, 1, 1)
+        squares["312,302,0"], ISBuildIsoEntity.new = east0, plainNew
+        check(early == false and whyE == "BLOCKED" and framed == true and none == false and whyN == "BLOCKED",
+            "檢查：裝在窗框上的，東邊沒有格子也照問窗框；那格還不存在就擋（" .. tostring(early) .. "/" .. tostring(framed) .. "/"
+            .. tostring(none) .. "）")
+    end
 
     -- 檢查：可蓋的多格配方第二格後來被擋住，隔 STALE_MS 照樣重查整件變紅。
     -- PlanCheck 一次查整張藍圖：框選那段放的雙人床（可搬家具）走 Place.check 的原版搬家具判斷，這裡給假的

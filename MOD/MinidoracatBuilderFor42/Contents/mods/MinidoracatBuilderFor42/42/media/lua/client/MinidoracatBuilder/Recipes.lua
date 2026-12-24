@@ -1275,7 +1275,8 @@ end
 -- isValid 因沒有格子擋，:136-145,458-462）；格子不存在，或它東邊、南邊那格不存在，略過那一格，交給送出時的原版 isValid
 -- 與伺服器（原版 render 先 ensureSquaresExist 補出那格與周圍，:70-71,120-156；壁掛架的 needToBeAgainstWall :353-366、
 -- 木板封窗的 OnIsValid buildRecipeCode.lua:21-53 直接拿東邊、南邊那格，不判 nil）。不靠 pcall 接：接住的錯照樣算進
--- Kahlua 的錯誤計數。
+-- Kahlua 的錯誤計數。裝在窗框上的（needWindowFrame）不拿鄰格，一律問；格子不存在就是還沒有窗框，擋。略過的話樓上最外排的窗在
+-- 窗框蓋好之前就算「能蓋」，照圖蓋太早送、被擋掉，那一輪不再試（issue #38）。
 -- 游標物件每個玩家、配方、面留一個（換面時原版 getFace 會重載整面的圖），連同那一面的格子；換了玩家物件（重生、
 -- 換分割畫面的人）整份丟掉
 local fitters = {}
@@ -1306,11 +1307,11 @@ function Recipes.fits(player, id, x, y, z, d)
         local cx, cy, cz = x + c[1], y + c[2], z + c[3]
         local sq = cell:getGridSquare(cx, cy, cz)
         if sq then
-            if cell:getGridSquare(cx + 1, cy, cz) and cell:getGridSquare(cx, cy + 1, cz)
+            if (o.needWindowFrame or cell:getGridSquare(cx + 1, cy, cz) and cell:getGridSquare(cx, cy + 1, cz))
                 and not o:isValidPerSquare(sq, c[5], c[3] == 0, c[2] > 0, c[1] > 0) then
                 return false, (not c[4] and not sq:getMovingObjects():isEmpty()) and "OCCUPIED" or "BLOCKED"
             end
-        elseif not getWorld():isValidSquare(cx, cy, cz) then
+        elseif o.needWindowFrame or not getWorld():isValidSquare(cx, cy, cz) then
             return false, "BLOCKED"
         end
     end
