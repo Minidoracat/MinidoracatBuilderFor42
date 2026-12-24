@@ -7938,6 +7938,26 @@ print("情境二十六之二：牆上疊圖照地圖掛在牆上（使用者 202
         and NF5 and NF5.name == "wo_fence_01_8" and Place.wallAt(H5, "N") == NF5 and hung(NF5) == TN
         and samePay(Overlays.get(H5, TN, "N")) and onlyBack,
         "牆換成帶牆邊的高柵欄（WallN＋TallHoppableN）：圖掛回新柵欄、帳本那一筆留著，地上只有換牆的差額、不退疊圖的料")
+    -- 牆角的線條（WallOverlay＋attachedE）：樓上沒有地板時掛到牆頭，之後鋪了地板再換牆，照原本那條邊掛回新牆（issue #37）
+    nowMs = nowMs + 60000 -- 避開收請求的頻率限制
+    local lineS = sprite("wo_trim_01_12", 2729, { flags = { "WallOverlay", "attachedE" } })
+    world({ wallS, wall2S, wallWS, trimN, trimW, trimSE, signS, gridT, lineS })
+    local LN = "wo_trim_01_12"
+    local H6, floor6 = edgeSq(44, 50, { WallN = true }, 1), nil
+    function H6:getFloor() return floor6 end
+    local OW6 = wallOf(H6, wallS, true)
+    give(Pl, Cost.of("wallObject", lineS, 1).items)
+    local okT6 = build(Pl, 2726, LN, { 44, 50, 1 })
+    local up6 = hung(OW6)
+    floor6 = wallOf(H6, sprite("wo_floor_01_5", 2730, { flags = { "solidfloor" } }))
+    give(Pl, (Check.net(Cost.sum(Cost.forCells("wall", { wall2S }, 1)).items, OW6.mats)))
+    IsoThumpable.new = attNew
+    local okR6, cmdR6 = build(Pl, 2727, "wo_wall_01_2", { 44, 50, 1 })
+    IsoThumpable.new = realNew
+    local NW6 = Place.wallAt(H6, "N")
+    check(okT6 and up6 == LN and okR6 and cmdR6 == "placed" and NW6 and NW6 ~= OW6 and hung(NW6) == LN
+        and Overlays.get(H6, LN, "N") ~= nil and Place.lineHost(H6, lineS, "wallObject") == NW6,
+        "樓上掛在牆頭的牆角線條，外側鋪了地板再換牆：照原本那條邊掛回新牆、帳本留著")
 
     -- 讀檔改掛：42.22.2-0.8.0 以前蓋的獨立牆上疊圖，帳本建好後的下一個 tick 掛到那條邊的牆；沒有牆的照舊
     local function legacy(sq, spr)
@@ -37008,12 +37028,39 @@ print("情境（二樓外牆的裝飾不用鋪地板，issue #37）：貼得到�
         { "n", 0, 2, 3 }, { "n", 2, 2, 1 }, { "line", 2, 2, 1 }, { "woSE", 2, 2, 1 }, { "ne2", 0, 2, 1 }, -- 沒有牆、沒有柱子、只有一邊
         { "bare", 0, 2, 1 }, { "ceil", 0, 2, 1 }, -- 分不出貼哪邊、天花板
         { "nsolid", 0, 2, 1 }, { "ntrans", 0, 2, 1 }, { "nblock", 0, 2, 1 }, { "ncollide", 0, 2, 1 }, { "ncut", 0, 2, 1 },
-        { "ngrid", 0, 2, 1 }, { "n", 14, 0, 1 }, -- 擋路的、會被當成牆的、多格的、格上有高草
+        { "ngrid", 0, 2, 1 }, { "n", 14, 0, 1 }, { "line", 14, 0, 1 }, -- 擋路的、會被當成牆的、多格的、格上有高草
         { "post", 0, 2, 1 }, { "post", 1, 2, 1 }, { "post", 2, -1, 1 }, { "post", -1, 2, 1 }, { "post", 2, 2, 3 }, { "stake", 2, 2, 1 } })
     check(ok, "反面：離牆一格、貼錯邊、沒有牆、擋路或會被當成牆的、多格的、格上有高草、只接一面牆的柱子、欄杆柱照樣放不下" .. bad)
     cell(X + 20, Y, 1, { post })
     ok, bad = all(false, { { "post", 20, 0, 2 }, { "nw", 20, 0, 1 } })
     check(ok, "反面：正下方有柱子不算，一根柱子不能一路往上疊" .. bad)
+
+    -- 藍圖：西北角外側的裝飾靠東南鄰格的兩面牆。還缺一面時算在等旁邊，那面牆一蓋好就重查，不等 STALE_MS
+    require "MinidoracatBuilder/Plan"
+    require "MinidoracatBuilder/PlanCheck"
+    local PC, keepSpec = B.PlanCheck, getSpecificPlayer
+    local half = cell(X + 25, Y + 1, 1, { floorS, wallN })
+    cell(X + 24, Y, 1, {})
+    cell(X + 24, Y, 0, {}) -- 沒有地面那一格算還沒載入
+    cell(X + 25, Y + 1, 0, {})
+    local plan = B.Plan.new("corner")
+    B.Plan.add(plan, 0, 0, 0, 0, 0, B.Plan.item(plan, "i37_se_0"))
+    B.Plan.add(plan, 1, 1, 0, 0, 0, B.Plan.item(plan, "i37_wallw_0"))
+    local trim = B.Plan.at(plan, 0, 0, 0)[1]
+    B.PlanMode = { plan = function() return plan end, origin = function() return X + 24, Y, 1 end, playerNum = 0 }
+    getSpecificPlayer = function() return K end
+    PC.reset()
+    PC.tick(K)
+    nowMs = nowMs + 200
+    local _, before = PC.state(trim)
+    put(half, wallW)
+    PC.touch(X + 25, Y + 1, 1)
+    nowMs = nowMs + 200
+    PC.tick(K)
+    local after = PC.state(trim)
+    PC.reset()
+    B.PlanMode, getSpecificPlayer = keepMode, keepSpec
+    check(before == "WAIT" and after == "ok", "藍圖：西北角的裝飾先等斜對角的牆，牆蓋好就接著蓋（" .. tostring(before) .. "，" .. tostring(after) .. "）")
 
     -- 牆角的線條：有柱子就掛在柱上（照地圖），沒有柱子掛在牆頭；拆掉照帳本退、柱子留著。一般樓層（有地板）照舊是獨立物件
     local corner = cell(X + 2, Y + 2, 1, { post })

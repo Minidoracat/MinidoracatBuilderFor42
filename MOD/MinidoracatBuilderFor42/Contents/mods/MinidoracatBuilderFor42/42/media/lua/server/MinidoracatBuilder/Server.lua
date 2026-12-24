@@ -409,7 +409,7 @@ local function rehang(player, sq, saved)
             else
                 local spr = Entry.sprite(name)
                 local rec = {}
-                local ok = spr ~= nil and pcall(Place.attach, sq, spr, items, rec)
+                local ok = spr ~= nil and pcall(Place.attach, sq, spr, items, rec, s.e)
                 if not ok then
                     Place.undo(rec) -- 掛到一半的拿掉，免得圖還在又退料
                     Overlays.forget(sq, name, s.e) -- 照理 Overlays.drop 已清；沒清到也不留一筆退料給掛不上的圖

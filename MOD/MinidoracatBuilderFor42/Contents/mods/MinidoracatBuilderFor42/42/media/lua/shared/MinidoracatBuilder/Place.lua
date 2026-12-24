@@ -160,6 +160,7 @@ end
 -- （attachedE 的也有直接貼在牆頭的）；沒有 WallOverlay 的 attachedNW 圍在房子東南角外面，attachedSE 圍在西北角外面
 Place.TRIM = { { F.attachedN, 0, 0, "N", "N" }, { F.attachedW, 0, 0, "W", "W" }, { F.attachedS, 0, 1, "N", "S" },
     { F.attachedE, 1, 0, "W", "E" } }
+Place.LINE = { "SE", "N", "W" } -- 牆角的線條先認牆角柱（trimSide 與 lineHost 同一個順序）
 function Place.trimSide(kind, spr, x, y, z)
     if z <= 0 or not Rules.trim(kind, spr) then return nil end
     local sq = getCell():getGridSquare(x, y, z)
@@ -175,7 +176,7 @@ function Place.trimSide(kind, spr, x, y, z)
         return edgeOn(x, y, z, "N") and edgeOn(x, y, z, "W") and "W" or nil
     end
     if line and p:has(F.attachedE) then
-        for _, e in ipairs(Place.EDGES) do
+        for _, e in ipairs(Place.LINE) do
             if edgeOn(x, y, z, e) then return e end
         end
         return nil
@@ -206,7 +207,7 @@ function Place.lineHost(sq, spr, kind)
     local p = spr:getProperties()
     if sq:getZ() <= 0 or not p:has(F.WallOverlay) or not p:has(F.attachedE) or not Rules.trim(kind, spr) then return nil, nil end
     local host, edge
-    for _, e in ipairs({ "SE", "N", "W" }) do -- 先掛牆角柱
+    for _, e in ipairs(Place.LINE) do
         local o = Place.wallAt(sq, e)
         if o and attachedAt(o, spr:getName()) then return o, e end
         if o and not host and not sq:getFloor() then host, edge = o, e end
@@ -1165,12 +1166,12 @@ function Place.check(kind, spr, sq, ...)
     -- 可疊的（IsStackable：軍用箱、紙箱這類）同一張也能疊，高度交給下面原版搬家具的判斷
     if not p:has("IsStackable") and hasSprite(sq, spr:getName()) then return false, "SAME_TILE" end
     if kind == "floor" and hasCrop(sq) then return false end
-    local host, edge = Place.host(sq, spr, kind)
+    local host = Place.host(sq, spr, kind)
     if host or Rules.onFloor(kind, spr) then
-        -- 掛上去（Place.attach）：那一件上還沒有同一張（地圖原有的也算）、附加圖還沒滿。地面覆蓋要有地板、不蓋在高草、
-        -- 樹上；牆面疊圖那條邊沒有牆時不走這裡，往下照獨立物件判斷
+        -- 掛上去（Place.attach）：那一件上還沒有同一張（地圖原有的也算）、附加圖還沒滿。地面覆蓋要有地板；地面覆蓋與牆角的
+        -- 線條（Place.lineHost）不蓋在高草、樹上；牆面疊圖那條邊沒有牆時不走這裡，往下照獨立物件判斷
         if host and attachedAt(host, spr:getName()) then return false, "SAME_TILE" end
-        return host ~= nil and attachedCount(host) < MAX_ATTACHED and (edge ~= nil or not vegetation(sq))
+        return host ~= nil and attachedCount(host) < MAX_ATTACHED and (Rules.onWall(kind, spr) ~= nil or not vegetation(sq))
     end
     if kind == "floor" then return Place.floorAt(sq:getX(), sq:getY(), sq:getZ(), planned) end
     if kind == "roof" then return Place.roofAt(sq:getX(), sq:getY(), sq:getZ(), planned) end
@@ -1941,10 +1942,12 @@ end
 
 -- 把 spr 掛到 sq 上它該掛的那一件（Place.host），寫記號、同步、記帳本（items＝拆了退什麼）。拆回用的紀錄（Place.undo；
 -- attached 欄位分辨紀錄與物件）在掛上之前就記進 placed（給了的話），後面幾步出錯時照樣拆得回；也當回傳值。
+-- was＝換牆前掛的那條邊：牆角的線條掛上之後鋪了地板，Place.lineHost 就不替它找新的那一件，照原本那條邊掛回。
 -- 沒有那一件、附加圖滿了丟錯（Place.check 已擋）。
 function Place.attach(sq, spr, items, ...)
-    local placed = ...
+    local placed, was = ...
     local host, edge = Place.host(sq, spr, nil) -- 後面的參數明寫：Kahlua 少傳的參數不保證是 nil
+    if not host and was then host, edge = Place.wallAt(sq, was), was end
     if not host then error("nothing to hang on at " .. at(sq)) end
     if attachedCount(host) >= MAX_ATTACHED then error("overlays full at " .. at(sq)) end
     local name = spr:getName()
