@@ -45248,13 +45248,19 @@ print("情境（1130 #7、#8）：沒寫 MaterialType 的照主材料 Material �
     check(kindOf("fixtures_bathroom_01_34", PANE) == "overlay" and kindOf("fixtures_bathroom_01_35", PANE) == "overlay"
         and kindOf("fixtures_bathroom_01_36", { flags = { "WallSE" } }) == "post",
         "浴室玻璃隔板 34、35：疊圖；轉角細柱 _36 照舊是柱子")
-    sb.RecipeMaterials = true
-    local paneHard = c("overlay", "fixtures_bathroom_01_35", PANE)
-    sb.RecipeMaterials = nil
-    local pane = c("overlay", "fixtures_bathroom_01_34", PANE)
-    check(only(pane.items, { [PANEL] = 1, [BAR] = 1 }) and tools(pane) == "BLOW_TORCH+WELDING_MASK"
-        and skill("overlay", "fixtures_bathroom_01_34", PANE) == "nilnil" and only(paneHard.uses or {}, {}),
-        "浴室玻璃隔板：玻璃板 1＋鐵條 1、噴槍＋面罩、不要技能、硬核也不收耗材")
+    local paneOk = true
+    for _, name in ipairs({ "fixtures_bathroom_01_34", "fixtures_bathroom_01_35" }) do
+        sb.RecipeMaterials = true
+        local hard = c("overlay", name, PANE)
+        sb.RecipeMaterials = nil
+        local pane = c("overlay", name, PANE)
+        paneOk = paneOk and only(pane.items, { [PANEL] = 1, [BAR] = 1 }) and tools(pane) == "BLOW_TORCH+WELDING_MASK"
+            and skill("overlay", name, PANE) == "nilnil" and only(hard.uses or {}, {})
+    end
+    check(paneOk, "浴室玻璃隔板 34、35：玻璃板 1＋鐵條 1、噴槍＋面罩、不要技能、硬核也不收耗材")
+    local other = c("overlay", "somemod_glass_01_0", { keys = { TileOverlay = "", MaterialType = "Glass" } })
+    check(only(other.items, { ["Base.Plank"] = 1, ["Base.Nails"] = 1 }) and tools(other) == "HAMMER",
+        "其他圖塊包的玻璃疊圖：照舊收疊圖的木價")
 end)()
 
 print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆寫（Policy）")

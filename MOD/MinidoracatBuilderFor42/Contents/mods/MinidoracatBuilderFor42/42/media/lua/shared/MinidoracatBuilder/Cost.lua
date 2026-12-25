@@ -229,6 +229,10 @@ local LOG_FENCE_PRICE = { items = { ["Base.Log"] = 2 }, tools = {}, perk = PERK.
 local LOG_POST_PRICE = { items = { ["Base.Log"] = 1 }, tools = {}, perk = PERK.log, level = SKILL.wood.post }
 local METAL_WINDOW_PRICE = { items = { ["Base.GlassPanel"] = 4, ["Base.MetalBar"] = 2 }, tools = TOOLS.metal,
     perk = PERK.metal, level = SKILL.metal.fence, uses = USES.metal.fence }
+-- 浴室玻璃隔板（卡 #661）：屬性寫 Material=Glass、MaterialType=Plastic，照疊圖的木價會收木板、釘子。一片玻璃加金屬框，
+-- 照玻璃欄杆（GLASS.fence）的料與工具；疊圖不要技能、不收硬核耗材
+local SHOWER_PANE = { fixtures_bathroom_01_34 = true, fixtures_bathroom_01_35 = true }
+local SHOWER_PANE_PRICE = { items = { ["Base.GlassPanel"] = 1, ["Base.MetalBar"] = 1 }, tools = TOOLS.metal, perk = PERK.metal }
 local scrapInto -- 定義在下面（拆解價）
 local function fixedPrice(kind, spr)
     if kind == "well" then -- 有限水的圖照原版那張（Rules.wellBase）
@@ -241,6 +245,7 @@ local function fixedPrice(kind, spr)
     local name = spr:getName()
     if LOG_FENCE[name] then return LOG_FENCE_PRICE end
     if name == "crafted_04_119" then return LOG_POST_PRICE end
+    if SHOWER_PANE[name] then return SHOWER_PANE_PRICE end
     if kind == "window" and name and name:sub(1, 23) == "fixtures_windows_metal_"
         and not MinidoracatBuilder.Rules.framedWindow(spr) then
         return METAL_WINDOW_PRICE
@@ -263,7 +268,7 @@ local STONE = { wall = { ["Base.StoneBlock"] = 6 }, windowFrame = { ["Base.Stone
 -- 玻璃（MaterialType=Glass，原版沒有配方）：只換木價裡沒有玻璃的種類。窗（Wooden_Windows）本來就收玻璃板 4，所以玻璃的窗、
 -- 牆型窗照木窗框＋木窗；柱子照木柱（商場玻璃柱 location_shop_mall_01_27）。as＝工具、技能、耗材照哪一族：
 --   roof／floor：玻璃屋頂（透光）與它的平面片，木屋頂把木板換成玻璃板，釘子、鐵鎚照舊；屋簷照屋簷價換
---   fence：商場玻璃欄杆，玻璃板 1＋鐵條 1，照金屬欄杆；overlay：浴室玻璃隔板（一片玻璃加金屬框）同價，疊圖沒有技能與硬核耗材
+--   fence：商場玻璃欄杆，玻璃板 1＋鐵條 1，照金屬欄杆
 --   wall：店面、手扶梯的玻璃牆，原版金屬牆框 MetalWallFrame（鐵條 3、噴槍 1、焊條 2，walls/entity_metal_wallframe.txt）
 --     裝玻璃板 4（同一扇木窗）
 local GLASS_PANEL = "Base.GlassPanel"
@@ -273,7 +278,6 @@ local GLASS = {
     fence = { items = { [GLASS_PANEL] = 1, ["Base.MetalBar"] = 1 }, as = "metal" },
     wall = { items = { [GLASS_PANEL] = 4, ["Base.MetalBar"] = 3 }, as = "metal", uses = { [TORCH] = 1, [RODS] = 2 } },
 }
-GLASS.overlay = GLASS.fence
 local GLASS_EAVE = { [GLASS_PANEL] = 1, [NAILS] = 1 }
 -- 補 MaterialType（Workshop 2026-11-05 Thiefman256）：原版 tiledef 大多沒寫 MaterialType，下面這些的屬性裡也沒有能分辨
 -- 玻璃、圓木、金屬的欄位，伺服器又沒有貼圖，只能照圖名列。key＝圖名或整個 tileset；family 開頭先查，優先於圖塊屬性與
@@ -290,7 +294,6 @@ setMaterial("Glass", "roofs_02", { { 32, 47 }, { 50, 61 }, 78, 79 }) -- RoofGrou
 setMaterial("Glass", "roofs_shallow_01", { { 96, 119 } })
 setMaterial("Metal", "lighting_outdoor_01", { 4, 16, 17, 52, 55 }) -- 沒有燈頭的光桿
 setMaterial("Glass", "location_shop_mall_01", { 26, { 58, 61 }, 88, 89, 92, 104, 107, 108 }) -- 玻璃欄杆
-setMaterial("Glass", "fixtures_bathroom_01", { 34, 35 }) -- 浴室玻璃隔板：Material=Glass，MaterialType 卻寫 Plastic
 setMaterial("Brick", "location_shop_mall_01", { { 28, 31 }, 56, 57 }) -- 磚花台、磚矮牆
 -- 白牆門框：這張表不是一列 8 格的排法，同一套繼承（Sets.wallMaterial）會算到鐵柵牆 18 的 Metal_Light；照同一張表的牆 0–2
 setMaterial("Cinderblock", "location_shop_mall_01", { 16, 17 })
