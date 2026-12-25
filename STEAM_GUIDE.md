@@ -703,6 +703,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3830045886
 [tr][td]草與野花、牆藤[/td][td]3 草屑[/td][td]不用工具，不給經驗[/td][/tr]
 [tr][td]能搬的觀賞植物[/td][td]2 公斤以下 3 草屑、5 公斤以下 1 樹枝＋1 嫩枝、更重 2 樹枝＋2 嫩枝[/td][td]盆栽超過 2 公斤另收 1 泥土袋，不給經驗[/td][/tr]
 [tr][td]牆面裝飾的細柱（walls_detailing_02_0～7）[/td][td]1 木板＋1 釘子[/td][td]立在地上、不擋路[/td][/tr]
+[tr][td]木屋門廊的橫樑（carpentry_03_16～39）[/td][td]1 木板＋1 釘子[/td][td]不擋路，拆掉照原版拆解的機率退[/td][/tr]
+[tr][td]浴室玻璃隔板（fixtures_bathroom_01_34、35）[/td][td]1 玻璃板＋1 鐵棒[/td][td]要瓦斯噴槍＋焊接面罩，人走得過去[/td][/tr]
 [/table]
 樹、水面、水井與手壓水泵的材料，寫在它們自己的段落。
 [h3]門與五金[/h3]

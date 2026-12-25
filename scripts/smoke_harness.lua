@@ -45232,6 +45232,29 @@ print("情境（1130 #7、#8）：沒寫 MaterialType 的照主材料 Material �
         "牆面裝飾細柱 0–7：疊圖；_56 照舊 NO_KIND、附著物照舊")
     local dp = c("overlay", "walls_detailing_02_5", { keys = { MaterialType = "Stone" } })
     check(only(dp.items, { [PLANK] = 1, [NAILS] = 1 }) and tools(dp) == "HAMMER", "細柱照疊圖價：木板 1＋釘子 1、鐵鎚（磚石沒有疊圖價，照木頭）")
+
+    -- 卡 #661 門廊橫樑 carpentry_03_16..39、浴室玻璃隔板 fixtures_bathroom_01_34/35：歸疊圖；同組其他圖照舊
+    -- （橫樑的價照原版拆解表，這裡的拆解表是假的，由實機情境 porchglass-mp 驗）
+    local BEAM = { keys = { CanScrap = "", Material = "Wood", Material2 = "Nails", MaterialType = "Wood_Solid", ScrapSize = "Small" } }
+    local PANE = { keys = { CanScrap = "", TreatAsWallOrder = "", Material = "Glass", MaterialType = "Plastic" } }
+    local beams = 0
+    for i = 16, 39 do
+        if kindOf("carpentry_03_" .. i, BEAM) == "overlay" then beams = beams + 1 end
+    end
+    local _, why40 = kindOf("carpentry_03_40", BEAM)
+    check(beams == 24 and why40 == "NO_KIND"
+        and kindOf("carpentry_03_15", { keys = { BlocksPlacement = "", CanScrap = "", Material = "Wood" } }) == "solid",
+        "門廊橫樑 16–39：疊圖（24 張）；柱子 _15 照舊、貼地底樑 _40 照舊 NO_KIND")
+    check(kindOf("fixtures_bathroom_01_34", PANE) == "overlay" and kindOf("fixtures_bathroom_01_35", PANE) == "overlay"
+        and kindOf("fixtures_bathroom_01_36", { flags = { "WallSE" } }) == "post",
+        "浴室玻璃隔板 34、35：疊圖；轉角細柱 _36 照舊是柱子")
+    sb.RecipeMaterials = true
+    local paneHard = c("overlay", "fixtures_bathroom_01_35", PANE)
+    sb.RecipeMaterials = nil
+    local pane = c("overlay", "fixtures_bathroom_01_34", PANE)
+    check(only(pane.items, { [PANEL] = 1, [BAR] = 1 }) and tools(pane) == "BLOW_TORCH+WELDING_MASK"
+        and skill("overlay", "fixtures_bathroom_01_34", PANE) == "nilnil" and only(paneHard.uses or {}, {}),
+        "浴室玻璃隔板：玻璃板 1＋鐵條 1、噴槍＋面罩、不要技能、硬核也不收耗材")
 end)()
 
 print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆寫（Policy）")

@@ -271,10 +271,15 @@ local function stackReplaced(p)
     return s ~= nil and (tonumber(s) or 0) ~= 0
 end
 
--- 牆面裝飾細柱（walls_detailing_02_0..7；issue #8）：沒有屬性（4..7 只有 MaterialType=Stone），原本 NO_KIND。照疊圖蓋：
--- 獨立物件、不佔格邊、不擋路、本工具拆除照退。不當柱子：柱子擋斜走、算轉角（Place 的 thumpable）。同一組其他圖不動
-local DETAIL_POST = {}
-for i = 0, 7 do DETAIL_POST["walls_detailing_02_" .. i] = true end
+-- 照圖名歸疊圖的裝飾：屬性看不出種類，原本 NO_KIND。獨立物件、不佔格邊、不擋路、殭屍不打。同一組其他圖不動
+--   牆面裝飾細柱 walls_detailing_02_0..7（issue #8）：沒有屬性（4..7 只有 MaterialType=Stone）。不當柱子：柱子擋斜走、
+--     算轉角（Place 的 thumpable）
+--   門廊橫樑 carpentry_03_16..39（卡 #661）：柱子 _0..15 頂端那一圈，16..19 四個方向，20..39 是帶金屬接頭的同一根
+--     （原版門廊轉角用 32..35）。只寫能拆、木頭＋釘子。40 起是貼地的底樑與三角架，不列
+--   浴室玻璃隔板 fixtures_bathroom_01_34（西）、_35（北）（卡 #661）：只寫能拆、玻璃。原版沒有碰撞旗標，人走得過去
+local DECOR = { fixtures_bathroom_01_34 = true, fixtures_bathroom_01_35 = true }
+for i = 0, 7 do DECOR["walls_detailing_02_" .. i] = true end
+for i = 16, 39 do DECOR["carpentry_03_" .. i] = true end
 -- 礦脈與燧石、石灰岩巨石：原版照 CustomName 當成礦（IsoObject.isOre，IsoObject.java:6815-6823），十字鎬敲得出礦石與
 -- 石工經驗（ISPickAxeGroundCoverItem.lua:70-143），收什麼料都換得到，所以不列
 local ORE = { "ironOre", "copperOre", "FlintBoulder", "LimestoneBoulder" }
@@ -306,7 +311,7 @@ local function decor(name, p, mt)
         if isOre(p) then return nil, "LUA" end
         return "solid"
     end
-    if p:has("TileOverlay") or DETAIL_POST[name] then return "overlay" end
+    if p:has("TileOverlay") or DECOR[name] then return "overlay" end
     -- 擋一條格邊卻不是牆的（只有 collideN／collideW 的欄杆收尾）不列（使用者 2026-10-31 選）：原生尋路只把帶牆旗標或轉角的
     -- 當成打得穿的邊（nativeCode/SquareUpdateTask.java:356-381），放下後殭屍不會規劃路線來打，圍得出打不壞的牆
     -- （E2E builder-place-1031z）。柱子一律不擋格邊，所以這條排在柱子前面

@@ -703,6 +703,8 @@ Tiles without dismantle materials cost this, by material (multiplier 1):
 [tr][td]Grass, wildflowers and wall vines[/td][td]3 Grass Cuttings[/td][td]No tools, no XP[/td][/tr]
 [tr][td]Ornamental plants you can move[/td][td]Up to 2 kg 3 Grass Cuttings, up to 5 kg 1 Tree Branch + 1 Twigs, heavier 2 Tree Branch + 2 Twigs[/td][td]Potted plants over 2 kg also take 1 Sack of Dirt; no XP[/td][/tr]
 [tr][td]Thin wall-detail posts (walls_detailing_02_0–7)[/td][td]1 Plank + 1 Nails[/td][td]Stand on the floor and don't block[/td][/tr]
+[tr][td]Porch beams (carpentry_03_16–39)[/td][td]1 Plank + 1 Nails[/td][td]Don't block; refund uses vanilla dismantle chance[/td][/tr]
+[tr][td]Bathroom glass panels (fixtures_bathroom_01_34, 35)[/td][td]1 Glass Pane + 1 Steel Rod[/td][td]Needs a Welding Torch + Welder Mask; you can walk through[/td][/tr]
 [/table]
 Trees, water, wells and hand pumps have their materials in their own sections.
 [h3]Doors and hardware[/h3]
