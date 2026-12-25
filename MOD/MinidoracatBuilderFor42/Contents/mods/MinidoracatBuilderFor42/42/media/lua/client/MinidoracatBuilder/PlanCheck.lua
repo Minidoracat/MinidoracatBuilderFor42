@@ -957,6 +957,21 @@ function PlanCheck.settled(x, y, z)
     return k < lo and not (ss and k >= (ss.ring or RING + 1)) and not (rq and k >= (rq.ring or RING + 1))
 end
 
+-- 這一格與同層四鄰、斜角還有排著沒算的片：照圖蓋剛蓋好這一格（touch），旁邊的片能不能蓋要過幾幀才算得出來
+function PlanCheck.queued(x, y, z)
+    local M = B.PlanMode
+    if not (cur and M and M.plan and M.plan() == cur.plan) then return false end
+    for _, a in ipairs(AROUND) do
+        if a[3] == 0 then
+            for _, p in ipairs(B.Plan.at(cur.plan, x + a[1] - cur.ox, y + a[2] - cur.oy, z - cur.oz)) do
+                local r = cur.rec[p]
+                if r and r.q == cur.q then return true end
+            end
+        end
+    end
+    return false
+end
+
 -- 照圖蓋按下時：材料摘要先比一次（不等每秒一次的比對），剛拿到的料馬上排重排，Runner.start 看 busy() 就知道要等
 function PlanCheck.refresh(player)
     local M = B.PlanMode
@@ -1014,6 +1029,13 @@ local function costOf(id, d, x, y, w)
         PlanCheck.costMemo[key] = c
     end
     return c
+end
+
+-- 這一片照原價要付的成本表；內容一樣的片回同一個表（Runner 去材料箱拿料時，同價的算同一種）。算不出來回 nil
+function PlanCheck.price(p)
+    local id, x, y, _, d, _, w = PlanCheck.resolve(p)
+    local c = id and x and costOf(id, d, x, y, w)
+    return c and pooled(c) or nil
 end
 
 -- 同一份成本 c 的 n 片一起付要多少

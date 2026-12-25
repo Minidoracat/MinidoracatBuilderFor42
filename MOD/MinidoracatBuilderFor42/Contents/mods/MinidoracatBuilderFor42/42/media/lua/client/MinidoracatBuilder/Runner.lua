@@ -1,9 +1,11 @@
 -- 照圖蓋：照地上的藍圖一批一批送現有的建造請求（Queue.push，owner＝"plan"），伺服器照樣每片檢查、扣料、記帳，不新增指令。
--- 一批＝同一個項目、同一層、順序最前的幾格（最多沙盒「一次最多幾格」）；順序固定六段（SEGMENT），同一段先低層、再看順序：
--- 地板那一段（SEGMENT 1）照蛇形一排一排（st.snake），其他段離玩家近的先。
+-- 順序固定六段（SEGMENT），同一段先低層、再看順序。一批＝同一個項目、同一層的幾格（最多沙盒「一次最多幾格」）：
+-- 地板那一段（SEGMENT 1）照蛇形一排一排（st.snake），牆到屋頂（2～5）從離玩家最近的那片起、下一片找離前一片最近的，
+-- 都是遇到別的項目就收批，不會為了同一種走過去又走回來；最後一段（家具、掛件）整層同項目離玩家近的先收。
 -- 每次挑批都重看各片狀態（PlanCheck.state），所以前面蓋好之後才撐得住的片（上層地板、屋頂）下一批就挑得到。
 -- 能不能蓋只問 Check.item（帶 preview），缺料、被擋、走不到的跳過，一輪結束後 summary 一次列出；再按一次照圖蓋從剩下的接著蓋。
--- 材料箱：玩家點名的容器（存 PlanStore 的 boxes）。背包缺料時走到箱子旁邊，用原版搬運動作拿這一批缺的，拿到不超重為止。
+-- 材料箱：玩家點名的容器（存 PlanStore 的 boxes）。背包缺料時走到箱子旁邊，用原版搬運動作拿缺的，拿到不超重為止。地板到屋頂
+-- 手上夠的先蓋，去箱子時連同一段別的項目的料一起拿（批次變短，一批跑一趟會多跑好幾倍）。
 -- 一切只在客戶端，不寫 modData；沒有在蓋時 OnTick 第一行就離開。
 require "MinidoracatBuilder/Entry"
 require "MinidoracatBuilder/Check"
@@ -25,6 +27,7 @@ local WAIT_MS = 3000   -- 挑批時還有片沒算出狀態（PlanCheck 分幀�
 local RETRY_MS = 250   -- 等狀態時多久再挑一次
 local SETTLE_MS = 300  -- 拿料的動作佇列空了這麼久才看拿到沒有
 local SETTLE_END_MS = 2000 -- 一批蓋完後 PlanCheck 分幀重查四鄰與上一層：這段時間內挑不到不算蓋完，等重查完再挑
+local QUEUED_MS = 500 -- 一批蓋完後，等最後那片四周重查完再挑，最多等多久：不等會跳過剛撐得住的下一格，之後再走回來
 -- PlanCheck.busy() 時挑不到片最多等多久（這一輪第一次因它延後起算，挑到片就歸零）：身邊的片會定時重排，萬一一直排不空，
 -- 超過就照沒在重排的路徑結束，不讓照圖蓋停在挑片看不出原因
 Runner.BUSY_MAX_MS = 10000
@@ -58,7 +61,11 @@ local WHOLE = { OFF = true, NOT_ALLOWED = true, STALE = true, RATE_LIMITED = tru
 
 -- st.state："idle"｜"pick"｜"build"｜"fetch"｜"check"（一批停下，下一幀看是誰停的）｜"paused"｜"done"
 -- st.later＝材料箱有料但背不動而先放著的片：這一輪有片蓋好（背包輕了）才重新挑
-local st = { state = "idle", skip = {}, placed = {}, bad = {}, stepped = {}, later = {} }
+-- st.due＝這一趟去材料箱拿的料要蓋的片（地板到屋頂）：回來先蓋它們，料才不會被別的片用掉、又得再跑一趟。
+-- st.kept＝那些片要用的種類、st.free＝成本表 → 完全用不到那些種類（用不到的片照順序插在中間蓋，free 函式）
+-- st.stuck＝走不過去時人站的格子與在那裡連著幾次 { x, y, z, n }、st.cut＝隔著牆、窗走不過去的片、st.again＝正要再試、或再試過一次的片（stuckAt；"fetch"＝為它拿了料）
+local st = { state = "idle", skip = {}, placed = {}, bad = {}, stepped = {}, later = {}, due = {}, kept = {}, free = {}, cut = {},
+    again = {} }
 local listeners = {}
 local summary, summaryAt
 
@@ -95,8 +102,8 @@ local function kindOf(id)
     return e and e.kind or nil
 end
 
--- 項目 → 種類、段（查過的記著；換藍圖時清掉）
-local kindCache, segCache = {}, {}
+-- 項目 → 種類、段、價錢（查過的記著；換藍圖時清掉）
+local kindCache, segCache, priceCache = {}, {}, {}
 local function cachedKind(id)
     local k = kindCache[id]
     if k == nil then
@@ -602,11 +609,23 @@ local function lightest(q, taken, n)
     return best[n]
 end
 
+-- 挑到的東西在哪些箱子裡，這一趟去最近的那個
+local function nearestBox(picks)
+    local c = picks[1].c
+    for _, g in ipairs(picks) do
+        if g.c.o.d < c.o.d then c = g.c end
+    end
+    return c
+end
+
 -- 從能開的點名箱子（cands，近的在前）挑這一批缺的，一片一組、照蓋的順序。
 -- 一組要的東西在這些箱子裡湊得齊、整組背得動才挑：照箱子裡的順序拿到滿的話只會拿到排前面那一種（負重剩 6 拿兩片
 -- 木板就滿），一片都配不齊。重量照真的那幾件算（另一個箱子只有釘子盒時算整盒）。
--- 箱子只掃一遍記在 c.found：前面的箱子走不到、重新挑時不重掃。回 挑到的 { it, ft, c }…、有沒有背不動的組
-local function choose(player, cands, sets, want)
+-- 箱子只掃一遍記在 c.found：前面的箱子走不到、重新挑時不重掃。
+-- must＝前幾組是現在要蓋的；後面的是順便拿的：要蓋的全湊齊了才拿，而且只拿這一趟去的那個箱子裡的（先去別的箱子的話，
+-- 要蓋的還是缺料，負重又被占掉，反而多跑），有一組湊不齊就到此為止（evaluate 算後面那幾組缺多少時，當前面的都蓋了）。
+-- 回 挑到的 { it, ft, c }…、要蓋的有沒有背不動的組、挑到的是第幾組
+local function choose(player, cands, sets, want, must)
     local stock, at, have, USE = {}, {}, {}, Materials.USE -- at＝各種類挑到第幾個，have＝收了幾件
     for _, c in ipairs(cands) do
         c.found = c.found or scan(c, want)
@@ -628,8 +647,13 @@ local function choose(player, cands, sets, want)
     end
     local room = player:getMaxWeight() - player:getInventory():getCapacityWeight()
     -- spare＝已挑的釘子盒還能抵幾根釘子，bag＝已挑的袋子還剩幾次（鍵同 set），taken＝已挑的袋子；都等那一組挑定了才記
-    local out, heavy, spare, bag, taken = {}, false, 0, {}, {}
-    for _, set in ipairs(sets) do
+    local out, heavy, spare, bag, taken, fit = {}, false, 0, {}, {}, {}
+    local box
+    for i, set in ipairs(sets) do
+        if i > must then
+            if #fit < i - 1 then break end
+            box = box or nearestBox(out)
+        end
         local got, w, to, left, full, rest = {}, 0, {}, spare, true, {}
         for ft, n in pairs(set) do
             if ft:sub(1, #USE) == USE then
@@ -672,16 +696,20 @@ local function choose(player, cands, sets, want)
             to[NAILS_BOX] = k
             if n > 0 then full = false end
         end
+        for _, g in ipairs(got) do
+            if box and g.c ~= box then full = false end
+        end
         if full and w > room then
-            heavy = true
+            heavy = heavy or i <= must
         elseif full then
+            fit[#fit + 1] = i
             for _, g in ipairs(got) do out[#out + 1], taken[g] = g, true end
             for ft, k in pairs(to) do at[ft] = k end
             for ft, r in pairs(rest) do bag[ft] = r end
             room, spare = room - w, left
         end
     end
-    return out, heavy
+    return out, heavy, fit
 end
 
 -- 箱子這一趟不能用：why 列進總結。hard＝這一輪都不再試（不見、鎖住、走不到）；沒有要的、背不動只是這一批的事
@@ -692,8 +720,8 @@ local function boxFailed(o, why, hard)
 end
 
 -- 這一批缺的去點名的箱子拿：能開的箱子一起看，這一趟去拿得到東西的裡面最近的那個，走過去並排搬運動作。
--- 回 true＝開始拿了；沒開始時再回是不是因為背不動
-local function startFetch(player, sets)
+-- 回 true＝開始拿了, 沒開始時是不是因為背不動, 這一趟湊齊的是第幾組（choose 的 fit）
+local function startFetch(player, sets, must)
     local boxes = Runner.boxes()
     local px, py = player:getX(), player:getY()
     local order = {}
@@ -719,16 +747,13 @@ local function startFetch(player, sets)
     end
     local inv, want = player:getInventory(), wanted(sets)
     while cands[1] do
-        local picks, heavy = choose(player, cands, sets, want)
+        local picks, heavy, fit = choose(player, cands, sets, want, must)
         if not picks[1] then
             -- 各箱子的原因是這一批的概括：有要的東西但背不動＝HEAVY，其餘＝EMPTY
             for _, c in ipairs(cands) do boxFailed(c.o, heavy and c.found[1] and "HEAVY" or "EMPTY", false) end
             return false, heavy
         end
-        local c = picks[1].c
-        for _, g in ipairs(picks) do
-            if g.c.o.d < c.o.d then c = g.c end
-        end
+        local c = nearestBox(picks)
         if luautils.walkToContainer(c.container, player:getPlayerNum()) then
             local before, actions = {}, {}
             for _, g in ipairs(picks) do
@@ -740,7 +765,7 @@ local function startFetch(player, sets)
             end
             st.fetch = { box = c.o.b, i = c.o.i, before = before, actions = actions }
             if st.badIndex then st.badIndex[c.o.i] = nil end
-            return true, false
+            return true, false, fit
         end
         boxFailed(c.o, "NO_ROOM", true)
         for k, x in ipairs(cands) do
@@ -800,9 +825,110 @@ local function rateFull(t)
     return C.recentSends(t) >= C.RATE_MAX - RATE_SPARE
 end
 
+-- 走不過去多半是隔著一扇窗：玩家蓋的窗框裡窗關著，引擎尋路照樣當它走得過去（SquareUpdateTask.isWindowUnblocked 先看到窗框），
+-- 角色走到窗前原地踏步約 8 秒才停（1225 實機探針：路徑 9,9 → 10,9 穿過關著的窗；多人那輪在窗外連著試了 23 片，都跳過）。
+-- 引擎改不了，所以：
+-- - 在同一個地方走不過去 STUCK_MIN 次，SIDE 格內隔著牆、窗的家具與掛件先不挑，去蓋別處；人離開超過 STUCK_LEAVE 格或換樓層就照舊
+-- - 隔著牆、窗走不過去的片（st.cut），人之後走到同一側、就在旁邊時再試一次。地板不試：同一格的標線、髒污可能已經先蓋上去，
+--   換地板會把它們拆掉
+local SIDE, STUCK_MIN, STUCK_LEAVE = 6, 2, 3
+local STEPS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+
+local function cellOf(player)
+    return math.floor(player:getX()), math.floor(player:getY()), math.floor(player:getZ())
+end
+
+local function apart(x1, y1, x2, y2) return math.max(math.abs(x1 - x2), math.abs(y1 - y2)) end
+
+-- 蓋這一片時人站在哪一層：樓上的站在正下方蓋（Client.walkNear），建造配方的站同一層
+local function standZ(id, z, pz) return z > pz and id:sub(1, #RECIPE) ~= RECIPE and z - 1 or z end
+
+-- 人旁邊 SIDE 格內、直直走就到的格子（最多繞一格）：牆、關著的門窗擋著的不算；要繞遠路的也不算，那種引擎會挑穿過窗的近路。
+-- 只走四個正方向：斜的 canReachTo 會漏掉窗框牆（Recipes.lua 找木窗站位那段）
+local function sideOf(px, py, pz)
+    local cell = getCell()
+    local seen, queue, head = { [cellKey(px, py, pz)] = 0 }, { cell:getGridSquare(px, py, pz) }, 1
+    while queue[head] do
+        local sq = queue[head]
+        head = head + 1
+        local x, y = sq:getX(), sq:getY()
+        local n = seen[cellKey(x, y, pz)] + 1
+        for _, d in ipairs(STEPS) do
+            local nx, ny = x + d[1], y + d[2]
+            local k = cellKey(nx, ny, pz)
+            if not seen[k] and apart(nx, ny, px, py) <= SIDE and n <= math.abs(nx - px) + math.abs(ny - py) + 2 then
+                local nsq = cell:getGridSquare(nx, ny, pz)
+                if nsq and sq:canReachTo(nsq) then
+                    seen[k] = n
+                    queue[#queue + 1] = nsq
+                end
+            end
+        end
+    end
+    return seen
+end
+
+-- 記下走不過去的那一片：c＝要蓋的那片
+local function stuckAt(player, c)
+    skip(c.p, "WALK")
+    local px, py, pz = cellOf(player)
+    if c.seg > 1 and not st.again[c.p] and (apart(c.x, c.y, px, py) > SIDE
+        or not sideOf(px, py, pz)[cellKey(c.x, c.y, standZ(c.id, c.z, pz))]) then
+        c.sk = st.skip[c.p]
+        st.cut[#st.cut + 1] = c
+    end
+    local s = st.stuck
+    if not s or s.z ~= pz or apart(s.x, s.y, px, py) > STUCK_LEAVE then
+        s = { x = px, y = py, z = pz, n = 0 }
+        st.stuck = s
+    end
+    s.n = s.n + 1
+end
+
+-- 開始挑之前：st.cut 裡現在在同一側的可以挑（st.again），還沒輪到它人又走開了就收回，不從走不到的那一側去試。
+-- 回 (人站的格子 x, y, 同一側的格子, 樓層)：旁邊隔著牆、窗的先不挑；nil＝照舊
+local function lookAround(player)
+    if not st.stuck and not st.cut[1] then return nil end
+    local px, py, pz = cellOf(player)
+    local s, side = st.stuck, nil
+    if s and (s.z ~= pz or apart(s.x, s.y, px, py) > STUCK_LEAVE) then st.stuck, s = nil, nil end
+    for i = #st.cut, 1, -1 do
+        local c = st.cut[i]
+        if st.placed[c.p] or (st.again[c.p] and st.skip[c.p]) then -- 蓋好了，或再試過還是不行
+            st.cut[i] = st.cut[#st.cut]
+            st.cut[#st.cut] = nil
+        else
+            -- 已經為它去拿了料的照試：箱子多半在 6 格外，收回就白拿了
+            local on = st.again[c.p] == "fetch"
+            if not on and apart(c.x, c.y, px, py) <= SIDE then
+                side = side or sideOf(px, py, pz)
+                on = side[cellKey(c.x, c.y, standZ(c.id, c.z, pz))] ~= nil
+            end
+            if not on then st.again[c.p], st.skip[c.p] = nil, c.sk elseif not st.again[c.p] then st.again[c.p], st.skip[c.p] = true, nil end
+        end
+    end
+    if s and s.n >= STUCK_MIN then return px, py, side or sideOf(px, py, pz), pz end
+end
+
+-- 這一片先不挑嗎（lookAround 有回同一側的格子時才問）：記在 sc.aside，沒有別的可挑時照挑
+local function setAside(sc, id, x, y, z)
+    if segmentOf(id) ~= LAST_SEGMENT or apart(x, y, sc.cx, sc.cy) > SIDE or sc.side[cellKey(x, y, standZ(id, z, sc.cz))] then
+        return false
+    end
+    sc.aside = true
+    return true
+end
+
 -- 挑片一幀最多看幾片：大藍圖分幾幀看完（4,096 片 8 幀），一幀的成本不隨藍圖大小長。實機 4,096 片一次看完，一幀
 -- 17 ms（能蓋的約 100 片）到 32 ms（約 4,000 片都能蓋）（E2EPerf11 重量 fc52b53 的 bigRun）
 Runner.PICK_CHUNK = 512
+
+local LATER = 1e9 -- 排序用的位移：比任何 key（蛇形序號、距離平方）都大
+
+-- 片的 o → 請求的疊放：1＝同格放置、2＝放到檯面上
+local function overlapOf(o)
+    return o == 2 and 2 or (o == 1 or o == true)
+end
 
 -- 世界座標這一格在這一輪蛇形順序（st.snake）的序號：第 r 排（從起點角那一排數）偶數排順著走、奇數排倒著走
 local function snakeKey(x, y)
@@ -813,8 +939,108 @@ local function snakeKey(x, y)
     return r * s.w + k
 end
 
+-- 比順序：段、層、key 都小的在前
+local function before(s1, z1, k1, s2, z2, k2)
+    if s1 ~= s2 then return s1 < s2 end
+    if z1 ~= z2 then return z1 < z2 end
+    return k1 < k2
+end
+
+-- 把 c 照 r 由小到大插進 list（keys＝各片的 r），最多留 max 片。逐筆插入，不用 table.sort（家族規則）
+local function insert(list, keys, c, r, max)
+    local k = math.min(#list + 1, max)
+    while k > 1 and keys[k - 1] > r do
+        list[k], keys[k] = list[k - 1], keys[k - 1]
+        k = k - 1
+    end
+    list[k], keys[k] = c, r
+end
+
+-- 同一批能收在一起的：同項目、同疊放值（伺服器一個請求只收一種）
+local function alike(a, b)
+    return a.id == b.id and a.o == b.o and a.needTop == b.needTop
+end
+
+-- 牆到屋頂找下一片先看的格子 { dx, dy, 距離平方 }，由近到遠、最遠 3 格：多半這 29 格就找得到，不必看整張
+local NEAR = {}
+for d = 0, 9 do
+    for dx = -3, 3 do
+        for dy = -3, 3 do
+            if dx * dx + dy * dy == d then NEAR[#NEAR + 1] = { dx, dy, d } end
+        end
+    end
+end
+
+-- 從 best 起一片接一片：下一片是離前一片最近的，那片是別的項目就停（同距離先收同項目）。at＝格 → 那一格的片（c.next 串著）。
+-- cand 有給時，3 格內沒有就看整份（一根一根隔很遠的柱子）；沒給就收批，下一批從玩家（這時就在最後那片旁邊）再找最近的
+local function chain(at, best, max, cand)
+    local list, last, pool = { best }, best, nil
+    best.used = true
+    while #list < max do
+        local near, dist
+        for _, h in ipairs(NEAR) do
+            if near and (h[3] > dist or alike(near, best)) then break end
+            local c = at[cellKey(last.x + h[1], last.y + h[2], last.z)]
+            while c do
+                if not c.used and c.seg == best.seg and c.due == best.due and (not near or alike(c, best)) then
+                    near, dist = c, h[3]
+                end
+                c = c.next
+            end
+        end
+        if not near and cand then
+            if not pool then
+                pool = {}
+                for _, c in ipairs(cand) do
+                    if c.seg == best.seg and c.z == best.z and c.due == best.due then pool[#pool + 1] = c end
+                end
+            end
+            for _, c in ipairs(pool) do
+                local d = (c.x - last.x) ^ 2 + (c.y - last.y) ^ 2
+                if not c.used and (not near or d < dist or (d == dist and not alike(near, best) and alike(c, best))) then
+                    near, dist = c, d
+                end
+            end
+        end
+        if not near or not alike(near, best) then break end
+        near.used = true
+        last = near
+        list[#list + 1] = near
+    end
+    return list
+end
+
+-- 去材料箱時同價的算同一種：料一樣，誰先蓋都不會多跑。價錢算不出來的自己一種
+local function priceOf(c)
+    local key = c.w and c.id .. "|" .. c.w or c.id
+    local v = priceCache[key]
+    if v == nil then
+        local PC = planCheck()
+        v = PC and PC.price and PC.price(c.p) or key
+        priceCache[key] = v
+    end
+    return v
+end
+
+-- c 用不到去箱子拿回來要給 st.due 的料：先蓋它不會讓那些片缺料
+local function free(c)
+    local v = priceOf(c)
+    if type(v) ~= "table" then return false end
+    if st.free[v] == nil then
+        local yes = true
+        for ft in pairs(v.items) do yes = yes and not st.kept[ft] end
+        for ft in pairs(v.uses or NONE) do yes = yes and not st.kept[ft] end
+        st.free[v] = yes
+    end
+    return st.free[v]
+end
+
 -- 整張找下一批：可蓋（或缺料而有材料箱）的片裡段最前、層最低、順序最前（key：地板那一段是蛇形序號，其他段是離玩家的
--- 距離）的那片，再收同項目、同層、同疊放值順序最前的幾片。
+-- 距離；st.due 的片和手上夠蓋又用不到那些料的片排在同段同層的最前面）的那片，再照段收同項目、同層、同疊放值的幾片：
+-- 地板照蛇形收到別的項目那片為止，牆到屋頂照 chain，最後一段收整層順序最前的幾片。中間那片被擋、缺料（沒有材料箱）、
+-- 太遠時不在 cand 裡，不會讓批次提早斷。地板那一段另外收到第一片還在等這一批的（樓上的片、料已經夠的覆蓋；含那一格）：
+-- 這一批蓋好它就能蓋，下一批先挑它，不必整排蓋完再走回來。地面的地板不靠旁邊撐，在等的是被作物這類東西擋住，不算。
+-- 建造作弊時每一段都照最後一段的收法：作弊不走路，批次短只會撞限流。
 -- 片照 Runner.start 記下的這一輪的片（st.pieces）一幀看 PICK_CHUNK 片，看到一半記在 st.scan、回 "again"，下一幀接著看。
 -- settled（PlanCheck 掃描中才給）：只挑它說挑得的片（比它近的片都重算過了）。還不能挑的地板（第 1 段）排在挑到的片之前時
 -- 先等（最多 WAIT_MS，掃描看完就不等）：剛擺好就按時先挑掃描剛看過的玩家身邊那幾片，第一批會蓋在藍圖中間；蓋到一半材料
@@ -822,17 +1048,20 @@ end
 -- 地面覆蓋（地毯也算）那格還有之後還會蓋的地板（PlanCheck 的 live 加上在等旁邊的片；關掉、缺項目的不算）會換掉時先不挑：
 -- 換地板（Place.clearFloor）連掛在舊地板上的覆蓋一起拆，只有地毯掛回（Server.complete 的 rugsOf），先蓋的話料和帳本都白費。
 -- 那些格子在看片時記進 sc.floors，看完整張才篩覆蓋；等著的覆蓋記在 st.held（總結照它等的地板說原因）
--- 回 batch，"again"（還沒看完），"wait"（還有片沒算出狀態），或 nil（沒有能蓋的，或能蓋的都還不能挑）
+-- 回 batch，"again"（還沒看完），"wait"（還有片沒算出狀態），或 nil（沒有能蓋的，或能蓋的都還不能挑）。
+-- batch.ahead（地板到屋頂才有）：去材料箱時要一起看的片，同一幀才能叫
 local function pickBatch(player, plan, settled)
     local PC = planCheck()
     local sc = st.scan
     if not sc then
-        sc = { i = 1, cand = {}, floors = {}, held = {}, boxes = #Runner.boxes() > 0, px = player:getX(), py = player:getY() }
+        sc = { i = 1, cand = {}, floors = {}, held = {}, at = {}, early = {}, waits = {}, boxes = #Runner.boxes() > 0,
+            px = player:getX(), py = player:getY() }
         st.scan = sc
+        sc.cx, sc.cy, sc.side, sc.cz = lookAround(player)
     end
-    local pieces, cand, floors, boxes, px, py = st.pieces, sc.cand, sc.floors, sc.boxes, sc.px, sc.py
-    local best, bk1, bk2, bk3, pendingSeg, hz, hk = sc.best, sc.bk1, sc.bk2, sc.bk3, sc.pendingSeg, sc.hz, sc.hk
-    local recheck = PC.RECHECK or NONE
+    local pieces, cand, floors, at, boxes, px, py = st.pieces, sc.cand, sc.floors, sc.at, sc.boxes, sc.px, sc.py
+    local best, bk1, bk2, bk3, pendingSeg, hs, hz, hk = sc.best, sc.bk1, sc.bk2, sc.bk3, sc.pendingSeg, sc.hs, sc.hz, sc.hk
+    local recheck, side = PC.RECHECK or NONE, sc.side
     local last = math.min(#pieces, sc.i + Runner.PICK_CHUNK - 1)
     for k = sc.i, last do
         local p = pieces[k]
@@ -841,49 +1070,63 @@ local function pickBatch(player, plan, settled)
         if not (st.skip[p] or st.placed[p]) then state, code = PC.state(p) else state = "done" end
         if state == nil or state == "ok" or state == "short" or state == "far"
             or (state == "blocked" and (code == "WAIT" or recheck[code])) then
-            local id, x, y, z, d, o, w = resolve(p)
+            local id, x, y, z, d, o, pw = resolve(p)
             if id and x and cachedKind(id) == "floor" then
                 for _, f in ipairs(footOf(id, d)) do floors[cellKey(x + f[1], y + f[2], z + f[3])] = p end
             end
-            if id and not st.later[p] and (state == nil or state == "ok" or (state == "short" and boxes)) then
-                local seg = segmentOf(id)
-                -- 掃描看完、佇列還沒算完時 settled 回 true，還沒算的片 state 是 nil：也算還不能挑（fbF-w-new 第一批 #167）
-                local early = settled and (state == nil or not settled(x, y, z))
-                if early and seg == 1 then
-                    local key = snakeKey(x, y)
-                    if not hz or z < hz or (z == hz and key < hk) then hz, hk = z, key end
-                end
+            if code == "WAIT" and id and z and z > 0 and not st.later[p] and segmentOf(id) == 1 then
+                local w = sc.waits[z]
+                if not w then w = {}; sc.waits[z] = w end
+                w[#w + 1] = { p = p, id = id, w = pw, raw = snakeKey(x, y) }
+            end
+            if id and not st.later[p] and (state == nil or state == "ok" or (state == "short" and boxes))
+                and not (side and setAside(sc, id, x, y, z)) then
+                local seg, due = segmentOf(id), st.due[p] == true
+                local raw = seg == 1 and snakeKey(x, y) or (x + 0.5 - px) ^ 2 + (y + 0.5 - py) ^ 2
+                local key = due and raw - LATER or raw
+                -- 掃描看完、佇列還沒算完時 settled 回 true，還沒算的片 state 是 nil：也算還不能挑（fbF-w-new 第一批 #167）。
+                -- 說好的片（st.due）不等重算：人在箱子旁，遠處的片最後才算到；送出前 evaluate 會逐片查
+                local early = settled and (state == nil or not (due or settled(x, y, z)))
+                if early then sc.early[seg * 100 + z] = true end
+                if early and seg == 1 and (not hs or before(seg, z, key, hs, hz, hk)) then hs, hz, hk = seg, z, key end
                 if state == nil then
                     if not pendingSeg or seg < pendingSeg then pendingSeg = seg end
                 elseif not early then
                     local needTop = o == 2 and PC.needsTop ~= nil and PC.needsTop(plan, p) == true or false
-                    local c = { p = p, id = id, x = x, y = y, z = z, d = d, o = o, w = w, seg = seg,
-                        needTop = needTop, overlay = cachedKind(id) == "floorOverlay" }
-                    c.key = seg == 1 and snakeKey(x, y) or (x + 0.5 - px) ^ 2 + (y + 0.5 - py) ^ 2
+                    local c = { p = p, id = id, x = x, y = y, z = z, d = d, o = o, w = pw, seg = seg, key = key, raw = raw, due = due,
+                        needTop = needTop, overlay = cachedKind(id) == "floorOverlay", ok = state == "ok" }
                     cand[#cand + 1] = c
-                    if not c.overlay and (not best or c.seg < bk1 or (c.seg == bk1 and (c.z < bk2 or (c.z == bk2 and c.key < bk3)))) then
-                        best, bk1, bk2, bk3 = c, c.seg, c.z, c.key
+                    if due then sc.due = true end
+                    if seg > 1 and seg < LAST_SEGMENT then
+                        local cell = cellKey(x, y, z)
+                        c.next, at[cell] = at[cell], c
+                    end
+                    if not c.overlay and (not best or before(seg, z, key, bk1, bk2, bk3)) then
+                        best, bk1, bk2, bk3 = c, seg, z, key
                     end
                 end
             end
         end
     end
     if last < #pieces then
-        sc.i, sc.best, sc.bk1, sc.bk2, sc.bk3, sc.pendingSeg, sc.hz, sc.hk = last + 1, best, bk1, bk2, bk3, pendingSeg, hz, hk
+        sc.i, sc.best, sc.bk1, sc.bk2, sc.bk3, sc.pendingSeg = last + 1, best, bk1, bk2, bk3, pendingSeg
+        sc.hs, sc.hz, sc.hk = hs, hz, hk
         return "again"
     end
     st.scan = nil
     for _, c in ipairs(cand) do
-        if c.overlay then
+        local moved = c.overlay
+        if moved then
             c.overlay = floors[cellKey(c.x, c.y, c.z)] or false
             sc.held[c.p] = c.overlay or nil
-            if not c.overlay and (not best or c.seg < bk1 or (c.seg == bk1 and (c.z < bk2 or (c.z == bk2 and c.key < bk3)))) then
-                best, bk1, bk2, bk3 = c, c.seg, c.z, c.key
-            end
+        end
+        if sc.due and not c.due and c.ok and free(c) then c.due, c.key, moved = true, c.key - LATER, true end
+        if moved and not c.overlay and (not best or before(c.seg, c.z, c.key, bk1, bk2, bk3)) then
+            best, bk1, bk2, bk3 = c, c.seg, c.z, c.key
         end
     end
     st.held = sc.held
-    local hold = hz and (not best or bk1 > 1 or hz < bk2 or (hz == bk2 and hk < bk3))
+    local hold = hs and (not best or before(hs, hz, hk, bk1, bk2, bk3))
     if hold or (pendingSeg and (not best or pendingSeg < bk1)) then
         local t = getTimestampMs()
         st.waitFrom = st.waitFrom or t
@@ -891,7 +1134,11 @@ local function pickBatch(player, plan, settled)
         if t - st.waitFrom < WAIT_MS then return "wait" end
     end
     st.waitFrom = nil
-    if not best then return nil end
+    if not best then
+        if not sc.aside then return nil end
+        st.stuck = nil -- 沒有別處可蓋了：先不挑的照挑
+        return "again"
+    end
     -- 分幀看的途中狀態可能變了（別人剛蓋好同一片：可疊的東西 Check.item 照樣放行，會多蓋一個）：挑到的那片不再是
     -- 能蓋的就整張重看；收好的那一批（最多一批的片數）送出前每片也再問一次
     local function live(p)
@@ -910,48 +1157,78 @@ local function pickBatch(player, plan, settled)
             return "again"
         end
     end
-    -- 同項目、同層、同疊放值順序最前的幾片（逐筆插入，最多 max 片）。車庫門一扇、坡道一組一次（伺服器只收一個錨點，
-    -- 多個回 BAD_REQUEST）
+    -- 車庫門一扇、坡道一組一次（伺服器只收一個錨點，多個回 BAD_REQUEST）
     local max = one and 1 or perBatch()
-    local list = {}
-    for _, c in ipairs(cand) do
-        if c.id == best.id and c.z == best.z and c.o == best.o and c.needTop == best.needTop and not c.overlay then
-            local k = #list + 1
-            if k <= max or c.key < list[max].key then
-                if k > max then k = max end
-                while k > 1 and list[k - 1].key > c.key do
-                    list[k] = list[k - 1]
-                    k = k - 1
+    local whole, list = bk1 == LAST_SEGMENT or Materials.cheat(player), {}
+    if whole or bk1 == 1 then
+        -- stop＝同一層別的項目最前面的那片，wait＝從第一片起最前面那片還在等的（用沒加優先權的序號比）。st.due 的批次只停在用不到
+        -- 那些料的：別的就算能蓋了也排在 st.due 後面，停了只會切成一片一批
+        local stop, wait, keys, id, o, needTop = math.huge, math.huge, {}, best.id, best.o, best.needTop
+        local function awaited(c)
+            if c.raw >= best.raw and c.raw < wait and (not best.due or free(c)) then wait = c.raw end
+        end
+        for _, c in ipairs(not whole and sc.waits[bk2] or NONE) do awaited(c) end
+        for _, c in ipairs(cand) do
+            if c.z == bk2 and c.overlay then
+                if c.ok then awaited(c) end
+            elseif c.z == bk2 then
+                if c.id == id and c.o == o and c.needTop == needTop and c.due == best.due then
+                    if not list[max] or c.key < keys[max] then insert(list, keys, c, c.key, max) end
+                elseif c.seg == bk1 and c.key < stop then
+                    stop = c.key
                 end
-                list[k] = c
             end
         end
+        -- 第一片一定留著：同一格先後兩張地面覆蓋的 key 相同，全截掉會收成空的一批
+        while not whole and #list > 1 and (keys[#list] >= stop or list[#list].raw > wait) do list[#list] = nil end
+    else
+        -- 這一段這一層還有沒算完的：可能就在附近，不跳過它們去遠處
+        list = chain(at, best, max, not sc.early[bk1 * 100 + bk2] and cand or nil)
     end
-    local fresh = {}
-    for _, c in ipairs(list) do
-        if live(c.p) then fresh[#fresh + 1] = c end
+    local function fresh(l)
+        local out = {}
+        for _, c in ipairs(l) do
+            if live(c.p) then out[#out + 1] = c end
+        end
+        return out
     end
-    local overlap = best.o == 2 and 2 or (best.o == 1 or best.o == true) -- 片的 o：1＝同格放置、2＝放到檯面上
-    return { id = best.id, z = best.z, overlap = overlap, needTop = best.needTop or nil, garage = garage, list = fresh }
+    local b = { id = best.id, z = best.z, overlap = overlapOf(best.o), needTop = best.needTop or nil, garage = garage, list = fresh(list) }
+    -- 去材料箱時一起看的片（最多 perBatch 片）：和這一批同價的（c.mine）照順序全排在前面，一趟載得到的不會比「只拿這個
+    -- 項目」少；還有位子才輪到同段同層的別種（配方片不去箱子拿料）
+    if not whole then
+        b.ahead = function()
+            local l, keys, n, price = {}, {}, perBatch(), priceOf(best)
+            for _, c in ipairs(cand) do
+                if c.seg == bk1 and c.z == bk2 and not c.overlay and c.id:sub(1, #RECIPE) ~= RECIPE then
+                    -- 同價的別種手上就夠：替換折抵過，不必為它跑
+                    c.mine = c.id == best.id or (not c.ok and priceOf(c) == price)
+                    local r = c.mine and c.key or c.key + 2 * LATER
+                    if not l[n] or r < keys[n] then insert(l, keys, c, r, n) end
+                end
+            end
+            return fresh(l)
+        end
+    end
+    return b
 end
 
--- 這一批逐片問 Check.item（同游標預覽：可蓋的照順序扣掉材料，屋頂、地板能靠前面可蓋的撐）。
--- 回 可蓋的 { c, info }…、缺料的片各缺什麼（一片一組，只算缺的物品；耗材與工具不拿）。
+-- list 逐片問 Check.item（同游標預覽：可蓋的照順序扣掉材料，屋頂、地板能靠前面可蓋的撐）。
+-- 回 可蓋的 { c, info }…、缺料的片各缺什麼（一片一組；耗材與工具不拿，缺的片不列）、蓋不了的片、第幾組是哪一片。
 -- 天然地面的袋子（Cost.BAGS）例外：缺的次數照 use: 鍵放進那一組，choose 一袋一袋挑，前面那袋剩的次數給後面的組
-local function evaluate(player, b)
+local function evaluate(player, list)
     local S = Materials.summary(player, true) -- 不算旁邊的箱子：蓋的位置不一定搆得到，缺的照材料箱去拿
     local work = {}
     for k, v in pairs(S) do work[k] = v end
     work.items = setmetatable({}, { __index = S.items })
     work.uses = setmetatable({}, { __index = S.uses })
-    local ok, sets, short, planned, USE = {}, {}, {}, {}, Materials.USE
-    for _, c in ipairs(b.list) do
+    local ok, sets, short, own, planned, USE = {}, {}, {}, {}, {}, Materials.USE
+    for _, c in ipairs(list) do
         local a = { c.x, c.y, c.z, c.d, c.w }
-        local fine, code, extra, info = pcall(Check.item, player, b.id, c.d, a,
-            { preview = true, walk = true, summary = work, planned = planned, overlap = b.overlap or nil,
-                needTop = b.needTop })
+        local fine, code, extra, info = pcall(Check.item, player, c.id, c.d, a,
+            { preview = true, walk = true, summary = work, planned = planned, overlap = overlapOf(c.o) or nil,
+                needTop = c.needTop or nil })
         if not fine then
-            print(LOG .. "runner check failed e=" .. tostring(b.id) .. ": " .. tostring(code))
+            print(LOG .. "runner check failed e=" .. tostring(c.id) .. ": " .. tostring(code))
             code, extra, info = "INTERNAL", nil, nil
         end
         local cost = info and (info.replace and { items = info.pay or {}, uses = info.total and info.total.uses,
@@ -964,22 +1241,26 @@ local function evaluate(player, b)
             end
         elseif code == "NO_MATERIAL" and cost and extra and extra.need and not (extra.tools and extra.tools[1]) then
             -- Check.item 照同一份 work 算好的差額（原地替換已扣掉舊的退料）
-            local set, any = {}, false
+            local set, any, stuck = {}, false, false
             for ft, n in pairs(extra.need) do
                 if ft:sub(1, #USE) ~= USE then
                     set[Materials.keyOf(cost, ft)], any = n, true
                 elseif B.Cost.BAGS[ft:sub(#USE + 1)] then
                     set[ft], any = n, true
+                else
+                    stuck = true
                 end
             end
-            if any then sets[#sets + 1] = set end
-            Materials.take(work, cost)
+            if any and not stuck then -- 缺箱子拿不到的（焊條）就蓋不成：不去拿它的料，手上的留給後面的片
+                sets[#sets + 1], own[#own + 1] = set, c
+                Materials.take(work, cost)
+            end
             short[#short + 1] = { c = c, code = code, extra = extra }
         else
             short[#short + 1] = { c = c, code = code, extra = extra, hard = true }
         end
     end
-    return ok, sets[1] and sets or nil, short
+    return ok, sets[1] and sets or nil, short, own
 end
 
 -- 玩家腳下那一格上還沒蓋、只被玩家自己擋住的片：PlanCheck 判成 OCCUPIED 的，或這一輪挑批時才發現而跳過的。
@@ -1065,11 +1346,15 @@ local function batchDone(b, sum)
         return halt("paused", "EDIT")
     end
     local placed = sum.placed or 0
-    if placed > 0 then st.later = {} end
+    if placed > 0 then
+        st.later = {}
+        if st.stuck and st.stuck.n < STUCK_MIN then st.stuck = nil end -- 接著的片走得到：不是整間房走不到
+    end
     for i, c in ipairs(b.sent) do
         if i > placed then break end
         st.placed[c.p] = true
         touch(c.x, c.y, c.z)
+        if b.ahead then st.around = c end -- 家具那一段與建造作弊照舊，不等
     end
     if sum.refused == "RATE_LIMITED" then
         -- 伺服器限流（玩家同時手動送的也算在額度裡）：等一下重挑，連續被限流到 RATE_GIVE_UP_MS 才暫停
@@ -1134,13 +1419,59 @@ local function sendRecipe(player, b)
     for _, c in ipairs(b.list) do skip(c.p, why) end
 end
 
+-- 順便拿的（must 之後的組）和前面的要同一種東西、但一邊要全新的或只要幾次、另一邊要一般的（釘子盒會拆成釘子，算同一種）：
+-- 從那一組起不拿，不然 scan 會把要蓋的那份分給它（Materials.FULL、USE 的鍵）
+local function trimSets(sets, must)
+    local form = {}
+    for i, set in ipairs(sets) do
+        for ft in pairs(set) do
+            local base = ft:match("^%a+:(.*)$") or ft
+            if base == NAILS_BOX then base = NAILS end
+            if i > must and form[base] and form[base] ~= ft then
+                for k = #sets, i, -1 do sets[k] = nil end
+                return
+            end
+            form[base] = ft
+        end
+    end
+end
+
+-- 可以再試的片（lookAround）正要去拿它的料：之後照試，走遠了也不收回
+local function promise(p)
+    if st.again[p] then st.again[p] = "fetch" end
+end
+
 local function sendTiles(player, b)
-    local ok, sets, short = evaluate(player, b)
-    local heavy = false
-    if sets and not b.fetched then
-        local started
-        started, heavy = startFetch(player, sets)
+    local ok, sets, short = evaluate(player, b.list)
+    local heavy, keep = false, b.fetched
+    if b.ahead and ok[1] then
+        keep = true -- 手上夠的先蓋，缺料的留到手上一片都蓋不了再一起去拿
+    elseif sets and not b.fetched then
+        local started, have, own, fit, _
+        if b.ahead then have, sets, _, own = evaluate(player, b.ahead()) end
+        local must = sets and #sets or 0
+        while own and must > 0 and not own[must].mine do must = must - 1 end
+        if must > 0 then
+            trimSets(sets, must)
+            started, heavy, fit = startFetch(player, sets, must)
+        end
         if started then
+            if own then
+                st.due, st.kept, st.free = {}, {}, {}
+                local function reserve(c)
+                    st.due[c.p] = true
+                    promise(c.p)
+                    local v = priceOf(c)
+                    if type(v) ~= "table" then return end
+                    for ft in pairs(v.items) do st.kept[ft == NAILS_BOX and NAILS or ft] = true end
+                    for ft in pairs(v.uses or NONE) do st.kept[ft] = true end
+                    st.kept[NAILS_BOX] = st.kept[NAILS]
+                end
+                for _, i in ipairs(fit) do reserve(own[i]) end
+                for _, r in ipairs(have) do reserve(r.c) end -- 手上已經夠的也算：共用的材料照這份清單分好了
+            else
+                for _, c in ipairs(b.list) do promise(c.p) end
+            end
             st.state = "fetch"
             return
         end
@@ -1148,10 +1479,15 @@ local function sendTiles(player, b)
     -- 剛拿過料的這一批：缺料的片先留著（下一次挑批再去拿；拿不到東西時那幾片會跳過，所以不會一直來回）。
     -- 背不動的不算跳過，先放著（st.later）
     for _, s in ipairs(short) do
-        if s.hard or not (b.fetched or heavy) then
-            skip(s.c.p, s.code, s.extra)
+        local c = s.c
+        if s.hard and st.due[c.p] and (planCheck().RECHECK or NONE)[s.code] then
+            -- 說好的片沒等重算就挑：剛好有人或車擋著的，重算後再照一般的挑，不整輪跳過
+            st.due[c.p], st.around, st.lastDone = nil, c, getTimestampMs()
+            touch(c.x, c.y, c.z)
+        elseif s.hard or not (keep or heavy) then
+            skip(c.p, s.code, s.extra)
         elseif heavy then
-            st.later[s.c.p] = true
+            st.later[c.p] = true
         end
     end
     if #ok == 0 then return end
@@ -1182,6 +1518,9 @@ local function pick(player, plan)
     st.rateUntil = nil
     if rateFull(t) then return end
     local PC = planCheck()
+    local c = st.around
+    if c and PC.queued and PC.queued(c.x, c.y, c.z) and st.lastDone and t >= st.lastDone and t - st.lastDone < QUEUED_MS then return end
+    st.around = nil
     -- PlanCheck 重排掃描中：只挑比它近的片都重算過的片（等滿 BUSY_MAX_MS 就照舊什麼都挑）
     local gate = PC.settled and not (st.busyFrom and t >= st.busyFrom and t - st.busyFrom >= Runner.BUSY_MAX_MS)
     local b = pickBatch(player, plan, gate and PC.settled or nil)
@@ -1225,7 +1564,7 @@ local function pick(player, plan)
     st.fetchedFor = nil
     if b.id:sub(1, #RECIPE) == RECIPE then return sendRecipe(player, b) end
     sendTiles(player, b)
-    if st.state == "fetch" then st.fetchedFor = b.id .. "@" .. b.z end
+    if st.state == "fetch" and not b.ahead then st.fetchedFor = b.id .. "@" .. b.z end
 end
 
 -- 玩家自己動手的請求排著：本 MOD 的建造（手拖、單放）、拆除、配方拖一排。照圖蓋自己的批次只在 build 狀態排著，
@@ -1250,14 +1589,16 @@ function Runner.start(player)
     if not player or player:isDead() then return nil, "NO_PLAN" end
     if handBusy(player) then return nil, "BUSY" end
     if st.plan ~= plan then kindCache, segCache, footCache = {}, {}, {} end
+    priceCache = {} -- 成本會跟著沙盒改，每次開始重算
     st.player, st.plan, st.rev = player, plan, plan.rev
     st.ox, st.oy, st.oz = PM.origin()
     st.skip, st.placed, st.bad, st.badIndex, st.fetch, st.batch, st.checkFor = {}, {}, {}, nil, nil, nil, nil
-    st.later, st.scan, st.held = {}, nil, {}
+    st.later, st.due, st.kept, st.free, st.scan, st.held = {}, {}, {}, {}, nil, {}
+    st.stuck, st.cut, st.again = nil, {}, {}
     st.reason, st.detail, st.extra, st.nextPick, st.waitFrom, st.fetchedFor, st.moved = nil, nil, nil, nil, nil, nil, 0
     st.busyFrom, st.rateFrom, st.rateUntil = nil, nil, nil
     st.padDown, st.padFree = nil, nil
-    st.lastDone, st.idleAt, st.stepped, st.asideFor = nil, nil, {}, nil
+    st.lastDone, st.around, st.idleAt, st.stepped, st.asideFor = nil, nil, nil, {}, nil
     -- 剛拿到料、PlanCheck 每秒一次的比對還沒看到：先比一次。變了就在重排（busy），開始後等身邊的片重算完再挑，
     -- 不先挑走舊狀態裡能蓋的遠片
     if PC.refresh then PC.refresh(player) end
@@ -1340,7 +1681,7 @@ end
 local function judgeStop(p)
     if handBusy(p) then return halt("paused", "MANUAL") end
     if p:isJustMoved() and not ISTimedActionQueue.isPlayerDoingAction(p) then return halt("paused", "MOVED") end
-    if st.checkFor then skip(st.checkFor.p, "WALK") end
+    if st.checkFor then stuckAt(p, st.checkFor) end
     st.checkFor, st.state = nil, "pick"
 end
 

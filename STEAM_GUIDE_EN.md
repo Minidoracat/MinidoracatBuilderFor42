@@ -1095,7 +1095,8 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [*] [b]Same as by hand[/b]: you pay materials and get XP, and the server checks distance, safehouse, materials and skill for every piece.
 [*] [b]Server owners can turn it off[/b]: with the sandbox option Allow building from blueprints off it can't start, but planning, the library and the materials list still work.
 [*] [b]Order[/b]: floors first, then walls, posts, door frames, window frames and fences, then stairs, doors, windows and curtains, roofs, and finally furniture and everything else.
-[*] [b]Where it starts[/b]: lower floors first within each step. Floors go row by row from the corner nearest to you, and everything else starts with the closest pieces.
+[*] [b]Where it starts[/b]: lower floors first within each step. Floors go row by row from the corner nearest to you, in one pass even when several kinds alternate. Walls, stairs, doors, windows and roofs carry on with whichever piece is closest.
+[*] [b]Furniture and everything else[/b]: placed one kind at a time.
 [*] [b]Upstairs floors[/b]: wait until the walls below them are built.
 [*] [b]Things laid on a floor[/b]: rugs, half-tile floors and the like wait for that square's floor. If the floor can't be built, they wait too.
 [*] [b]Build recipes[/b]: built square by square as in vanilla, and skipped when materials, tools or skill are missing or it's too dark.
@@ -1119,7 +1120,8 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [h3]Supply boxes[/h3]
 [list]
 [*] [b]Pick one[/b]: with a blueprint on the ground, right-click a crate, cupboard or other container and choose Build Anything > Use as blueprint supply box. You can pick several, up to 100 per save.
-[*] [b]How it takes things[/b]: when a batch runs short, your character fetches what it lacks and comes back to build. One box per trip, nearest first, up to your carry limit.
+[*] [b]How it takes things[/b]: your character builds with what they're carrying first, then fetches more and comes back to build. One box per trip, nearest first, up to your carry limit.
+[*] [b]Several kinds per trip[/b]: for floors, walls, doors, windows and roofs, they also take what the next pieces on that floor need. For furniture, only the kind being placed.
 [*] [b]It also takes[/b]: boxes of nails when nails run short, and part-used dirt, gravel and sand sacks.
 [*] [b]Containers you didn't pick[/b]: your character makes no trips to them.
 [*] [b]Before moving, replacing, adding or removing containers[/b]: stop using the supply boxes on that tile, then pick them again when you're done. The game remembers them as "container number N on this tile", so if the order changes, materials come from the wrong one.

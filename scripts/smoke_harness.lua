@@ -28779,6 +28779,499 @@ end)()
         check(readd[1] == "NO_ROOM" and readd[3] == nil and other[1] == nil and #R.stock(K).list == 3,
             "材料箱：重新點名的箱子不留上一輪的走不過去；換了一張藍圖，整批都不留")
     end
+
+    -- 從頭蓋到完的順序與跑箱子次數：背包、箱子、負重照真的數，走到箱子與每一片都移動玩家。每片的料＝自己項目那一種 n 件
+    ;(function() -- 外層函式的 local 已滿 200
+        local realState, realItem, realSummary, realMax = B.PlanCheck.state, Check.item, Materials.summary, sb.MaxCellsPerDrag
+        local keepInv, keepPos, keepAsk = K.inv.items, { K.pos.x, K.pos.y }, K.getMaxWeight
+        for id, kind in pairs({ sm_fa = "floor", sm_fb = "floor", sm_fc = "floor", sm_wa = "wall", sm_wb = "wall", sm_ua = "furniture",
+            sm_ub = "furniture", sm_oa = "floorOverlay" }) do ENT[id] = { kind = kind, spr = id } end
+        -- 項目 → { [種類]＝幾件 }、項目＋世界座標 → 這一片自己的（折抵過的）、項目 → 要全新的種類、項目 → 缺焊條
+        local COST, own, strict, rods, occ = {}, {}, {}, {}, {}
+        local NB = "Base.NailsBox"
+        -- 身上有幾件；釘子盒一盒算 100 根
+        local function held(ft)
+            return K.inv:count(ft) + (ft == "Base.Nails" and 100 * K.inv:count(NB) or 0)
+        end
+        local function costOf(id, x, y) return own[id .. "," .. x .. "," .. y] or COST[id] end
+        -- 狀態 "wait"＝還沒東西撐：同一格（覆蓋）或旁邊、斜角（地板）有一片蓋好 3 幀後才算得出能蓋；這 3 幀 queued 回 true
+        local frame, built = 0, {}
+        local function ready(p)
+            local r = ENT[pl.items[p.it].id].kind == "floorOverlay" and 0 or 1
+            for _, c in ipairs(built) do
+                if frame >= c[3] and math.abs(c[1] - p.x) <= r and math.abs(c[2] - p.y) <= r then return true end
+            end
+            return false
+        end
+        B.PlanCheck.queued = function() return built[1] ~= nil and frame < built[#built][3] end
+        B.PlanCheck.state = function(p)
+            if S[p] == "wait" then
+                if not ready(p) then return "blocked", "WAIT" end
+                S[p] = "ok"
+            end
+            if S[p] ~= "ok" then return S[p] end
+            local id = pl.items[p.it].id
+            for ft, n in pairs(costOf(id, p.x + OX, p.y + OY)) do
+                if held(ft) < n then return "short" end
+            end
+            return rods[id] and "short" or "ok"
+        end
+        local prices = {}
+        B.PlanCheck.price = function(p) -- 內容一樣回同一個表
+            local o, id = {}, pl.items[p.it].id
+            for ft, n in pairs(COST[id]) do o[#o + 1] = ft .. n .. (strict[id] and "!" or "") end
+            table.sort(o)
+            local key = table.concat(o, " ")
+            prices[key] = prices[key] or { items = COST[id], uses = {} }
+            return prices[key]
+        end
+        Materials.summary = function()
+            return { items = setmetatable({}, { __index = function(_, ft) return held((ft:gsub("^full:", ""))) end }),
+                parts = setmetatable({}, { __index = function(_, ft) return { held(ft), 0, 0 } end }),
+                uses = setmetatable({}, { __index = zero }), tools = {}, levels = {} }
+        end
+        Check.item = function(_, id, _, a, opts)
+            local cost, need = { items = costOf(id, a[1], a[2]), uses = {}, tools = {}, strict = strict[id] }, nil
+            for ft, n in pairs(cost.items) do
+                local have = opts.summary.items[Materials.keyOf(cost, ft)]
+                if have < n then need = need or {}; need[ft] = n - have end
+            end
+            if rods[id] then need = need or {}; need["use:Base.WeldingRods"] = 1 end
+            return need and "NO_MATERIAL" or nil, need and { need = need } or nil,
+                { entry = ENT[id], cells = { { x = a[1], y = a[2], z = a[3] } }, total = cost }
+        end
+        local plain = Check.item
+        Check.item = function(p, id, d, a, opts) -- 料夠了才看得到有人站著，看過一次人就走了
+            local code, extra, info = plain(p, id, d, a, opts)
+            local key = id .. "," .. a[1] - OX .. "," .. a[2] - OY
+            if code == nil and occ[key] then occ[key] = nil return "OCCUPIED", {}, info end
+            return code, extra, info
+        end
+        -- spec＝{ list＝{ { 項目, x, y, 狀態（預設 ok）, 這一片自己的料（折抵過的） }… }, boxes＝{ { x, y, 裡面的料（沒寫＝全部剛好夠） }… }
+        -- （沒給＝料都在身上）, have＝身上先有的料, room＝背得動幾件, max＝一批幾片, cost＝{ [項目]＝{ [種類]＝幾件 } }（沒寫的項目
+        -- 一種料一件）, strict＝{ [項目]＝{ [要全新的種類]＝true } }, rods＝{ [項目]＝true }（另缺焊條）, z＝樓層,
+        -- occ＝{ ["項目,x,y"]＝true }（第一次要送時剛好有人站著）, from＝{ x, y }（人從哪裡開始）,
+        -- wall＝function(人的 x, y, 那片的 x, y)（回 true＝從這裡走不過去） }
+        -- 回 { trips＝跑幾趟箱子, walk＝走幾格, seq＝{ x, y }…（蓋的順序）, batches＝"項目@片數"…, left＝剩幾片, fake＝沒料也送出去幾件,
+        -- stuck＝幾次走不過去, tries＝{ ["x/y"]＝那片幾次走不過去 } }
+        local function sim(spec)
+            newPlan()
+            store, COST, K.inv.items, sb.MaxCellsPerDrag = { boxes = {} }, spec.cost or {}, {}, spec.max or 32
+            own, strict, rods, occ, frame, built = {}, spec.strict or {}, spec.rods or {}, spec.occ or {}, 0, {}
+            K.pos.x, K.pos.y = OX - 0.5, OY - 0.5
+            if spec.from then K.pos.x, K.pos.y = OX + spec.from[1], OY + spec.from[2] end
+            K.getMaxWeight = function() return spec.boxes and spec.room or 1e9 end
+            local need, mine = {}, {} -- mine：項目＋格 → 片（同一格的地板和牆各一片）
+            for _, e in ipairs(spec.list) do
+                COST[e[1]] = COST[e[1]] or { ["Base." .. e[1]] = 1 }
+                local p = put(e[1], e[2], e[3], spec.z or 0)
+                S[p], mine[e[1] .. "," .. e[2] .. "," .. e[3]] = e[4] or "ok", p
+                if e[4] == "unknown" then S[p] = nil end -- PlanCheck 還沒算到
+                own[e[1] .. "," .. e[2] + OX .. "," .. e[3] + OY] = e[5]
+                for ft, n in pairs(COST[e[1]]) do need[ft] = (need[ft] or 0) + n end
+            end
+            local function fill(into, amounts)
+                for ft, n in pairs(amounts) do
+                    for _ = 1, n do
+                        local it = item(ft)
+                        it.getUnequippedWeight = function() return 1 end
+                        into[#into + 1] = it
+                    end
+                end
+            end
+            local from = {} -- 容器 → { 裡面的東西, x, y }
+            if spec.boxes then
+                for _, b in ipairs(spec.boxes) do
+                    local items = {}
+                    fill(items, b[3] or need)
+                    local c = crate(square(OX + b[1], OY + b[2], 0), items)
+                    from[c] = { items, OX + b[1] + 0.5, OY + b[2] + 0.5 }
+                    R.addBox(c)
+                end
+            else
+                fill(K.inv.items, need)
+            end
+            fill(K.inv.items, spec.have or {})
+            local out = { walk = 0, seq = {}, batches = {}, left = 0, fake = 0, stuck = 0, tries = {} }
+            local function go(x, y)
+                out.walk = out.walk + math.sqrt((K.pos.x - x) ^ 2 + (K.pos.y - y) ^ 2)
+                K.pos.x, K.pos.y = x, y
+            end
+            actions, walks, K.load = {}, {}, #K.inv.items
+            R.start(K)
+            for _ = 1, 20000 do
+                frame = frame + 1
+                run(1)
+                if #actions > 0 then
+                    local f = from[actions[1].src]
+                    go(f[2], f[3])
+                    for _, a in ipairs(actions) do
+                        for i, it in ipairs(f[1]) do if it == a.item then table.remove(f[1], i) break end end
+                        K.inv:add(a.item)
+                    end
+                    actions = {}
+                end
+                local j = pushes[#pushes]
+                if j and not j.done then
+                    out.batches[#out.batches + 1] = j.id .. "@" .. #j.anchors
+                    local n = 0
+                    for _, a in ipairs(j.anchors) do
+                        if spec.wall and spec.wall(K.pos.x - OX, K.pos.y - OY, a[1] - OX, a[2] - OY) then
+                            local k = a[1] - OX .. "/" .. a[2] - OY
+                            out.stuck, out.tries[k] = out.stuck + 1, (out.tries[k] or 0) + 1
+                            break
+                        end
+                        n = n + 1
+                        go(a[1] + 0.5, a[2] + 0.5)
+                        out.seq[#out.seq + 1] = { a[1] - OX, a[2] - OY }
+                        S[mine[j.id .. "," .. a[1] - OX .. "," .. a[2] - OY]] = "done"
+                        built[#built + 1] = { a[1] - OX, a[2] - OY, frame + 3 }
+                        for ft, n in pairs(costOf(j.id, a[1], a[2])) do
+                            for _ = 1, n do
+                                local got = false
+                                for _, it in ipairs(K.inv.items) do if it.ft == ft then got = true K.inv:Remove(it) break end end
+                                if not got and ft == "Base.Nails" then -- 拆一盒（剩下的不留）
+                                    for _, it in ipairs(K.inv.items) do if it.ft == NB then got = true K.inv:Remove(it) break end end
+                                end
+                                if not got then out.fake = out.fake + 1 end
+                            end
+                        end
+                    end
+                    finish({ placed = n, stopped = n < #j.anchors })
+                end
+                K.load = #K.inv.items
+                if R.state() == "done" or R.state() == "paused" then break end
+            end
+            out.trips, out.state, out.why, out.frames = #walks, R.state(), (R.reason()), frame
+            Plan.each(pl, function(p) if S[p] ~= "done" then out.left = out.left + 1 end end)
+            R.stop()
+            return out
+        end
+
+        local function mix(a, b, x0, y0, w, h) -- 兩種逐欄交錯
+            local l = {}
+            for y = y0, y0 + h - 1 do for x = x0, x0 + w - 1 do l[#l + 1] = { x % 2 == 0 and a or b, x, y } end end
+            return l
+        end
+        local function path(seq)
+            local o = {}
+            for i, c in ipairs(seq) do o[i] = c[1] .. "," .. c[2] end
+            return table.concat(o, " ")
+        end
+
+        -- 兩種地板逐欄交錯：一排一排來回一趟鋪完，每一片接著前一片（✗ 先鋪完一種再回頭鋪另一種）
+        do
+            local want = {}
+            for y = 0, 3 do for x = 0, 7 do want[#want + 1] = { y % 2 == 0 and x or 7 - x, y } end end
+            local r = sim({ list = mix("sm_fa", "sm_fb", 0, 0, 8, 4) })
+            check(path(r.seq) == path(want) and r.left == 0,
+                "照圖蓋兩種地板逐欄交錯：照蛇形一趟鋪完（走 " .. math.floor(r.walk) .. " 格、剩 " .. r.left .. "）")
+        end
+
+        -- 樓上的地板：旁邊蓋好才撐得住，有幾格上面還有髒污（要等那格地板）。照樣一趟鋪完，髒污緊接在自己那格後面
+        -- （✗ 整排鋪完才回頭補髒污；剛蓋完就挑，旁邊那格還沒重查，跳過它再回頭：1225 實機一層多走約 80 格）
+        do
+            local list, want = {}, {}
+            for y = 0, 3 do
+                for i = 0, 7 do
+                    local x = y % 2 == 0 and i or 7 - i
+                    list[#list + 1] = { "sm_fa", x, y, y > 0 and "wait" or nil }
+                    want[#want + 1] = { x, y }
+                    if x % 3 == 0 then
+                        list[#list + 1] = { "sm_oa", x, y, "wait" }
+                        want[#want + 1] = { x, y }
+                    end
+                end
+            end
+            local r = sim({ list = list, z = 1 })
+            check(path(r.seq) == path(want) and r.left == 0, "照圖蓋樓上的地板與髒污：一趟鋪完、髒污緊接在自己那格後面（走 "
+                .. math.floor(r.walk) .. " 格、剩 " .. r.left .. "）")
+            -- 地面那層：髒污本來就能蓋，只是等同一格的地板換好（✗ 整排換完才回頭補）
+            for _, e in ipairs(list) do e[4] = nil end
+            r = sim({ list = list })
+            check(path(r.seq) == path(want) and r.left == 0, "照圖蓋地面的地板與髒污：一趟鋪完、髒污緊接在自己那格後面（走 "
+                .. math.floor(r.walk) .. " 格、剩 " .. r.left .. "）")
+            -- 一直等不到的（旁邊沒東西撐）：不讓其他的停下來，也不讓批次一片一片送（它排在這一批前面時）
+            r = sim({ list = { { "sm_oa", 0, 0, "wait" }, { "sm_fa", 2, 0 }, { "sm_fa", 3, 0 }, { "sm_fa", 4, 0 } }, z = 1 })
+            check(table.concat(r.batches, " ") == "sm_fa@3" and r.left == 1,
+                "照圖蓋等不到地板的髒污：其他地板照樣收成一批（" .. table.concat(r.batches, " ") .. "）")
+            -- 地面隔一格就被作物擋住（PlanCheck 看旁邊還有片會蓋，也報 WAIT）：其他的照樣一批（✗ 一片一批）
+            local realState = B.PlanCheck.state
+            B.PlanCheck.state = function(p)
+                if S[p] == "crop" then return "blocked", "WAIT" end
+                return realState(p)
+            end
+            list = {}
+            for x = 0, 7 do list[x + 1] = { "sm_fa", x, 0, x % 2 == 1 and "crop" or nil } end
+            r = sim({ list = list })
+            B.PlanCheck.state = realState
+            check(table.concat(r.batches, " ") == "sm_fa@4" and r.left == 4,
+                "照圖蓋地面的地板隔一格被作物擋住：其他的照樣收成一批（" .. table.concat(r.batches, " ") .. "）")
+            -- 旁邊一直排不完：等滿上限照樣往下蓋；家具不等
+            local realQueued, got = B.PlanCheck.queued, {}
+            for _, stuck in ipairs({ false, true }) do
+                B.PlanCheck.queued = function() return stuck end
+                got[#got + 1] = sim({ list = mix("sm_fa", "sm_fb", 0, 0, 4, 1) })
+                got[#got + 1] = sim({ list = mix("sm_ua", "sm_ub", 0, 0, 4, 1) })
+            end
+            B.PlanCheck.queued = realQueued
+            check(got[3].left == 0 and got[3].why == "DONE" and got[3].frames > got[1].frames and got[4].left == 0
+                and got[4].frames == got[2].frames, "照圖蓋旁邊一直沒重查完：地板每批等一下、照樣蓋完（" .. got[1].frames .. " → "
+                .. got[3].frames .. " 幀），家具不等（" .. got[2].frames .. " → " .. got[4].frames .. " 幀）")
+        end
+
+        -- 兩種牆交錯（ㄇ字形）：下一片一定是離前一片最近的（✗ 同一種先蓋完，左右來回）；中間那片被擋不讓同一種提早收批
+        do
+            local list = {}
+            for x = 0, 9 do list[#list + 1] = { x % 2 == 0 and "sm_wa" or "sm_wb", x, 0 } end
+            for y = 1, 6 do
+                list[#list + 1] = { y % 2 == 0 and "sm_wa" or "sm_wb", 0, y }
+                list[#list + 1] = { y % 2 == 0 and "sm_wa" or "sm_wb", 9, y }
+            end
+            local r, far = sim({ list = list }), 0
+            for i = 1, #r.seq - 1 do
+                local function d(k) return (r.seq[i][1] - r.seq[k][1]) ^ 2 + (r.seq[i][2] - r.seq[k][2]) ^ 2 end
+                for k = i + 2, #r.seq do if d(k) < d(i + 1) then far = far + 1 break end end
+            end
+            check(#r.seq == #list and far == 0 and r.left == 0,
+                "照圖蓋兩種牆交錯：下一片都是離前一片最近的（不是最近的 " .. far .. " 片，走 " .. math.floor(r.walk) .. " 格）")
+            local row = {}
+            for x = 0, 5 do row[#row + 1] = { x == 3 and "sm_wb" or "sm_wa", x, 0, x == 3 and "blocked" or nil } end
+            r = sim({ list = row })
+            check(table.concat(r.batches, " ") == "sm_wa@5" and r.left == 1,
+                "照圖蓋的牆：中間隔著一片被擋的別種牆，同一種照樣收成一批（" .. table.concat(r.batches, " ") .. "）")
+        end
+
+        -- 家具照舊：同圖案隔著別的家具也收成一批，離玩家近的先（✗ 跟著就近蓋：同一格的燈先裝，櫃子就放不下）
+        do
+            local r = sim({ list = mix("sm_ua", "sm_ub", 0, 0, 8, 1) })
+            check(table.concat(r.batches, " ") == "sm_ua@4 sm_ub@4" and path(r.seq) == "0,0 2,0 4,0 6,0 5,0 7,0 3,0 1,0",
+                "照圖蓋的家具：同圖案隔著別的家具照樣收成一批、近的先（" .. table.concat(r.batches, " ") .. "）")
+        end
+
+        -- 走不過去：x 3 與 4 中間是一道關著的窗，y ≥ 6 那一頭有門。引擎挑近路：起點或那片有一邊在門邊（y ≥ 6）才繞門，不然卡在窗前
+        -- （1225 實機：兩邊互相都走不到，換個位置就走得到）
+        do
+            local function crosses(x1, x2) return (x1 < 4) ~= (x2 < 4) end
+            local function window(px, py, x, y) return crosses(px, x) and py < 6 and y < 6 end
+            local function item(id) ENT[id] = { kind = "furniture", spr = id }; return id end
+            local cellWas = getCell
+            local cells = {}
+            local function open() return true end -- canReachTo 換成這個＝中間沒有牆、窗
+            local pass = function(a, b) return not crosses(a.x - OX, b.x - OX) end
+            getCell = function()
+                return { getGridSquare = function(_, x, y, z)
+                    local k = x .. "," .. y .. "," .. z
+                    cells[k] = cells[k] or { x = x, y = y, getX = function() return x end, getY = function() return y end,
+                        canReachTo = function(a, b) return pass(a, b) end }
+                    return cells[k]
+                end }
+            end
+            local function order(r)
+                local out = {}
+                for i, e in ipairs(r.seq) do out[i] = e[1] .. "/" .. e[2] end
+                return table.concat(out, " ")
+            end
+            -- 屋裡 16 種各一件，人在窗外：試兩次就先去門邊那件（✗ 站在窗外一片一片試、都跳過），走進去後全部蓋完，試過的也補上
+            local list = {}
+            for x = 0, 3 do for y = 0, 3 do list[#list + 1] = { item("sm_in" .. x .. y), x, y } end end
+            list[#list + 1] = { item("sm_door"), 2, 8 }
+            -- z＝1：人站在一樓往上蓋，看的是正下方那格在不在同一側（1225 多人實機就是二樓的地毯）
+            local r
+            for z = 0, 1 do
+                r = sim({ list = list, from = { 4.5, 1.5 }, wall = window, z = z })
+                check(r.stuck == 2 and r.left == 0 and r.why == "DONE", "照圖蓋隔著窗走不進去（z " .. z .. "）：試 " .. r.stuck
+                    .. " 次就先去蓋別處，換到同一側再補（剩 " .. r.left .. "）")
+            end
+            -- 屋外的掛件從屋裡走不到：之後走到同一側、就在旁邊才補，其他的順序照舊
+            r = sim({ list = { { item("sm_o1"), 2, 0 }, { item("sm_o2"), 3, 0 }, { item("sm_o3"), 4, 0 }, { item("sm_o4"), 1, 6 },
+                { item("sm_o5"), 6, 7 }, { item("sm_o6"), 6, 3 } }, from = { 0.5, 0.5 }, wall = window })
+            check(order(r) == "2/0 3/0 1/6 6/7 6/3 4/0" and r.left == 0,
+                "照圖蓋屋外的掛件從屋裡走不到：走到屋外那一側時補上（" .. order(r) .. "）")
+            -- 走進屋裡時還沒輪到 3/2，先蓋了離得近的屋外 6/5：人又在窗外，不從那裡再試，等下次進屋才補
+            r = sim({ list = { { item("sm_p1"), 3, 2 }, { item("sm_p2"), 3, 6 }, { item("sm_p3"), 6, 5 }, { item("sm_p4"), 0, 7 } },
+                from = { 4.1, 3.9 }, wall = window })
+            check(order(r) == "3/6 6/5 0/7 3/2" and r.left == 0 and r.stuck == 1,
+                "照圖蓋可以再試的還沒輪到、人又走到窗外：不從窗外再試（" .. order(r) .. "）")
+            -- 同一側走不到的（家具擋著）：不再試；隔著窗、換到同一側還是走不到的：只多試一次。旁邊的照蓋
+            pass = open
+            r = sim({ list = list, from = { 4.5, 1.5 }, wall = function(_, _, x) return x == 1 end })
+            check(r.left == 4 and r.why == "LEFT" and r.stuck == 4, "照圖蓋同一側卻走不到的 4 片：各試一次（" .. r.stuck .. " 次、剩 "
+                .. r.left .. "）")
+            pass = function(a, b) return not crosses(a.x - OX, b.x - OX) end
+            r = sim({ list = list, from = { 4.5, 1.5 },
+                wall = function(px, py, x, y) return x == 3 and y < 4 or window(px, py, x, y) end })
+            check(r.left == 4 and r.why == "LEFT" and r.tries["3/1"] == 2 and r.stuck <= 8 and R.summary().blocked.WALK == 4,
+                "照圖蓋換到同一側還是走不到的 4 片：最多各試兩次（3/1 試 " .. tostring(r.tries["3/1"]) .. " 次，共 " .. r.stuck
+                .. " 次、剩 " .. r.left .. "）")
+            -- 地板走不到：不再試（同一格的標線可能已經先蓋上去，換地板會拆掉它）
+            ENT.sm_fw = { kind = "floor", spr = "sm_fw" }
+            r = sim({ list = { { "sm_fw", 4, 0 }, { item("sm_o7"), 1, 6 }, { item("sm_o8"), 6, 7 }, { item("sm_o9"), 6, 3 } },
+                from = { 0.5, 0.5 }, wall = window })
+            check(r.left == 1 and r.stuck == 1, "照圖蓋走不到的地板這一輪不再試（" .. r.stuck .. " 次、剩 " .. r.left .. "）")
+            -- 人被關住、哪裡都去不了：每片試一次就收尾，中間不多等
+            r = sim({ list = list, from = { 4.5, 1.5 }, wall = function() return true end })
+            check(r.left == #list and r.why == "LEFT" and r.stuck == #list and r.frames < #list * 8 + 40,
+                "照圖蓋人被關住：每片試一次就收尾（" .. r.stuck .. " 次／" .. #list .. " 片、" .. r.frames .. " 幀）")
+            getCell = cellWas
+            -- 走到同一側能再試了，但料要去 10 格外的箱子拿：拿完回來照試（✗ 離遠了就收回，料白拿）
+            for _, kind in ipairs({ "wall", "furniture" }) do
+                local a, b = "sm_ga" .. kind, "sm_gb" .. kind
+                ENT[a], ENT[b] = { kind = kind, spr = a }, { kind = kind, spr = b }
+                square(OX, OY, 0)
+                square(OX, OY + 1, 0)
+                r = sim({ list = { { a, 0, 0 }, { b, 0, 1 } }, from = { -7.5, 0.5 }, room = 50,
+                    cost = { [a] = { ["Base.Plank"] = 1 }, [b] = { ["Base.Plank"] = 1 } }, have = { ["Base.Plank"] = 1 },
+                    boxes = { { 10, 0, { ["Base.Plank"] = 1 } } }, wall = function(px, _, _, y) return px < -6 and y == 0 end })
+                check(r.stuck == 1 and r.trips == 1 and r.left == 0 and r.why == "DONE", "照圖蓋再試的那片要先去拿料（" .. kind
+                    .. "）：拿回來照試（走不過去 " .. r.stuck .. " 次、箱子 " .. r.trips .. " 趟、剩 " .. r.left .. "）")
+            end
+            -- 拿完料先蓋了箱子旁邊的另一件：照樣回來蓋原本那片
+            ENT.sm_gc = { kind = "furniture", spr = "sm_gc" }
+            r = sim({ list = { { "sm_gafurniture", 0, 0 }, { "sm_gbfurniture", 0, 1 }, { "sm_gc", 9, 0 } }, from = { -7.5, 0.5 }, room = 50,
+                cost = { sm_gafurniture = { ["Base.Plank"] = 1 }, sm_gbfurniture = { ["Base.Plank"] = 1 }, sm_gc = { ["Base.Log"] = 1 } },
+                have = { ["Base.Plank"] = 1, ["Base.Log"] = 1 }, boxes = { { 10, 0, { ["Base.Plank"] = 1 } } },
+                wall = function(px, _, _, y) return px < -6 and y == 0 end })
+            check(order(r) == "0/1 9/0 0/0" and r.trips == 1 and r.why == "DONE", "照圖蓋為再試的那片拿了料、先蓋了箱子旁邊的：照樣回來蓋（"
+                .. order(r) .. "）")
+            -- 料是第一次走不過去之前就拿好的：照看在不在同一側（✗ 從走不到的那一側試掉唯一一次）
+            for _, id in ipairs({ "sm_gd", "sm_ge", "sm_gf" }) do ENT[id] = { kind = "wall", spr = id } end
+            ENT.sm_gg = { kind = "furniture", spr = "sm_gg" }
+            for y = 0, 8 do square(OX, OY + y, 0) end
+            r = sim({ list = { { "sm_gd", 0, 0 }, { "sm_ge", 0, 5 }, { "sm_gf", 0, 8 }, { "sm_gg", 0, 4 } }, from = { 9.5, -0.5 }, room = 50,
+                have = { ["Base.sm_gg"] = 1 }, boxes = { { 10, 0 } },
+                wall = function(px, py, _, y) return y == 0 and (px > 6 or py > 7) end })
+            check(order(r) == "0/5 0/8 0/4 0/0" and r.stuck == 1 and r.why == "DONE",
+                "照圖蓋再試的那片，料早就拿好的：人走遠了照樣收回，不從走不到的那一側試（" .. order(r) .. "）")
+        end
+
+        -- 材料箱：料全在箱子裡、兩種地板與兩種牆交錯。跑箱子的次數不能比以前（一批收整層同一種）多，全部蓋完。
+        -- 以前的次數是同一張圖拿 1.17.1（122128a）的 Runner 跑出來的
+        do
+            local list = mix("sm_fa", "sm_fb", 0, 0, 8, 8)
+            for _, e in ipairs(mix("sm_wa", "sm_wb", 0, 0, 24, 1)) do list[#list + 1] = e end
+            local function trips(room, most)
+                local r = sim({ list = list, room = room, boxes = { { -6, 0 } } })
+                check(r.left == 0 and r.fake == 0 and r.why == "DONE" and r.trips <= most, "照圖蓋材料全在箱子裡（背得動 " .. room
+                    .. " 件）：全部蓋完，跑箱子 " .. r.trips .. " 趟，不多於以前的 " .. most .. " 趟（走 " .. math.floor(r.walk) .. " 格）")
+            end
+            trips(1000, 4)
+            trips(20, 6)
+            trips(5, 20)
+            -- 兩種地板都要木板、各自的料在另一頭的箱子：拿回來的木板先給說好的那幾片用（✗ 被別的片用掉，又得再跑一趟）
+            local r = sim({ list = mix("sm_fa", "sm_fb", 0, 0, 8, 4), room = 20,
+                cost = { sm_fa = { ["Base.Plank"] = 2, ["Base.sm_fa"] = 1 }, sm_fb = { ["Base.Plank"] = 1, ["Base.sm_fb"] = 1 } },
+                boxes = { { -6, 0, { ["Base.Plank"] = 48 } }, { 14, 0, { ["Base.sm_fa"] = 16, ["Base.sm_fb"] = 16 } } } })
+            check(r.left == 0 and r.fake == 0 and r.why == "DONE" and r.trips <= 10,
+                "照圖蓋兩種地板共用木板、料分在兩個箱子：全部蓋完，跑箱子 " .. r.trips .. " 趟，不多於以前的 10 趟（走 "
+                .. math.floor(r.walk) .. " 格）")
+        end
+
+        -- 材料箱與順序（1225 審查 Codex 找到的）
+        do
+            local PLANK = { ["Base.Plank"] = 1 }
+            -- 同價的兩種地板交錯、料在箱子裡：拿回來照樣一趟鋪完（✗ 先鋪完一種）
+            local r = sim({ list = mix("sm_fa", "sm_fb", 0, 0, 8, 1), boxes = { { -6, 0 } }, room = 100, max = 4,
+                cost = { sm_fa = PLANK, sm_fb = PLANK } })
+            check(path(r.seq) == "0,0 1,0 2,0 3,0 4,0 5,0 6,0 7,0" and r.trips == 2 and r.fake == 0,
+                "照圖蓋同價的兩種地板交錯、料在箱子裡：照樣一排鋪過去、2 趟（" .. path(r.seq) .. "，" .. r.trips .. " 趟）")
+            -- 順便拿的那種要全新的：不能把正要蓋的那片的料分走（✗ 兩個箱子各一件都算給後面那種，正要蓋的跳過）
+            r = sim({ list = { { "sm_fa", 0, 0 }, { "sm_fb", 1, 0 } }, room = 100, cost = { sm_fa = PLANK, sm_fb = PLANK },
+                strict = { sm_fb = { ["Base.Plank"] = true } }, boxes = { { -6, 0, PLANK }, { -9, 0, PLANK } } })
+            check(r.left == 0 and r.fake == 0 and r.seq[1][1] == 0,
+                "照圖蓋順便拿的地板要全新的木板：正要蓋的那片照樣拿得到（剩 " .. r.left .. "、先蓋 " .. path(r.seq) .. "）")
+            -- 同一種有一片折抵過、身上的料就夠：箱子是空的時只跳過料不夠的（✗ 整種一起跳過）
+            r = sim({ list = { { "sm_fa", 0, 0 }, { "sm_fb", 1, 0 }, { "sm_fa", 2, 0, nil, { ["Base.Plank"] = 2 } } }, room = 100,
+                have = { ["Base.Plank"] = 2 }, cost = { sm_fa = { ["Base.Plank"] = 3 }, sm_fb = { ["Base.sm_fb"] = 1 } },
+                boxes = { { -6, 0, {} } } })
+            check(r.left == 2 and path(r.seq) == "2,0", "照圖蓋同一種裡有一片身上的料就夠：箱子空的也照樣蓋那片（剩 "
+                .. r.left .. "、蓋了 " .. path(r.seq) .. "）")
+            -- 中間那種湊不齊：後面的不照「它用掉了身上的料」去多拿（✗ 多拿一件手上本來就有的）
+            r = sim({ list = { { "sm_fa", 0, 0 }, { "sm_fb", 1, 0 }, { "sm_wa", 0, 0 }, { "sm_fc", 2, 0 } }, room = 100,
+                have = { ["Base.Glue"] = 1, ["Base.Glass"] = 1 }, cost = { sm_fa = { ["Base.Tin"] = 1 }, sm_fb = { ["Base.Plank"] = 1,
+                    ["Base.Glue"] = 1 }, sm_fc = { ["Base.Glass"] = 1, ["Base.Glue"] = 1 }, sm_wa = { ["Base.Tin"] = 1 } },
+                boxes = { { -6, 0, { ["Base.Tin"] = 2, ["Base.Glue"] = 1 } } } })
+            check(r.left == 1 and r.fake == 0 and K.inv:count("Base.Glue") == 0,
+                "照圖蓋中間那種湊不齊：後面的不多拿（剩 " .. r.left .. "、身上多 " .. K.inv:count("Base.Glue") .. " 件）")
+            -- 中間那種只缺焊條（箱子拿不到）：手上的膠留給後面那種，不多拿（✗ 算成中間那種用掉了）
+            r = sim({ list = { { "sm_fa", 0, 0 }, { "sm_fb", 1, 0 }, { "sm_fc", 2, 0 } }, room = 100, rods = { sm_fb = true },
+                have = { ["Base.Glue"] = 1 }, cost = { sm_fa = { ["Base.Tin"] = 1 }, sm_fb = { ["Base.Glue"] = 1 },
+                    sm_fc = { ["Base.Glue"] = 1 } }, boxes = { { -6, 0, { ["Base.Tin"] = 1, ["Base.Glue"] = 1 } } } })
+            check(r.left == 1 and r.fake == 0 and K.inv:count("Base.Glue") == 0,
+                "照圖蓋中間那種只缺焊條：後面的用手上的料，不多拿（剩 " .. r.left .. "、身上多 " .. K.inv:count("Base.Glue") .. " 件）")
+            -- 順便拿的那種要整盒全新釘子：正要蓋的那片要拆的那盒留給它（✗ 兩盒都算給後面那種）
+            r = sim({ list = { { "sm_fa", 0, 0 }, { "sm_fb", 1, 0 } }, room = 100, cost = { sm_fa = { ["Base.Nails"] = 1 },
+                sm_fb = { [NB] = 1 } }, strict = { sm_fb = { [NB] = true } }, boxes = { { -6, 0, { [NB] = 1 } }, { -9, 0, { [NB] = 1 } } } })
+            check(r.left == 0 and r.fake == 0 and path(r.seq) == "0,0 1,0",
+                "照圖蓋順便拿的要整盒釘子：正要蓋的那片照樣有釘子（剩 " .. r.left .. "、先蓋 " .. path(r.seq) .. "）")
+            -- 同價的另一種折抵過、箱子裡的料只夠它：第一種跳過後它照樣蓋（✗ 同價的一起跳過）
+            r = sim({ list = { { "sm_fa", 0, 0 }, { "sm_fb", 1, 0, nil, { ["Base.Plank"] = 2 } } }, room = 100, have = PLANK,
+                cost = { sm_fa = { ["Base.Plank"] = 3 }, sm_fb = { ["Base.Plank"] = 3 } }, boxes = { { -6, 0, PLANK } } })
+            check(r.left == 1 and r.fake == 0 and path(r.seq) == "1,0", "照圖蓋同價的另一種折抵後拿得齊：照樣去拿來蓋（剩 "
+                .. r.left .. "、蓋了 " .. path(r.seq) .. "）")
+            -- 同價的另一種折抵後手上就夠：不去箱子（✗ 前一種湊不齊也照它用掉了手上的料去拿）
+            r = sim({ list = { { "sm_fa", 0, 0 }, { "sm_fb", 1, 0, nil, { ["Base.Tin"] = 1 } } }, room = 100, have = { ["Base.Tin"] = 1 },
+                cost = { sm_fa = { ["Base.Plank"] = 1, ["Base.Tin"] = 1 }, sm_fb = { ["Base.Plank"] = 1, ["Base.Tin"] = 1 } },
+                boxes = { { -6, 0, { ["Base.Tin"] = 1 } } } })
+            check(r.left == 1 and r.fake == 0 and r.trips == 0 and path(r.seq) == "1,0",
+                "照圖蓋同價的另一種折抵後手上就夠：不去箱子（" .. r.trips .. " 趟、剩 " .. r.left .. "）")
+            -- 一種的料在身上、另一種的在箱子裡：拿回來照樣一格接一格（✗ 先鋪完拿回來的那種）
+            r = sim({ list = mix("sm_fa", "sm_fb", 0, 0, 8, 1), room = 100, max = 2, have = { ["Base.sm_fb"] = 4 },
+                boxes = { { -6, 0, { ["Base.sm_fa"] = 4 } } } })
+            check(r.left == 0 and r.fake == 0 and path(r.seq) == "0,0 1,0 2,0 3,0 4,0 5,0 6,0 7,0" and r.trips == 2,
+                "照圖蓋一種的料在身上、另一種在箱子裡：照樣一排鋪過去（" .. path(r.seq) .. "，" .. r.trips .. " 趟）")
+            -- 隔很遠的同一種：收成一批，不是一片送一次
+            r = sim({ list = { { "sm_wa", 0, 0 }, { "sm_wa", 5, 0 }, { "sm_wa", 11, 0 }, { "sm_wa", 11, 6 } } })
+            check(table.concat(r.batches, " ") == "sm_wa@4" and path(r.seq) == "0,0 5,0 11,0 11,6",
+                "照圖蓋隔很遠的同一種柱子收成一批（" .. table.concat(r.batches, " ") .. "）")
+            -- 別段還有沒算完的（遠處一件家具）：不影響這一段（✗ 整張圖都只看 3 格內）
+            B.PlanCheck.settled = function() return true end
+            r = sim({ list = { { "sm_wa", 0, 0 }, { "sm_wa", 5, 0 }, { "sm_wa", 11, 0 }, { "sm_ua", 30, 30, "unknown" } } })
+            B.PlanCheck.settled = nil
+            check(r.batches[1] == "sm_wa@3", "照圖蓋遠處的家具還沒算完：這一段的柱子照樣收成一批（"
+                .. table.concat(r.batches, " ") .. "）")
+            -- 拿料回來時遠處的片還沒重算（人還在箱子旁）：說好的那幾片直接去蓋（✗ 等整張重算完才動手）
+            for _, id in ipairs({ "sm_fa", "sm_wa" }) do
+                local spec = { list = {}, boxes = { { -12, 0 } }, room = 2 }
+                for x = 0, 5 do spec.list[x + 1] = { id, x, 0 } end
+                local base = sim(spec)
+                B.PlanCheck.settled = function(x, y) return math.abs(x - K.pos.x) <= 4 and math.abs(y - K.pos.y) <= 4 end
+                r = sim(spec)
+                B.PlanCheck.settled = nil
+                check(r.left == 0 and r.trips == 3 and r.frames <= base.frames + 5, "照圖蓋拿料回來、遠處還沒重算（" .. id
+                    .. "）：說好的片不等（" .. r.frames .. " 幀，都算完時 " .. base.frames .. " 幀；" .. r.trips .. " 趟）")
+            end
+            -- 說好的片送出前剛好有人站著：重算後再蓋，不整輪跳過
+            B.PlanCheck.RECHECK = { OCCUPIED = 500 }
+            r = sim({ list = { { "sm_fa", 0, 0 }, { "sm_fa", 1, 0 } }, boxes = { { -6, 0 } }, room = 100, occ = { ["sm_fa,0,0"] = true } })
+            B.PlanCheck.RECHECK = nil
+            check(r.left == 0 and r.trips == 1 and r.why == "DONE", "照圖蓋拿料回來剛好有人站在那格：人走了照樣蓋（剩 "
+                .. r.left .. "、" .. r.trips .. " 趟）")
+            -- 地毯的料在箱子裡、地板的在身上：兩格地板先鋪完，床單一趟拿齊（✗ 鋪一格就去拿一張）
+            r = sim({ list = { { "sm_fa", 0, 0 }, { "sm_fa", 1, 0 }, { "sm_oa", 0, 0 }, { "sm_oa", 1, 0 } }, room = 100,
+                have = { ["Base.sm_fa"] = 2 }, boxes = { { -6, 0, { ["Base.sm_oa"] = 2 } } } })
+            check(r.left == 0 and r.fake == 0 and r.trips == 1, "照圖蓋地毯的料在箱子裡：地板鋪完一趟拿齊（" .. r.trips .. " 趟）")
+            -- 樓上地板的料在箱子裡、地毯的在身上：拿回來照樣鋪一格、接著鋪那格的地毯（✗ 鋪完一排再回頭）
+            r = sim({ list = { { "sm_fa", 0, 0 }, { "sm_fa", 1, 0 }, { "sm_fa", 2, 0 }, { "sm_oa", 0, 0, "wait" } }, room = 100, z = 1,
+                have = { ["Base.sm_oa"] = 1 }, boxes = { { -6, 0, { ["Base.sm_fa"] = 3 } } } })
+            check(r.left == 0 and r.trips == 1 and path(r.seq) == "0,0 0,0 1,0 2,0",
+                "照圖蓋樓上地板的料在箱子裡、地毯的在身上：地毯緊接在自己那格後面（" .. path(r.seq) .. "，" .. r.trips .. " 趟）")
+            -- 地板和覆蓋用同一種料、都在箱子裡：拿回來的先給地板，照樣一批（✗ 一片一批：覆蓋還不能蓋，停下來也輪不到它）
+            for z = 0, 1 do
+                local list = {}
+                for x = 0, 7 do list[#list + 1] = { "sm_fa", x, 0 } list[#list + 1] = { "sm_oa", x, 0, z == 1 and "wait" or nil } end
+                r = sim({ list = list, z = z, room = 100, cost = { sm_fa = PLANK, sm_oa = PLANK }, boxes = { { -6, 0 } } })
+                check(table.concat(r.batches, " ") == "sm_fa@8 sm_oa@8" and r.trips == 2 and r.left == 0,
+                    "照圖蓋地板和覆蓋共用木板（" .. z .. " 樓）：照樣各一批、2 趟（" .. table.concat(r.batches, " ") .. "，" .. r.trips .. " 趟）")
+            end
+        end
+        B.PlanCheck.price, B.PlanCheck.queued = nil, nil
+        B.PlanCheck.state, Check.item, Materials.summary, sb.MaxCellsPerDrag = realState, realItem, realSummary, realMax
+        K.inv.items, K.pos.x, K.pos.y, K.getMaxWeight = keepInv, keepPos[1], keepPos[2], keepAsk
+        actions, walks = {}, {}
+        for _, id in ipairs({ "sm_fa", "sm_fb", "sm_fc", "sm_wa", "sm_wb", "sm_ua", "sm_ub", "sm_oa" }) do ENT[id] = nil end
+        store = { boxes = {} }
+    end)()
     K.getMaxWeight, K.load = maxW, 0
 
     -- 遊戲暫停：暫停時引擎不送 OnTick，照圖蓋在 OnTickEvenPaused 看
@@ -32188,6 +32681,12 @@ end)()
         frame(nil)
         check(straight and ev(40, 40) == 1 and ev(45, 43) == 1 and ev(42, 40) == nil and ev(45, 40) == nil,
             "touch：下層格變動重查正上方與斜上方的片、上層格變動重查正下方與斜下方的片（隔兩格的不查）")
+        -- queued：touch 過、還沒重算的只算同層這格與四鄰、斜角；算完就不是
+        PC.touch(OX + 45, OY + 42, 1) -- 排進 (45,43,0)
+        local near, far, up = PC.queued(OX + 44, OY + 42, 0), PC.queued(OX + 45, OY + 41, 0), PC.queued(OX + 45, OY + 43, 1)
+        frame(nil)
+        check(near and not far and not up and not PC.queued(OX + 44, OY + 42, 0),
+            "queued：旁邊、斜角有排著沒算的才是；隔兩格、不同層不算，算完就不是")
         PC.reset()
     end
 
@@ -32577,8 +33076,8 @@ end)()
         "Runner：坡道一批只送一組（地板照一批上限 3 片）；坡道和樓梯同一段")
 
     -- 8b. 地板那一段照蛇形一排一排蓋（從藍圖範圍離玩家最近的角開始，一輪只定一次）：8×4 一樓地板，玩家在西北角外，第一批
-    --     32 片是第 0 排 x 由小到大、第 1 排由大到小…；玩家在東南角外從東南角反向走；牆照舊由近到遠；兩種地板交錯時每批
-    --     同一種、序號遞增
+    --     32 片是第 0 排 x 由小到大、第 1 排由大到小…；玩家在東南角外從東南角反向走；牆從玩家旁邊那格起一格接一格；兩種地板
+    --     交錯時照樣一排一排、遇到另一種就換一批，連著的同一種收成一批
     do
         local realPush8 = Q.push
         -- 西北角（500,500）起的蛇形序號；fx/fy＝從東／南邊起
@@ -32613,7 +33112,8 @@ end)()
         check(nwOk, "照圖蓋地板照蛇形：8×4 地板、玩家在西北角外，第一批 32 片第 0 排 x 由小到大、第 1 排由大到小…（錯在 " .. nwBad .. "）")
         local seOk, seBad = order(firstBatch(508.5, 504.5), true, true)
         check(seOk, "照圖蓋地板照蛇形：玩家在東南角外，從東南角那片起反向一排一排（錯在 " .. seBad .. "）")
-        -- 牆：同一排 8 片，玩家站在 x＝505 那格的北邊：由近到遠（✗ 照蛇形從最近的角 507 起）
+        -- 牆：同一排 8 片，玩家站在 x＝505 那格的北邊：從 505 起一格接一格到底，再蓋另一邊那兩片（✗ 照離玩家的距離左右來回、
+        -- ✗ 照蛇形從最近的角 507 起）
         ENT.pp_w = { kind = "wall", spr = "pp_w" }
         R.stop()
         pl = Plan.new("snakeWall")
@@ -32625,50 +33125,63 @@ end)()
         R.start(K)
         run(1)
         R.stop()
-        local wb, near, last = pushes[1], true, -1
-        for _, a in ipairs(wb and wb.anchors or {}) do
-            local d = (a[1] + 0.5 - 505.5) ^ 2 + (a[2] + 0.5 - 499.5) ^ 2
-            if d < last then near = false end
-            last = d
-        end
-        check(wb and #wb.anchors == 8 and wb.anchors[1][1] == 505 and near,
-            "照圖蓋的牆照舊由近到遠（第一片是玩家旁邊那格，不照地板的蛇形）")
+        local wx = {}
+        for i, a in ipairs(pushes[1] and pushes[1].anchors or {}) do wx[i] = a[1] end
+        check(table.concat(wx, " ") == "505 504 503 502 501 500 506 507",
+            "照圖蓋的牆從玩家旁邊那格起一格接一格（" .. table.concat(wx, " ") .. "）")
         ENT.pp_w = nil
-        -- 兩種地板棋盤格交錯、一批最多 8 片、假伺服器收下就蓋好：4 批，每批同一種、序號遞增，同一種接著上一批往後
-        ENT.pp_b = { kind = "floor", spr = "pp_b" }
+        ENT.pp_b, ENT.pp_oa, ENT.pp_ob = { kind = "floor", spr = "pp_b" }, { kind = "floorOverlay", spr = "pp_oa" },
+            { kind = "floorOverlay", spr = "pp_ob" }
         sb.MaxCellsPerDrag = 8
         Q.push = function(_, id, anchors, _, _, opts)
             pushes[#pushes + 1] = { id = id, anchors = anchors }
             opts.onDone({ owner = "plan", count = #anchors, placed = #anchors, stopped = false })
             return #pushes
         end
-        pl, S = Plan.new("snakeMix"), {}
-        local xa, xb = Plan.item(pl, "pp_a"), Plan.item(pl, "pp_b")
-        for y = 0, 3 do for x = 0, 7 do S[Plan.add(pl, x, y, 0, 0, 0, (x + y) % 2 == 0 and xa or xb)] = "ok" end end
-        pushes = {}
-        K.pos.x, K.pos.y = 499.5, 499.5
-        R.start(K)
-        for _ = 1, 40 do
-            if #pushes >= 4 then break end
-            run(1)
-        end
-        R.stop()
-        local mixOk, lastOf, ids = #pushes == 4, {}, {}
-        for _, b in ipairs(pushes) do
-            ids[#ids + 1] = b.id
-            local prev = lastOf[b.id] or -1
-            for _, a in ipairs(b.anchors) do
-                local want = (a[1] + a[2]) % 2 == 0 and "pp_a" or "pp_b"
-                local k = snake(a[1], a[2], false, false)
-                if want ~= b.id or k <= prev then mixOk = false end
-                prev = k
+        -- add(plan)＝擺片；回 照送出順序的 "項目@片數"…、整個順序是不是蛇形、送了幾片
+        local function floorRun(add)
+            pl, S = Plan.new("snakeMix"), {}
+            add(pl)
+            pushes = {}
+            K.pos.x, K.pos.y = 499.5, 499.5
+            R.start(K)
+            for _ = 1, 400 do
+                run(1)
+                if R.state() ~= "pick" and R.state() ~= "build" then break end
             end
-            lastOf[b.id] = prev
-            if #b.anchors ~= 8 then mixOk = false end
+            R.stop()
+            local ids, n, inOrder, prev = {}, 0, true, -1
+            for i, b in ipairs(pushes) do
+                ids[i] = b.id .. "@" .. #b.anchors
+                for _, a in ipairs(b.anchors) do
+                    local k = snake(a[1], a[2], false, false)
+                    if k <= prev then inOrder = false end
+                    n, prev = n + 1, k
+                end
+            end
+            return ids, inOrder, n
         end
-        check(mixOk and table.concat(ids, " ") == "pp_a pp_b pp_a pp_b",
-            "照圖蓋兩種地板交錯：每批同一種、序號遞增（" .. table.concat(ids, " ") .. "）")
-        ENT.pp_b, Q.push, sb.MaxCellsPerDrag, pushes = nil, realPush8, 8, {}
+        local ids, inOrder, n = floorRun(function(p)
+            local xa, xb = Plan.item(p, "pp_a"), Plan.item(p, "pp_b")
+            for y = 0, 3 do for x = 0, 7 do S[Plan.add(p, x, y, 0, 0, 0, (x + y) % 2 == 0 and xa or xb)] = "ok" end end
+        end)
+        -- 換排的那兩片（一排尾、下一排頭）是上下相鄰的兩種，所以 32 片 32 批
+        check(#ids == 32 and inOrder and n == 32, "照圖蓋兩種地板棋盤格交錯：照蛇形一片接一片（" .. #ids .. " 批、" .. n .. " 片）")
+        ids, inOrder, n = floorRun(function(p)
+            local xa, xb = Plan.item(p, "pp_a"), Plan.item(p, "pp_b")
+            for y = 0, 3 do for x = 0, 7 do S[Plan.add(p, x, y, 0, 0, 0, x < 3 and xa or xb)] = "ok" end end
+        end)
+        check(table.concat(ids, " ") == "pp_a@3 pp_b@8 pp_b@2 pp_a@6 pp_b@8 pp_b@2 pp_a@3" and inOrder and n == 32,
+            "照圖蓋兩種地板左右各半：順序上連著的同一種收成一批（跨排也接），一批不超過上限（" .. table.concat(ids, " ") .. "）")
+        ids, inOrder, n = floorRun(function(p)
+            local oa, ob = Plan.item(p, "pp_oa"), Plan.item(p, "pp_ob")
+            for x = 0, 1 do
+                S[Plan.add(p, x, 0, 0, 0, 1, oa)] = "ok"
+                S[Plan.add(p, x, 0, 0, 0, 1, ob)] = "ok"
+            end
+        end)
+        check(n == 4 and #ids == 4, "照圖蓋同一格兩張地面覆蓋（順序相同）：一片一片都送得出去，不會卡住（" .. table.concat(ids, " ") .. "）")
+        ENT.pp_b, ENT.pp_oa, ENT.pp_ob, Q.push, sb.MaxCellsPerDrag, pushes = nil, nil, nil, realPush8, 8, {}
         K.pos.x, K.pos.y = 532.5, 532.5
     end
 
