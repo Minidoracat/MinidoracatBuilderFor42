@@ -1,20 +1,25 @@
-[h1]Minidoracat Build Anything for B42 42.23.0-1.17.1[/h1]
-[i]2026-12-25[/i]
+[h1]Minidoracat Build Anything for B42 42.23.0-1.18.0[/h1]
+[i]2026-12-26[/i]
 
 [b]English summary[/b]
 [list]
-[*] Building a house of two or more floors from a blueprint without build cheat: wooden windows in the east and south outside walls upstairs can now be fitted from indoors, through the window frame. No floor outside needed.
-[*] A wooden window now waits until its frame is up. It could be tried too early and then skipped for that run, even with build cheat on.
-[*] This covers wooden windows from the build recipe. They still can't be fitted with nowhere to stand by the frame, or with another wall in between.
-[*] Stuck inside furniture while removing outside trim upstairs? If you can't reach it, it's skipped right away and the message says why, with no wasted work time.
+[*] Building from a blueprint takes far less walking. Floors go down in one pass even with mixed patterns, then walls, stairs, doors, windows and roofs always continue with the piece nearest to you.
+[*] Furniture and other decorations keep the old order: all of one kind, then the next.
+[*] Fewer trips to supply boxes: you first build what your materials cover, then fetch what the rest of that floor needs next, up to your carry limit.
+[*] Fixed: your character could keep trying in front of a closed window and end up leaving out furniture and decorations. After two failed walks at the same spot, it moves on to other pieces.
+[*] A piece skipped that way is tried again once you are near it on the other side of the wall or window.
+[/list]
+
+[h3]🔄 變更[/h3]
+[list]
+[*] [b]照圖蓋少走冤枉路[/b]：以前一次只蓋同一種圖案，兩種地板或牆交錯時，角色會先跑去遠處蓋同款，再走回來補另一種。現在地板一趟鋪完，牆、樓梯、門窗和屋頂都接著蓋離你最近的那片。
+[list]
+[*] 家具和其他擺設照舊，同一種擺完再換下一種。
+[/list]
+[*] [b]從材料箱拿料的趟數少一些[/b]：手上的料夠蓋的先蓋，不夠了才去箱子，並把同一層接下來要用的一起拿，拿到不超重為止。
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]照圖蓋兩層以上的房子，沒開建造作弊時，樓上東面、南面外牆的木窗會裝不上[/b]：現在角色可以站在屋裡，隔著窗框把窗裝好，不用先在外面鋪地板。材料、技能和工具都不變。
-[list]
-[*] 窗框還沒蓋好的，木窗會等窗框好了再裝。以前可能太早試、被擋掉，那一輪就不再裝，開著建造作弊也會遇到。
-[*] 只限建造配方的木窗；窗框旁邊沒有地方站，或中間還隔著另一面牆的，照舊裝不了。
-[/list]
-[*] [b]角色卡在家具裡時拆樓上外牆的裝飾，會白等一次施工時間才說拆不了[/b]：隔著別面牆、原地構不到的，現在會直接跳過，並提示旁邊沒有位置站。
+[*] [b]照圖蓋時，角色會站在關著的窗前一直試，最後漏掉不少家具和擺設[/b]：現在同一個地方連著兩次走不過去，就先去蓋別處的家具和擺設。之後走到牆或窗的另一側、靠近沒蓋成的那片時，會再試一次。
 [/list]
