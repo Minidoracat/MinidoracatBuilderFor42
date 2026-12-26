@@ -875,12 +875,13 @@ local function perkOptions()
     return out
 end
 
--- { [fullType] = 數量 } → 「名稱 數量 · …」照名稱排
-local function itemsText(items)
+-- { [fullType] = 數量 } → 「名稱 數量 · …」照名稱排；byUse 裡的數量是次數，寫「名稱 N 次」
+local function itemsText(items, byUse)
     local out = {}
     for ft, n in pairs(items or EMPTY) do
         local s = itemName(ft)
-        out[#out + 1] = { key = string.lower(s), s = s .. " " .. tostring(n) }
+        out[#out + 1] = { key = string.lower(s), s = byUse and byUse[ft] and getText("IGUI_MBLD_UseCount", s, tostring(n))
+            or s .. " " .. tostring(n) }
     end
     W.sortByKey(out)
     for i, o in ipairs(out) do out[i] = o.s end
@@ -900,10 +901,26 @@ local function partOf(cur)
     local m = {}
     for _, r in ipairs(cur.rows) do
         local ft, c = trim(r.ft), trim(r.cnt)
-        if ft ~= "" or c ~= "" then m[#m + 1] = ft .. ":" .. c end
+        if ft ~= "" or c ~= "" then m[#m + 1] = ft .. (r.use and "-use:" or ":") .. c end
     end
     if #m > 0 then f[#f + 1] = table.concat(m, "+") end
     return #f > 1 and table.concat(f, "|") or ""
+end
+
+-- 這一列的物品一件幾次（不能照次數收的是 false，Cost.per），是不是一定要收整件（倍率 0 也照收、拆掉拿得回的，cur.floor）
+local function unitOf(cur, r)
+    local ft = trim(r.ft)
+    return ft:match("^[%w_%-]+%.[%w_%-]+$") and B.Cost.per[ft] or false, cur.floor[ft] ~= nil
+end
+
+-- 換了物品：新的不能照次數收就換回「件」
+local function setFt(cur, r, ft)
+    r.ft = ft
+    local per, floor = unitOf(cur, r)
+    if r.use and (floor or not per) then
+        r.use = false
+        r.unit:setSelected("item", true)
+    end
 end
 
 -- 材料列先自己看（Policy.read 遇到這些只會說整筆格式錯）：回原因碼＋那一列的 fullType
@@ -922,7 +939,7 @@ local function rowsWhy(cur)
 end
 
 local function whyText(why, detail)
-    if why == "ITEM" or why == "COUNT" or why == "FLOOR" or why == "DUP" or why == "BAG" then
+    if why == "ITEM" or why == "COUNT" or why == "USES" or why == "FLOOR" or why == "DUP" or why == "BAG" then
         detail = (detail == nil or detail == "") and "?" or itemName(detail)
     end
     return getText("IGUI_MBLD_Admin_ItemWhy_" .. tostring(why), tostring(detail or ""))
@@ -996,7 +1013,7 @@ function Panel:itemSummary(rec)
     local out = {}
     if rec.who then out[#out + 1] = whoLabel(rec.who) end
     if rec.perk then out[#out + 1] = perkName(rec.perk) .. " " .. tostring(rec.level) end
-    if rec.items then out[#out + 1] = itemsText(rec.items) end
+    if rec.items then out[#out + 1] = itemsText(rec.items, rec.byUse) end
     return table.concat(out, getText("IGUI_MBLD_Sep"))
 end
 
@@ -1084,7 +1101,13 @@ function Panel:openItem(name)
             cur.auto, cur.autoUses = auto.items, auto.uses
             if rec then
                 cur.who, cur.perk, cur.level = rec.who, rec.perk, rec.level or 0
-                for ft, n in pairs(rec.items or EMPTY) do cur.rows[#cur.rows + 1] = { key = ft, ft = ft, cnt = tostring(n) } end
+                local byUse = rec.byUse or EMPTY
+                for ft, n in pairs(rec.items or EMPTY) do
+                    cur.rows[#cur.rows + 1] = { key = ft, ft = ft, cnt = tostring(n), use = byUse[ft] == true }
+                end
+                if rec.dup then -- 同一種又寫件又寫次：兩列都列出來，標錯讓管理員挑
+                    cur.rows[#cur.rows + 1] = { key = rec.dup, ft = rec.dup, cnt = tostring(rec.dupN), use = not byUse[rec.dup] }
+                end
                 W.sortByKey(cur.rows)
             end
         end
@@ -1161,7 +1184,7 @@ end
 function Panel:setMaterial(ft)
     local r = self.cur and self.editable() and self.cur.rows[self.pickRow]
     if not r then return end
-    r.ft = ft
+    setFt(self.cur, r, ft)
     r.ftField:setText(ft) -- setText 不觸發 onChange
     self:checkItem()
 end
@@ -1188,13 +1211,59 @@ function Panel:checkItem()
     for _, r in ipairs(cur.rows) do
         local mine = trim(r.ft) == (detail or false)
         if r.ftField then
-            r.ftField:setInvalid(mine and (why == "ITEM" or why == "DUP" or why == "FLOOR" or why == "BAG"), text)
+            r.ftField:setInvalid(mine and (why == "ITEM" or why == "DUP" or why == "USES" or why == "FLOOR" or why == "BAG"), text)
             r.cntField:setInvalid(mine and why == "COUNT", text)
         end
     end
     self:put("items", cur.name, part, self:itemBase(cur.name))
     self:noteItems()
     self:layoutEditor()
+    self:syncUnits()
+    self:noteMaterials()
+end
+
+-- 每列的「件／次」：能照次數收的才有得選（已經寫成次的照列，才換得回件），其他只畫「件」（buildEditor 的 body.render）。
+-- 一定要收整件的停在「件」、變灰，提示寫原因
+function Panel:syncUnits()
+    local cur, on, changed = self.cur, self.editable(), false
+    if not cur or cur.broken then return end
+    for _, r in ipairs(cur.rows) do
+        if r.unit then
+            local per, floor = unitOf(cur, r)
+            local show = per ~= false or r.use == true
+            changed = changed or r.unit:isVisible() ~= show
+            r.unit:setVisible(show)
+            r.unit:setEnabled(on and (r.use or not floor))
+            r.unit:setTooltip(floor and getText("IGUI_MBLD_Admin_ItemUseFloor", itemName(trim(r.ft)))
+                or getText("IGUI_MBLD_Admin_ItemUnit"))
+        end
+    end
+    if changed and self.UI.Focus and self.UI.Focus.invalidate then self.UI.Focus.invalidate(self.win) end
+end
+
+-- 材料列下面的說明：照次數收的一件幾次、自動算的價、下限；改一列就重算
+function Panel:noteMaterials()
+    local cur, notes = self.cur, {}
+    for _, r in ipairs(cur.rows) do
+        local per, floor = unitOf(cur, r)
+        if per and floor then
+            notes[#notes + 1] = getText("IGUI_MBLD_Admin_ItemUseFloor", itemName(trim(r.ft)))
+        elseif per and r.use then
+            notes[#notes + 1] = getText("IGUI_MBLD_Admin_ItemUseNote", itemName(trim(r.ft)), tostring(per))
+        end
+    end
+    for _, m in ipairs({ { cur.auto, "IGUI_MBLD_Admin_ItemAutoCost", cur.autoUses }, { cur.floor, "IGUI_MBLD_Admin_ItemFloor" } }) do
+        local parts = { itemsText(m[1], nil) }
+        if parts[1] == "" then parts[1] = nil end
+        -- 耗材照自動算（覆寫改不到）：天然地面的袋子不開硬核也收，寫出來管理員才知道
+        for key, n in pairs(m[3] or EMPTY) do
+            parts[#parts + 1] = getText("IGUI_MBLD_UseCount", B.Messages.useName(key), tostring(n))
+        end
+        if parts[1] then notes[#notes + 1] = getText(m[2], table.concat(parts, getText("IGUI_MBLD_Sep"))) end
+    end
+    notes[#notes + 1] = getText("IGUI_MBLD_Admin_ItemMatNote")
+    cur.notes = paragraphs(self.UI, table.concat(notes, "\n"), self.edW, self.font)
+    self.edBody:setHeight(self.edNoteY + #cur.notes * self.fh + GAP)
 end
 
 -- 編輯器上方那兩行（錯誤或「沒問題」）
@@ -1285,11 +1354,20 @@ function Panel:buildEditor()
         y = y + btnH + GAP
         local cntW, rmW = 4 * fh, btnH
         local pickW = UI.ItemPicker and btnH or 0 -- 舊框架沒有物品挑選疊層：只能手打
-        local ftW = cw - cntW - rmW - 2 * GAP - (pickW > 0 and pickW + GAP or 0)
+        local units = { { id = "item", label = getText("IGUI_MBLD_Admin_ItemUnit_item") },
+            { id = "use", label = getText("IGUI_MBLD_Admin_ItemUnit_use") } }
         for i, r in ipairs(cur.rows) do
+            r.unit = UI.Dropdown.new({ x = 0, y = y, options = units, selected = r.use and "use" or "item", theme = theme,
+                target = self, onChange = function(t, id)
+                    r.use = id == "use"
+                    t:checkItem()
+                end })
+            r.unit._focusLabel = getText("IGUI_MBLD_Admin_ItemUnit")
+            local unitW = r.unit.width -- 沒給寬度＝照最長的選項
+            local ftW = cw - cntW - unitW - rmW - 3 * GAP - (pickW > 0 and pickW + GAP or 0)
             r.ftField = add(UI.TextField.new({ x = 0, y = y, width = ftW, text = r.ft,
                 placeholder = "Base.Plank", theme = theme, onChange = function(_, s)
-                    r.ft = s
+                    setFt(cur, r, s)
                     self:checkItem()
                 end }))
             if pickW > 0 then
@@ -1298,11 +1376,14 @@ function Panel:buildEditor()
                 pick:setTooltip(getText("IGUI_MBLD_Admin_ItemPickMat"))
                 pick._focusLabel = getText("IGUI_MBLD_Admin_ItemPickMat")
             end
-            r.cntField = add(UI.TextField.new({ x = cw - cntW - rmW - GAP, y = y, width = cntW, text = r.cnt, onlyNumbers = true,
+            r.cntField = add(UI.TextField.new({ x = cw - cntW - unitW - rmW - 2 * GAP, y = y, width = cntW, text = r.cnt, onlyNumbers = true,
                 maxLength = 3, theme = theme, onChange = function(_, s)
                     r.cnt = s
                     self:checkItem()
                 end }))
+            r.unit:setX(cw - unitW - rmW - GAP)
+            r.unit:setHeight(r.ftField.height)
+            add(r.unit)
             local rm = add(UI.Button.new({ x = cw - rmW, y = y, width = rmW, height = r.ftField.height, title = "", icon = "close",
                 style = "ghost", theme = theme, target = self, onClick = function(t) t:removeRow(i) end }))
             rm:setTooltip(getText("IGUI_MBLD_Admin_ItemRemoveMat"))
@@ -1310,24 +1391,9 @@ function Panel:buildEditor()
             y = y + r.ftField.height + 2
         end
         y = y + GAP
-        local notes = {}
-        for _, m in ipairs({ { cur.auto, "IGUI_MBLD_Admin_ItemAutoCost", cur.autoUses }, { cur.floor, "IGUI_MBLD_Admin_ItemFloor" } }) do
-            local parts = { itemsText(m[1]) }
-            if parts[1] == "" then parts[1] = nil end
-            -- 耗材照自動算（覆寫改不到）：天然地面的袋子不開硬核也收，寫出來管理員才知道
-            for key, n in pairs(m[3] or EMPTY) do
-                parts[#parts + 1] = getText("IGUI_MBLD_UseCount", B.Messages.useName(key), tostring(n))
-            end
-            if parts[1] then notes[#notes + 1] = getText(m[2], table.concat(parts, getText("IGUI_MBLD_Sep"))) end
-        end
-        notes[#notes + 1] = getText("IGUI_MBLD_Admin_ItemMatNote")
-        for _, line in ipairs(paragraphs(UI, table.concat(notes, "\n"), cw, font)) do
-            text(line, y, c.textMuted)
-            y = y + fh
-        end
     end
-    body:setHeight(y + GAP)
-    self.edBox, self.edCtls, self.edW = box, ctls, cw
+    body:setHeight(y + GAP) -- 說明的高度另算（noteMaterials）
+    self.edBox, self.edCtls, self.edW, self.edBody, self.edNoteY = box, ctls, cw, body, y
     body.render = function(el)
         for i = 1, #texts do
             local t = texts[i]
@@ -1337,6 +1403,14 @@ function Panel:buildEditor()
         if st and st.lines then
             local k = st.color
             for i, s in ipairs(st.lines) do el:drawText(s, 0, st.statusY + (i - 1) * fh, k.r, k.g, k.b, k.a or 1, font) end
+        end
+        local m = c.textMuted
+        for i, s in ipairs(st and st.notes or EMPTY) do el:drawText(s, 0, y + (i - 1) * fh, m.r, m.g, m.b, m.a or 1, font) end
+        for _, r in ipairs(st and st.rows or EMPTY) do -- 只能收件的列：沒有下拉，寫一個字
+            if r.unit and not r.unit:isVisible() then
+                el:drawText(getText("IGUI_MBLD_Admin_ItemUnit_item"), r.unit.x + 10, r.unit.y + math.floor((r.unit.height - fh) / 2),
+                    m.r, m.g, m.b, m.a or 1, font)
+            end
         end
     end
     self.itemsShown = nil -- 換了一批控制項：焦點目標重算
@@ -1358,6 +1432,7 @@ function Panel:syncItems()
     for _, ctl in ipairs(self.edCtls or EMPTY) do ctl:setEnabled(on) end
     if self.edLevel then self.edLevel:setEnabled(on and self.cur.perk ~= nil) end
     if self.edMore then self.edMore:setEnabled(on and #self.cur.rows < ROW_MAX) end
+    self:syncUnits()
     if self.itemsShown ~= editing and self.UI.Focus and self.UI.Focus.invalidate then
         self.itemsShown = editing
         self.UI.Focus.invalidate(self.win)

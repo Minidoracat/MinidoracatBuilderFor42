@@ -554,7 +554,7 @@ function Runner.stock(player)
 end
 
 -- 這一批要的種類各最多幾件（sets＝{ { [鍵]＝數量 }… }，一片一組；鍵＝Materials.keyOf，要全新的帶 Materials.FULL；
--- 天然地面的袋子鍵帶 Materials.USE、數量是次數）；要釘子時另算幾盒釘子盒
+-- 照次數收的鍵帶 Materials.USE、數量是次數）；要釘子時另算幾盒釘子盒
 local function wanted(sets)
     local want = {}
     for _, set in ipairs(sets) do
@@ -566,7 +566,7 @@ end
 
 -- 一個箱子裡這一批要的東西：{ it, ft＝要的鍵, type＝fullType, c＝這個箱子 }…，每種最多記要的件數，無關的東西不進表。
 -- 能不能當材料照伺服器扣料的同一套（Materials.whole、要全新的 Materials.pristine）：要全新的那份（鍵帶 Materials.FULL）
--- 先收全新的，滿了才算一般的那份；袋子的次數（Materials.USE）用過的也收（同伺服器的 findUses），每一袋都記，choose 挑滿的
+-- 先收全新的，滿了才算一般的那份；照次數收的（Materials.USE）用過的也收（同伺服器的 findUses），每一件都記，由 choose 挑
 local function scan(c, want)
     local found, n, FULL, USE = {}, {}, Materials.FULL, Materials.USE
     local items = c.container:getItems()
@@ -590,9 +590,19 @@ local function scan(c, want)
     return found
 end
 
--- 袋子（q＝{ e… }，e.u＝剩幾次、e.w＝重量）裡沒被挑走的，湊得到 n 次、總重最輕的那幾袋：0/1 背包，best[j]＝湊到 j 次
--- （n 以上都算 n）最輕的挑法，節點 { w, u, e, from } 串回去就是挑的那幾袋。同重留先找到的（近的箱子）。湊不到回 nil
+-- 照次數收的（q＝{ e… }，e.u＝剩幾次、e.w＝重量）裡沒被挑走的，湊得到 n 次、總重最輕的那幾件：0/1 背包，best[j]＝湊到 j 次
+-- （n 以上都算 n）最輕的挑法，節點 { w, u, e, from } 串回去就是挑的那幾件。同重留先找到的（近的箱子）。湊不到回 nil
 local function lightest(q, taken, n)
+    if #q * n > 20000 then
+        -- shortcut: 次數和件數都很多時（例：一片 1,000 次、箱子裡 50 件）照箱子近到遠拿，不挑最輕的，免得卡住畫面；
+        -- 有人因此背不動時再改成先拿滿的
+        local got = { w = 0, u = 0 }
+        for _, e in ipairs(q) do
+            if got.u >= n then break end
+            if not taken[e] then got = { w = got.w + e.w, u = got.u + e.u, e = e, from = got } end
+        end
+        return got.u >= n and got or nil
+    end
     local best = { [0] = { w = 0, u = 0 } }
     for _, e in ipairs(q) do
         if not taken[e] then
@@ -636,7 +646,7 @@ local function choose(player, cands, sets, want, must)
                 stock[e.ft], at[e.ft] = q, 1
             end
             if e.ft:sub(1, #USE) == USE then
-                -- 袋子每一袋都收，次數、重量這次挑之前現讀（c.found 會留到下次挑）
+                -- 照次數收的每一件都收，次數、重量這次挑之前現讀（c.found 會留到下次挑）
                 e.u, e.w = e.it:getCurrentUses(), e.it:getUnequippedWeight()
                 q[#q + 1] = e
             elseif (have[e.ft] or 0) < want[e.ft] then
@@ -646,7 +656,7 @@ local function choose(player, cands, sets, want, must)
         end
     end
     local room = player:getMaxWeight() - player:getInventory():getCapacityWeight()
-    -- spare＝已挑的釘子盒還能抵幾根釘子，bag＝已挑的袋子還剩幾次（鍵同 set），taken＝已挑的袋子；都等那一組挑定了才記
+    -- spare＝已挑的釘子盒還能抵幾根釘子，bag＝已挑的照次數收的還剩幾次（鍵同 set），taken＝已挑的那幾件；都等那一組挑定了才記
     local out, heavy, spare, bag, taken, fit = {}, false, 0, {}, {}, {}
     local box
     for i, set in ipairs(sets) do
@@ -657,7 +667,7 @@ local function choose(player, cands, sets, want, must)
         local got, w, to, left, full, rest = {}, 0, {}, spare, true, {}
         for ft, n in pairs(set) do
             if ft:sub(1, #USE) == USE then
-                -- 天然地面的袋子照次數：先用前面幾組挑的袋子剩的，再挑湊得齊、總重最輕的那幾袋（lightest）
+                -- 照次數收的：先用前面幾組挑的剩的，再挑湊得齊、總重最輕的那幾件（lightest）
                 local r = bag[ft] or 0
                 local t = math.min(n, r)
                 n, r = n - t, r - t
@@ -1213,8 +1223,8 @@ local function pickBatch(player, plan, settled)
 end
 
 -- list 逐片問 Check.item（同游標預覽：可蓋的照順序扣掉材料，屋頂、地板能靠前面可蓋的撐）。
--- 回 可蓋的 { c, info }…、缺料的片各缺什麼（一片一組；耗材與工具不拿，缺的片不列）、蓋不了的片、第幾組是哪一片。
--- 天然地面的袋子（Cost.BAGS）例外：缺的次數照 use: 鍵放進那一組，choose 一袋一袋挑，前面那袋剩的次數給後面的組
+-- 回 可蓋的 { c, info }…、缺料的片各缺什麼（一片一組；工具與箱子不拿的耗材（Cost.boxable）缺的片不列）、蓋不了的片、第幾組是
+-- 哪一片。照次數收的缺幾次照 use: 鍵放進那一組，choose 一件一件挑，前面那件剩的次數給後面的組
 local function evaluate(player, list)
     local S = Materials.summary(player, true) -- 不算旁邊的箱子：蓋的位置不一定搆得到，缺的照材料箱去拿
     local work = {}
@@ -1234,7 +1244,7 @@ local function evaluate(player, list)
         local cost = info and (info.replace and { items = info.pay or {}, uses = info.total and info.total.uses,
             strict = info.total and info.total.strict } or info.total)
         if code == nil then
-            if cost then Materials.take(work, cost) end
+            if cost then Materials.spend(work, cost) end
             ok[#ok + 1] = { c = c, a = a, info = info }
             if info and info.entry and (info.entry.kind == "roof" or info.entry.kind == "floor") and info.cells then
                 for _, cell in ipairs(info.cells) do planned[B.Place.key(cell.x, cell.y, cell.z)] = true end
@@ -1245,7 +1255,7 @@ local function evaluate(player, list)
             for ft, n in pairs(extra.need) do
                 if ft:sub(1, #USE) ~= USE then
                     set[Materials.keyOf(cost, ft)], any = n, true
-                elseif B.Cost.BAGS[ft:sub(#USE + 1)] then
+                elseif B.Cost.boxable(ft:sub(#USE + 1)) then
                     set[ft], any = n, true
                 else
                     stuck = true
@@ -1253,7 +1263,7 @@ local function evaluate(player, list)
             end
             if any and not stuck then -- 缺箱子拿不到的（焊條）就蓋不成：不去拿它的料，手上的留給後面的片
                 sets[#sets + 1], own[#own + 1] = set, c
-                Materials.take(work, cost)
+                Materials.spend(work, cost)
             end
             short[#short + 1] = { c = c, code = code, extra = extra }
         else

@@ -4,7 +4,8 @@
 -- Items：一項一筆、以「;」分隔；一筆用「|」分欄，第一欄是圖名，後面每欄自己認得出是哪一種、順序不拘、可省：
 --   給誰：open（所有人）／admin（只給管理員）／off（關）
 --   技能：技能ID:等級（例 Woodwork:6，0–10）
---   材料：物品:數量，多種用「+」連（例 Base.Plank:3+Base.Nails:2，數量 1–100，最多 6 種）
+--   材料：物品:數量，多種用「+」連（例 Base.Plank:3+Base.Nails:2，數量 1–100，最多 6 種）；物品後面加「-use」是照次數收
+--     （例 Base.Wire-use:3＝鐵絲 3 次；能這樣寫的見 Cost.per）
 -- 例：fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2;  只改分級：walls_exterior_house_01_0|admin;
 -- 壞的一筆整筆略過、記一行 log，不丟錯；只有材料壞了（物品沒載入、數量、種類數、下限）的只丟材料、給誰與技能照舊
 -- （build 的 live）；技能壞了（技能 MOD 移除、等級超界）而且寫了 admin／off 的只丟技能，那張圖照樣不開放。同一張圖寫
@@ -33,8 +34,9 @@ local adminKinds, adminSources, adminTilesets, openTilesets =
 
 local function trim(s) return (s:match("^%s*(.-)%s*$")) end
 
--- 一筆字串（不含結尾的「;」）→ rec＝{ name, who, perk, level, items＝{ [fullType]＝數量 }, n＝材料種數 }，
--- 或 nil, "FORMAT"。只看寫法，值合不合法由 Policy.validate 驗
+-- 一筆字串（不含結尾的「;」）→ rec＝{ name, who, perk, level, items＝{ [fullType]＝數量 }, n＝材料種數,
+-- byUse＝{ [fullType]＝true }：數量是次數的那幾種（沒有就 nil） }，或 nil, "FORMAT"。只看寫法，值合不合法由 Policy.validate 驗；
+-- 同一種又寫件又寫次記在 rec.dup（後寫的那個數量在 dupN），也留給 validate：只丟材料，給誰照舊
 function Policy.read(part)
     local fields = {}
     for f in (part .. "|"):gmatch("([^|]*)|") do fields[#fields + 1] = trim(f) end
@@ -50,8 +52,20 @@ function Policy.read(part)
             rec.items, rec.n = {}, 0
             for m in (f .. "+"):gmatch("([^+]*)%+") do
                 local ft, cnt = m:match("^%s*([%w_%-]+%.[%w_%-]+)%s*:%s*(%d+)%s*$")
-                if not ft or rec.items[ft] then return nil, "FORMAT" end
-                rec.items[ft], rec.n = tonumber(cnt), rec.n + 1
+                if not ft then return nil, "FORMAT" end
+                local base = ft:match("^(.+%..+)%-use$")
+                ft = base or ft
+                rec.n = rec.n + 1
+                if rec.items[ft] then
+                    if (rec.byUse and rec.byUse[ft] or false) == (base ~= nil) then return nil, "FORMAT" end
+                    rec.dup, rec.dupN = ft, tonumber(cnt)
+                else
+                    rec.items[ft] = tonumber(cnt)
+                    if base then
+                        rec.byUse = rec.byUse or {}
+                        rec.byUse[ft] = true
+                    end
+                end
             end
         else
             local perk, lv = f:match("^(%a+):(%d+)$")
@@ -72,8 +86,9 @@ end
 -- 驗一筆（Policy.read 的結果）。合法回 true，並在 rec 填上 kind、cells（目錄那一張的格數）、floor（下限）；
 -- 不合法回 false, 原因碼, 細節：NAME 圖名不存在、不是能蓋的種類或不是自己一個項目（多格的其他格、樓梯／整組門／坡道的
 -- 其他片：覆寫照放的那張與請求的那張查，寫在這些片上不會生效）、WHO、PERK 不是有效技能、LEVEL 不在 0–10、
--- TOO_MANY 材料超過 6 種、ITEM 物品不存在（細節＝fullType）、COUNT 數量不在 1–100、FLOOR 低於倍率 0 也照收的
--- （細節＝fullType：要寫、而且至少 Policy.floorOf 那麼多）。後四種是材料壞了：現行設定只丟材料（build 的 live）
+-- TOO_MANY 材料超過 6 種、DUP 同一種又寫件又寫次、ITEM 物品不存在（細節＝fullType）、COUNT 數量不在 1–100、USES 這種不能照次數
+-- 收、FLOOR 低於倍率 0 也照收的（細節＝fullType：要寫、而且至少 Policy.floorOf 那麼多件；照次數收的不算）。TOO_MANY 起
+-- 是材料壞了：現行設定只丟材料（build 的 live）
 function Policy.validate(rec)
     local spr = rec.name ~= Entry.DIG_FILL and Entry.sprite(rec.name)
     local kind = spr and Entry.standalone(spr, rec.name)
@@ -90,6 +105,8 @@ function Policy.validate(rec)
         local n = 0
         for _ in pairs(rec.items) do n = n + 1 end
         if n > Policy.MAX_ITEMS then return false, "TOO_MANY" end
+        if rec.dup then return false, "DUP", rec.dup end
+        local byUse = rec.byUse or {}
         for ft, cnt in pairs(rec.items) do
             if type(ft) ~= "string" or not ft:match("^[%w_%-]+%.[%w_%-]+$") or not getScriptManager():FindItem(ft) then
                 return false, "ITEM", ft
@@ -97,9 +114,10 @@ function Policy.validate(rec)
             if not (type(cnt) == "number" and cnt % 1 == 0 and cnt >= 1 and cnt <= Policy.MAX_COUNT) then
                 return false, "COUNT", ft
             end
+            if byUse[ft] and not Cost.per[ft] then return false, "USES", ft end
         end
         for ft, cnt in pairs(Policy.floorOf(kind, sprites)) do
-            if (rec.items[ft] or 0) < cnt then return false, "FLOOR", ft end
+            if (byUse[ft] and 0 or rec.items[ft] or 0) < cnt then return false, "FLOOR", ft end
         end
         -- 天然地面的袋子照次數自動收（Cost.BAGS，issue #25）：材料再寫同一種袋子就變成整袋加次數。規則版本 37 以前
         -- 下限逼管理員寫進的那一袋，build 拿掉（新寫的照這裡擋）
@@ -117,7 +135,7 @@ function Policy.floorOf(kind, sprites)
 end
 
 -- Policy.validate 驗材料那一段回的原因碼
-local ITEMS_WHY = { TOO_MANY = true, ITEM = true, COUNT = true, FLOOR = true }
+local ITEMS_WHY = { TOO_MANY = true, DUP = true, ITEM = true, COUNT = true, USES = true, FLOOR = true }
 
 -- 整份字串 → map＝{ [圖名]＝rec }（只收合法的）, bad＝{ { part, why, detail }… }（給管理頁標出來）。
 -- live＝現行設定（Policy.parse）：壞筆、重複各記一行；只有材料壞了的筆（別的 MOD 沒載入、更新後下限變高）材料不生效、
@@ -210,7 +228,7 @@ local function sortedKeys(t)
     return keys
 end
 
--- map（Policy.parse 的格式，或管理頁自己組的 { [圖名]＝{ who, perk, level, items } }）→ 字串。照圖名、物品名排序，
+-- map（Policy.parse 的格式，或管理頁自己組的 { [圖名]＝{ who, perk, level, items, byUse } }）→ 字串。照圖名、物品名排序，
 -- 同一份設定編出來一定一樣
 function Policy.encode(map)
     local out = {}
@@ -221,7 +239,9 @@ function Policy.encode(map)
         if rec.perk then f[#f + 1] = rec.perk .. ":" .. tostring(rec.level) end
         if rec.items then
             local fts = sortedKeys(rec.items)
-            for i, ft in ipairs(fts) do fts[i] = ft .. ":" .. tostring(rec.items[ft]) end
+            for i, ft in ipairs(fts) do
+                fts[i] = ft .. (rec.byUse and rec.byUse[ft] and "-use:" or ":") .. tostring(rec.items[ft])
+            end
             if #fts > 0 then f[#f + 1] = table.concat(fts, "+") end
         end
         out[#out + 1] = table.concat(f, "|") .. ";"

@@ -85,7 +85,7 @@ local LOG = { wall = { ["Base.Log"] = 4 } }
 -- 只回 1 次（ISShovelGround.lua:107-108,120）。黏土地鏟一格回一整袋（:107），收一整袋、拆了不退（Cost.of 記在 fee）
 local GROUND = { Dirt = "Base.Dirtbag", Grass = "Base.Dirtbag", Gravel = "Base.Gravelbag", Sand = "Base.Sandbag",
     Clay = "Base.Claybag" }
--- 照次數扣的袋子（Cost.of 記在 uses；照圖蓋從材料箱拿整袋，Runner）
+-- 天然地面自動照次數扣的袋子（Cost.of 記在 uses）
 Cost.BAGS = {}
 for mt, ft in pairs(GROUND) do
     if mt ~= "Clay" then Cost.BAGS[ft] = true end
@@ -323,6 +323,26 @@ local function recipeOn()
     local s = SandboxVars and SandboxVars.MinidoracatBuilder
     return s ~= nil and s.RecipeMaterials == true
 end
+
+-- 管理員能不能把這種材料寫成照次數收（Items 的「-use」，卡 #661；Policy.validate 與管理面板同一份）：Cost.per[fullType]＝
+-- 一件全新的次數，不能的是 false。算法同 DrainableComboItem.getMaxUses（:66-68；腳本給的是單精度，除出來可能差一點點，先補回）。
+-- 不收：一件 1 次（和整件一樣）、超過 100 次、拿在手上會自己少的、用完還留著的工具（噴槍、打火機），以及混凝土桶（硬核照標籤
+-- 收，兩種桶子混著算）。查過的記住：物品腳本開場載完就不變
+Cost.per = setmetatable({}, { __index = function(t, ft)
+    local item, n = not ft:find(":", 1, true) and getScriptManager():FindItem(ft) or nil, false
+    if item and item:isItemType(ItemType.DRAINABLE) and item:getFullName() == ft and not item:isUseWhileEquipped()
+        and not item:isKeepOnDeplete() and not item:hasTag(ItemTag.CONCRETE) then
+        n = math.floor(1 / item:getUseDelta() + 1e-5)
+        if n < 2 or n > 100 then n = false end
+    end
+    rawset(t, ft, n)
+    return n
+end })
+
+-- 照圖蓋去不去材料箱拿這種耗材：硬核「原版材料」自動收的那幾種不拿（手上要有），其他（天然地面的袋子、管理員寫成照次數
+-- 收的）都拿
+local AUTO_USE = { [CONCRETE] = true, [TORCH] = true, [RODS] = true }
+function Cost.boxable(key) return not (AUTO_USE[key] and recipeOn()) end
 
 -- 記這種材料的經驗給哪個技能（false＝不給）；已經記了別的技能時改成不給
 local function mark(perkOf, ft, pid)
@@ -805,8 +825,9 @@ function Cost.forCells(kind, sprites, multiplier)
     return each
 end
 
--- 管理員逐項覆寫材料（Policy；ov＝Policy.validate 過的那一筆：items、cells＝目錄那一張的格數、perk）。只換材料：
--- 工具、耗材、拆除方式、退料機率照自動算的（Cost.forCells）。覆寫的數量照倍率乘、進位；每種至少收「倍率 0 也照收」
+-- 管理員逐項覆寫材料（Policy；ov＝Policy.validate 過的那一筆：items、byUse、cells＝目錄那一張的格數、perk）。只換材料：
+-- 工具、耗材、拆除方式、退料機率照自動算的（Cost.forCells）。寫成照次數收的（byUse）加進第一格的耗材，和自動算的耗材相加：
+-- 同樣不退、不給經驗。覆寫的數量照倍率乘、進位；每種至少收「倍率 0 也照收」
 -- 的那一份（拆解產出、窗簾、木底板…，Policy.floorOf），拆掉拿得回的不會比付的多。整項總價放第一格、其他格不收
 -- （同樓梯：本工具拆整組照各片退料表加總；原版拆解只退被點那片的退料表、只拆那片，ISMoveableSpriteProps.lua:4320-4341）。
 -- 車庫門寬度可變：數量照實際格數 ÷ 目錄格數放大。自動價記成拆了不退的那幾種（電器費、地磚材質料、補的主料）照舊整筆不退；
@@ -833,9 +854,13 @@ function Cost.forItem(kind, sprites, multiplier, ov)
             if (chanceOf[ft] or -1000) < b then chanceOf[ft] = b end
         end
     end
+    local uses = {}
+    for key, n in pairs(each[1].uses or EMPTY) do uses[key] = n end
     for ft, n in pairs(ov.items) do
         local v = math.ceil(n * k * m - 1e-9)
-        if v > 0 then items[ft] = v end
+        if v > 0 then
+            if ov.byUse and ov.byUse[ft] then uses[ft] = (uses[ft] or 0) + v else items[ft] = v end
+        end
     end
     for ft, n in pairs(MinidoracatBuilder.Policy.floorOf(kind, sprites)) do
         if n > (items[ft] or 0) then items[ft] = n end
@@ -862,7 +887,7 @@ function Cost.forItem(kind, sprites, multiplier, ov)
     local tools = Cost.sum(each).tools
     for i, c in ipairs(each) do
         each[i] = { items = i == 1 and items or {}, tools = tools, perkOf = perkOf, chanceOf = chanceOf,
-            fee = i == 1 and fee or {}, back = back, scrap = c.scrap, uniform = uniform, uses = c.uses,
+            fee = i == 1 and fee or {}, back = back, scrap = c.scrap, uniform = uniform, uses = i == 1 and uses or c.uses,
             strict = i == 1 and strict or nil }
     end
     return each

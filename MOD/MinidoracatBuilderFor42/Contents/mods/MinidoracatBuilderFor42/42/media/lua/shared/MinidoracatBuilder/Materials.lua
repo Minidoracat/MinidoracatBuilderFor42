@@ -170,8 +170,9 @@ function Materials.wear(player, name, n)
     if lost then sendItemStats(item) end
 end
 
--- 硬核「原版材料」的耗材（Cost 的 uses）：照次數用，背包（含袋子）先、周圍 3×3 地上再、旁邊的容器最後（原版 consumeMaterial
--- 的 use: 只到地上，ISBuildUtil.lua:196-224）。tag:base:concrete 照標籤找（黏土漿、混凝土，鐵桶木桶都算），其他鍵是 fullType。
+-- 照次數收的（Cost 的 uses：硬核「原版材料」、天然地面的袋子、管理員寫成照次數收的）：背包（含袋子）先、周圍 3×3 地上再、旁邊的
+-- 容器最後（原版 consumeMaterial 的 use: 只到地上，ISBuildUtil.lua:196-224）；同一處先用剩一部分的，滿的留給收整件的。
+-- tag:base:concrete 照標籤找（黏土漿、混凝土，鐵桶木桶都算），其他鍵是 fullType。
 local USE_TAG = { ["tag:base:concrete"] = "CONCRETE" }
 local function isUse(key, item)
     local tag = USE_TAG[key]
@@ -183,36 +184,42 @@ end
 -- reserved＝plan 這次已預留的物品（跳過，用到的也記進去：同一件不會同時是整件材料又是耗材）；summary 傳 nil
 local function findUses(player, key, n, carried, reserved)
     local out, got = {}, 0
-    local function take(item, wo, o, sq)
+    local some, full = {}, {} -- 這一處找到的：剩一部分的、滿的
+    local function add(item, wo, o, sq)
         local u = not (reserved and reserved[item]) and item:getCurrentUses() or 0
-        if u > 0 then
-            local k = math.min(u, n - got)
-            out[#out + 1] = { item = item, n = k, c = not wo and item:getContainer() or nil, o = o, wo = wo,
-                sq = sq or wo and wo:getSquare() or nil }
-            got = got + k
-            if reserved then reserved[item] = true end
+        if u <= 0 then return end
+        local list = u < item:getMaxUses() and some or full
+        list[#list + 1] = { item = item, n = u, c = not wo and item:getContainer() or nil, o = o, wo = wo,
+            sq = sq or wo and wo:getSquare() or nil }
+    end
+    local function take() -- 這一處找完了，從裡面拿到夠為止；夠了回 true
+        for _, list in ipairs({ some, full }) do
+            for _, e in ipairs(list) do
+                if got >= n then return true end
+                e.n = math.min(e.n, n - got)
+                got = got + e.n
+                out[#out + 1] = e
+                if reserved then reserved[e.item] = true end
+            end
         end
+        some, full = {}, {}
         return got >= n
     end
     local inv, tag = player:getInventory(), USE_TAG[key]
     local tagObj = tag and ItemTag[tag]
     if tag and tagObj == nil then return out, got end
     local list = tag and inv:getAllTagRecurse(tagObj, ArrayList.new()) or inv:getAllTypeRecurse(key)
-    for i = 0, list:size() - 1 do
-        if take(list:get(i), nil, nil, nil) then return out, got end
-    end
-    local done = false
+    for i = 0, list:size() - 1 do add(list:get(i), nil, nil, nil) end
+    if take() then return out, got end
     eachGround(player, function(wo, item)
-        done = isUse(key, item) and take(item, wo, nil, nil)
-        return done
+        if isUse(key, item) then add(item, wo, nil, nil) end
     end)
-    if done or carried then return out, got end
+    if take() or carried then return out, got end
     eachBox(player, function(c, o, sq)
         local l = tag and c:getAllTag(tagObj, ArrayList.new()) or c:getAllType(key)
-        for i = 0, l:size() - 1 do
-            if take(l:get(i), nil, o, sq) then return true end
-        end
+        for i = 0, l:size() - 1 do add(l:get(i), nil, o, sq) end
     end)
+    take()
     return out, got
 end
 
@@ -463,9 +470,9 @@ function Materials.count(c)
 end
 
 -- 摘要 S 加上照圖蓋的材料箱（boxes＝{ { c＝容器, n＝Materials.count(c) }… }）的副本，讀到才查；扣它（take）不動 S，但 S 要
--- 等它用完才能扣。工具與天然地面袋子以外的耗材照 S：照圖蓋不去箱子拿那些；boxed＝那些耗材在箱子裡的件數（wholeUses 用）
+-- 等它用完才能扣。工具與照圖蓋不去箱子拿的耗材（Cost.boxable）照 S；boxed＝那些耗材在箱子裡的件數（wholeUses 用）
 function Materials.with(S, boxes)
-    local BAGS = MinidoracatBuilder.Cost.BAGS
+    local boxable = MinidoracatBuilder.Cost.boxable
     local parts, boxed = {}, {}
     local function sum(k)
         local n = 0
@@ -477,12 +484,12 @@ function Materials.with(S, boxes)
         if k == NAILS then box = box + sum(NAILS_BOX) * PER_BOX end
         local p = S.parts[k]
         parts[k] = { p[1], p[2], p[3] + box }
-        if not BAGS[k] then boxed[k] = box end
+        if not boxable(k:sub(1, #FULL) == FULL and k:sub(#FULL + 1) or k) then boxed[k] = box end
         rawset(t, k, n + box)
         return n + box
     end })
     local uses = setmetatable({}, { __index = function(t, key)
-        local n = S.uses[key] + (BAGS[key] and sum(USE .. key) or 0)
+        local n = S.uses[key] + (boxable(key) and sum(USE .. key) or 0)
         rawset(t, key, n)
         return n
     end })
@@ -668,6 +675,25 @@ function Materials.take(S, cost)
     for ft, n in pairs(cost.items) do
         if ft ~= NAILS and ft ~= NAILS_BOX then deduct(S.items, ft, n) end
         if cost.strict and cost.strict[ft] then deduct(S.items, FULL .. ft, n) end
+    end
+end
+
+-- take 之外，一片收整件、另一片照次數收同一種時也互扣：拿走的整件不能再算次數，用掉的次數（先用殘的）也讓剩的滿件變少。
+-- 藍圖合計與照圖蓋用（各種項目混在一起扣）；游標一次只拖一種項目，照舊用 take：fromBoxes 讀 take 記的差，互扣會多列一筆
+function Materials.spend(S, cost)
+    local per, uses = MinidoracatBuilder.Cost.per, cost.uses or EMPTY
+    for ft in pairs(cost.items) do
+        if not uses[ft] and per[ft] then deduct(S.uses, ft, wholeUses(S, cost, ft)) end
+    end
+    Materials.take(S, cost)
+    for key in pairs(uses) do
+        if per[key] and S.per[key] > 0 then
+            local left = math.floor(S.uses[key] / S.per[key])
+            for _, k in ipairs({ key, FULL .. key }) do
+                local n = S.items[k] -- 讀過才有 boxed
+                S.items[k] = math.min(n, left + (S.boxed and S.boxed[k] or 0))
+            end
+        end
     end
 end
 

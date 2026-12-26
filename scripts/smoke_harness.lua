@@ -528,6 +528,22 @@ end }
 -- 假物品與背包（getSomeTypeEvalRecurse／getFirstTagEvalRecurse 照原版：最多 n 個、過 predicate）。耗材：it.uses＝剩幾次
 ItemTag = { HAMMER = "HAMMER", MASONS_TROWEL = "MASONS_TROWEL", BLOW_TORCH = "BLOW_TORCH", WELDING_MASK = "WELDING_MASK",
     SCREWDRIVER = "SCREWDRIVER", CONCRETE = "CONCRETE" }
+-- 物品腳本（Cost.per 讀）：HARNESS_DRAIN 裡的是分次用的，值＝{ 每次用掉的比例（原版 drainable.txt 的 UseDelta）, 旗標… }；沒列的
+-- 是一般物品。比例照引擎存成單精度
+ItemType = { DRAINABLE = "DRAINABLE", NORMAL = "NORMAL" }
+HARNESS_DRAIN = { ["Base.Dirtbag"] = { 0.25 }, ["Base.Gravelbag"] = { 0.25 }, ["Base.Sandbag"] = { 0.25 },
+    ["Base.Claybag"] = { 0.25 }, ["Base.WeldingRods"] = { 0.05 }, ["Base.BlowTorch"] = { 0.1, keep = true },
+    ["Base.Wire"] = { 0.1 } }
+function HARNESS_SCRIPT(ft)
+    local d = HARNESS_DRAIN[ft]
+    return { getDisplayName = function() return ft end, getFullName = function() return ft end,
+        isItemType = function(_, t) return t == (d and ItemType.DRAINABLE or ItemType.NORMAL) end,
+        getUseDelta = function() return (string.unpack("f", string.pack("f", d and d[1] or 0.03125))) end,
+        isUseWhileEquipped = function() return d ~= nil and d.held == true end,
+        isKeepOnDeplete = function() return d ~= nil and d.keep == true end,
+        hasTag = function(_, t) return d ~= nil and d.tag == t end }
+end
+function getScriptManager() return { FindItem = function(_, ft) return HARNESS_SCRIPT(ft) end } end
 function instanceof() return false end
 -- Kahlua 的字串擴充（原版 SFarmingSystem 用它認溫室）：純文字比對
 function string.contains(s, sub) return string.find(s, sub, 1, true) ~= nil end
@@ -4194,15 +4210,18 @@ local function dismantleScenario()
             local raw, sm = sb.Items, getScriptManager
             world({ first, wallS })
             fakeGrid(2, 1, { { first, wallS } })
-            getScriptManager = function() return { FindItem = function(_, ft) return ft == "Base.Plank" and {} end } end
-            sb.Items = "dw_01_1|Base.Plank:12"
+            getScriptManager = function()
+                return { FindItem = function(_, ft) return (ft == "Base.Plank" or ft == "Base.Wire") and HARNESS_SCRIPT(ft) end }
+            end
+            sb.Items = "dw_01_1|Base.Plank:12+Base.Wire-use:6"
             local _, _, partCost = R.check(p, u, true)
             sb.Items = "dw_01_1|off"
             local off = R.check(p, u, true)
             sb.Items, getScriptManager, wallS.grid = raw, sm, nil
             world({ wallS })
-            check(partCost and partCost.items["Base.Plank"] == 3 and off == "DISABLED",
-                "修理兩格牆的第二格：整組 12 塊、這格損傷一半收 3 塊，停用原點也不能修")
+            check(partCost and partCost.items["Base.Plank"] == 3 and partCost.uses["Base.Wire"] == 2
+                and partCost.items["Base.Wire"] == nil and off == "DISABLED",
+                "修理兩格牆的第二格：整組 12 塊、鐵絲 6 次，這格損傷一半收 3 塊、2 次；停用原點也不能修")
         end
         start(3)
         check(finish(3).code == "NO_MATERIAL" and u.hp == 225, "缺料不修，不移除物件")
@@ -16532,7 +16551,8 @@ print("情境四十二：建造配方項目（2026-11-09 設計稿 4dy0caYOlmPY 
     -- （CraftRecipeComponentScript.java:54-56、ScriptManager.java:1534,1633-1635）；那個 entity 的 getModID 才是定義它的 MOD
     local entityOf = {}
     getScriptManager = function()
-        return { getGameEntityScript = function(_, full) return entityOf[full] end }
+        return { getGameEntityScript = function(_, full) return entityOf[full] end,
+            FindItem = function(_, ft) return HARNESS_SCRIPT(ft) end }
     end
     local function recipe(full, o)
         local cr = { o = o }
@@ -23966,7 +23986,8 @@ end)()
         local _, ga = run(cAny, cNew, two, {}, { crate(many(SAW, 1)) })
         local _, gb = run(cNew, cAny, two, {}, { crate(many(SAW, 1)) })
         check(ga == "1" and gb == "1", "材料箱：同一把全新的不會又當一般又當全新（" .. ga .. "｜" .. gb .. "）")
-        -- 天然地面的袋子照剩餘次數；其他耗材（噴槍燃料）與工具照圖蓋不拿，箱子裡有也不算
+        -- 天然地面的袋子照剩餘次數；硬核的耗材（噴槍燃料）與工具照圖蓋不拿，箱子裡有也不算
+        sb.RecipeMaterials = true
         local bag, torch = { items = {}, uses = { [BAG] = 1 }, tools = {} }, { items = {}, uses = { [TORCH] = 3 }, tools = {} }
         local b11, g11 = run(bag, torch, { short, short, short, short, short, { "b", "short", "NO_MATERIAL" } }, {},
             { crate(many(BAG, 2, 2, 4)), crate(many(TORCH, 2, 10, 10)) })
@@ -23997,6 +24018,7 @@ end)()
         local _, g18 = run(weld, weld, { short }, {}, { crate(many(TORCH, 2, 10, 10)) })
         check(g16 == "1" and g17 == "" and g18 == "", "材料箱：整件從箱子拿、次數從手邊付；手邊只有整支時先當整件，次數就不夠（"
             .. g16 .. "｜" .. g17 .. "｜" .. g18 .. "）")
+        sb.RecipeMaterials = nil
         -- 原地替換：照 Check.item 算的差額（扣掉拆舊的退料），不照新圖的原價
         do
             local ZIP, realItem = "Base.Zip581", B.Check.item
@@ -28405,6 +28427,41 @@ end)()
         local same = bags(2, 4)
         local _, n7, _, first7 = fetchBags(151, same, { 1 })
         check(n7 == 1 and first7 == same[1], "材料箱：兩袋一樣時拿排前面的那袋（近的箱子） (" .. n7 .. ")")
+        -- 管理員寫成照次數收的鐵絲（卡 #661）走同一條：5 片各缺 3 次，一捲 10 次的拿 2 捲；硬核的焊條不從箱子拿
+        local function fetchWire(x, list, key, need)
+            local box = crate(square(x, 100, 0), list)
+            newPlan()
+            store = { boxes = {} }
+            R.addBox(box)
+            for i = 0, #need - 1 do
+                put("rn_floor", 60 + i, 0, 0)
+                S[shortAt(60 + i, { [key] = need[i + 1] })] = "short"
+            end
+            actions, walks = {}, {}
+            local t = os.clock()
+            R.start(K)
+            run(1)
+            t = os.clock() - t
+            local n, state = #actions, R.state()
+            R.stop()
+            for i = 0, #need - 1 do shortAt(60 + i, nil) end
+            return n, state, t
+        end
+        local function wires(n, uses, ft)
+            local out = stock(ft or "Base.Wire", n, 0.1)
+            for _, it in ipairs(out) do it.uses = uses end
+            return out
+        end
+        local w1, ws1 = fetchWire(153, wires(4, 10), "use:Base.Wire", { 3, 3, 3, 3, 3 })
+        sb.RecipeMaterials = true
+        local w2 = fetchWire(155, wires(4, 20, "Base.WeldingRods"), "use:Base.WeldingRods", { 3 })
+        sb.RecipeMaterials = nil
+        local w3 = fetchWire(157, wires(4, 20, "Base.WeldingRods"), "use:Base.WeldingRods", { 3 })
+        check(w1 == 2 and ws1 == "fetch" and w2 == 0 and w3 == 1,
+            "材料箱：鐵絲 5 片各缺 3 次拿 2 捲；焊條硬核開著不從箱子拿、關著照拿（" .. w1 .. "／" .. w2 .. "／" .. w3 .. "）")
+        -- 次數很多（倍率、寬度乘出來的）：照箱子順序拿夠為止，不逐次算
+        local w4, ws4, t4 = fetchWire(159, wires(150, 10), "use:Base.Wire", { 1200 })
+        check(w4 == 120 and ws4 == "fetch" and t4 < 1, string.format("材料箱：一片缺 1,200 次、箱子 150 捲：拿 120 捲，%.0f 毫秒", t4 * 1000))
         sb.MaxCellsPerDrag = realMax
     end
 
@@ -45279,7 +45336,7 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
     Perks.FromString = function(s) return PERKS[s] and ("perk:" .. s) or Perks.MAX end
     local ITEMS = { ["Base.Plank"] = true, ["Base.Nails"] = true, ["Base.Hinge"] = true, ["Base.Doorknob"] = true,
         ["Base.ScrapMetal"] = true, ["Base.Screws"] = true, ["Base.MetalBar"] = true }
-    getScriptManager = function() return { FindItem = function(_, ft) return ITEMS[ft] and {} or nil end } end
+    getScriptManager = function() return { FindItem = function(_, ft) return ITEMS[ft] and HARNESS_SCRIPT(ft) or nil end } end
     for _, k in ipairs(KEYS) do if k ~= "CostMultiplier" and k ~= "MaxCellsPerDrag" and k ~= "WhoCanUse" then sb[k] = nil end end
     sb.CostMultiplier, sb.MaxCellsPerDrag, sb.WhoCanUse = 1, 8, 1
 
@@ -45643,7 +45700,7 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
         isClient, Admin.win = function() return false end, nil
         -- 編輯器的錯誤句子寫物品顯示名（ScriptManager 的 Item:getDisplayName）
         getScriptManager = function()
-            return { FindItem = function(_, ft) return ITEMS[ft] and { getDisplayName = function() return ft end } or nil end }
+            return { FindItem = function(_, ft) return ITEMS[ft] and HARNESS_SCRIPT(ft) or nil end }
         end
         local live = {}
         function live:getOptionByName() return true end
@@ -45656,7 +45713,7 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
         end
         local ui = { Text = { fit = function(s) return s end, wrap = function(s) return { s } end } }
         local p = setmetatable({ UI = ui, colors = setmetatable({}, { __index = function() return {} end }), font = 0, fh = 16,
-            innerW = 400, curs = {}, modeOpts = {}, editable = function() return true end,
+            innerW = 400, curs = {}, modeOpts = {}, editable = function() return true end, edBody = { setHeight = function() end }, edNoteY = 0,
             tsList = { setItems = function() end, getItems = function() end } }, Admin.Panel)
         for _, m in ipairs({ "rebuild", "syncControls", "setStatus", "buildEditor", "syncItems" }) do p[m] = function() end end
         local EMPTY6 = { AdminKinds = "", AdminSources = "", DisabledSources = "", AdminTilesets = "", OpenTilesets = "",
@@ -45825,7 +45882,7 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
         local rowsP = { { ft = "", cnt = "1", ftField = { setText = function(_, s) typed = s end } }, { ft = "Base.Nails", cnt = "1" } }
         local checkedP = 0
         local mp = setmetatable({ UI = pkUI, win = { width = 400, height = 300, contentTop = function() return 20 end, addChild = function() end },
-            cur = { rows = rowsP }, colors = { surface = { r = 0, g = 0, b = 0 } }, editable = function() return true end,
+            cur = { rows = rowsP, floor = {} }, colors = { surface = { r = 0, g = 0, b = 0 } }, editable = function() return true end,
             checkItem = function() checkedP = checkedP + 1 end }, Admin.Panel)
         mp:pickMaterial(1)
         local tgtOpen = mp.win.keyboardTargets(mp.win)
@@ -45911,6 +45968,72 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
         p.edit.items.pw_wall_01_0 = "pw_wall_01_0|admin"
         check(left == 10 and full and tooLong == "TOO_LONG:Items" and p:itemsLeft() == Policy.MAX - 19,
             "逐項容量滿：剩 10 位元組不給開新的一筆、說滿了；硬送回 TOO_LONG；草稿每筆照長度＋1 算剩餘（" .. tooLong .. "）")
+        -- 材料列的「件／次」（卡 #661）：能照次數收的才有得選；換成不能的物品自動回到件；舊設定寫錯的照列、標錯，不偷改
+        do
+            ITEMS["Base.Wire"], ITEMS["Base.WeldingRods"] = true, true
+            local realGT = getText
+            getText = function(k, ...) return table.concat({ k:gsub("^IGUI_MBLD_", ""), ... }, "/") end
+            local function face(r) -- 假下拉與欄位
+                local u = { vis = true, on = true }
+                function u:isVisible() return self.vis end
+                function u:setVisible(b) self.vis = b end
+                function u:setEnabled(b) self.on = b == true end
+                function u:setTooltip(s) self.tip = s end
+                function u:setSelected(id) self.sel = id end
+                local f = { setInvalid = function(_, b) r.badFt = b == true end, setText = function() end }
+                r.unit, r.ftField, r.cntField = u, f, { setInvalid = function(_, b) r.badCnt = b == true end }
+                return r
+            end
+            local function open(items, name)
+                clean(1)
+                sb.Items = items
+                p:reload()
+                p.curs = {}
+                p:openItem(name or "pw_wall_01_0")
+                for _, r in ipairs(p.cur.rows) do face(r) end
+                p:checkItem()
+                return p.cur
+            end
+            local c1 = open("pw_wall_01_0|Base.Plank:2+Base.Wire-use:3;")
+            local pl, wi = c1.rows[1], c1.rows[2]
+            check(pl.use == false and pl.unit.vis == false and wi.use == true and wi.unit.vis and wi.unit.on and not c1.bad and p.n == 0
+                and table.concat(c1.notes, "\n"):find("Admin_ItemUseNote/Base.Wire/10", 1, true) ~= nil,
+                "材料列：木板只有「件」，鐵絲可以選、讀回是次；說明寫一件 10 次；打開不算改過")
+            wi.use = false -- 下拉選「件」
+            p:checkItem()
+            local asItem = p:itemPart("pw_wall_01_0")
+            local noNote = not table.concat(c1.notes, "\n"):find("ItemUseNote", 1, true)
+            wi.use = true
+            p:checkItem()
+            check(asItem == "pw_wall_01_0|Base.Plank:2+Base.Wire:3" and noNote and p.n == 0,
+                "材料列：次換成件，數字照舊、存的是件（" .. asItem .. "）；換回來等於沒改")
+            p.pickRow = 2
+            p:setMaterial("Base.Nails")
+            check(wi.use == false and wi.unit.sel == "item" and wi.unit.vis == false and not c1.bad
+                and p:itemPart("pw_wall_01_0") == "pw_wall_01_0|Base.Nails:3+Base.Plank:2",
+                "材料列：照次收的那列換成釘子，自動回到件（" .. p:itemPart("pw_wall_01_0") .. "）")
+            local c2 = open("pw_wall_01_0|admin|Base.Plank-use:2;")
+            check(c2.bad and c2.rows[1].use and c2.rows[1].badFt and c2.rows[1].unit.vis and c2.rows[1].unit.on
+                and c2.text == "Admin_ItemWhy_USES/Base.Plank" and p.n == 0,
+                "材料列：手改成木板照次收的，打開標錯、下拉還在（換得回件），不偷改（" .. c2.text .. "）")
+            local c3 = open("pw_wall_01_0|admin|Base.Wire:1+Base.Wire-use:3;")
+            check(c3.bad and #c3.rows == 2 and c3.rows[1].use ~= c3.rows[2].use and c3.text == "Admin_ItemWhy_DUP/Base.Wire" and p.n == 0,
+                "材料列：同一種又寫件又寫次，兩列都列出來、標重複（" .. c3.text .. "）")
+            -- 拆掉拿得回整件的（倍率 0 也照收的下限）：停在件、變灰，提示寫原因
+            scrapDefs.PolWood.returnItemsStatic[2] = { returnItem = "Base.Wire", maxAmount = 1 }
+            local c4 = open("pf_table_01_0|Base.Plank:2+Base.Wire:1;", "pf_table_01_0")
+            local w4 = c4.rows[2]
+            check(w4.unit.vis and not w4.unit.on and w4.unit.tip == "Admin_ItemUseFloor/Base.Wire" and not c4.bad
+                and table.concat(c4.notes, "\n"):find("Admin_ItemUseFloor/Base.Wire", 1, true) ~= nil,
+                "材料列：拆掉拿得回整件的鐵絲只能按件，下拉變灰、寫原因")
+            local c5 = open("pf_table_01_0|off|Base.Plank:2+Base.Wire-use:1;", "pf_table_01_0")
+            check(c5.bad and c5.text == "Admin_ItemWhy_FLOOR/Base.Wire" and c5.rows[2].unit.on and tier("pf_table_01_0") == "off",
+                "材料列：下限的材料硬寫成次是 FLOOR、換得回件；現行設定照樣是關（" .. c5.text .. "）")
+            scrapDefs.PolWood.returnItemsStatic[2] = nil
+            getText, ITEMS["Base.Wire"], ITEMS["Base.WeldingRods"], p.curs = realGT, nil, nil, {}
+            clean(1)
+            p:reload()
+        end
         -- 沒權限：不送、面板說沒有權限
         isClient, isCoopHost, haveAccess = function() return true end, function() return false end, function() return false end
         p:reload()
@@ -45928,6 +46051,202 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
     spriteMap, spriteOrder, Sources.byFile = oldMap, oldOrder, oldByFile
     Perks.FromString, Perks.MAX, Perks.None, getScriptManager = realFS, realMax, realNone, realSM
     scrapDefs.PolWood = nil
+end)()
+
+print("情境：材料照次數收（Items 的 -use，卡 #661）——能不能照次、讀寫與檢查、倍率、扣料、不退、整件與次數不重複算")
+;(function()
+    nowMs = nowMs + 180000
+    local Policy, Dismantle = MinidoracatBuilder.Policy, MinidoracatBuilder.Dismantle
+    local WIRE, RODS, PLANK, TORCH, BAG = "Base.Wire", "Base.WeldingRods", "Base.Plank", "Base.BlowTorch", "Base.Gravelbag"
+    local realMap, realOrder, realSM, realDrain = spriteMap, spriteOrder, getScriptManager, HARNESS_DRAIN
+    local realUse, realMult, realItems, realPrint = buildUtil.useDrainable, sb.CostMultiplier, sb.Items, print
+    HARNESS_DRAIN = setmetatable({ ["T.Once"] = { 1 }, ["T.Two"] = { 0.5 }, ["T.Hundred"] = { 0.01 }, ["T.Many"] = { 0.009 },
+        ["T.Third"] = { 0.3333333 }, ["T.Held"] = { 0.1, held = true }, ["T.Mix"] = { 0.25, tag = "CONCRETE" } }, { __index = realDrain })
+    getScriptManager = function()
+        return { FindItem = function(_, ft)
+            if ft == "T.Nope" then return nil end
+            return HARNESS_SCRIPT(ft == "Gone.Wire" and WIRE or ft) -- 照引擎：認不得的模組退回 Base 的同名物品
+        end }
+    end
+    for ft in pairs(Cost.per) do rawset(Cost.per, ft, nil) end
+    buildUtil.useDrainable = function(it, n) -- 照引擎：用到 0 就沒了（DrainableComboItem.UseAndSync，沒有替換物的）
+        assert(n <= it.uses, "用掉的比剩的多")
+        it.uses = it.uses - n
+        if it.uses == 0 then it.box:Remove(it) end
+    end
+    local wall, wide = sprite("us_wall_01_0", 7200, { flags = { "WallN" }, keys = { WallN = "" } }), {}
+    local gravel = sprite("us_floor_01_0", 7201, { flags = { "solidfloor" }, keys = { FootstepMaterial = "Gravel" } })
+    world({ wall, gravel })
+    sb.CostMultiplier = 1
+
+    -- 哪些物品能照次數收、一件幾次
+    local got = {}
+    for _, ft in ipairs({ WIRE, RODS, BAG, "T.Two", "T.Hundred", "T.Third", TORCH, PLANK, "T.Once", "T.Many", "T.Held", "T.Mix",
+        "Gone.Wire", "T.Nope", "tag:base:concrete" }) do got[#got + 1] = tostring(Cost.per[ft]) end
+    check(table.concat(got, " ") == "10 20 4 2 100 3 false false false false false false false false false",
+        "一件幾次：鐵絲 10（0.1 是單精度也不算成 9）、焊條 20、碎石袋 4、2 次與 100 次可以；噴槍、一般物品、1 次、111 次、拿著會少的、"
+        .. "混凝土、沒載入的都不行（" .. table.concat(got, " ") .. "）")
+
+    -- 讀、驗、寫回
+    local function why(part)
+        local rec, code = Policy.read(part)
+        if not rec then return code end
+        local ok, c, d = Policy.validate(rec)
+        return ok and "OK" or c .. ":" .. tostring(d)
+    end
+    local rec = Policy.read("us_wall_01_0|Base.Plank:2+Base.Wire-use:3")
+    check(rec.items[WIRE] == 3 and rec.byUse[WIRE] and not rec.byUse[PLANK] and rec.n == 2
+        and Policy.read("us_wall_01_0|Base.Plank:2").byUse == nil, "讀一筆：Base.Wire-use:3 是鐵絲 3 次；沒寫 -use 的沒有這一欄")
+    check(why("us_wall_01_0|Base.Wire-use:100") == "OK" and why("us_wall_01_0|Base.Wire-use:101") == "COUNT:" .. WIRE
+        and why("us_wall_01_0|Base.Plank-use:2") == "USES:" .. PLANK and why("us_wall_01_0|T.Nope-use:2") == "ITEM:T.Nope"
+        and why("us_wall_01_0|Base.Wire:1+Base.Wire-use:2") == "DUP:" .. WIRE and why("us_wall_01_0|Base.Wire-use:1+Base.Wire:2") == "DUP:" .. WIRE
+        and why("us_wall_01_0|Base.Wire-use:1+Base.Wire-use:2") == "FORMAT" and why("us_floor_01_0|Base.Gravelbag-use:2") == "BAG:" .. BAG
+        and why("us_wall_01_0|Base.Wire-use:1+T.Two-use:1+Base.WeldingRods-use:1+Base.Plank:1+Base.Nails:1+Base.Hinge:1+Base.Screws:1") == "TOO_MANY:nil",
+        "檢查：1–100 次；木板照次是 USES、沒這種物品 ITEM、件＋次同寫 DUP、同寫法重複 FORMAT、碎石地寫碎石袋 BAG、件與次合計超過 6 種 TOO_MANY")
+    local line = "us_wall_01_0|admin|Woodwork:4|Base.Plank:2+Base.Wire-use:3;"
+    local old = "us_wall_01_0|Woodwork:6|Base.Nails:2+Base.Plank:3;"
+    check(Policy.encode((Policy.parse(line))) == line and Policy.encode((Policy.parse(old))) == old,
+        "寫回：-use 照留，舊寫法一個字都不變")
+    realPrint, print = print, function() end
+    local kept = {}
+    for _, bad in ipairs({ "Base.Plank-use:2", "Base.Wire:1+Base.Wire-use:2", "Base.Wire-use:0", "T.Nope-use:3" }) do
+        for _, w in ipairs({ "admin", "off" }) do
+            local r = Policy.parse("us_wall_01_0|" .. w .. "|" .. bad .. ";").us_wall_01_0
+            kept[#kept + 1] = tostring(r and r.who == w and r.items == nil)
+        end
+    end
+    local bagLive = Policy.parse("us_floor_01_0|admin|Base.Gravelbag-use:2+Base.Wire-use:1;").us_floor_01_0
+    print = realPrint
+    check(not table.concat(kept, " "):find("false", 1, true) and bagLive and bagLive.who == "admin" and bagLive.items[BAG] == nil
+        and bagLive.items[WIRE] == 1 and bagLive.byUse[WIRE],
+        "現行設定裡寫錯的只丟材料，「只給管理員」「關」照舊；碎石地只丟碎石袋那一種（" .. table.concat(kept, " ") .. "）")
+
+    -- 價錢：倍率、寬度、和自動算的耗材相加
+    local function price(items, mult, n)
+        sb.Items = "us_wall_01_0|" .. items .. ";"
+        for i = 1, n or 1 do wide[i] = wall end
+        for i = (n or 1) + 1, #wide do wide[i] = nil end
+        return Cost.sum(Policy.costs("wall", wide, mult, wall, "us_wall_01_0"))
+    end
+    local p0, p5, p15 = price("Base.Plank:1+Base.Wire-use:3", 0), price("Base.Wire-use:3", 0.5), price("Base.Wire-use:3", 1.5)
+    local p4 = price("Base.Wire-use:3", 1, 4)
+    check(next(p0.uses or {}) == nil and p0.items[WIRE] == nil and p5.uses[WIRE] == 2 and p5.items[WIRE] == nil and p15.uses[WIRE] == 5
+        and p4.uses[WIRE] == 12, "3 次：倍率 0 不收、0.5 收 2 次、1.5 收 5 次；寬度 4 倍收 12 次；都不算整件")
+    local rodsAuto = Cost.forItem("wall", { wall }, 1, { items = { [RODS] = 3 }, byUse = { [RODS] = true }, cells = 1 })
+    sb.RecipeMaterials = true
+    local hard = Cost.sum(Cost.forCells("wall", { wall }, 1)).uses or {}
+    local hardRods = Cost.sum(Cost.forItem("wall", { wall }, 1, { items = { [RODS] = 3 }, byUse = { [RODS] = true }, cells = 1 })).uses[RODS]
+    local boxHard = tostring(Cost.boxable(RODS)) .. tostring(Cost.boxable(TORCH)) .. tostring(Cost.boxable(WIRE)) .. tostring(Cost.boxable(BAG))
+    sb.RecipeMaterials = nil
+    check(rodsAuto[1].uses[RODS] == 3 and hardRods == 3 + (hard[RODS] or 0) and boxHard == "falsefalsetruetrue" and Cost.boxable(RODS),
+        "和自動算的耗材相加；照圖蓋去箱子拿：硬核的噴槍、焊條不拿，鐵絲、碎石袋拿；硬核關著時焊條也拿（" .. boxHard .. "）")
+
+    -- 伺服器扣料：剩一部分的先用、跨好幾捲、差一次整片不蓋而且一次都不扣
+    local function reels(q, ...)
+        local out = {}
+        for i, n in ipairs({ ... }) do
+            out[i] = q.inv:add(item(WIRE))
+            out[i].uses, out[i].maxUses = n, 10
+        end
+        return out
+    end
+    local function left(q)
+        local out = {}
+        for _, it in ipairs(q.inv.items) do if it.ft == WIRE then out[#out + 1] = it.uses end end
+        return table.concat(out, " ")
+    end
+    local function who(id, x)
+        local q = player({ id = id, x = x + 0.5, y = 641.5, here = square(x, 641, 0) })
+        q.inv:add(item("Base.Hammer", { HAMMER = true }))
+        return q
+    end
+    for x = 640, 650 do for y = 639, 642 do square(x, y, 0) end end
+    sb.Items = "us_wall_01_0|Base.Wire-use:25;"
+    local A = who(6701, 641)
+    reels(A, 10, 10, 4)
+    local ok, _, a = build(A, 1, "us_wall_01_0", { 641, 640, 0 })
+    check(not ok and a.code == "NO_MATERIAL" and a.need["use:" .. WIRE] == 1 and left(A) == "10 10 4" and #squares["641,640,0"].objects == 0,
+        "要 25 次、有 24 次：缺 1 次，沒蓋、一次都沒扣（" .. left(A) .. "）")
+    reels(A, 3)
+    nowMs = nowMs + 5000
+    ok = build(A, 2, "us_wall_01_0", { 641, 640, 0 })
+    check(ok and left(A) == "2" and #squares["641,640,0"].objects == 1,
+        "再一捲剩 3 次的：蓋得成，先用剩 4、3 次的，再用滿的，剩一捲 2 次（" .. left(A) .. "）")
+
+    -- 拆掉不退，拆了重蓋刷不出材料
+    local back = squares["641,640,0"].objects[1].mats -- 伺服器寫的退料表（buildMaterials）
+    local est, guessed = Dismantle.estimateRefund({ getSprite = function() return wall end }, "wall")
+    check(back[WIRE] == nil and guessed and est[WIRE] == nil and est["use:" .. WIRE] == nil,
+        "拆掉不退：退料表沒有鐵絲；拿不到退料表的預覽照現價估，也不把次數當整件退")
+    sb.Items = "us_wall_01_0|Base.Plank:2+Base.Wire-use:3;"
+    local B1 = who(6702, 644)
+    give(B1, { [PLANK] = 2 })
+    reels(B1, 10)
+    ok = build(B1, 1, "us_wall_01_0", { 644, 640, 0 })
+    back = squares["644,640,0"].objects[1].mats
+    check(ok and tonumber(back[PLANK]) == 2 and back[WIRE] == nil and left(B1) == "7", "木板照件收、照件退；鐵絲用掉 3 次、不退（剩 "
+        .. left(B1) .. "）")
+
+    -- 兩人搶同一捲（地上的）：先完成的用掉，後到的缺
+    sb.Items = "us_wall_01_0|Base.Wire-use:6;"
+    local gsq = squares["648,641,0"]
+    local reel = item(WIRE)
+    reel.uses, reel.maxUses = 10, 10
+    local wo = { getItem = function() return reel end, getSquare = function() return gsq end }
+    gsq.world[#gsq.world + 1] = wo
+    reel.box = { Remove = function() end }
+    local P1, P2 = who(6703, 647), who(6704, 649)
+    nowMs = nowMs + 5000
+    sent = {}
+    Server.intent(P1, { n = 1, e = "us_wall_01_0", c = { 647, 640, 0, 0 }, v = Entry.digest() })
+    Server.intent(P2, { n = 1, e = "us_wall_01_0", c = { 649, 640, 0, 0 }, v = Entry.digest() })
+    local ok1, ok2 = Server.complete(P1, 1, 1), Server.complete(P2, 1, 1)
+    local miss
+    for _, s in ipairs(sent) do if s.player == P2 and s.cmd == "refused" then miss = s.args.need and s.args.need["use:" .. WIRE] end end
+    check(ok1 and not ok2 and miss == 2 and reel.uses == 4 and #squares["649,640,0"].objects == 0,
+        "兩人用地上同一捲：先完成的用掉 6 次，後到的缺 2 次、沒扣（剩 " .. reel.uses .. "）")
+    gsq.world[#gsq.world] = nil
+
+    -- 一片收整件、另一片照次數收同一種：預覽（Materials.spend）照順序扣，和伺服器一片一片真的扣比。預覽說夠的，真的一定夠
+    local ONE, THREE = { items = { [WIRE] = 1 }, uses = {}, tools = {} }, { items = {}, uses = { [WIRE] = 3 }, tools = {} }
+    local function chain(stock, costs) -- 回 預覽說夠的片、真的扣成的片
+        local q = player({ id = 6705, x = 641.5, y = 641.5, here = squares["641,641,0"] })
+        reels(q, table.unpack(stock))
+        local S, says, real = Materials.summary(q, true), {}, {}
+        for i, c in ipairs(costs) do
+            says[i] = Materials.short(S, c) == nil and "y" or "n"
+            if says[i] == "y" then Materials.spend(S, c) end
+        end
+        for i, c in ipairs(costs) do
+            local plan = says[i] == "y" and Materials.plan(q, c)
+            if plan then Materials.consume(q, plan) end
+            real[i] = plan and "y" or "n"
+        end
+        return table.concat(says), table.concat(real)
+    end
+    local s1, s2, s3 = chain({ 10 }, { ONE, THREE }), chain({ 10 }, { THREE, ONE }), chain({ 10, 3 }, { THREE, ONE })
+    check(s1 == "yn" and s2 == "yn" and s3 == "yy", "一捲滿的：先收整件，次數就沒了；先用 3 次，就湊不出整件；另有一捲剩 3 次的兩片都夠（"
+        .. s1 .. " " .. s2 .. " " .. s3 .. "）")
+    local over, tight, trials = 0, 0, 0
+    math.randomseed(661)
+    for _ = 1, 3000 do
+        local stock, costs = {}, {}
+        for i = 1, math.random(0, 5) do stock[i] = math.random(1, 3) == 1 and 10 or math.random(1, 10) end
+        for i = 1, math.random(1, 6) do
+            costs[i] = { items = {}, uses = {}, tools = {} }
+            local k = math.random(1, 5)
+            if k <= 2 or k == 5 then costs[i].items[WIRE] = math.random(1, 2) end
+            if k >= 3 then costs[i].uses[WIRE] = math.random(1, 14) end
+        end
+        local says, real = chain(stock, costs)
+        trials = trials + 1
+        if says ~= real then over = over + 1 end
+    end
+    check(over == 0, "隨機 " .. trials .. " 組存量與成本：預覽說夠的，真的扣都扣得成（多報 " .. over .. " 組）")
+
+    buildUtil.useDrainable, sb.CostMultiplier, sb.Items, print = realUse, realMult, realItems, realPrint
+    spriteMap, spriteOrder, getScriptManager, HARNESS_DRAIN = realMap, realOrder, realSM, realDrain
+    for ft in pairs(Cost.per) do rawset(Cost.per, ft, nil) end
 end)()
 
 print("情境：旁邊的箱子取料——同層 3×3、走得到、沒上鎖、安全屋准拿；身上 → 地上 → 容器；扣料前重驗（1130 nearby）")
@@ -51645,7 +51964,7 @@ print("情境：種樹（issue #21）：分類、種類開關")
     world(treeSprites)
     sb.KindTree = true
     local Policy, keepSM = MinidoracatBuilder.Policy, getScriptManager
-    getScriptManager = function() return { FindItem = function() return {} end } end
+    getScriptManager = function() return { FindItem = function(_, ft) return HARNESS_SCRIPT(ft) end } end
     local recLow = Policy.read("e_americanholly_1_3|Base.Log:2+Base.TreeBranch2:3+Base.Twigs:3+Base.Splinters:1")
     local okLow, whyLow, detLow = Policy.validate(recLow)
     local recOk = Policy.read("e_americanholly_1_3|Base.Log:3+Base.TreeBranch2:3+Base.Twigs:3+Base.Splinters:1")
@@ -51942,7 +52261,7 @@ print("情境：種樹（issue #21）：分類、種類開關")
             ok12a = false
         end
     end
-    getScriptManager = function() return { FindItem = function() return {} end } end
+    getScriptManager = function() return { FindItem = function(_, ft) return HARNESS_SCRIPT(ft) end } end
     local leafLow = Policy.read("e_redmaple_1_15|Base.Log:2+Base.TreeBranch2:3+Base.Twigs:3+Base.Splinters:1")
     local okLeafLow, whyLeafLow = Policy.validate(leafLow)
     local leafGood = Policy.read("e_redmaple_1_15|Base.Log:3+Base.TreeBranch2:3+Base.Twigs:3+Base.Splinters:1")

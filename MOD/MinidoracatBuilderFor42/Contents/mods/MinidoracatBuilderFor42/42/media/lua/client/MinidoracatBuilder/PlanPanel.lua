@@ -73,13 +73,14 @@ function P.onGo(pn)
     return P.startText(code)
 end
 
+-- 名稱, 數量是不是次數（Materials.USE 的鍵）
 local function itemLabel(key)
     local USE = B.Materials and B.Materials.USE
-    if USE and key:sub(1, #USE) == USE then return Messages.useName(key:sub(#USE + 1)) end
-    return getItemName(key) or key
+    if USE and key:sub(1, #USE) == USE then return Messages.useName(key:sub(#USE + 1)), true end
+    return getItemName(key) or key, false
 end
 
--- 材料表的列：{ { 名稱, 需要, 手邊, 缺, box＝箱子裡的 }… }（缺的在前，再照名稱），工具 { { 名稱, 有沒有 }… }，配方 { { id, n, items } }，
+-- 材料表的列：{ { 名稱, 需要, 手邊, 缺, box＝箱子裡的, use＝數量是次數 }… }（缺的在前，再照名稱），工具 { { 名稱, 有沒有 }… }，配方 { { id, n, items } }，
 -- 缺的合計。boxes＝Runner.stock 的 list：箱子裡有的不算缺，箱子就夠的片在 inBox；m＝剛算好的 PlanCheck.materials（省略就在這裡算）
 function P.materials(player, ...)
     local boxes, m = ...
@@ -90,10 +91,12 @@ function P.materials(player, ...)
         local have, box = (m.have or {})[key] or 0, (m.box or {})[key]
         local miss = math.max(0, n - have - (box or 0))
         if miss > 0 then short[key] = miss end
-        rows[#rows + 1] = { itemLabel(key), n, have, miss, box = box }
+        local name, use = itemLabel(key)
+        rows[#rows + 1] = { name, n, have, miss, box = box, use = use }
     end
     L.sort(rows, function(a, b)
         if (a[4] > 0) ~= (b[4] > 0) then return a[4] > 0 end
+        if a[1] == b[1] then return b.use and not a.use end -- 同一種又收件又收次：件在前
         return a[1] < b[1]
     end)
     local tools, missTools = {}, {}
@@ -579,7 +582,8 @@ local function drawTable(el)
     for i, r in ipairs(el.rows) do
         local y = (i - 1) * fh
         local col = c[r.tok or "text"] or c.text
-        local name = UI and UI.Text and UI.Text.fit and UI.Text.fit(r[1], el.nameW, f) or r[1]
+        local name = UI and UI.Text and UI.Text.fit and UI.Text.fit(r[1], el.nameW - (r.use and el.useW or 0), f) or r[1]
+        if r.use then name = getText("IGUI_MBLD_Plan_PerUse", name) end -- 名稱太長時截名稱，「（次）」留著
         el:drawText(name, 0, y, col.r, col.g, col.b, 1, f)
         for k = 2, #el.colX do
             if r[k] then el:drawTextRight(tostring(r[k]), el.colX[k], y, col.r, col.g, col.b, 1, f) end
@@ -610,7 +614,7 @@ function Panel:buildMat(mat, groups, boxes)
         x = x - c.w - 12
     end
     tbl.colors, tbl.font, tbl.fh, tbl.rows = self.colors, self.font, self.fh, {}
-    tbl.nameW, tbl.colX = x - 4, { 0 }
+    tbl.nameW, tbl.colX, tbl.useW = x - 4, { 0 }, tm:MeasureStringX(self.font, getText("IGUI_MBLD_Plan_PerUse", ""))
     for i, c in ipairs(cols) do
         x = x + c.w + 12
         tbl.colX[i + 1] = x
@@ -657,14 +661,16 @@ function Panel:fillMat(mat, groups, stock)
     local rows = {}
     -- 一列：沒點名材料箱時沒有「箱子」那欄；照圖蓋不去箱子拿的（工具、配方片的材料）那欄空著
     local function add(tok, name, need, have, box, miss)
-        rows[#rows + 1] = #boxes > 0 and { name, need, have, box, miss, tok = tok } or { name, need, have, miss, tok = tok }
+        local r = #boxes > 0 and { name, need, have, box, miss, tok = tok } or { name, need, have, miss, tok = tok }
+        rows[#rows + 1] = r
+        return r
     end
     if #mat.rows > 0 then
         add("textMuted", getText("IGUI_MBLD_Plan_ColItem"), getText("IGUI_MBLD_Plan_ColNeed"), getText("IGUI_MBLD_Plan_ColHave"),
             getText("IGUI_MBLD_Plan_ColBox"), getText("IGUI_MBLD_Plan_ColShort"))
     end
     for _, r in ipairs(mat.rows) do
-        add(r[4] > 0 and "warning" or "text", r[1], r[2], r[3], r.box, r[4] > 0 and r[4] or "-")
+        add(r[4] > 0 and "warning" or "text", r[1], r[2], r[3], r.box, r[4] > 0 and r[4] or "-").use = r.use
     end
     for _, t in ipairs(mat.tools) do -- 有／沒有寫在「手邊」那欄（寫在「缺」欄會讀反）
         add(t[2] and "text" or "warning", getText("IGUI_MBLD_Plan_Tool", t[1]), nil,

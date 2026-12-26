@@ -1056,19 +1056,6 @@ local function pays(W, t)
     return true
 end
 
--- 從 W 扣掉 t。天然地面的袋子另外互扣：有的片照次數收（草地），有的收整袋（盆栽），拆用過的不能再當整袋、拿走的整袋不能再算次數
-local function spend(W, t)
-    Materials.take(W, t)
-    for ft in pairs(Cost.BAGS) do
-        local whole = t.items[ft]
-        if whole then
-            W.uses[ft] = math.max(0, W.uses[ft] - whole * W.per[ft])
-        elseif t.uses[ft] and W.per[ft] > 0 then -- W.per 讀到才查（會翻手邊與每個箱子）：成本用不到袋子就不讀
-            W.items[ft] = math.min(W.items[ft], math.floor(W.uses[ft] / W.per[ft]))
-        end
-    end
-end
-
 -- 手邊加材料箱付得起的片：{ [片]＝true }。W＝手邊＋材料箱（Materials.with）；groups＝{ { c＝成本, ok＝{ 單獨看就蓋得起的片… },
 -- short＝{ 缺料的片… } }… }。先扣本來就蓋得起的，再照藍圖順序扣缺的；同一份成本的片一次算（4,096 片也只查幾十次），照圖蓋
 -- 實際的先後不同，所以是估的，可能差幾片
@@ -1082,7 +1069,7 @@ local function covered(W, groups)
                 local mid = math.ceil((lo + hi) / 2)
                 if pays(W, times(g.c, mid)) then lo = mid else hi = mid - 1 end
             end
-            if lo > 0 then spend(W, times(g.c, lo)) end
+            if lo > 0 then Materials.spend(W, times(g.c, lo)) end
             for i = 1, lo do out[list[i]] = true end
         end
     end
@@ -1198,7 +1185,7 @@ function PlanCheck.materials(player, ...)
         out.box = {}
         for k, n in pairs(total) do out.box[k] = n - out.have[k] end
         for key in pairs(all.uses or {}) do
-            if not Cost.BAGS[key] then out.box[Materials.USE .. key] = nil end
+            if not Cost.boxable(key) then out.box[Materials.USE .. key] = nil end
         end
     end
     for _, t in ipairs(all.tools) do
