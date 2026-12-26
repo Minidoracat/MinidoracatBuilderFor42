@@ -567,7 +567,7 @@ end
 -- 一個箱子裡這一批要的東西：{ it, ft＝要的鍵, type＝fullType, c＝這個箱子 }…，每種最多記要的件數，無關的東西不進表。
 -- 能不能當材料照伺服器扣料的同一套（Materials.whole、要全新的 Materials.pristine）：要全新的那份（鍵帶 Materials.FULL）先收
 -- 全新的，滿了才算一般的那份。照次數收的（use＝Materials.USE 的鍵）用過的也收（同伺服器的 findUses），每一件都記、不限件數；
--- 滿的另記它也能當的整件鍵（whole、full），由 choose 挑：先分給一邊的話，那組缺別種料時另一組也拿不到
+-- 滿的（big）另記它也能當的整件鍵（whole、full），由 choose 挑：先分給一邊的話，那組缺別種料時另一組也拿不到
 local function scan(c, want)
     local found, n, FULL, USE = {}, {}, Materials.FULL, Materials.USE
     local items = c.container:getItems()
@@ -575,7 +575,8 @@ local function scan(c, want)
         local it = items:get(i)
         local ft = it:getFullType()
         if want[USE .. ft] and it:getCurrentUses() > 0 then
-            found[#found + 1] = { it = it, use = USE .. ft, whole = want[ft] and Materials.whole(it) and ft or nil,
+            local big = Materials.whole(it)
+            found[#found + 1] = { it = it, use = USE .. ft, big = big, whole = want[ft] and big and ft or nil,
                 full = want[FULL .. ft] and Materials.pristine(it) and FULL .. ft or nil, type = ft, c = c }
         else
             local key
@@ -595,7 +596,8 @@ end
 
 -- 照次數收的（q＝{ e… }，e.u＝剩幾次、e.w＝重量）裡沒被挑走、在 box 裡（沒給＝哪個箱子都行）的，湊得到 n 次、總重最輕的那幾件：
 -- 0/1 背包，best[j]＝湊到 j 次（n 以上都算 n）最輕的挑法，節點 { w, u, p, e, from } 串回去就是挑的那幾件。同重留先找到的（近的
--- 箱子）。別的組也要整件時先少拆滿的（p＝比輕重用的分數，滿的一件加 KEEP），any＝不管這個。湊不到回 nil
+-- 箱子）。先少拆滿的（p＝比輕重用的分數，滿的一件加 KEEP），any＝不管這個：要整件的片在別的批次，這裡看不到（trimSets 也會
+-- 把它們排開），拆掉滿的它就蓋不成。湊不到回 nil
 local KEEP = 1000000
 local function lightest(q, taken, n, box, any)
     if #q * n > 20000 then
@@ -611,7 +613,7 @@ local function lightest(q, taken, n, box, any)
     local best = { [0] = { w = 0, u = 0, p = 0 } }
     for _, e in ipairs(q) do
         if not taken[e] and (not box or e.c == box) then
-            local p = e.w + (not any and (e.whole or e.full) and KEEP or 0)
+            local p = e.w + (not any and e.big and KEEP or 0)
             for j = n - 1, 0, -1 do
                 local s = best[j]
                 if s then

@@ -28519,6 +28519,12 @@ end)()
         check(k1 == 2 and k2 == 2 and k3 == 2 and k4 == 3 and k5 == 1,
             "材料箱：一片 3 次＋一片全新一捲，兩捲滿的、或一捲滿一捲剩 3 次（兩種順序）都一趟拿齊；再加一片一般整捲拿 3 捲（"
             .. table.concat({ k1, k2, k3, k4, k5 }, "／") .. "）")
+        -- 要整捲的那片在別的批次時，這一趟看不到它：一樣先拿拆過的，不拿排前面、一樣重的滿捲（實機：[10, 10, 2] 蓋 4 片 3 次
+        -- 加 1 片整捲，少蓋一片）
+        local open2, two = wires(1, 2), wires(1, 10)
+        open2[1].maxUses = 10
+        local k9, _, _, got9 = fetchWire(187, join(two, open2), nil, { { ["use:Base.Wire"] = 2 } })
+        check(k9 == 1 and got9[open2[1]], "材料箱：這一批沒有片要整捲，也先拿剩 2 次的那捲，不拆滿的（" .. k9 .. "）")
         -- 先用拆過的，可是背不動時照樣拿最輕的那一捲；連同一片要的釘子盒一起算。另一片要的木板箱子裡沒有，拿的一定是第一片的
         local function heavyWire(x, room, more, set)
             local bits, one = wires(3, 1), wires(1, 10)
