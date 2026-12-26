@@ -36,7 +36,7 @@ local function trim(s) return (s:match("^%s*(.-)%s*$")) end
 
 -- 一筆字串（不含結尾的「;」）→ rec＝{ name, who, perk, level, items＝{ [fullType]＝數量 }, n＝材料種數,
 -- byUse＝{ [fullType]＝true }：數量是次數的那幾種（沒有就 nil） }，或 nil, "FORMAT"。只看寫法，值合不合法由 Policy.validate 驗；
--- 同一種又寫件又寫次記在 rec.dup（後寫的那個數量在 dupN），也留給 validate：只丟材料，給誰照舊
+-- 同一種又寫件又寫次記在 rec.dups（{ [fullType]＝後寫的那個數量 }），也留給 validate：只丟材料，給誰照舊
 function Policy.read(part)
     local fields = {}
     for f in (part .. "|"):gmatch("([^|]*)|") do fields[#fields + 1] = trim(f) end
@@ -54,11 +54,13 @@ function Policy.read(part)
                 local ft, cnt = m:match("^%s*([%w_%-]+%.[%w_%-]+)%s*:%s*(%d+)%s*$")
                 if not ft then return nil, "FORMAT" end
                 local base = ft:match("^(.+%..+)%-use$")
+                if base and Cost.itemOf(ft) then base = nil end -- 別的 MOD 真有一種物品叫這個名字：照件收（舊設定的意思）
                 ft = base or ft
                 rec.n = rec.n + 1
                 if rec.items[ft] then
-                    if (rec.byUse and rec.byUse[ft] or false) == (base ~= nil) then return nil, "FORMAT" end
-                    rec.dup, rec.dupN = ft, tonumber(cnt)
+                    rec.dups = rec.dups or {}
+                    if rec.dups[ft] or (rec.byUse and rec.byUse[ft] or false) == (base ~= nil) then return nil, "FORMAT" end
+                    rec.dups[ft] = tonumber(cnt)
                 else
                     rec.items[ft] = tonumber(cnt)
                     if base then
@@ -105,10 +107,10 @@ function Policy.validate(rec)
         local n = 0
         for _ in pairs(rec.items) do n = n + 1 end
         if n > Policy.MAX_ITEMS then return false, "TOO_MANY" end
-        if rec.dup then return false, "DUP", rec.dup end
+        for ft in pairs(rec.dups or {}) do return false, "DUP", ft end
         local byUse = rec.byUse or {}
         for ft, cnt in pairs(rec.items) do
-            if type(ft) ~= "string" or not ft:match("^[%w_%-]+%.[%w_%-]+$") or not getScriptManager():FindItem(ft) then
+            if type(ft) ~= "string" or not ft:match("^[%w_%-]+%.[%w_%-]+$") or not Cost.itemOf(ft) then
                 return false, "ITEM", ft
             end
             if not (type(cnt) == "number" and cnt % 1 == 0 and cnt >= 1 and cnt <= Policy.MAX_COUNT) then

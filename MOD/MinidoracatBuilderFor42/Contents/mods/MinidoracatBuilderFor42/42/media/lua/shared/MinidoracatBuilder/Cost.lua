@@ -324,14 +324,21 @@ local function recipeOn()
     return s ~= nil and s.RecipeMaterials == true
 end
 
+-- 這種物品的腳本，沒有就 nil。FindItem 對認不得的模組會退回 Base 的同名物品（ScriptManager.java:1399-1427），全名要對得上
+function Cost.itemOf(ft)
+    local item = getScriptManager():FindItem(ft)
+    return item and item:getFullName() == ft and item or nil
+end
+
 -- 管理員能不能把這種材料寫成照次數收（Items 的「-use」，卡 #661；Policy.validate 與管理面板同一份）：Cost.per[fullType]＝
 -- 一件全新的次數，不能的是 false。算法同 DrainableComboItem.getMaxUses（:66-68；腳本給的是單精度，除出來可能差一點點，先補回）。
 -- 不收：一件 1 次（和整件一樣）、超過 100 次、拿在手上會自己少的、用完還留著的工具（噴槍、打火機），以及混凝土桶（硬核照標籤
--- 收，兩種桶子混著算）。查過的記住：物品腳本開場載完就不變
+-- 收，兩種桶子混著算）、另有一種物品就叫「它-use」的（寫出來分不清，Policy.read 照那一種讀）。查過的記住：物品腳本開場
+-- 載完就不變
 Cost.per = setmetatable({}, { __index = function(t, ft)
-    local item, n = not ft:find(":", 1, true) and getScriptManager():FindItem(ft) or nil, false
-    if item and item:isItemType(ItemType.DRAINABLE) and item:getFullName() == ft and not item:isUseWhileEquipped()
-        and not item:isKeepOnDeplete() and not item:hasTag(ItemTag.CONCRETE) then
+    local item, n = not ft:find(":", 1, true) and Cost.itemOf(ft) or nil, false
+    if item and item:isItemType(ItemType.DRAINABLE) and not item:isUseWhileEquipped() and not item:isKeepOnDeplete()
+        and not item:hasTag(ItemTag.CONCRETE) and not Cost.itemOf(ft .. "-use") then
         n = math.floor(1 / item:getUseDelta() + 1e-5)
         if n < 2 or n > 100 then n = false end
     end

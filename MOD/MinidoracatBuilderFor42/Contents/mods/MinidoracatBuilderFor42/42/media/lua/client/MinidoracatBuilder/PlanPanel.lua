@@ -583,7 +583,10 @@ local function drawTable(el)
         local y = (i - 1) * fh
         local col = c[r.tok or "text"] or c.text
         local name = UI and UI.Text and UI.Text.fit and UI.Text.fit(r[1], el.nameW - (r.use and el.useW or 0), f) or r[1]
-        if r.use then name = getText("IGUI_MBLD_Plan_PerUse", name) end -- 名稱太長時截名稱，「（次）」留著
+        if r.use then -- 名稱太長時截名稱，「（次）」留著；截出來的字沒變就不重組
+            if r.fitted ~= name then r.fitted, r.shown = name, getText("IGUI_MBLD_Plan_PerUse", name) end
+            name = r.shown
+        end
         el:drawText(name, 0, y, col.r, col.g, col.b, 1, f)
         for k = 2, #el.colX do
             if r[k] then el:drawTextRight(tostring(r[k]), el.colX[k], y, col.r, col.g, col.b, 1, f) end

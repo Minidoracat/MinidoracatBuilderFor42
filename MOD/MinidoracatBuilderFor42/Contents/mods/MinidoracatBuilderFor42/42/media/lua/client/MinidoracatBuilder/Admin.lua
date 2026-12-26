@@ -852,7 +852,7 @@ end
 -- ----- 逐項頁：容量、搜尋、清單（已設的在前、搜到可加的在後）；點一列開編輯器 -----
 
 local function itemName(ft)
-    local item = getScriptManager():FindItem(ft)
+    local item = B.Cost.itemOf(ft)
     return item and item:getDisplayName() or tostring(ft)
 end
 
@@ -929,7 +929,7 @@ local function rowsWhy(cur)
     for _, r in ipairs(cur.rows) do
         local ft, c = trim(r.ft), trim(r.cnt)
         if ft ~= "" or c ~= "" then
-            if not ft:match("^[%w_%-]+%.[%w_%-]+$") or not getScriptManager():FindItem(ft) then return "ITEM", ft end
+            if not ft:match("^[%w_%-]+%.[%w_%-]+$") or not B.Cost.itemOf(ft) then return "ITEM", ft end
             local n = tonumber(c)
             if not n or n % 1 ~= 0 or n < 1 or n > Policy.MAX_COUNT then return "COUNT", ft end
             if seen[ft] then return "DUP", ft end
@@ -1105,8 +1105,8 @@ function Panel:openItem(name)
                 for ft, n in pairs(rec.items or EMPTY) do
                     cur.rows[#cur.rows + 1] = { key = ft, ft = ft, cnt = tostring(n), use = byUse[ft] == true }
                 end
-                if rec.dup then -- 同一種又寫件又寫次：兩列都列出來，標錯讓管理員挑
-                    cur.rows[#cur.rows + 1] = { key = rec.dup, ft = rec.dup, cnt = tostring(rec.dupN), use = not byUse[rec.dup] }
+                for ft, n in pairs(rec.dups or EMPTY) do -- 同一種又寫件又寫次：兩列都列出來，標錯讓管理員挑
+                    cur.rows[#cur.rows + 1] = { key = ft, ft = ft, cnt = tostring(n), use = not byUse[ft] }
                 end
                 W.sortByKey(cur.rows)
             end
@@ -1115,7 +1115,7 @@ function Panel:openItem(name)
     end
     self.cur = cur
     self:buildEditor()
-    self:checkItem()
+    self:checkItem(true)
     self:syncItems()
 end
 
@@ -1189,8 +1189,10 @@ function Panel:setMaterial(ft)
     self:checkItem()
 end
 
--- 欄位改了：重組這一筆、驗、放進草稿；錯的那一格標紅（setInvalid 也是鍵盤焦點的說明）
-function Panel:checkItem()
+-- 欄位改了：重組這一筆、驗、放進草稿；錯的那一格標紅（setInvalid 也是鍵盤焦點的說明）。opened＝剛打開、還沒改：只驗不放
+-- （重組會照名稱重排，壞筆放進草稿就擋住整個面板的套用）
+function Panel:checkItem(...)
+    local opened = ...
     local cur = self.cur
     if not cur or cur.broken then
         if cur then cur.bad = true end
@@ -1215,7 +1217,7 @@ function Panel:checkItem()
             r.cntField:setInvalid(mine and why == "COUNT", text)
         end
     end
-    self:put("items", cur.name, part, self:itemBase(cur.name))
+    if not opened then self:put("items", cur.name, part, self:itemBase(cur.name)) end
     self:noteItems()
     self:layoutEditor()
     self:syncUnits()
@@ -1288,6 +1290,7 @@ function Panel:buildEditor()
     body.background = false
     box:addChild(body)
     local texts, ctls, y = {}, {}, 0
+    local itemUnit = getText("IGUI_MBLD_Admin_ItemUnit_item")
     local function text(s, ty, col) texts[#texts + 1] = { s = s, y = ty, c = col } end
     local function add(ctl)
         box:addChild(ctl)
@@ -1354,7 +1357,7 @@ function Panel:buildEditor()
         y = y + btnH + GAP
         local cntW, rmW = 4 * fh, btnH
         local pickW = UI.ItemPicker and btnH or 0 -- 舊框架沒有物品挑選疊層：只能手打
-        local units = { { id = "item", label = getText("IGUI_MBLD_Admin_ItemUnit_item") },
+        local units = { { id = "item", label = itemUnit },
             { id = "use", label = getText("IGUI_MBLD_Admin_ItemUnit_use") } }
         for i, r in ipairs(cur.rows) do
             r.unit = UI.Dropdown.new({ x = 0, y = y, options = units, selected = r.use and "use" or "item", theme = theme,
@@ -1408,7 +1411,7 @@ function Panel:buildEditor()
         for i, s in ipairs(st and st.notes or EMPTY) do el:drawText(s, 0, y + (i - 1) * fh, m.r, m.g, m.b, m.a or 1, font) end
         for _, r in ipairs(st and st.rows or EMPTY) do -- 只能收件的列：沒有下拉，寫一個字
             if r.unit and not r.unit:isVisible() then
-                el:drawText(getText("IGUI_MBLD_Admin_ItemUnit_item"), r.unit.x + 10, r.unit.y + math.floor((r.unit.height - fh) / 2),
+                el:drawText(itemUnit, r.unit.x + 10, r.unit.y + math.floor((r.unit.height - fh) / 2),
                     m.r, m.g, m.b, m.a or 1, font)
             end
         end

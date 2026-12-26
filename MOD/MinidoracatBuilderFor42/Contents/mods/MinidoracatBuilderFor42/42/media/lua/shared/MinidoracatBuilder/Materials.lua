@@ -184,11 +184,19 @@ end
 -- reserved＝plan 這次已預留的物品（跳過，用到的也記進去：同一件不會同時是整件材料又是耗材）；summary 傳 nil
 local function findUses(player, key, n, carried, reserved)
     local out, got = {}, 0
-    local some, full = {}, {} -- 這一處找到的：剩一部分的、滿的
+    local some, full, nSome, nFull = {}, {}, 0, 0 -- 這一處找到的：剩一部分的、滿的，各幾次（夠了就不再收）
     local function add(item, wo, o, sq)
+        if nSome >= n - got then return end
         local u = not (reserved and reserved[item]) and item:getCurrentUses() or 0
         if u <= 0 then return end
-        local list = u < item:getMaxUses() and some or full
+        local list = some
+        if u < item:getMaxUses() then
+            nSome = nSome + u
+        elseif nFull < n - got then
+            list, nFull = full, nFull + u
+        else
+            return
+        end
         list[#list + 1] = { item = item, n = u, c = not wo and item:getContainer() or nil, o = o, wo = wo,
             sq = sq or wo and wo:getSquare() or nil }
     end
@@ -202,7 +210,7 @@ local function findUses(player, key, n, carried, reserved)
                 if reserved then reserved[e.item] = true end
             end
         end
-        some, full = {}, {}
+        some, full, nSome, nFull = {}, {}, 0, 0
         return got >= n
     end
     local inv, tag = player:getInventory(), USE_TAG[key]
@@ -470,10 +478,11 @@ function Materials.count(c)
 end
 
 -- 摘要 S 加上照圖蓋的材料箱（boxes＝{ { c＝容器, n＝Materials.count(c) }… }）的副本，讀到才查；扣它（take）不動 S，但 S 要
--- 等它用完才能扣。工具與照圖蓋不去箱子拿的耗材（Cost.boxable）照 S；boxed＝那些耗材在箱子裡的件數（wholeUses 用）
+-- 等它用完才能扣。箱子算進 parts、useParts 的「旁邊的容器」。工具與照圖蓋不去箱子拿的耗材（Cost.boxable）照 S；boxed＝那些
+-- 耗材在箱子裡的件數（wholeUses 用）
 function Materials.with(S, boxes)
     local boxable = MinidoracatBuilder.Cost.boxable
-    local parts, boxed = {}, {}
+    local parts, useParts, boxed = {}, {}, {}
     local function sum(k)
         local n = 0
         for _, b in ipairs(boxes) do n = n + b.n[k] end
@@ -489,9 +498,11 @@ function Materials.with(S, boxes)
         return n + box
     end })
     local uses = setmetatable({}, { __index = function(t, key)
-        local n = S.uses[key] + (boxable(key) and sum(USE .. key) or 0)
-        rawset(t, key, n)
-        return n
+        local n, box = S.uses[key], boxable(key) and sum(USE .. key) or 0
+        local p = S.useParts[key]
+        useParts[key] = { p[1], p[2], p[3] + box }
+        rawset(t, key, n + box)
+        return n + box
     end })
     local per = setmetatable({}, { __index = function(t, ft)
         local v = S.per[ft]
@@ -503,8 +514,8 @@ function Materials.with(S, boxes)
         rawset(t, ft, v)
         return v
     end })
-    return { items = items, uses = uses, tools = S.tools, levels = S.levels, parts = parts, per = per, boxed = boxed,
-        cheat = S.cheat, player = S.player }
+    return { items = items, uses = uses, tools = S.tools, levels = S.levels, parts = parts, useParts = useParts, per = per,
+        boxed = boxed, cheat = S.cheat, player = S.player }
 end
 
 -- n 照 plan 的順序（身上 → 地上 → 容器）分給 p（{ 身上, 地上, 容器 }）：回各處分到的 { 身上, 地上, 容器 }
@@ -516,7 +527,8 @@ end
 
 -- 拖曳預覽用掉的材料與耗材（摘要 S 與照順序扣過的副本 work 的差）裡，身上與地上不夠、要從旁邊容器拿的：fullType → 數量、
 -- use:耗材鍵 → 次數；沒有回 nil。照 plan 的順序（身上 → 地上 → 容器）。要全新的（cost.strict）只能用全新的那幾件：
--- 先照全新那一份分，剩下的一般用量再分給各處還沒分走的；釘子與釘子盒照 take 記的餘額（work.nails）
+-- 先照全新那一份分，剩下的一般用量再分給各處還沒分走的；釘子與釘子盒、整件和次數互相影響的照 take 記的餘額（work.nails、
+-- work.drain）
 function Materials.fromBoxes(S, work)
     local out
     local function put(k, n)
@@ -525,10 +537,14 @@ function Materials.fromBoxes(S, work)
             out[k] = n
         end
     end
-    local nails = rawget(work, "nails")
+    local nails, drain = rawget(work, "nails"), rawget(work, "drain") or EMPTY
+    for ft, st in pairs(drain) do
+        put(ft, st.items)
+        put(USE .. ft, st.uses)
+    end
     for k, left in pairs(work.items) do
         local p = S.parts[k]
-        if k:sub(1, #FULL) ~= FULL and p and not (nails and (k == NAILS or k == NAILS_BOX)) then
+        if k:sub(1, #FULL) ~= FULL and p and not drain[k] and not (nails and (k == NAILS or k == NAILS_BOX)) then
             local used, strict = S.items[k] - left, rawget(work.items, FULL .. k)
             local s = { 0, 0, 0 }
             if strict then s = spread(S.items[FULL .. k] - strict, S.parts[FULL .. k]) end
@@ -541,7 +557,7 @@ function Materials.fromBoxes(S, work)
         put(NAILS_BOX, nails.bb)
     end
     for key, left in pairs(work.uses) do
-        local p = S.useParts[key]
+        local p = not drain[key] and S.useParts[key]
         if p then put(USE .. key, spread(S.uses[key] - left, p)[3]) end
     end
     return out
@@ -660,10 +676,56 @@ local function deduct(t, k, n)
     local left = t[k] - n
     t[k] = left > 0 and left or 0
 end
--- 從摘要扣掉 cost.items 與耗材（拖曳時照順序逐格累計：前面的格子用掉的，後面的不能再算）；不夠的扣到 0。
--- 釘子與釘子盒照餘額扣（nailState）。同一種又是整件又是耗材時，挑走的整件用不到的那份次數也扣（保守：照全部都會用到算）
+-- 一種物品有時收整件、有時照次數收（管理員寫成照次數收的、天然地面的袋子、硬核的噴槍與焊條）：拿走的整件不能再算次數，用掉的
+-- 次數會讓滿的變成不滿。餘額 S.drain[fullType]＝{ 滿件 身上, 地上, 容器, 次數 身上, 地上, 容器 }，照 plan 的順序一處一處付：
+-- 整件先，次數在每一處先用剩一部分的（findUses），所以不能只看各處加起來的次數。items／uses＝累計從旁邊容器拿的整件／次數
+-- （fromBoxes 用）。手邊沒有滿的（S.per 是 0）回 false：沒有互相影響，照一般的扣
+local function payDrain(S, ft, items, uses)
+    local Cost = MinidoracatBuilder.Cost
+    local per = (Cost.per[ft] or ft == Cost.TORCH) and S.per[ft] or 0
+    if per <= 0 then return false end
+    local all = rawget(S, "drain")
+    if not all then
+        all = {}
+        rawset(S, "drain", all)
+    end
+    local st = all[ft]
+    if not st then
+        local _ = S.items[ft] + S.uses[ft] -- 讀過才有 parts、useParts
+        local w, u = S.parts[ft], S.useParts[ft]
+        st = { w[1], w[2], w[3], u[1], u[2], u[3], items = 0, uses = 0 }
+        all[ft] = st
+    end
+    for i = 1, 3 do
+        local t = math.min(items, st[i])
+        st[i], items = st[i] - t, items - t
+        st[i + 3] = math.max(0, st[i + 3] - t * per)
+        if i == 3 then st.items = st.items + t end
+    end
+    for i = 1, 3 do
+        local t = math.min(uses, st[i + 3])
+        if t > 0 then
+            st[i + 3], uses = st[i + 3] - t, uses - t
+            st[i] = math.min(st[i], math.floor(st[i + 3] / per))
+            if i == 3 then st.uses = st.uses + t end
+        end
+    end
+    local left = st[1] + st[2] + st[3]
+    S.items[ft], S.items[FULL .. ft] = left, math.min(S.items[FULL .. ft], left)
+    S.uses[ft] = st[4] + st[5] + st[6]
+    return true
+end
+-- 從摘要扣掉 cost.items 與耗材（拖曳、照圖蓋與藍圖合計照順序逐片累計：前面的用掉的，後面的不能再算）；不夠的扣到 0。
+-- 釘子與釘子盒照餘額扣（nailState），又收整件又照次數收的照 payDrain
 function Materials.take(S, cost)
-    for key, n in pairs(cost.uses or EMPTY) do deduct(S.uses, key, n + wholeUses(S, cost, key)) end
+    local uses, paid = cost.uses or EMPTY, {}
+    for ft in pairs(cost.strict or EMPTY) do
+        if cost.items[ft] then deduct(S.items, FULL .. ft, cost.items[ft]) end
+    end
+    for key, n in pairs(uses) do
+        paid[key] = payDrain(S, key, cost.items[key] or 0, n)
+        if not paid[key] then deduct(S.uses, key, n) end
+    end
     local nb, nn = cost.items[NAILS_BOX], cost.items[NAILS]
     if nb or nn then
         local st = nailState(S)
@@ -673,27 +735,7 @@ function Materials.take(S, cost)
         S.items[NAILS_BOX] = st[4] + st[5] + st[6]
     end
     for ft, n in pairs(cost.items) do
-        if ft ~= NAILS and ft ~= NAILS_BOX then deduct(S.items, ft, n) end
-        if cost.strict and cost.strict[ft] then deduct(S.items, FULL .. ft, n) end
-    end
-end
-
--- take 之外，一片收整件、另一片照次數收同一種時也互扣：拿走的整件不能再算次數，用掉的次數（先用殘的）也讓剩的滿件變少。
--- 藍圖合計與照圖蓋用（各種項目混在一起扣）；游標一次只拖一種項目，照舊用 take：fromBoxes 讀 take 記的差，互扣會多列一筆
-function Materials.spend(S, cost)
-    local per, uses = MinidoracatBuilder.Cost.per, cost.uses or EMPTY
-    for ft in pairs(cost.items) do
-        if not uses[ft] and per[ft] then deduct(S.uses, ft, wholeUses(S, cost, ft)) end
-    end
-    Materials.take(S, cost)
-    for key in pairs(uses) do
-        if per[key] and S.per[key] > 0 then
-            local left = math.floor(S.uses[key] / S.per[key])
-            for _, k in ipairs({ key, FULL .. key }) do
-                local n = S.items[k] -- 讀過才有 boxed
-                S.items[k] = math.min(n, left + (S.boxed and S.boxed[k] or 0))
-            end
-        end
+        if ft ~= NAILS and ft ~= NAILS_BOX and not paid[ft] and not payDrain(S, ft, n, 0) then deduct(S.items, ft, n) end
     end
 end
 
@@ -707,8 +749,24 @@ local function removeItem(player, item)
     end
 end
 
--- 照 plan 扣掉。拆開的釘子盒，用剩的釘子放回背包（buildUtil.openNailsBox）。耗材照次數用：原版建造同一個函式
--- （buildUtil.useDrainable，ISBuildUtil.lua:114-120；UseAndSync 同步給客戶端，用完照原版換成空桶）
+-- 從一件耗材扣 u.n 次。原版的 buildUtil.useDrainable（ISBuildUtil.lua:114-120）一次一次扣：每次送一個同步封包、地上剩一部分的
+-- 不同步（DrainableComboItem.java:380-394 只送身上的）、地上用完還留著的噴槍一次都不扣（ItemUser.java:26-28）。所以這裡一次扣完
+-- 再同步剩的，只有用光的最後一次交給它（移除、換空桶）
+local function useUp(player, u)
+    local item = u.item
+    local left = item:getCurrentUses() - u.n
+    local kept = left > 0 or u.wo ~= nil and item:isKeepOnDeplete()
+    item:setCurrentUses(kept and math.max(0, left) or 1)
+    if not kept then buildUtil.useDrainable(item, 1) end
+    if u.wo or u.o then
+        -- 地上、家具容器的送給附近的客戶端（GameServer.java:3071-3095）；移除、換空桶的 useDrainable 自己送
+        if kept or u.o and item:getContainer() then sendItemStats(item) end
+    elseif kept then
+        syncItemFields(player, item) -- 身上的送整數次數；sendItemStats 送比例，每件 25、50、100 次的還原時會少 1
+    end
+end
+
+-- 照 plan 扣掉。拆開的釘子盒，用剩的釘子放回背包（buildUtil.openNailsBox）。耗材照次數用（useUp）
 function Materials.consume(player, plan)
     for _, item in ipairs(plan.take) do removeItem(player, item) end
     for _, wo in ipairs(plan.ground) do
@@ -721,12 +779,7 @@ function Materials.consume(player, plan)
         sendAddItemsToContainer(inv, inv:AddItems(NAILS, plan.left))
     end
     local uses = plan.uses or EMPTY
-    for _, u in ipairs(uses) do
-        buildUtil.useDrainable(u.item, u.n)
-        -- 家具容器裡用掉一部分的：UseAndSync 只同步玩家身上的（DrainableComboItem.java:388-398），另照所在格送給附近的客戶端
-        -- （GameServer.java:3172-3200）；用完換空桶的 UseAndSync 自己送（sendReplaceItemInContainer，GameServer.java:2463-2485）
-        if u.o and u.item:getContainer() then sendItemStats(u.item) end
-    end
+    for _, u in ipairs(uses) do useUp(player, u) end
     -- 單機地上、旁邊容器的少了，物品欄要重畫（ISBuildUtil.lua:290-296）；MP 由移除封包觸發 OnContainerUpdate
     -- （RemoveItemFromSquarePacket.java:83-94；容器的 sendRemoveItemFromContainer 對家具容器送給附近的客戶端，GameServer.java:2487-2503）
     if (#plan.ground > 0 or #uses > 0 or plan.nearby) and not isServer() and ISInventoryPage then ISInventoryPage.dirtyUI() end

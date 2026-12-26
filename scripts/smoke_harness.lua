@@ -536,6 +536,7 @@ HARNESS_DRAIN = { ["Base.Dirtbag"] = { 0.25 }, ["Base.Gravelbag"] = { 0.25 }, ["
     ["Base.Wire"] = { 0.1 } }
 function HARNESS_SCRIPT(ft)
     local d = HARNESS_DRAIN[ft]
+    if not d and ft:sub(-4) == "-use" then return nil end -- 沒有物品叫這種名字（Cost.per 會問）
     return { getDisplayName = function() return ft end, getFullName = function() return ft end,
         isItemType = function(_, t) return t == (d and ItemType.DRAINABLE or ItemType.NORMAL) end,
         getUseDelta = function() return (string.unpack("f", string.pack("f", d and d[1] or 0.03125))) end,
@@ -647,12 +648,16 @@ function HARNESS_DRIFT()
 end
 function sendRemoveItemFromContainer() end
 function sendAddItemsToContainer() end
+function syncItemFields() end
+function sendItemStats() end
 local function item(ft, tags)
     local it = { ft = ft, tags = tags or {} }
     function it:getFullType() return ft end
     function it:isBroken() return false end
     function it:getContainer() return self.box end
     function it:getCurrentUses() return self.uses or 0 end
+    function it:setCurrentUses(n) self.uses, self.sets = n, (self.sets or 0) + 1 end
+    function it:isKeepOnDeplete() return HARNESS_SCRIPT(ft):isKeepOnDeplete() end
     -- 一件全新的次數（maxUses 沒寫＝和現在一樣，滿的）；耐久 cond／condMax（沒寫＝10／10）
     function it:getMaxUses() return self.maxUses or self:getCurrentUses() end
     function it:getCondition() return self.cond or self:getConditionMax() end
@@ -11859,6 +11864,23 @@ print("情境四十：2026-11-07 Workshop 回饋：拖一排原版兩張一組�
     local sv = row(4004, "fencing_01_8", chain)
     check(table.concat(pv, ",") == "fencing_01_8,fencing_01_9,fencing_01_8" and sv == table.concat(pv, ","),
         "同三格：預覽每格都能蓋、和伺服器放下的同一張（8、9、8）：預覽 " .. table.concat(pv, ",") .. "／伺服器 " .. sv)
+    -- 兩張價錢不同（8 收鐵絲 3 次、9 收一整捲）、只有一捲滿的：一次拖兩格只蓋得成先蓋的那一格（卡 #661 審查）
+    do
+        local realItems = sb.Items
+        sb.Items = "fencing_01_8|Base.Plank:2+Base.Wire-use:3;fencing_01_9|Base.Plank:2+Base.Wire:1;"
+        local reel = P.inv:add(item("Base.Wire"))
+        reel.uses, reel.maxUses = 10, 10
+        local function drag(cells)
+            local S = MinidoracatBuilder.Materials.summary(P)
+            local r, okN, shortN = Cursor.preview(P, "fencing_01_8", 0, cells, S)
+            return okN .. shortN .. tostring(r[1].code) .. tostring(r[2].code) .. S.uses["Base.Wire"]
+        end
+        local free = { { 210, 208, 0, 0 }, { 211, 208, 0, 0 } }
+        local ab, ba = drag({ free[1], free[2] }), drag({ free[2], free[1] })
+        check(ab == "11nilNO_MATERIAL10" and ba == ab, "拖交替柵欄：同一捲不能又當整件又算次數，兩種先後都只蓋得成第一格（" .. ab .. " " .. ba .. "）")
+        P.inv:Remove(reel)
+        sb.Items = realItems
+    end
     local realCore, realCoreT = getCore, Core
     local color = { getR = function() return 1 end, getG = function() return 1 end, getB = function() return 1 end }
     getCore = function() return { getGoodHighlitedColor = function() return color end,
@@ -23970,6 +23992,18 @@ end)()
         local b8, g8 = run(cBox, cNail, two, {}, { crate(many(BOX, 2)) })
         check(b7.box[BOX] == 1 and b7.box[NAILS] == 0 and g7 == "1" and b8.box[BOX] == 2 and b8.box[NAILS] == 100 and g8 == "1,2",
             "材料箱的釘子盒：一盒當整盒就不再抵散釘；兩盒才兩片都夠（" .. g7 .. "｜" .. g8 .. "）")
+        -- 同一種一片收整件、一片照次數收（卡 #661）：同一捲只算一邊，合計和每一片一致
+        do
+            local WIRE = "Base.Wire"
+            local one, three = { items = { [WIRE] = 1 }, tools = {} }, { items = {}, uses = { [WIRE] = 3 }, tools = {} }
+            local w1, h1 = run(one, three, two, {}, { crate(many(WIRE, 1, 10, 10)) })
+            local w2, h2 = run(one, three, two, many(WIRE, 1, 3, 10), { crate(many(WIRE, 1, 10, 10)) })
+            local w3, h3 = run(one, three, two, {}, { crate(many(WIRE, 2, 10, 10)) })
+            check(h1 == "1" and w1.need[WIRE] == 1 and w1.need["use:" .. WIRE] == 3 and w1.box[WIRE] == 1 and w1.box["use:" .. WIRE] == 0
+                and h2 == "1,2" and w2.have["use:" .. WIRE] == 3 and w2.box[WIRE] == 1
+                and h3 == "1,2" and w3.box["use:" .. WIRE] == 10,
+                "材料箱：鐵絲一片收整捲、一片收 3 次，一捲只算一邊；手邊有剩 3 次的或有兩捲才兩片都夠（" .. h1 .. "｜" .. h2 .. "｜" .. h3 .. "）")
+        end
         -- 要全新的（cost.strict）：磨損的只抵一般那份
         local cNew, cAny = { items = { [SAW] = 1 }, tools = {}, strict = { [SAW] = true } }, { items = { [SAW] = 1 }, tools = {} }
         local function worn()
@@ -27760,7 +27794,7 @@ end)()
     Materials.summary = function()
         local none = function() return { 0, 0, 0 } end
         return { items = setmetatable({}, { __index = zero }), uses = setmetatable({}, { __index = zero }), tools = {}, levels = {},
-            parts = setmetatable({}, { __index = none }), useParts = {} }
+            parts = setmetatable({}, { __index = none }), useParts = {}, per = {} }
     end
     -- 假的 PlanMode、PlanCheck：狀態照 S 表
     local OX, OY = 100, 100
@@ -28428,14 +28462,15 @@ end)()
         local _, n7, _, first7 = fetchBags(151, same, { 1 })
         check(n7 == 1 and first7 == same[1], "材料箱：兩袋一樣時拿排前面的那袋（近的箱子） (" .. n7 .. ")")
         -- 管理員寫成照次數收的鐵絲（卡 #661）走同一條：5 片各缺 3 次，一捲 10 次的拿 2 捲；硬核的焊條不從箱子拿
-        local function fetchWire(x, list, key, need)
+        local function fetchWire(x, list, key, need) -- need 的一格也可以是整組 { [鍵]＝數量 }
             local box = crate(square(x, 100, 0), list)
             newPlan()
             store = { boxes = {} }
             R.addBox(box)
             for i = 0, #need - 1 do
                 put("rn_floor", 60 + i, 0, 0)
-                S[shortAt(60 + i, { [key] = need[i + 1] })] = "short"
+                local set = need[i + 1]
+                S[shortAt(60 + i, type(set) == "table" and set or { [key] = set })] = "short"
             end
             actions, walks = {}, {}
             local t = os.clock()
@@ -28459,6 +28494,15 @@ end)()
         local w3 = fetchWire(157, wires(4, 20, "Base.WeldingRods"), "use:Base.WeldingRods", { 3 })
         check(w1 == 2 and ws1 == "fetch" and w2 == 0 and w3 == 1,
             "材料箱：鐵絲 5 片各缺 3 次拿 2 捲；焊條硬核開著不從箱子拿、關著照拿（" .. w1 .. "／" .. w2 .. "／" .. w3 .. "）")
+        -- 箱子只有一捲滿的：一片要 3 次、一片要整捲加木板（沒有）。整捲那片湊不齊，那一捲給要 3 次的；兩片都湊得齊時只拿一次
+        local THREE, ONE = { ["use:Base.Wire"] = 3 }, { ["Base.Wire"] = 1, ["Base.Plank"] = 1 }
+        local m1 = fetchWire(163, wires(1, 10), nil, { THREE, ONE })
+        local m2 = fetchWire(165, wires(1, 10), nil, { ONE, THREE })
+        local m3 = fetchWire(167, join(wires(1, 10), stock("Base.Plank", 1, 0.1)), nil, { THREE, ONE })
+        local m4 = fetchWire(169, join(wires(2, 10), stock("Base.Plank", 1, 0.1)), nil, { THREE, ONE })
+        check(m1 == 1 and m2 == 1 and m3 == 1 and m4 == 3,
+            "材料箱：整捲那片缺木板時，唯一一捲給照次數收的那片；一捲只拿一次；兩捲加木板三件都拿（"
+            .. table.concat({ m1, m2, m3, m4 }, "／") .. "）")
         -- 次數很多（倍率、寬度乘出來的）：照箱子順序拿夠為止，不逐次算
         local w4, ws4, t4 = fetchWire(159, wires(150, 10), "use:Base.Wire", { 1200 })
         check(w4 == 120 and ws4 == "fetch" and t4 < 1, string.format("材料箱：一片缺 1,200 次、箱子 150 捲：拿 120 捲，%.0f 毫秒", t4 * 1000))
@@ -28885,7 +28929,7 @@ end)()
         Materials.summary = function()
             return { items = setmetatable({}, { __index = function(_, ft) return held((ft:gsub("^full:", ""))) end }),
                 parts = setmetatable({}, { __index = function(_, ft) return { held(ft), 0, 0 } end }),
-                uses = setmetatable({}, { __index = zero }), tools = {}, levels = {} }
+                uses = setmetatable({}, { __index = zero }), tools = {}, levels = {}, per = {} }
         end
         Check.item = function(_, id, _, a, opts)
             local cost, need = { items = costOf(id, a[1], a[2]), uses = {}, tools = {}, strict = strict[id] }, nil
@@ -46019,6 +46063,15 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
             local c3 = open("pw_wall_01_0|admin|Base.Wire:1+Base.Wire-use:3;")
             check(c3.bad and #c3.rows == 2 and c3.rows[1].use ~= c3.rows[2].use and c3.text == "Admin_ItemWhy_DUP/Base.Wire" and p.n == 0,
                 "材料列：同一種又寫件又寫次，兩列都列出來、標重複（" .. c3.text .. "）")
+            local c6 = open("pw_wall_01_0|admin|Base.WeldingRods-use:2+Base.WeldingRods:1+Base.Wire:1+Base.Wire-use:3;")
+            check(c6.bad and #c6.rows == 4 and p.n == 0 and p:itemPart("pw_wall_01_0"):find("Base.Wire-use:3", 1, true) ~= nil,
+                "材料列：兩種都重複，四列都在；只打開不算改過，不擋別頁的套用（" .. #c6.rows .. " 列）")
+            local c7 = open("pw_wall_01_0|Base.Wire-use:3+Base.Plank:2;")
+            local quiet = p.n
+            c7.who = "admin"
+            p:checkItem()
+            check(quiet == 0 and p:itemPart("pw_wall_01_0") == "pw_wall_01_0|admin|Base.Plank:2+Base.Wire-use:3",
+                "材料列：原本沒照順序寫的，打開也不算改過；只改給誰，-use 照留（" .. p:itemPart("pw_wall_01_0") .. "）")
             -- 拆掉拿得回整件的（倍率 0 也照收的下限）：停在件、變灰，提示寫原因
             scrapDefs.PolWood.returnItemsStatic[2] = { returnItem = "Base.Wire", maxAmount = 1 }
             local c4 = open("pf_table_01_0|Base.Plank:2+Base.Wire:1;", "pf_table_01_0")
@@ -46061,7 +46114,8 @@ print("情境：材料照次數收（Items 的 -use，卡 #661）——能不能
     local realMap, realOrder, realSM, realDrain = spriteMap, spriteOrder, getScriptManager, HARNESS_DRAIN
     local realUse, realMult, realItems, realPrint = buildUtil.useDrainable, sb.CostMultiplier, sb.Items, print
     HARNESS_DRAIN = setmetatable({ ["T.Once"] = { 1 }, ["T.Two"] = { 0.5 }, ["T.Hundred"] = { 0.01 }, ["T.Many"] = { 0.009 },
-        ["T.Third"] = { 0.3333333 }, ["T.Held"] = { 0.1, held = true }, ["T.Mix"] = { 0.25, tag = "CONCRETE" } }, { __index = realDrain })
+        ["T.Third"] = { 0.3333333 }, ["T.Held"] = { 0.1, held = true }, ["T.Mix"] = { 0.25, tag = "CONCRETE" },
+        ["T.Spool"] = { 0.1 }, ["T.Spool-use"] = { 1 } }, { __index = realDrain })
     getScriptManager = function()
         return { FindItem = function(_, ft)
             if ft == "T.Nope" then return nil end
@@ -46103,6 +46157,11 @@ print("情境：材料照次數收（Items 的 -use，卡 #661）——能不能
         and why("us_wall_01_0|Base.Wire-use:1+Base.Wire-use:2") == "FORMAT" and why("us_floor_01_0|Base.Gravelbag-use:2") == "BAG:" .. BAG
         and why("us_wall_01_0|Base.Wire-use:1+T.Two-use:1+Base.WeldingRods-use:1+Base.Plank:1+Base.Nails:1+Base.Hinge:1+Base.Screws:1") == "TOO_MANY:nil",
         "檢查：1–100 次；木板照次是 USES、沒這種物品 ITEM、件＋次同寫 DUP、同寫法重複 FORMAT、碎石地寫碎石袋 BAG、件與次合計超過 6 種 TOO_MANY")
+    local spool = Policy.read("us_wall_01_0|T.Spool-use:2")
+    check(why("us_wall_01_0|Gone.Wire:3") == "ITEM:Gone.Wire" and why("us_wall_01_0|Gone.Wire-use:3") == "ITEM:Gone.Wire"
+        and why("us_wall_01_0|Base.Wire:1+Base.Wire-use:2+Base.Wire-use:3") == "FORMAT"
+        and spool.items["T.Spool-use"] == 2 and spool.byUse == nil and why("us_wall_01_0|T.Spool-use:2") == "OK" and not Cost.per["T.Spool"],
+        "檢查：模組沒載入的物品兩種寫法都是 ITEM（不借 Base 的同名物品）；第三次重複 FORMAT；真有物品叫 T.Spool-use 就照件收、T.Spool 不給照次收")
     local line = "us_wall_01_0|admin|Woodwork:4|Base.Plank:2+Base.Wire-use:3;"
     local old = "us_wall_01_0|Woodwork:6|Base.Nails:2+Base.Plank:3;"
     check(Policy.encode((Policy.parse(line))) == line and Policy.encode((Policy.parse(old))) == old,
@@ -46137,9 +46196,14 @@ print("情境：材料照次數收（Items 的 -use，卡 #661）——能不能
     local hard = Cost.sum(Cost.forCells("wall", { wall }, 1)).uses or {}
     local hardRods = Cost.sum(Cost.forItem("wall", { wall }, 1, { items = { [RODS] = 3 }, byUse = { [RODS] = true }, cells = 1 })).uses[RODS]
     local boxHard = tostring(Cost.boxable(RODS)) .. tostring(Cost.boxable(TORCH)) .. tostring(Cost.boxable(WIRE)) .. tostring(Cost.boxable(BAG))
+    local steel = sprite("us_steel_01_0", 7202, { flags = { "WallN" }, keys = { WallN = "", MaterialType = "Metal_Large" } })
+    local own = Cost.sum(Cost.forCells("wall", { steel }, 1)).uses or {}
+    local more = Cost.sum(Cost.forItem("wall", { steel }, 1, { items = { [RODS] = 3 }, byUse = { [RODS] = true }, cells = 1 })).uses
     sb.RecipeMaterials = nil
-    check(rodsAuto[1].uses[RODS] == 3 and hardRods == 3 + (hard[RODS] or 0) and boxHard == "falsefalsetruetrue" and Cost.boxable(RODS),
-        "和自動算的耗材相加；照圖蓋去箱子拿：硬核的噴槍、焊條不拿，鐵絲、碎石袋拿；硬核關著時焊條也拿（" .. boxHard .. "）")
+    check(rodsAuto[1].uses[RODS] == 3 and hardRods == 3 + (hard[RODS] or 0) and own[RODS] == 6 and more[RODS] == 9 and own[TORCH] == 5
+        and more[TORCH] == 5 and boxHard == "falsefalsetruetrue" and Cost.boxable(RODS),
+        "和自動算的耗材相加（金屬牆的焊條 6＋3＝" .. more[RODS] .. "、噴槍照舊 5）；照圖蓋去箱子拿：硬核的噴槍、焊條不拿，鐵絲、碎石袋拿；"
+        .. "硬核關著時焊條也拿（" .. boxHard .. "）")
 
     -- 伺服器扣料：剩一部分的先用、跨好幾捲、差一次整片不蓋而且一次都不扣
     local function reels(q, ...)
@@ -46207,42 +46271,116 @@ print("情境：材料照次數收（Items 的 -use，卡 #661）——能不能
         "兩人用地上同一捲：先完成的用掉 6 次，後到的缺 2 次、沒扣（剩 " .. reel.uses .. "）")
     gsq.world[#gsq.world] = nil
 
-    -- 一片收整件、另一片照次數收同一種：預覽（Materials.spend）照順序扣，和伺服器一片一片真的扣比。預覽說夠的，真的一定夠
+    -- 扣的時候一次扣完：身上的、地上的、箱子裡的各送一次剩的；地上用完還留著的噴槍也真的扣（原版一次都不扣）
+    do
+        local realFields, realStats, fields, stats = syncItemFields, sendItemStats, {}, {}
+        syncItemFields = function(_, it) fields[#fields + 1] = it end
+        sendItemStats = function(it) stats[#stats + 1] = it end
+        local q = who(6706, 645)
+        local mine, floor, torch = reels(q, 10)[1], item(WIRE), item(TORCH)
+        floor.uses, floor.maxUses, torch.uses, torch.maxUses = 10, 10, 4, 10
+        local fsq = squares["645,641,0"]
+        for _, it in ipairs({ floor, torch }) do
+            fsq.world[#fsq.world + 1] = { getItem = function() return it end, getSquare = function() return fsq end }
+        end
+        local cost = { items = {}, tools = {}, uses = { [WIRE] = 17, [TORCH] = 4 } }
+        Materials.consume(q, Materials.plan(q, cost))
+        local again = Materials.short(Materials.summary(q), cost)
+        check(left(q) == "" and mine.sets == 1 and floor.uses == 3 and floor.sets == 1 and torch.uses == 0 and #fields == 0
+            and stats[1] ~= stats[2] and #stats == 2 and again["use:" .. TORCH] == 4,
+            "地上的鐵絲用掉 7 次、噴槍用掉 4 次剩 0：各送一次給附近的人，再蓋就缺（剩 " .. floor.uses .. "、" .. torch.uses .. "）")
+        for i = #fsq.world, 1, -1 do fsq.world[i] = nil end
+        mine = reels(q, 10)[1]
+        Materials.consume(q, Materials.plan(q, { items = {}, tools = {}, uses = { [WIRE] = 6 } }))
+        check(mine.uses == 4 and mine.sets == 1 and #fields == 1 and fields[1] == mine and #stats == 2,
+            "身上的用掉 6 次：一次扣完、只送一次（syncItemFields，次數不會因為小數少 1）")
+        syncItemFields, sendItemStats = realFields, realStats
+    end
+
+    -- 一片收整件、另一片照次數收同一種：預覽（Materials.take）照順序扣，和伺服器一片一片真的扣比，說夠、說缺都要一樣；存量分在
+    -- 身上、地上、旁邊的箱子（同一處先用殘的，身上夠就不會去用地上的殘捲）
     local ONE, THREE = { items = { [WIRE] = 1 }, uses = {}, tools = {} }, { items = {}, uses = { [WIRE] = 3 }, tools = {} }
-    local function chain(stock, costs) -- 回 預覽說夠的片、真的扣成的片
+    local near = squares["640,641,0"]
+    local crate = inventory()
+    function crate:getSomeTypeEval(ft, pred, m) return self:getSomeTypeEvalRecurse(ft, pred, m) end
+    function crate:getCountTypeEval(ft, pred) return self:getCountTypeEvalRecurse(ft, pred) end
+    function crate:getAllType(ft) return self:getAllTypeRecurse(ft) end
+    function crate:isLockedToCharacter() return false end
+    near.objects[#near.objects + 1] = { getContainerCount = function() return 1 end, getContainerByIndex = function() return crate end,
+        getObjectIndex = function() return 0 end }
+    local function inCrate()
+        local n = 0
+        for _, it in ipairs(crate.items) do n = n + it.uses end
+        return n
+    end
+    -- 回 預覽說夠的片、真的扣成的片、預覽說要從箱子拿的次數（整捲算 10）、箱子真的少的次數
+    local function chain(stock, costs, floor, boxed)
         local q = player({ id = 6705, x = 641.5, y = 641.5, here = squares["641,641,0"] })
         reels(q, table.unpack(stock))
-        local S, says, real = Materials.summary(q, true), {}, {}
-        for i, c in ipairs(costs) do
-            says[i] = Materials.short(S, c) == nil and "y" or "n"
-            if says[i] == "y" then Materials.spend(S, c) end
+        crate.items = {}
+        for i = #near.world, 1, -1 do near.world[i] = nil end
+        for _, n in ipairs(boxed or {}) do
+            local it = crate:add(item(WIRE))
+            it.uses, it.maxUses = n, 10
         end
+        for _, n in ipairs(floor or {}) do
+            local it, w = item(WIRE), {}
+            it.uses, it.maxUses = n, 10
+            function w:getItem() return it end
+            function w:getSquare() return near end
+            it.box = { Remove = function() for i, v in ipairs(near.world) do if v == w then table.remove(near.world, i) end end end }
+            near.world[#near.world + 1] = w
+        end
+        local S, work, says, real, had = Materials.summary(q), {}, {}, {}, inCrate()
+        for k, v in pairs(S) do work[k] = v end -- 同 Cursor.preview 的副本
+        work.items, work.uses = setmetatable({}, { __index = S.items }), setmetatable({}, { __index = S.uses })
         for i, c in ipairs(costs) do
-            local plan = says[i] == "y" and Materials.plan(q, c)
+            says[i] = Materials.short(work, c) == nil and "y" or "n"
+            if says[i] == "y" then Materials.take(work, c) end
+        end
+        local from = Materials.fromBoxes(S, work) or {}
+        for i, c in ipairs(costs) do
+            local plan = Materials.plan(q, c)
             if plan then Materials.consume(q, plan) end
             real[i] = plan and "y" or "n"
         end
-        return table.concat(says), table.concat(real)
+        return table.concat(says), table.concat(real), (from[WIRE] or 0) * 10 + (from["use:" .. WIRE] or 0), had - inCrate()
+    end
+    near.transmitRemoveItemFromSquare = function(_, wo)
+        for i, v in ipairs(near.world) do if v == wo then table.remove(near.world, i) return end end
     end
     local s1, s2, s3 = chain({ 10 }, { ONE, THREE }), chain({ 10 }, { THREE, ONE }), chain({ 10, 3 }, { THREE, ONE })
     check(s1 == "yn" and s2 == "yn" and s3 == "yy", "一捲滿的：先收整件，次數就沒了；先用 3 次，就湊不出整件；另有一捲剩 3 次的兩片都夠（"
         .. s1 .. " " .. s2 .. " " .. s3 .. "）")
-    local over, tight, trials = 0, 0, 0
+    local g1, r1 = chain({ 10 }, { THREE, ONE }, { 3 })
+    local g2, r2, f2, t2 = chain({ 10 }, { ONE, THREE, ONE }, {}, { 10, 4 })
+    check(g1 == "yn" and r1 == "yn" and g2 == "yyy" and r2 == "yyy" and f2 == 13 and t2 == 13,
+        "身上一捲滿、地上一捲剩 3 次：先收 3 次用的是身上那捲，湊不出整件；箱子一捲滿一捲剩 4 次：第二片用剩的那捲（"
+        .. g1 .. " " .. g2 .. "，從箱子拿 " .. f2 .. " 次）")
+    local over, fromBad, trials = 0, 0, 0
     math.randomseed(661)
+    local function some(most)
+        local out = {}
+        for i = 1, math.random(0, most) do out[i] = math.random(1, 3) == 1 and 10 or math.random(1, 10) end
+        return out
+    end
     for _ = 1, 3000 do
-        local stock, costs = {}, {}
-        for i = 1, math.random(0, 5) do stock[i] = math.random(1, 3) == 1 and 10 or math.random(1, 10) end
+        local costs = {}
         for i = 1, math.random(1, 6) do
             costs[i] = { items = {}, uses = {}, tools = {} }
             local k = math.random(1, 5)
             if k <= 2 or k == 5 then costs[i].items[WIRE] = math.random(1, 2) end
             if k >= 3 then costs[i].uses[WIRE] = math.random(1, 14) end
         end
-        local says, real = chain(stock, costs)
+        local says, real, said, took = chain(some(3), costs, some(3), some(3))
         trials = trials + 1
         if says ~= real then over = over + 1 end
+        if said ~= took then fromBad = fromBad + 1 end
     end
-    check(over == 0, "隨機 " .. trials .. " 組存量與成本：預覽說夠的，真的扣都扣得成（多報 " .. over .. " 組）")
+    check(over == 0 and fromBad == 0, "隨機 " .. trials .. " 組（身上、地上、箱子各 0–3 捲，1–6 片）：預覽和真的扣每一片都一樣（不同 " .. over
+        .. " 組）；預覽說從箱子拿的次數也一樣（不同 " .. fromBad .. " 組）")
+    near.objects[#near.objects] = nil
+    for i = #near.world, 1, -1 do near.world[i] = nil end
 
     buildUtil.useDrainable, sb.CostMultiplier, sb.Items, print = realUse, realMult, realItems, realPrint
     spriteMap, spriteOrder, getScriptManager, HARNESS_DRAIN = realMap, realOrder, realSM, realDrain
@@ -47157,13 +47295,14 @@ print("情境：1130 RevA 第 2 輪——全新要看工具頭與鋒利度、佔
         "RevA 1130 釘子餘額：只有一盒時先整盒收、後一格要 50 根缺 50；先拆盒用 50 根、後一格要整盒缺 1；"
         .. "有 500 根散釘時兩種順序都夠；拆開用剩的 50 根下一格照用；箱子的一盒、一根各標一次；整盒拿走不算成拿了 100 根")
 
-    -- S9：成本只有耗材時，扣耗材不去查一件全新幾次
+    -- S9：噴槍用掉 3 次就不是滿的，不能再當整支收（卡 #661 審查）；摘要本身不動
     local P9 = player({ id = 11319 })
     P9.inv:add(item(TORCH)).uses = 10
     local S9 = Materials.summary(P9)
     local w9 = copy(S9)
     Materials.take(w9, { items = {}, uses = { [TORCH] = 3 }, tools = {} })
-    check(rawget(S9.per, TORCH) == nil and w9.uses[TORCH] == 7, "RevA 1130 只扣耗材：不查一件全新的次數，照扣 3 次")
+    check(S9.items[TORCH] == 1 and S9.uses[TORCH] == 10 and w9.uses[TORCH] == 7 and w9.items[TORCH] == 0,
+        "RevA 1130 只扣耗材：噴槍照扣 3 次，扣過的不再算整支")
 end)()
 
 print("情境（1202 材料檢視）：礦脈巨石不列、天然地面扣袋子 1 次（黏土整袋收拆了不退）、金屬足音地板、硬核技能照主材料")

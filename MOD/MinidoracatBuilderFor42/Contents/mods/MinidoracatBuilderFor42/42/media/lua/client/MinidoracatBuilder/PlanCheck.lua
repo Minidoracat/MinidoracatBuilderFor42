@@ -1058,18 +1058,23 @@ end
 
 -- 手邊加材料箱付得起的片：{ [片]＝true }。W＝手邊＋材料箱（Materials.with）；groups＝{ { c＝成本, ok＝{ 單獨看就蓋得起的片… },
 -- short＝{ 缺料的片… } }… }。先扣本來就蓋得起的，再照藍圖順序扣缺的；同一份成本的片一次算（4,096 片也只查幾十次），照圖蓋
--- 實際的先後不同，所以是估的，可能差幾片
+-- 實際的先後不同，所以是估的，可能差幾片。一片裡同一種又收整件又照次數收的，前一片用掉的次數會弄破後一片要的滿件，要一片一片算
 local function covered(W, groups)
     local out = {}
     for _, kind in ipairs({ "ok", "short" }) do
         for _, g in ipairs(groups) do
-            local list = g[kind]
-            local lo, hi = 0, #list
+            local list, mixed = g[kind], false
+            for ft in pairs(g.c.uses or {}) do mixed = mixed or g.c.items[ft] ~= nil end
+            local lo, hi = 0, mixed and 0 or #list
             while lo < hi do
                 local mid = math.ceil((lo + hi) / 2)
                 if pays(W, times(g.c, mid)) then lo = mid else hi = mid - 1 end
             end
-            if lo > 0 then Materials.spend(W, times(g.c, lo)) end
+            if lo > 0 then Materials.take(W, times(g.c, lo)) end
+            while mixed and lo < #list and pays(W, g.c) do
+                lo = lo + 1
+                Materials.take(W, g.c)
+            end
             for i = 1, lo do out[list[i]] = true end
         end
     end
