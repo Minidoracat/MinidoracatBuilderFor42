@@ -28477,10 +28477,11 @@ end)()
             R.start(K)
             run(1)
             t = os.clock() - t
-            local n, state = #actions, R.state()
+            local n, state, picked = #actions, R.state(), {}
+            for _, a in ipairs(actions) do picked[a.item] = true end
             R.stop()
             for i = 0, #need - 1 do shortAt(60 + i, nil) end
-            return n, state, t
+            return n, state, t, picked
         end
         local function wires(n, uses, ft)
             local out = stock(ft or "Base.Wire", n, 0.1)
@@ -28518,14 +28519,22 @@ end)()
         check(k1 == 2 and k2 == 2 and k3 == 2 and k4 == 3 and k5 == 1,
             "材料箱：一片 3 次＋一片全新一捲，兩捲滿的、或一捲滿一捲剩 3 次（兩種順序）都一趟拿齊；再加一片一般整捲拿 3 捲（"
             .. table.concat({ k1, k2, k3, k4, k5 }, "／") .. "）")
-        -- 先用拆過的，可是背不動時照樣拿最輕的那一捲
-        local bits, one = wires(3, 1), wires(1, 10)
-        for _, b in ipairs(bits) do b.maxUses, b.getUnequippedWeight = 10, function() return 1 end end
-        one[1].getUnequippedWeight = function() return 1.5 end
-        K.getMaxWeight = function() return 2 end
-        local k6 = fetchWire(181, join(bits, one), nil, { THREE, NEW })
-        K.getMaxWeight = realW
-        check(k6 == 1, "材料箱：拆過的三捲湊得齊但背不動，改拿一捲滿的（" .. k6 .. "）")
+        -- 先用拆過的，可是背不動時照樣拿最輕的那一捲；連同一片要的釘子盒一起算。另一片要的木板箱子裡沒有，拿的一定是第一片的
+        local function heavyWire(x, room, more, set)
+            local bits, one = wires(3, 1), wires(1, 10)
+            for _, b in ipairs(bits) do b.maxUses, b.getUnequippedWeight = 10, function() return 1 end end
+            one[1].getUnequippedWeight = function() return 1.5 end
+            K.getMaxWeight = function() return room end
+            local n, _, _, picked = fetchWire(x, join(join(bits, one), more), nil, { set, { ["full:Base.Wire"] = 1, ["Base.Plank"] = 1 } })
+            K.getMaxWeight = realW
+            return n .. (picked[one[1]] and "滿" or "散")
+        end
+        local k6 = heavyWire(181, 2, {}, THREE)
+        local k7 = heavyWire(183, 4, stock("Base.NailsBox", 1, 2), { ["use:Base.Wire"] = 3, ["Base.Nails"] = 1 })
+        local k8 = heavyWire(185, 5, stock("Base.NailsBox", 1, 2), { ["use:Base.Wire"] = 3, ["Base.Nails"] = 1 })
+        check(k6 == "1滿" and k7 == "2滿" and k8 == "4散",
+            "材料箱：拆過的三捲（3）背不動改拿一捲滿的（1.5）；加一盒釘子（2）負重 4 也改拿滿的、負重 5 才先用拆過的（"
+            .. table.concat({ k6, k7, k8 }, "／") .. "）")
         -- 次數很多（倍率、寬度乘出來的）：照箱子順序拿夠為止，不逐次算
         local w4, ws4, t4 = fetchWire(159, wires(150, 10), "use:Base.Wire", { 1200 })
         check(w4 == 120 and ws4 == "fetch" and t4 < 1, string.format("材料箱：一片缺 1,200 次、箱子 150 捲：拿 120 捲，%.0f 毫秒", t4 * 1000))
@@ -46190,8 +46199,11 @@ print("情境：材料照次數收（Items 的 -use，卡 #661）——能不能
     local spool = Policy.read("us_wall_01_0|T.Spool-use:2")
     check(why("us_wall_01_0|Gone.Wire:3") == "ITEM:Gone.Wire" and why("us_wall_01_0|Gone.Wire-use:3") == "ITEM:Gone.Wire"
         and why("us_wall_01_0|Base.Wire:1+Base.Wire-use:2+Base.Wire-use:3") == "DUP:" .. WIRE
-        and spool.items["T.Spool-use"] == 2 and spool.byUse == nil and why("us_wall_01_0|T.Spool-use:2") == "OK" and not Cost.per["T.Spool"],
-        "檢查：模組沒載入的物品兩種寫法都是 ITEM（不借 Base 的同名物品）；重複三次也是 DUP；真有物品叫 T.Spool-use 就照件收、T.Spool 不給照次收")
+        and spool.items["T.Spool-use"] == 2 and spool.byUse == nil and why("us_wall_01_0|T.Spool-use:2") == "OK" and not Cost.per["T.Spool"]
+        and why("us_wall_01_0|open|Base.Wire:1+Base.Wire:2+T.Pre-used:1") == "FORMAT"
+        and why("us_wall_01_0|open|T.Spool-use:1+Base.Wire:1+Base.Wire:2") == "FORMAT",
+        "檢查：模組沒載入的物品兩種寫法都是 ITEM（不借 Base 的同名物品）；重複三次也是 DUP；真有物品叫 T.Spool-use 就照件收、T.Spool 不給照次收；"
+        .. "名稱裡有 -used、或真的叫 -use 的物品不算照次數收，舊寫法的重複照舊整筆壞")
     local line = "us_wall_01_0|admin|Woodwork:4|Base.Plank:2+Base.Wire-use:3;"
     local old = "us_wall_01_0|Woodwork:6|Base.Nails:2+Base.Plank:3;"
     check(Policy.encode((Policy.parse(line))) == line and Policy.encode((Policy.parse(old))) == old,
@@ -46203,7 +46215,7 @@ print("情境：材料照次數收（Items 的 -use，卡 #661）——能不能
         for _, w in ipairs({ "admin", "off" }) do
             for _, row in ipairs({ w .. "|" .. bad, bad .. "|" .. w }) do
                 local r = Policy.parse("us_wall_01_0|" .. row .. ";").us_wall_01_0
-                kept[#kept + 1] = tostring(r and r.who == w and r.items == nil)
+                kept[#kept + 1] = tostring(r ~= nil and r.who == w and r.items == nil)
             end
         end
     end

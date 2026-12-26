@@ -667,11 +667,8 @@ local function choose(player, cands, sets, want, must)
     -- （taken 先記，那一組不要了再放回）
     local out, heavy, spare, bag, taken, fit = {}, false, 0, {}, {}, {}
     local box
-    for i, set in ipairs(sets) do
-        if i > must then
-            if #fit < i - 1 then break end
-            box = box or nearestBox(out)
-        end
+    -- 一組要的那幾件（any 見 lightest）。回 挑到的、總重、各種類挑到第幾個、釘子盒剩幾根、湊齊了沒、照次數收的剩幾次
+    local function gather(set, any)
         local got, w, to, left, full, rest = {}, 0, {}, spare, true, {}
         for ft, n in pairs(set) do
             if ft:sub(1, #USE) ~= USE and ft ~= NAILS then
@@ -693,8 +690,7 @@ local function choose(player, cands, sets, want, must)
                 local r = bag[ft] or 0
                 local t = math.min(n, r)
                 n, r = n - t, r - t
-                local pick = n > 0 and lightest(stock[ft] or {}, taken, n, box, false)
-                if pick and w + pick.w > room then pick = lightest(stock[ft], taken, n, box, true) end -- 背不動：改挑最輕的
+                local pick = n > 0 and lightest(stock[ft] or {}, taken, n, box, any)
                 if pick then
                     w, r = w + pick.w, r + pick.u - n
                     while pick.e do got[#got + 1], taken[pick.e], pick = pick.e, true, pick.from end
@@ -724,6 +720,18 @@ local function choose(player, cands, sets, want, must)
         end
         for _, g in ipairs(got) do
             if box and g.c ~= box then full = false end
+        end
+        return got, w, to, left, full, rest
+    end
+    for i, set in ipairs(sets) do
+        if i > must then
+            if #fit < i - 1 then break end
+            box = box or nearestBox(out)
+        end
+        local got, w, to, left, full, rest = gather(set, false)
+        if full and w > room then -- 整組（連釘子盒）背不動：放回去，改挑最輕的再看一次
+            for _, g in ipairs(got) do taken[g] = nil end
+            got, w, to, left, full, rest = gather(set, true)
         end
         if full and w > room then
             heavy = heavy or i <= must

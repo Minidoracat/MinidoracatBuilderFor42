@@ -50,15 +50,16 @@ function Policy.read(part)
         elseif f:find(".", 1, true) then
             if rec.items then return nil, "FORMAT" end
             rec.items, rec.n = {}, 0
+            local uses = false -- 這一欄有沒有照次數收的
             for m in (f .. "+"):gmatch("([^+]*)%+") do
                 local ft, cnt = m:match("^%s*([%w_%-]+%.[%w_%-]+)%s*:%s*(%d+)%s*$")
                 if not ft then return nil, "FORMAT" end
                 local base = ft:match("^(.+%..+)%-use$")
                 if base and Cost.itemOf(ft) then base = nil end -- 別的 MOD 真有一種物品叫這個名字：照件收（舊設定的意思）
                 ft = base or ft
+                uses = uses or base ~= nil
                 rec.n = rec.n + 1
                 if rec.items[ft] then
-                    if not f:find("-use", 1, true) then return nil, "FORMAT" end -- 沒有 -use 的舊寫法照舊整筆壞
                     rec.dups = rec.dups or {}
                     rec.dups[#rec.dups + 1] = { ft, tonumber(cnt), base ~= nil }
                 else
@@ -69,6 +70,7 @@ function Policy.read(part)
                     end
                 end
             end
+            if rec.dups and not uses then return nil, "FORMAT" end -- 沒有照次數收的舊寫法照舊整筆壞
         else
             local perk, lv = f:match("^(%a+):(%d+)$")
             if not perk or rec.perk then return nil, "FORMAT" end
