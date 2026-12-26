@@ -28462,7 +28462,7 @@ end)()
         local _, n7, _, first7 = fetchBags(151, same, { 1 })
         check(n7 == 1 and first7 == same[1], "材料箱：兩袋一樣時拿排前面的那袋（近的箱子） (" .. n7 .. ")")
         -- 管理員寫成照次數收的鐵絲（卡 #661）走同一條：5 片各缺 3 次，一捲 10 次的拿 2 捲；硬核的焊條不從箱子拿
-        -- need 的一格也可以是整組 { [鍵]＝數量 }；later＝別的批次還要的整件 { [fullType]＝件數 }；list 可以是好幾箱（{ boxes＝{ … } }）
+        -- need 的一格也可以是整組 { [鍵]＝數量 }，need.ids＝各片的項目（沒寫＝同一種地板）；later＝別的批次還要的整件 { [fullType]＝件數 }；list 可以是好幾箱（{ boxes＝{ … } }）
         local function fetchWire(x, list, key, need, later)
             newPlan()
             store = { boxes = {} }
@@ -28470,7 +28470,7 @@ end)()
             local whole = {} -- 整張圖要的整件：這一批的加 later（真的 PlanCheck.materials 也是一種一列，全新的併在一起）
             for ft, n in pairs(later or {}) do whole[ft] = n end
             for i = 0, #need - 1 do
-                put("rn_floor", 60 + i, 0, 0)
+                put(need.ids and need.ids[i + 1] or "rn_floor", 60 + i, 0, 0)
                 local set = need[i + 1]
                 set = type(set) == "table" and set or { [key] = set }
                 S[shortAt(60 + i, set)] = "short"
@@ -28544,9 +28544,24 @@ end)()
         local TWO, ROLL = { ["use:Base.Wire"] = 2 }, { ["Base.Wire"] = 1 }
         local l1 = reels(10, 2)
         local k9, _, _, got9 = fetchWire(187, l1, nil, { TWO }, ROLL)
-        local k10, _, _, got10 = fetchWire(189, l1, nil, { TWO })
+        local k10, _, _, got10 = fetchWire(189, l1, nil, { { ["use:Base.Wire"] = 1 } })
         check(k9 == 1 and got9[l1[2]] and k10 == 1 and got10[l1[1]],
             "材料箱：別批的片要整捲、滿捲只剩一捲時先拿剩 2 次的；沒有片要整捲時拿排前面的（" .. k9 .. "／" .. k10 .. "）")
+        -- 負重只夠一捲、滿捲有多的：一片要 2 次，拿剛好用完的那捲（用完就不占負重），下一片的整捲才拿得動
+        local l5 = reels(10, 10, 2)
+        K.getMaxWeight = function() return 1.25 end
+        local k15, _, _, got15 = fetchWire(203, l5, nil, { TWO }, ROLL)
+        K.getMaxWeight = realW
+        check(k15 == 1 and got15[l5[3]], "材料箱：一樣重時拿剛好用完的那捲（" .. k15 .. "）")
+        -- 近的箱子有釘子和唯一的滿捲、遠的有剩 2 次的：這一趟去近的拿釘子，順便拿的那片不拆要留的滿捲
+        ENT.rn_floor2 = { kind = "floor", spr = "rn_floor2" }
+        local two = { { ["Base.Nails"] = 1 }, TWO, ids = { "rn_floor", "rn_floor2" } }
+        local l6, l7 = join(stock("Base.Nails", 1, 0.1), reels(10)), reels(2)
+        local k16, _, _, got16 = fetchWire(205, { boxes = { l6, l7 } }, nil, two, ROLL)
+        local k17 = fetchWire(207, { boxes = { l6, l7 } }, nil, two)
+        ENT.rn_floor2 = nil
+        check(k16 == 1 and got16[l6[1]] and k17 == 2,
+            "材料箱：順便拿的不拆要留的滿捲；沒有片要整捲就一起拿（" .. k16 .. "／" .. k17 .. "）")
         -- 負重只夠背一捲、5 片各 2 次、別批要一整捲：滿捲有兩捲，拿一捲滿的蓋完 5 片；拿剩 3 次的只蓋得成 1 片就卡住
         local l2 = reels(10, 10, 3)
         K.getMaxWeight = function() return 1.25 end

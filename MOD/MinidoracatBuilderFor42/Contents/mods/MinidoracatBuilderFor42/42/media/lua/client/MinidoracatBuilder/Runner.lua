@@ -595,18 +595,18 @@ local function scan(c, want)
 end
 
 -- 照次數收的（q＝{ e… }，e.u＝剩幾次、e.w＝重量）裡沒被挑走、在 box 裡（沒給＝哪個箱子都行）的，湊得到 n 次、總重最輕的那幾件：
--- 0/1 背包，best[j]＝湊到 j 次（n 以上都算 n）最輕的挑法，節點 { w, u, p, e, from } 串回去就是挑的那幾件。同重留先找到的（近的
--- 箱子）。save＝還沒蓋的片（不只這一批）一共要幾件整的：滿的多出這個數的照輕重挑，剩這幾件時先少拆（p＝比輕重用的分數，
--- 一件加 KEEP），拆了那幾片就蓋不成。湊不到回 nil
+-- 0/1 背包，best[j]＝湊到 j 次（n 以上都算 n）最輕的挑法，節點 { w, u, p, e, from } 串回去就是挑的那幾件。同重先挑剛好用完的
+-- （剩的會一直占負重），再來先找到的（近的箱子）。save＝還沒蓋的片（不只這一批）一共要幾件整的：滿的多出這個數的照輕重挑，
+-- 剩這幾件時先少拆（p＝比輕重用的分數，一件加 KEEP），拆了那幾片就蓋不成。湊不到回 nil
 local KEEP = 1000000
 local function lightest(q, taken, n, box, save)
     if #q * n > 20000 then
         -- shortcut: 次數和件數都很多時（例：一片 1,000 次、箱子裡 50 件）照箱子近到遠拿，不挑最輕的，免得卡住畫面；
         -- 有人因此背不動時再改成先拿滿的
-        local got = { w = 0, u = 0 }
+        local got = { w = 0, u = 0, p = 0 }
         for _, e in ipairs(q) do
             if got.u >= n then break end
-            if not taken[e] and (not box or e.c == box) then got = { w = got.w + e.w, u = got.u + e.u, e = e, from = got } end
+            if not taken[e] and (not box or e.c == box) then got = { w = got.w + e.w, u = got.u + e.u, p = 0, e = e, from = got } end
         end
         return got.u >= n and got or nil
     end
@@ -627,7 +627,9 @@ local function lightest(q, taken, n, box, save)
                 if s then
                     local k = math.min(n, j + e.u)
                     local t = best[k]
-                    if not t or s.p + p < t.p then best[k] = { w = s.w + e.w, u = s.u + e.u, p = s.p + p, e = e, from = s } end
+                    if not t or s.p + p < t.p or (s.p + p == t.p and t.u > n and s.u + e.u == n) then
+                        best[k] = { w = s.w + e.w, u = s.u + e.u, p = s.p + p, e = e, from = s }
+                    end
                 end
             end
         end
@@ -702,7 +704,7 @@ local function choose(player, cands, sets, want, must, save)
                 local t = math.min(n, r)
                 n, r = n - t, r - t
                 local pick = n > 0 and lightest(stock[ft] or {}, taken, n, box, not any and save[ft:sub(#USE + 1)] or 0)
-                if pick then
+                if pick and not (box and pick.p >= KEEP) then -- 順便拿的不拆要留的滿件：別的箱子可能有拆過的
                     w, r = w + pick.w, r + pick.u - n
                     while pick.e do got[#got + 1], taken[pick.e], pick = pick.e, "use", pick.from end
                 elseif n > 0 then
@@ -740,7 +742,7 @@ local function choose(player, cands, sets, want, must, save)
             box = box or nearestBox(out)
         end
         local got, w, to, left, full, rest = gather(set, false)
-        if full and w > room then -- 整組（連釘子盒）背不動：放回去，改挑最輕的再看一次
+        if full and w > room and not box then -- 整組（連釘子盒）背不動：放回去，改挑最輕的再看一次
             for _, g in ipairs(got) do taken[g] = nil end
             got, w, to, left, full, rest = gather(set, true)
         end
