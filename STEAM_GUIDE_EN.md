@@ -1274,8 +1274,8 @@ Players who can change sandbox options can decide in game what every player can 
 [*] [b]Who can build[/b]: No separate setting (follows kind, source and tileset), Everyone, Admins only or Off. A tile set to Off is dimmed with a lock in the players' catalog.
 [*] [b]Skill[/b]: Automatic, or one skill and a level (0–10), required only with Require vanilla skill levels on.
 [*] [b]Materials[/b]: press Change materials, up to 6 kinds at 1–100 each, using Pick from the item list or typing the full item ID (for example Base.Plank). Amounts are multiplied by the material cost multiplier.
-[*] [b]Items or uses[/b]: for things with several uses (wire, welding rods, duct tape and so on) you can pick "uses" instead of "items" next to the amount. Wire at 3 uses is three tenths of a spool, and the line below shows how many uses one item has. Uses aren't refunded when dismantled and give no XP.
-[*] [b]Whole items only[/b]: single-use things like planks and nails, the Welding Torch, buckets of concrete and other mortar, and anything dismantling gives back whole.
+[*] [b]Items or uses[/b]: for things with several uses (wire, welding rods, duct tape and so on) you can pick "uses" instead of "items" next to the amount. Wire at 3 uses is three tenths of a spool, and the line below shows how many uses one item has. Uses aren't refunded when dismantled and give no XP. Prices stay as they were unless you change them.
+[*] [b]Whole items only[/b]: single-use things like planks and nails, the Welding Torch, buckets of concrete and other mortar, and anything dismantling gives back whole, such as a Sack of Clay.
 [*] [b]Minimum materials[/b]: no less than what is charged even at multiplier 0 (mostly what dismantling gives back, and the sack for clay floors).
 [*] [b]Tools and consumables[/b]: stay automatic.
 [*] [b]Dirt, grass, gravel and sand floors[/b]: the materials can't list that same sack, because it's charged by uses.

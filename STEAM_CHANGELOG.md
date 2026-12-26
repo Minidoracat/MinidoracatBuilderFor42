@@ -1,24 +1,28 @@
-[h1]Minidoracat Build Anything for B42 42.23.0-1.19.0[/h1]
-[i]2026-12-26[/i]
+[h1]Minidoracat Build Anything for B42 42.23.0-1.20.0[/h1]
+[i]2026-12-27[/i]
 
 [b]English summary[/b]
 [list]
-[*] You can build the beams on top of wooden porch posts (carpentry_03_16–39): all four directions, corners and the pieces with metal joints. Each costs 1 Plank and 1 Nails.
-[*] Beams don't block movement and share a square with posts, walls and railings. Each direction is its own tile in the list, so pick the one you need instead of rotating.
-[*] You can build the bathroom glass panels (fixtures_bathroom_01_34 and 35). Each costs 1 Glass Pane and 1 Steel Rod, needs a Welding Torch and Welder Mask, and you can walk through it.
-[*] The game only has west and north versions of the glass panel. To close an east or south side, place it on the next square over.
+[*] Admins can now charge a material by uses instead of whole items. For example, a tile can cost 3 uses of Wire instead of the whole spool. It works for Wire, Welding Rods, Duct Tape and similar items.
+[*] Default prices have not changed, and neither have per-item settings you already made. If an admin changes nothing, everything costs the same as before.
+[*] Uses are not returned when you dismantle, and give no XP.
+[*] Materials that dismantling gives back whole, such as a Sack of Clay, can only be charged as whole items. So can the Welding Torch, buckets of concrete and single-use things like planks.
+[*] Fixed: with Vanilla recipe materials on, a Welding Torch lying on the ground now uses up fuel, the same as one you carry.
 [/list]
 
 [h3]✨ 新增[/h3]
 [list]
-[*] [b]木屋門廊的橫樑可以蓋了[/b]（carpentry_03_16～39）：架在柱子頂端的那一圈，四個方向、轉角和帶金屬接頭的都有。不擋路，能和柱子、牆、欄杆放同一格，收木板 1、釘子 1
+[*] [b]管理員可以把材料改成「按次收」[/b]：鐵絲、焊條、布膠帶這類能用好幾次的東西，以前指定了就是整件收掉，現在可以設成蓋一片只用掉幾次
 [list]
-[*] 每個方向在清單裡各有一張圖，挑要的那張放，不能按旋轉鍵換方向
-[*] 拆掉照原版拆解的機率退料，和同一組的柱子一樣
-[*] 架在二樓時，那一格要有地板
+[*] 預設的價錢沒有變，原本設好的逐項設定也照舊。管理員沒有改的話，蓋什麼都和以前一樣
+[*] 在管理面板的「逐項」頁，材料旁邊多了「件」「次」兩個選項，下面會寫一件能用幾次。一片最多寫 100 次，照樣乘上材料倍率
+[*] 蓋的時候先用拆過的，一捲不夠會接著用下一捲；詳情、照圖蓋、材料箱和藍圖的材料表都照次數算
+[*] 按次收的，拆掉不退材料，也不給經驗
+[*] 拆掉能拿回整件的材料（例如袋裝黏土）只能按件收。木板、釘子這類不能分次用的、瓦斯噴槍，還有混凝土這類桶裝灰漿也是
 [/list]
-[*] [b]浴室的玻璃隔板可以蓋了[/b]（fixtures_bathroom_01_34、35）：和原版浴室裡的一樣，人走得過去。收玻璃板 1、鐵棒 1，要瓦斯噴槍和焊接面罩；材料倍率沒改過的話，用自由建造拆掉兩樣都拿得回來
+[/list]
+
+[h3]🔧 修正[/h3]
 [list]
-[*] 遊戲只有西邊、北邊兩張圖：要圍東邊、南邊，就放在東邊、南邊的隔壁那一格
-[/list]
+[*] [b]打開「照原版配方的材料」時，放在地上的瓦斯噴槍不會消耗燃料[/b]：現在和拿在身上的一樣，照次數用掉
 [/list]
