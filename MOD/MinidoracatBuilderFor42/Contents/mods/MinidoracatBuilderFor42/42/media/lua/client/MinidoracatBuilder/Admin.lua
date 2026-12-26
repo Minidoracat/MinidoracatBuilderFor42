@@ -1105,8 +1105,8 @@ function Panel:openItem(name)
                 for ft, n in pairs(rec.items or EMPTY) do
                     cur.rows[#cur.rows + 1] = { key = ft, ft = ft, cnt = tostring(n), use = byUse[ft] == true }
                 end
-                for ft, n in pairs(rec.dups or EMPTY) do -- 同一種又寫件又寫次：兩列都列出來，標錯讓管理員挑
-                    cur.rows[#cur.rows + 1] = { key = ft, ft = ft, cnt = tostring(n), use = not byUse[ft] }
+                for _, d in ipairs(rec.dups or EMPTY) do -- 同一種寫了好幾次：每一列都列出來，標錯讓管理員挑
+                    cur.rows[#cur.rows + 1] = { key = d[1], ft = d[1], cnt = tostring(d[2]), use = d[3] }
                 end
                 W.sortByKey(cur.rows)
             end

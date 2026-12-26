@@ -28503,6 +28503,29 @@ end)()
         check(m1 == 1 and m2 == 1 and m3 == 1 and m4 == 3,
             "材料箱：整捲那片缺木板時，唯一一捲給照次數收的那片；一捲只拿一次；兩捲加木板三件都拿（"
             .. table.concat({ m1, m2, m3, m4 }, "／") .. "）")
+        -- 管理員寫的整捲只收全新的（FULL 的鍵）；同一批還有要整捲的就先用拆過的，不拆唯一剩下的滿捲（第 2 輪審查）
+        local NEW, WHOLE = { ["full:Base.Wire"] = 1 }, { ["Base.Wire"] = 1 }
+        local k1 = fetchWire(171, wires(2, 10), nil, { THREE, NEW })
+        local function part3()
+            local p = wires(1, 3)
+            p[1].maxUses = 10
+            return p
+        end
+        local k2 = fetchWire(173, join(wires(1, 10), part3()), nil, { THREE, NEW })
+        local k3 = fetchWire(175, join(part3(), wires(1, 10)), nil, { THREE, NEW })
+        local k4 = fetchWire(177, wires(3, 10), nil, { THREE, NEW, WHOLE })
+        local k5 = fetchWire(179, join(wires(1, 10), part3()), nil, { THREE })
+        check(k1 == 2 and k2 == 2 and k3 == 2 and k4 == 3 and k5 == 1,
+            "材料箱：一片 3 次＋一片全新一捲，兩捲滿的、或一捲滿一捲剩 3 次（兩種順序）都一趟拿齊；再加一片一般整捲拿 3 捲（"
+            .. table.concat({ k1, k2, k3, k4, k5 }, "／") .. "）")
+        -- 先用拆過的，可是背不動時照樣拿最輕的那一捲
+        local bits, one = wires(3, 1), wires(1, 10)
+        for _, b in ipairs(bits) do b.maxUses, b.getUnequippedWeight = 10, function() return 1 end end
+        one[1].getUnequippedWeight = function() return 1.5 end
+        K.getMaxWeight = function() return 2 end
+        local k6 = fetchWire(181, join(bits, one), nil, { THREE, NEW })
+        K.getMaxWeight = realW
+        check(k6 == 1, "材料箱：拆過的三捲湊得齊但背不動，改拿一捲滿的（" .. k6 .. "）")
         -- 次數很多（倍率、寬度乘出來的）：照箱子順序拿夠為止，不逐次算
         local w4, ws4, t4 = fetchWire(159, wires(150, 10), "use:Base.Wire", { 1200 })
         check(w4 == 120 and ws4 == "fetch" and t4 < 1, string.format("材料箱：一片缺 1,200 次、箱子 150 捲：拿 120 捲，%.0f 毫秒", t4 * 1000))
@@ -46066,6 +46089,12 @@ print("情境：#6 誰能蓋（所有人／只給管理員／關）與逐項覆�
             local c6 = open("pw_wall_01_0|admin|Base.WeldingRods-use:2+Base.WeldingRods:1+Base.Wire:1+Base.Wire-use:3;")
             check(c6.bad and #c6.rows == 4 and p.n == 0 and p:itemPart("pw_wall_01_0"):find("Base.Wire-use:3", 1, true) ~= nil,
                 "材料列：兩種都重複，四列都在；只打開不算改過，不擋別頁的套用（" .. #c6.rows .. " 列）")
+            local c8 = open("pw_wall_01_0|admin|Base.Wire:1+Base.Wire-use:3+Base.Wire-use:7;")
+            local got8 = {}
+            for i, r in ipairs(c8.rows) do got8[i] = r.cnt .. (r.use and "u" or "") end
+            table.sort(got8)
+            check(c8.bad and table.concat(got8, " ") == "1 3u 7u" and p.n == 0,
+                "材料列：同一種寫了三次，三列都列出來給管理員挑（" .. table.concat(got8, " ") .. "）")
             local c7 = open("pw_wall_01_0|Base.Wire-use:3+Base.Plank:2;")
             local quiet = p.n
             c7.who = "admin"
@@ -46154,24 +46183,28 @@ print("情境：材料照次數收（Items 的 -use，卡 #661）——能不能
     check(why("us_wall_01_0|Base.Wire-use:100") == "OK" and why("us_wall_01_0|Base.Wire-use:101") == "COUNT:" .. WIRE
         and why("us_wall_01_0|Base.Plank-use:2") == "USES:" .. PLANK and why("us_wall_01_0|T.Nope-use:2") == "ITEM:T.Nope"
         and why("us_wall_01_0|Base.Wire:1+Base.Wire-use:2") == "DUP:" .. WIRE and why("us_wall_01_0|Base.Wire-use:1+Base.Wire:2") == "DUP:" .. WIRE
-        and why("us_wall_01_0|Base.Wire-use:1+Base.Wire-use:2") == "FORMAT" and why("us_floor_01_0|Base.Gravelbag-use:2") == "BAG:" .. BAG
+        and why("us_wall_01_0|Base.Wire-use:1+Base.Wire-use:2") == "DUP:" .. WIRE and why("us_wall_01_0|Base.Wire:1+Base.Wire:2") == "FORMAT"
+        and why("us_floor_01_0|Base.Gravelbag-use:2") == "BAG:" .. BAG
         and why("us_wall_01_0|Base.Wire-use:1+T.Two-use:1+Base.WeldingRods-use:1+Base.Plank:1+Base.Nails:1+Base.Hinge:1+Base.Screws:1") == "TOO_MANY:nil",
-        "檢查：1–100 次；木板照次是 USES、沒這種物品 ITEM、件＋次同寫 DUP、同寫法重複 FORMAT、碎石地寫碎石袋 BAG、件與次合計超過 6 種 TOO_MANY")
+        "檢查：1–100 次；木板照次是 USES、沒這種物品 ITEM、有 -use 的重複 DUP、舊寫法的重複照舊 FORMAT、碎石地寫碎石袋 BAG、件與次合計超過 6 種 TOO_MANY")
     local spool = Policy.read("us_wall_01_0|T.Spool-use:2")
     check(why("us_wall_01_0|Gone.Wire:3") == "ITEM:Gone.Wire" and why("us_wall_01_0|Gone.Wire-use:3") == "ITEM:Gone.Wire"
-        and why("us_wall_01_0|Base.Wire:1+Base.Wire-use:2+Base.Wire-use:3") == "FORMAT"
+        and why("us_wall_01_0|Base.Wire:1+Base.Wire-use:2+Base.Wire-use:3") == "DUP:" .. WIRE
         and spool.items["T.Spool-use"] == 2 and spool.byUse == nil and why("us_wall_01_0|T.Spool-use:2") == "OK" and not Cost.per["T.Spool"],
-        "檢查：模組沒載入的物品兩種寫法都是 ITEM（不借 Base 的同名物品）；第三次重複 FORMAT；真有物品叫 T.Spool-use 就照件收、T.Spool 不給照次收")
+        "檢查：模組沒載入的物品兩種寫法都是 ITEM（不借 Base 的同名物品）；重複三次也是 DUP；真有物品叫 T.Spool-use 就照件收、T.Spool 不給照次收")
     local line = "us_wall_01_0|admin|Woodwork:4|Base.Plank:2+Base.Wire-use:3;"
     local old = "us_wall_01_0|Woodwork:6|Base.Nails:2+Base.Plank:3;"
     check(Policy.encode((Policy.parse(line))) == line and Policy.encode((Policy.parse(old))) == old,
         "寫回：-use 照留，舊寫法一個字都不變")
     realPrint, print = print, function() end
     local kept = {}
-    for _, bad in ipairs({ "Base.Plank-use:2", "Base.Wire:1+Base.Wire-use:2", "Base.Wire-use:0", "T.Nope-use:3" }) do
+    for _, bad in ipairs({ "Base.Plank-use:2", "Base.Wire:1+Base.Wire-use:2", "Base.Wire-use:0", "T.Nope-use:3",
+        "Base.Wire:1+Base.Wire-use:2+Base.Wire-use:3", "Base.Wire-use:2+Base.Wire-use:3", "Base.Wire:1+Base.Wire:2+Base.Wire-use:3" }) do
         for _, w in ipairs({ "admin", "off" }) do
-            local r = Policy.parse("us_wall_01_0|" .. w .. "|" .. bad .. ";").us_wall_01_0
-            kept[#kept + 1] = tostring(r and r.who == w and r.items == nil)
+            for _, row in ipairs({ w .. "|" .. bad, bad .. "|" .. w }) do
+                local r = Policy.parse("us_wall_01_0|" .. row .. ";").us_wall_01_0
+                kept[#kept + 1] = tostring(r and r.who == w and r.items == nil)
+            end
         end
     end
     local bagLive = Policy.parse("us_floor_01_0|admin|Base.Gravelbag-use:2+Base.Wire-use:1;").us_floor_01_0
@@ -46294,6 +46327,11 @@ print("情境：材料照次數收（Items 的 -use，卡 #661）——能不能
         Materials.consume(q, Materials.plan(q, { items = {}, tools = {}, uses = { [WIRE] = 6 } }))
         check(mine.uses == 4 and mine.sets == 1 and #fields == 1 and fields[1] == mine and #stats == 2,
             "身上的用掉 6 次：一次扣完、只送一次（syncItemFields，次數不會因為小數少 1）")
+        local gun = q.inv:add(item(TORCH))
+        gun.uses, gun.maxUses = 5, 10
+        Materials.consume(q, Materials.plan(q, { items = {}, tools = {}, uses = { [TORCH] = 5 } }))
+        check(gun.uses == 0 and gun.sets == 1 and #fields == 2 and fields[2] == gun and #stats == 2,
+            "身上的噴槍剛好用光：還留著、直接變 0、只送一次")
         syncItemFields, sendItemStats = realFields, realStats
     end
 
@@ -46313,10 +46351,11 @@ print("情境：材料照次數收（Items 的 -use，卡 #661）——能不能
         for _, it in ipairs(crate.items) do n = n + it.uses end
         return n
     end
-    -- 回 預覽說夠的片、真的扣成的片、預覽說要從箱子拿的次數（整捲算 10）、箱子真的少的次數
-    local function chain(stock, costs, floor, boxed)
+    -- 回 預覽說夠的片、真的扣成的片、預覽說要從箱子拿的次數（整捲算 10）、箱子真的少的次數、預覽說要從箱子拿的整捲。
+    -- worn＝身上的都磨損（耐久 5／10）
+    local function chain(stock, costs, floor, boxed, worn)
         local q = player({ id = 6705, x = 641.5, y = 641.5, here = squares["641,641,0"] })
-        reels(q, table.unpack(stock))
+        for _, it in ipairs(reels(q, table.unpack(stock))) do it.cond = worn and 5 or nil end
         crate.items = {}
         for i = #near.world, 1, -1 do near.world[i] = nil end
         for _, n in ipairs(boxed or {}) do
@@ -46344,7 +46383,7 @@ print("情境：材料照次數收（Items 的 -use，卡 #661）——能不能
             if plan then Materials.consume(q, plan) end
             real[i] = plan and "y" or "n"
         end
-        return table.concat(says), table.concat(real), (from[WIRE] or 0) * 10 + (from["use:" .. WIRE] or 0), had - inCrate()
+        return table.concat(says), table.concat(real), (from[WIRE] or 0) * 10 + (from["use:" .. WIRE] or 0), had - inCrate(), from[WIRE] or 0
     end
     near.transmitRemoveItemFromSquare = function(_, wo)
         for i, v in ipairs(near.world) do if v == wo then table.remove(near.world, i) return end end
@@ -46357,6 +46396,31 @@ print("情境：材料照次數收（Items 的 -use，卡 #661）——能不能
     check(g1 == "yn" and r1 == "yn" and g2 == "yyy" and r2 == "yyy" and f2 == 13 and t2 == 13,
         "身上一捲滿、地上一捲剩 3 次：先收 3 次用的是身上那捲，湊不出整件；箱子一捲滿一捲剩 4 次：第二片用剩的那捲（"
         .. g1 .. " " .. g2 .. "，從箱子拿 " .. f2 .. " 次）")
+    -- 只收全新的（管理員寫的整捲，cost.strict）：身上那捲磨損的不算，要去拿全新的那捲；全新的先被次數拆了就沒了
+    local NEW = { items = { [WIRE] = 1 }, uses = {}, tools = {}, strict = { [WIRE] = true } }
+    local n1, m1, f3, t3, b3 = chain({ 10 }, { NEW }, {}, { 10 }, true)
+    local n2, m2 = chain({ 10 }, { THREE, NEW }, {}, { 10 }, true)
+    local n3, m3, f4, t4, b4 = chain({ 10 }, { THREE, NEW }, {}, { 10 })
+    check(n1 == "y" and m1 == "y" and f3 == 10 and t3 == 10 and b3 == 1 and n2 == "yy" and m2 == "yy" and n3 == "yy" and m3 == "yy"
+        and f4 == 10 and t4 == 10 and b4 == 1, "要全新一捲：身上只有磨損的，從箱子拿一整捲；身上全新的先用了 3 次，也改拿箱子那捲（"
+        .. n1 .. " " .. n2 .. " " .. n3 .. "，從箱子拿 " .. f3 .. "、" .. f4 .. " 次）")
+    -- 別的 MOD 有一種物品就叫 Base.WeldingRods-use：手寫照次數收關掉，硬核自動收的焊條照樣和整盒互扣（第 2 輪審查）
+    HARNESS_DRAIN[RODS .. "-use"] = { 1 }
+    rawset(Cost.per, RODS, nil)
+    do
+        local q = who(6707, 645)
+        for _ = 1, 2 do
+            local it = q.inv:add(item(RODS))
+            it.uses, it.maxUses = 20, 20
+        end
+        local S, both = Materials.summary(q), { items = { [RODS] = 1 }, uses = { [RODS] = 6 }, tools = {} }
+        local first = Materials.short(S, both)
+        Materials.take(S, both)
+        check(not Cost.per[RODS] and first == nil and Materials.short(S, both) ~= nil and S.items[RODS] == 0 and S.uses[RODS] == 14,
+            "焊條整盒 1＋6 次、兩盒：第一片夠，之後剩 14 次、沒有滿盒，第二片缺（剩 " .. S.items[RODS] .. " 盒、" .. S.uses[RODS] .. " 次）")
+    end
+    HARNESS_DRAIN[RODS .. "-use"] = nil
+    rawset(Cost.per, RODS, nil)
     local over, fromBad, trials = 0, 0, 0
     math.randomseed(661)
     local function some(most)
@@ -46371,6 +46435,7 @@ print("情境：材料照次數收（Items 的 -use，卡 #661）——能不能
             local k = math.random(1, 5)
             if k <= 2 or k == 5 then costs[i].items[WIRE] = math.random(1, 2) end
             if k >= 3 then costs[i].uses[WIRE] = math.random(1, 14) end
+            if math.random(1, 2) == 1 then costs[i].strict = { [WIRE] = true } end
         end
         local says, real, said, took = chain(some(3), costs, some(3), some(3))
         trials = trials + 1

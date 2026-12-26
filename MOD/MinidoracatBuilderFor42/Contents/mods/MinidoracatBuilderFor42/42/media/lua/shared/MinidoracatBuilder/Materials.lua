@@ -677,12 +677,12 @@ local function deduct(t, k, n)
     t[k] = left > 0 and left or 0
 end
 -- 一種物品有時收整件、有時照次數收（管理員寫成照次數收的、天然地面的袋子、硬核的噴槍與焊條）：拿走的整件不能再算次數，用掉的
--- 次數會讓滿的變成不滿。餘額 S.drain[fullType]＝{ 滿件 身上, 地上, 容器, 次數 身上, 地上, 容器 }，照 plan 的順序一處一處付：
--- 整件先，次數在每一處先用剩一部分的（findUses），所以不能只看各處加起來的次數。items／uses＝累計從旁邊容器拿的整件／次數
--- （fromBoxes 用）。手邊沒有滿的（S.per 是 0）回 false：沒有互相影響，照一般的扣
-local function payDrain(S, ft, items, uses)
-    local Cost = MinidoracatBuilder.Cost
-    local per = (Cost.per[ft] or ft == Cost.TORCH) and S.per[ft] or 0
+-- 次數會讓滿的變成不滿。餘額 S.drain[fullType]＝{ 滿件 身上, 地上, 容器, 次數 身上, 地上, 容器, full＝{ 滿件裡全新的 身上, 地上,
+-- 容器 } }，照 plan 的順序一處一處付：整件先（strict＝只收全新的），次數在每一處先用剩一部分的（findUses），所以不能只看各處
+-- 加起來的次數。items／uses＝累計從旁邊容器拿的整件／次數（fromBoxes 用）。手邊沒有滿的（S.per 是 0）回 false：沒有互相影響，
+-- 照一般的扣
+local function payDrain(S, ft, items, uses, strict)
+    local per = MinidoracatBuilder.Cost.drain[ft] and S.per[ft] or 0
     if per <= 0 then return false end
     local all = rawget(S, "drain")
     if not all then
@@ -691,14 +691,16 @@ local function payDrain(S, ft, items, uses)
     end
     local st = all[ft]
     if not st then
-        local _ = S.items[ft] + S.uses[ft] -- 讀過才有 parts、useParts
-        local w, u = S.parts[ft], S.useParts[ft]
-        st = { w[1], w[2], w[3], u[1], u[2], u[3], items = 0, uses = 0 }
+        local _ = S.items[ft] + S.items[FULL .. ft] + S.uses[ft] -- 讀過才有 parts、useParts
+        local w, f, u = S.parts[ft], S.parts[FULL .. ft], S.useParts[ft]
+        st = { w[1], w[2], w[3], u[1], u[2], u[3], full = { f[1], f[2], f[3] }, items = 0, uses = 0 }
         all[ft] = st
     end
+    local full = st.full
     for i = 1, 3 do
-        local t = math.min(items, st[i])
+        local t = math.min(items, strict and full[i] or st[i])
         st[i], items = st[i] - t, items - t
+        if strict then full[i] = full[i] - t end
         st[i + 3] = math.max(0, st[i + 3] - t * per)
         if i == 3 then st.items = st.items + t end
     end
@@ -709,21 +711,21 @@ local function payDrain(S, ft, items, uses)
             st[i] = math.min(st[i], math.floor(st[i + 3] / per))
             if i == 3 then st.uses = st.uses + t end
         end
+        full[i] = math.min(full[i], st[i])
     end
-    local left = st[1] + st[2] + st[3]
-    S.items[ft], S.items[FULL .. ft] = left, math.min(S.items[FULL .. ft], left)
+    S.items[ft], S.items[FULL .. ft] = st[1] + st[2] + st[3], full[1] + full[2] + full[3]
     S.uses[ft] = st[4] + st[5] + st[6]
     return true
 end
 -- 從摘要扣掉 cost.items 與耗材（拖曳、照圖蓋與藍圖合計照順序逐片累計：前面的用掉的，後面的不能再算）；不夠的扣到 0。
 -- 釘子與釘子盒照餘額扣（nailState），又收整件又照次數收的照 payDrain
 function Materials.take(S, cost)
-    local uses, paid = cost.uses or EMPTY, {}
-    for ft in pairs(cost.strict or EMPTY) do
-        if cost.items[ft] then deduct(S.items, FULL .. ft, cost.items[ft]) end
+    local uses, strict, paid = cost.uses or EMPTY, cost.strict or EMPTY, {}
+    for ft in pairs(strict) do
+        if cost.items[ft] then deduct(S.items, FULL .. ft, cost.items[ft]) end -- payDrain 付的那幾種由它重寫
     end
     for key, n in pairs(uses) do
-        paid[key] = payDrain(S, key, cost.items[key] or 0, n)
+        paid[key] = payDrain(S, key, cost.items[key] or 0, n, strict[key])
         if not paid[key] then deduct(S.uses, key, n) end
     end
     local nb, nn = cost.items[NAILS_BOX], cost.items[NAILS]
@@ -735,7 +737,7 @@ function Materials.take(S, cost)
         S.items[NAILS_BOX] = st[4] + st[5] + st[6]
     end
     for ft, n in pairs(cost.items) do
-        if ft ~= NAILS and ft ~= NAILS_BOX and not paid[ft] and not payDrain(S, ft, n, 0) then deduct(S.items, ft, n) end
+        if ft ~= NAILS and ft ~= NAILS_BOX and not paid[ft] and not payDrain(S, ft, n, 0, strict[ft]) then deduct(S.items, ft, n) end
     end
 end
 
@@ -750,12 +752,12 @@ local function removeItem(player, item)
 end
 
 -- 從一件耗材扣 u.n 次。原版的 buildUtil.useDrainable（ISBuildUtil.lua:114-120）一次一次扣：每次送一個同步封包、地上剩一部分的
--- 不同步（DrainableComboItem.java:380-394 只送身上的）、地上用完還留著的噴槍一次都不扣（ItemUser.java:26-28）。所以這裡一次扣完
--- 再同步剩的，只有用光的最後一次交給它（移除、換空桶）
+-- 不同步（DrainableComboItem.java:380-394 只送身上的）、地上用完還留著的噴槍一次都不扣（ItemUser.java:26-28）、身上的用到 0 時
+-- 重量少算一次（DrainableComboItem.java:354-359）。所以這裡一次扣完再同步剩的，只有用光會不見的最後一次交給它（移除、換空桶）
 local function useUp(player, u)
     local item = u.item
     local left = item:getCurrentUses() - u.n
-    local kept = left > 0 or u.wo ~= nil and item:isKeepOnDeplete()
+    local kept = left > 0 or item:isKeepOnDeplete()
     item:setCurrentUses(kept and math.max(0, left) or 1)
     if not kept then buildUtil.useDrainable(item, 1) end
     if u.wo or u.o then

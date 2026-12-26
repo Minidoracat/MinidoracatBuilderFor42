@@ -330,18 +330,22 @@ function Cost.itemOf(ft)
     return item and item:getFullName() == ft and item or nil
 end
 
+-- Cost.drain[fullType]＝一件全新的有幾次，不能分次用的（和耗材的標籤鍵）是 false。算法同 DrainableComboItem.getMaxUses（:66-68；
+-- 腳本給的是單精度，除出來可能差一點點，先補回）。查過的記住：物品腳本開場載完就不變
+Cost.drain = setmetatable({}, { __index = function(t, ft)
+    local item = not ft:find(":", 1, true) and Cost.itemOf(ft) or nil
+    local n = item and item:isItemType(ItemType.DRAINABLE) and math.floor(1 / item:getUseDelta() + 1e-5) or false
+    rawset(t, ft, n)
+    return n
+end })
 -- 管理員能不能把這種材料寫成照次數收（Items 的「-use」，卡 #661；Policy.validate 與管理面板同一份）：Cost.per[fullType]＝
--- 一件全新的次數，不能的是 false。算法同 DrainableComboItem.getMaxUses（:66-68；腳本給的是單精度，除出來可能差一點點，先補回）。
--- 不收：一件 1 次（和整件一樣）、超過 100 次、拿在手上會自己少的、用完還留著的工具（噴槍、打火機），以及混凝土桶（硬核照標籤
--- 收，兩種桶子混著算）、另有一種物品就叫「它-use」的（寫出來分不清，Policy.read 照那一種讀）。查過的記住：物品腳本開場
--- 載完就不變
+-- 一件全新的次數，不能的是 false。不收：一件 1 次（和整件一樣）、超過 100 次、拿在手上會自己少的、用完還留著的工具（噴槍、
+-- 打火機），以及混凝土桶（硬核照標籤收，兩種桶子混著算）、另有一種物品就叫「它-use」的（寫出來分不清，Policy.read 照那一種讀）
 Cost.per = setmetatable({}, { __index = function(t, ft)
-    local item, n = not ft:find(":", 1, true) and Cost.itemOf(ft) or nil, false
-    if item and item:isItemType(ItemType.DRAINABLE) and not item:isUseWhileEquipped() and not item:isKeepOnDeplete()
-        and not item:hasTag(ItemTag.CONCRETE) and not Cost.itemOf(ft .. "-use") then
-        n = math.floor(1 / item:getUseDelta() + 1e-5)
-        if n < 2 or n > 100 then n = false end
-    end
+    local n = Cost.drain[ft]
+    local item = n and Cost.itemOf(ft)
+    if n and (n < 2 or n > 100 or item:isUseWhileEquipped() or item:isKeepOnDeplete() or item:hasTag(ItemTag.CONCRETE)
+        or Cost.itemOf(ft .. "-use")) then n = false end
     rawset(t, ft, n)
     return n
 end })

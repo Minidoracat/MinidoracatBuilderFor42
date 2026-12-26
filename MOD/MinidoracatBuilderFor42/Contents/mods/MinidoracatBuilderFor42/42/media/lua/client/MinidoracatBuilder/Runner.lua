@@ -564,35 +564,40 @@ local function wanted(sets)
     return want
 end
 
--- 一個箱子裡這一批要的東西：{ it, ft＝要的鍵, use＝也能照次數用時的鍵, type＝fullType, c＝這個箱子 }…，每種最多記要的件數，
--- 無關的東西不進表。能不能當材料照伺服器扣料的同一套（Materials.whole、要全新的 Materials.pristine）：要全新的那份（鍵帶
--- Materials.FULL）先收全新的，滿了才算一般的那份；照次數收的（Materials.USE）用過的也收（同伺服器的 findUses），每一件都記，
--- 由 choose 挑。滿的兩邊都記，整件那份也不限件數：先分給一邊的話，那組缺別種料時另一組也拿不到
+-- 一個箱子裡這一批要的東西：{ it, ft＝要的鍵, type＝fullType, c＝這個箱子 }…，每種最多記要的件數，無關的東西不進表。
+-- 能不能當材料照伺服器扣料的同一套（Materials.whole、要全新的 Materials.pristine）：要全新的那份（鍵帶 Materials.FULL）先收
+-- 全新的，滿了才算一般的那份。照次數收的（use＝Materials.USE 的鍵）用過的也收（同伺服器的 findUses），每一件都記、不限件數；
+-- 滿的另記它也能當的整件鍵（whole、full），由 choose 挑：先分給一邊的話，那組缺別種料時另一組也拿不到
 local function scan(c, want)
     local found, n, FULL, USE = {}, {}, Materials.FULL, Materials.USE
     local items = c.container:getItems()
     for i = 0, items:size() - 1 do
         local it = items:get(i)
         local ft = it:getFullType()
-        local use = want[USE .. ft] and it:getCurrentUses() > 0 and USE .. ft or nil
-        local key = use
-        if want[FULL .. ft] and (n[FULL .. ft] or 0) < want[FULL .. ft] and Materials.pristine(it) then
-            key = FULL .. ft
-        elseif want[ft] and (use or (n[ft] or 0) < want[ft]) and Materials.whole(it) then
-            key = ft
-        end
-        if key then
-            if key ~= use then n[key] = (n[key] or 0) + 1 end
-            found[#found + 1] = { it = it, ft = key, use = use, type = ft, c = c }
+        if want[USE .. ft] and it:getCurrentUses() > 0 then
+            found[#found + 1] = { it = it, use = USE .. ft, whole = want[ft] and Materials.whole(it) and ft or nil,
+                full = want[FULL .. ft] and Materials.pristine(it) and FULL .. ft or nil, type = ft, c = c }
+        else
+            local key
+            if want[FULL .. ft] and (n[FULL .. ft] or 0) < want[FULL .. ft] and Materials.pristine(it) then
+                key = FULL .. ft
+            elseif want[ft] and (n[ft] or 0) < want[ft] and Materials.whole(it) then
+                key = ft
+            end
+            if key then
+                n[key] = (n[key] or 0) + 1
+                found[#found + 1] = { it = it, ft = key, type = ft, c = c }
+            end
         end
     end
     return found
 end
 
 -- 照次數收的（q＝{ e… }，e.u＝剩幾次、e.w＝重量）裡沒被挑走、在 box 裡（沒給＝哪個箱子都行）的，湊得到 n 次、總重最輕的那幾件：
--- 0/1 背包，best[j]＝湊到 j 次（n 以上都算 n）最輕的挑法，節點 { w, u, e, from } 串回去就是挑的那幾件。同重留先找到的（近的
--- 箱子）。湊不到回 nil
-local function lightest(q, taken, n, box)
+-- 0/1 背包，best[j]＝湊到 j 次（n 以上都算 n）最輕的挑法，節點 { w, u, p, e, from } 串回去就是挑的那幾件。同重留先找到的（近的
+-- 箱子）。別的組也要整件時先少拆滿的（p＝比輕重用的分數，滿的一件加 KEEP），any＝不管這個。湊不到回 nil
+local KEEP = 1000000
+local function lightest(q, taken, n, box, any)
     if #q * n > 20000 then
         -- shortcut: 次數和件數都很多時（例：一片 1,000 次、箱子裡 50 件）照箱子近到遠拿，不挑最輕的，免得卡住畫面；
         -- 有人因此背不動時再改成先拿滿的
@@ -603,15 +608,16 @@ local function lightest(q, taken, n, box)
         end
         return got.u >= n and got or nil
     end
-    local best = { [0] = { w = 0, u = 0 } }
+    local best = { [0] = { w = 0, u = 0, p = 0 } }
     for _, e in ipairs(q) do
         if not taken[e] and (not box or e.c == box) then
+            local p = e.w + (not any and (e.whole or e.full) and KEEP or 0)
             for j = n - 1, 0, -1 do
                 local s = best[j]
                 if s then
                     local k = math.min(n, j + e.u)
                     local t = best[k]
-                    if not t or s.w + e.w < t.w then best[k] = { w = s.w + e.w, u = s.u + e.u, e = e, from = s } end
+                    if not t or s.p + p < t.p then best[k] = { w = s.w + e.w, u = s.u + e.u, p = s.p + p, e = e, from = s } end
                 end
             end
         end
@@ -648,8 +654,9 @@ local function choose(player, cands, sets, want, must)
                 -- 照次數收的每一件都收，次數、重量這次挑之前現讀（c.found 會留到下次挑）
                 e.u, e.w = e.it:getCurrentUses(), e.it:getUnequippedWeight()
                 put(e.use, e)
-            end
-            if e.ft ~= e.use and (e.use or (have[e.ft] or 0) < want[e.ft]) then
+                if e.whole then put(e.whole, e) end
+                if e.full then put(e.full, e) end
+            elseif (have[e.ft] or 0) < want[e.ft] then
                 put(e.ft, e)
                 have[e.ft] = (have[e.ft] or 0) + 1
             end
@@ -686,7 +693,8 @@ local function choose(player, cands, sets, want, must)
                 local r = bag[ft] or 0
                 local t = math.min(n, r)
                 n, r = n - t, r - t
-                local pick = n > 0 and lightest(stock[ft] or {}, taken, n, box)
+                local pick = n > 0 and lightest(stock[ft] or {}, taken, n, box, false)
+                if pick and w + pick.w > room then pick = lightest(stock[ft], taken, n, box, true) end -- 背不動：改挑最輕的
                 if pick then
                     w, r = w + pick.w, r + pick.u - n
                     while pick.e do got[#got + 1], taken[pick.e], pick = pick.e, true, pick.from end

@@ -36,7 +36,7 @@ local function trim(s) return (s:match("^%s*(.-)%s*$")) end
 
 -- 一筆字串（不含結尾的「;」）→ rec＝{ name, who, perk, level, items＝{ [fullType]＝數量 }, n＝材料種數,
 -- byUse＝{ [fullType]＝true }：數量是次數的那幾種（沒有就 nil） }，或 nil, "FORMAT"。只看寫法，值合不合法由 Policy.validate 驗；
--- 同一種又寫件又寫次記在 rec.dups（{ [fullType]＝後寫的那個數量 }），也留給 validate：只丟材料，給誰照舊
+-- 同一種寫了好幾次的後面幾次記在 rec.dups（{ { fullType, 數量, 是不是次數 }… }），也留給 validate：只丟材料，給誰照舊
 function Policy.read(part)
     local fields = {}
     for f in (part .. "|"):gmatch("([^|]*)|") do fields[#fields + 1] = trim(f) end
@@ -58,9 +58,9 @@ function Policy.read(part)
                 ft = base or ft
                 rec.n = rec.n + 1
                 if rec.items[ft] then
+                    if not f:find("-use", 1, true) then return nil, "FORMAT" end -- 沒有 -use 的舊寫法照舊整筆壞
                     rec.dups = rec.dups or {}
-                    if rec.dups[ft] or (rec.byUse and rec.byUse[ft] or false) == (base ~= nil) then return nil, "FORMAT" end
-                    rec.dups[ft] = tonumber(cnt)
+                    rec.dups[#rec.dups + 1] = { ft, tonumber(cnt), base ~= nil }
                 else
                     rec.items[ft] = tonumber(cnt)
                     if base then
@@ -88,7 +88,7 @@ end
 -- 驗一筆（Policy.read 的結果）。合法回 true，並在 rec 填上 kind、cells（目錄那一張的格數）、floor（下限）；
 -- 不合法回 false, 原因碼, 細節：NAME 圖名不存在、不是能蓋的種類或不是自己一個項目（多格的其他格、樓梯／整組門／坡道的
 -- 其他片：覆寫照放的那張與請求的那張查，寫在這些片上不會生效）、WHO、PERK 不是有效技能、LEVEL 不在 0–10、
--- TOO_MANY 材料超過 6 種、DUP 同一種又寫件又寫次、ITEM 物品不存在（細節＝fullType）、COUNT 數量不在 1–100、USES 這種不能照次數
+-- TOO_MANY 材料超過 6 種、DUP 同一種寫了好幾次、ITEM 物品不存在（細節＝fullType）、COUNT 數量不在 1–100、USES 這種不能照次數
 -- 收、FLOOR 低於倍率 0 也照收的（細節＝fullType：要寫、而且至少 Policy.floorOf 那麼多件；照次數收的不算）。TOO_MANY 起
 -- 是材料壞了：現行設定只丟材料（build 的 live）
 function Policy.validate(rec)
@@ -107,7 +107,7 @@ function Policy.validate(rec)
         local n = 0
         for _ in pairs(rec.items) do n = n + 1 end
         if n > Policy.MAX_ITEMS then return false, "TOO_MANY" end
-        for ft in pairs(rec.dups or {}) do return false, "DUP", ft end
+        if rec.dups then return false, "DUP", rec.dups[1][1] end
         local byUse = rec.byUse or {}
         for ft, cnt in pairs(rec.items) do
             if type(ft) ~= "string" or not ft:match("^[%w_%-]+%.[%w_%-]+$") or not Cost.itemOf(ft) then
