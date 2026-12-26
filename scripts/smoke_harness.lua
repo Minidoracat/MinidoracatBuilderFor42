@@ -28394,7 +28394,7 @@ end)()
         sb.MaxCellsPerDrag = 32 -- 5 片同一批
         local function bags(n, uses)
             local out = stock("Base.Gravelbag", n, 1)
-            for _, it in ipairs(out) do it.uses = uses end
+            for _, it in ipairs(out) do it.uses, it.maxUses = uses, 4 end
             return out
         end
         local function fetchBags(x, list, need)
@@ -28462,16 +28462,26 @@ end)()
         local _, n7, _, first7 = fetchBags(151, same, { 1 })
         check(n7 == 1 and first7 == same[1], "材料箱：兩袋一樣時拿排前面的那袋（近的箱子） (" .. n7 .. ")")
         -- 管理員寫成照次數收的鐵絲（卡 #661）走同一條：5 片各缺 3 次，一捲 10 次的拿 2 捲；硬核的焊條不從箱子拿
-        local function fetchWire(x, list, key, need) -- need 的一格也可以是整組 { [鍵]＝數量 }
-            local box = crate(square(x, 100, 0), list)
+        -- need 的一格也可以是整組 { [鍵]＝數量 }；later＝別的批次還要的整件 { [fullType]＝件數 }；list 可以是好幾箱（{ boxes＝{ … } }）
+        local function fetchWire(x, list, key, need, later)
             newPlan()
             store = { boxes = {} }
-            R.addBox(box)
+            for i, items in ipairs(list.boxes or { list }) do R.addBox(crate(square(x + i - 1, 100, 0), items)) end
+            local whole = {} -- 整張圖要的整件：這一批的加 later（真的 PlanCheck.materials 也是一種一列，全新的併在一起）
+            for ft, n in pairs(later or {}) do whole[ft] = n end
             for i = 0, #need - 1 do
                 put("rn_floor", 60 + i, 0, 0)
                 local set = need[i + 1]
-                S[shortAt(60 + i, type(set) == "table" and set or { [key] = set })] = "short"
+                set = type(set) == "table" and set or { [key] = set }
+                S[shortAt(60 + i, set)] = "short"
+                for k, n in pairs(set) do
+                    if k:sub(1, 4) ~= "use:" then
+                        local ft = k:gsub("^full:", "")
+                        whole[ft] = (whole[ft] or 0) + n
+                    end
+                end
             end
+            S.materials = function() return { need = whole, have = {}, box = {}, inBox = {}, tools = {} } end
             actions, walks = {}, {}
             local t = os.clock()
             R.start(K)
@@ -28480,6 +28490,7 @@ end)()
             local n, state, picked = #actions, R.state(), {}
             for _, a in ipairs(actions) do picked[a.item] = true end
             R.stop()
+            S.materials = nil
             for i = 0, #need - 1 do shortAt(60 + i, nil) end
             return n, state, t, picked
         end
@@ -28519,12 +28530,50 @@ end)()
         check(k1 == 2 and k2 == 2 and k3 == 2 and k4 == 3 and k5 == 1,
             "材料箱：一片 3 次＋一片全新一捲，兩捲滿的、或一捲滿一捲剩 3 次（兩種順序）都一趟拿齊；再加一片一般整捲拿 3 捲（"
             .. table.concat({ k1, k2, k3, k4, k5 }, "／") .. "）")
-        -- 要整捲的那片在別的批次時，這一趟看不到它：一樣先拿拆過的，不拿排前面、一樣重的滿捲（實機：[10, 10, 2] 蓋 4 片 3 次
-        -- 加 1 片整捲，少蓋一片）
-        local open2, two = wires(1, 2), wires(1, 10)
-        open2[1].maxUses = 10
-        local k9, _, _, got9 = fetchWire(187, join(two, open2), nil, { { ["use:Base.Wire"] = 2 } })
-        check(k9 == 1 and got9[open2[1]], "材料箱：這一批沒有片要整捲，也先拿剩 2 次的那捲，不拆滿的（" .. k9 .. "）")
+        -- 要整捲的那片在別的批次時，這一趟看不到它：剩的滿捲只夠那片時先拿拆過的（實機：[10, 10, 2] 蓋 4 片 3 次加 1 片整捲，
+        -- 少蓋一片）；滿捲有多的、或整張圖沒有片要整捲，就照輕重拿，不為了省滿捲多搬殘的（顧問審查）
+        ;(function() -- 外層已到 200 個 local 的上限
+        local function reels(...)
+            local out = {}
+            for i, u in ipairs({ ... }) do
+                out[i] = wires(1, u)[1]
+                out[i].maxUses, out[i].getUnequippedWeight = 10, function() return 1 end
+            end
+            return out
+        end
+        local TWO, ROLL = { ["use:Base.Wire"] = 2 }, { ["Base.Wire"] = 1 }
+        local l1 = reels(10, 2)
+        local k9, _, _, got9 = fetchWire(187, l1, nil, { TWO }, ROLL)
+        local k10, _, _, got10 = fetchWire(189, l1, nil, { TWO })
+        check(k9 == 1 and got9[l1[2]] and k10 == 1 and got10[l1[1]],
+            "材料箱：別批的片要整捲、滿捲只剩一捲時先拿剩 2 次的；沒有片要整捲時拿排前面的（" .. k9 .. "／" .. k10 .. "）")
+        -- 負重只夠背一捲、5 片各 2 次、別批要一整捲：滿捲有兩捲，拿一捲滿的蓋完 5 片；拿剩 3 次的只蓋得成 1 片就卡住
+        local l2 = reels(10, 10, 3)
+        K.getMaxWeight = function() return 1.25 end
+        local k11, _, _, got11 = fetchWire(191, l2, nil, { TWO, TWO, TWO, TWO, TWO }, ROLL)
+        K.getMaxWeight = realW
+        check(k11 == 1 and got11[l2[1]], "材料箱：滿捲比要留的多時照輕重拿，不拿殘捲卡住負重（" .. k11 .. "）")
+        -- 三捲各剩 1 次的分在三個遠的箱子、近的箱子有一捲滿的：沒有片要整捲就只去近的那箱
+        local near, a1, a2, a3 = reels(10), reels(1), reels(1), reels(1)
+        local k12, _, _, got12 = fetchWire(193, { boxes = { near, a1, a2, a3 } }, nil, { THREE })
+        check(k12 == 1 and got12[near[1]], "材料箱：沒有片要整捲時去近的箱子拿一捲滿的，不為了殘捲多跑幾箱（" .. k12 .. "）")
+        -- 兩種照次數收的加釘子盒：只有鐵絲有片要整捲，碎石袋照輕重拿，三捲殘的加一袋滿的背得動（7），不拆唯一的滿捲
+        local l3, rest = reels(10, 1, 1, 1), join(bags(1, 4), bags(2, 2))
+        for i, b in ipairs(rest) do b.getUnequippedWeight = function() return i == 1 and 2 or 1.25 end end
+        K.getMaxWeight = function() return 7.25 end
+        local k13, _, _, got13 = fetchWire(199, join(join(l3, rest), stock("Base.NailsBox", 1, 2)), nil,
+            { { ["use:Base.Wire"] = 3, ["use:Base.Gravelbag"] = 4, ["Base.Nails"] = 100 } }, ROLL)
+        K.getMaxWeight = realW
+        check(k13 == 5 and got13[rest[1]] and not got13[l3[1]],
+            "材料箱：鐵絲要留一捲滿的、碎石袋不用留，各照各的挑（" .. k13 .. "）")
+        -- 已發布的袋子（材料倍率 4 的碎石地）：一片拿一袋滿的（2），不拿四袋剩 1 次的（3.5，用完留四個空袋占負重）
+        local l4 = join(bags(2, 4), bags(4, 1))
+        for i, b in ipairs(l4) do b.getUnequippedWeight = function() return i <= 2 and 2 or 0.875 end end
+        K.getMaxWeight = function() return 3.75 end
+        local _, k14, _, _, got14 = fetchBags(201, l4, { 4, 4 })
+        K.getMaxWeight = realW
+        check(k14 == 1 and got14[l4[1]], "材料箱：碎石地一片要 4 次時拿一袋滿的，不拿四袋剩 1 次的（" .. k14 .. "）")
+        end)()
         -- 先用拆過的，可是背不動時照樣拿最輕的那一捲；連同一片要的釘子盒一起算。另一片要的木板箱子裡沒有，拿的一定是第一片的
         local function heavyWire(x, room, more, set)
             local bits, one = wires(3, 1), wires(1, 10)
