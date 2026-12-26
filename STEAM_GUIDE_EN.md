@@ -116,7 +116,7 @@ Roofs fade out while you build. Change that with Roof display at the top of the 
 {{img:03-detail-en.jpg}}
 [list]
 [*] [b]Tools (carry them)[/b]: tools you must carry while building. Building tiles doesn't wear them out; digging or filling a basement wears the shovel.
-[*] [b]Consumables[/b]: the sack uses for dirt, grass, gravel and sand floors are shown as have / need uses; so are clay cement, torch fuel and welding rods when the server turns on Vanilla recipe materials.
+[*] [b]Consumables[/b]: the sack uses for dirt, grass, gravel and sand floors are shown as have / need uses; so are clay cement, torch fuel and welding rods when the server turns on Vanilla recipe materials, and any material an admin charges by uses.
 [*] [b]Durability[/b]: how much it has once built. Not shown for floors, door frames, roofs and other things zombies don't attack.
 [*] [b]Capacity[/b]: what it holds once built, using the server's container capacity setting. With the Organized or Disorganized trait, the capacity you see when you open it is in brackets.
 [*] [b]With items[/b]: a button at the bottom right of the big preview that shows the container full. It is still empty when built, and the full look depends on the room.
@@ -907,7 +907,7 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [*] [b]"(can't dismantle)" after the name[/b]: that one is picked up or disassembled the vanilla way, and hovering says how.
 [*] [b]Tools[/b]: the same as for building.
 [*] [b]Materials back[/b]: between 1 and all of each material, dropped at your feet.
-[*] [b]What doesn't come back[/b]: clay cement, torch fuel and welding rods used by Vanilla recipe materials, and anything built with the build cheat.
+[*] [b]What doesn't come back[/b]: clay cement, torch fuel and welding rods used by Vanilla recipe materials, materials an admin charges by uses, and anything built with the build cheat.
 [*] [b]Skill and XP[/b]: it needs no skill and gives no XP.
 [*] [b]Removed as a set, materials back once[/b]: stairs, ramps, garage doors and double doors.
 [*] [b]Multi-tile furniture[/b]: goes as one piece.
@@ -1072,7 +1072,7 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [/list]
 [h3]Materials tab[/h3]
 [list]
-[*] [b]Materials list[/b]: what the unbuilt pieces need together. On hand is what you carry plus the ground nearby. With supply boxes there's also a Boxes column, and Short is what's still missing after both.
+[*] [b]Materials list[/b]: what the unbuilt pieces need together. On hand is what you carry plus the ground nearby. With supply boxes there's also a Boxes column, and Short is what's still missing after both. Names ending in "(uses)" are counted in uses.
 [*] [b]"The materials are in your supply boxes, not picked up yet"[/b]: you're not short. Press Build from blueprint and your character fetches them. If you can't carry more, drop a few things first.
 [*] [b]Enough for the whole thing?[/b]: each piece's frame only checks itself, so go by this list.
 [*] [b]Pieces that can't be built[/b]: grouped by reason. Press Show and those pieces flash in the world.
@@ -1274,6 +1274,8 @@ Players who can change sandbox options can decide in game what every player can 
 [*] [b]Who can build[/b]: No separate setting (follows kind, source and tileset), Everyone, Admins only or Off. A tile set to Off is dimmed with a lock in the players' catalog.
 [*] [b]Skill[/b]: Automatic, or one skill and a level (0–10), required only with Require vanilla skill levels on.
 [*] [b]Materials[/b]: press Change materials, up to 6 kinds at 1–100 each, using Pick from the item list or typing the full item ID (for example Base.Plank). Amounts are multiplied by the material cost multiplier.
+[*] [b]Items or uses[/b]: for things with several uses (wire, welding rods, duct tape and so on) you can pick "uses" instead of "items" next to the amount. Wire at 3 uses is three tenths of a spool, and the line below shows how many uses one item has. Uses aren't refunded when dismantled and give no XP.
+[*] [b]Whole items only[/b]: single-use things like planks and nails, the Welding Torch, buckets of concrete and other mortar, and anything dismantling gives back whole.
 [*] [b]Minimum materials[/b]: no less than what is charged even at multiplier 0 (mostly what dismantling gives back, and the sack for clay floors).
 [*] [b]Tools and consumables[/b]: stay automatic.
 [*] [b]Dirt, grass, gravel and sand floors[/b]: the materials can't list that same sack, because it's charged by uses.
@@ -1350,7 +1352,7 @@ Also on the Minidoracat Build Anything page. You can change them on the Sources,
 [tr][td]Admin-only kinds / Admin-only sources (mod IDs) / Admin-only tilesets[/td][td]Empty[/td][td]Kind IDs, mod IDs or tileset names separated by semicolons[/td][td]Only admins can build these; players still see them in the catalog with a lock. See Admin panel[/td][/tr]
 [tr][td]Open tilesets[/td][td]Empty[/td][td]Tileset names separated by semicolons[/td][td]Everyone can build these even when Other tilesets is Admins only[/td][/tr]
 [tr][td]Other tilesets[/td][td]Everyone[/td][td]Everyone / Admins only[/td][td]Who can build tilesets not listed in the two options above[/td][/tr]
-[tr][td]Per-item settings[/td][td]Empty[/td][td]One entry per tile, separated by semicolons[/td][td]Who can build, skill and materials for single tiles, for example fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2; easiest to edit on the admin panel's Per item page. A bad entry is skipped (only its materials if they just have unloaded items or wrong amounts; only its skill if the skill doesn't exist or the level is wrong but the entry says admin or off) and logged in the server's console.txt; up to 32,000 bytes[/td][/tr]
+[tr][td]Per-item settings[/td][td]Empty[/td][td]One entry per tile, separated by semicolons[/td][td]Who can build, skill and materials for single tiles, for example fixtures_railings_01_24|Woodwork:6|Base.Plank:3+Base.Nails:2; add -use after an item to charge uses (Base.Wire-use:3 = 3 uses of wire); easiest to edit on the admin panel's Per item page. A bad entry is skipped (only its materials if they just have unloaded items or wrong amounts; only its skill if the skill doesn't exist or the level is wrong but the entry says admin or off) and logged in the server's console.txt; up to 32,000 bytes[/td][/tr]
 [/table]
 === ⚙️ Sandbox options: what can be built
 The other page, Minidoracat Build Anything: what can be built, has 27 checkboxes, all on by default except Wells and Hand Pumps, Water, Basements and Trees. A kind that is off can't be seen or built by players, and things already built stay and can still be dismantled.
