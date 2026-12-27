@@ -554,7 +554,7 @@ function Runner.stock(player)
 end
 
 -- 這一批要的種類各最多幾件（sets＝{ { [鍵]＝數量 }… }，一片一組；鍵＝Materials.keyOf，要全新的帶 Materials.FULL；
--- 天然地面的袋子鍵帶 Materials.USE、數量是次數）；要釘子時另算幾盒釘子盒
+-- 照次數收的鍵帶 Materials.USE、數量是次數）；要釘子時另算幾盒釘子盒
 local function wanted(sets)
     local want = {}
     for _, set in ipairs(sets) do
@@ -565,43 +565,71 @@ local function wanted(sets)
 end
 
 -- 一個箱子裡這一批要的東西：{ it, ft＝要的鍵, type＝fullType, c＝這個箱子 }…，每種最多記要的件數，無關的東西不進表。
--- 能不能當材料照伺服器扣料的同一套（Materials.whole、要全新的 Materials.pristine）：要全新的那份（鍵帶 Materials.FULL）
--- 先收全新的，滿了才算一般的那份；袋子的次數（Materials.USE）用過的也收（同伺服器的 findUses），每一袋都記，choose 挑滿的
+-- 能不能當材料照伺服器扣料的同一套（Materials.whole、要全新的 Materials.pristine）：要全新的那份（鍵帶 Materials.FULL）先收
+-- 全新的，滿了才算一般的那份。照次數收的（use＝Materials.USE 的鍵）用過的也收（同伺服器的 findUses），每一件都記、不限件數；
+-- 滿的（big）另記它也能當的整件鍵（whole、full），由 choose 挑：先分給一邊的話，那組缺別種料時另一組也拿不到
 local function scan(c, want)
     local found, n, FULL, USE = {}, {}, Materials.FULL, Materials.USE
     local items = c.container:getItems()
     for i = 0, items:size() - 1 do
         local it = items:get(i)
         local ft = it:getFullType()
-        local key, k = nil, 1
-        if want[FULL .. ft] and (n[FULL .. ft] or 0) < want[FULL .. ft] and Materials.pristine(it) then
-            key = FULL .. ft
-        elseif want[ft] and (n[ft] or 0) < want[ft] and Materials.whole(it) then
-            key = ft
-        elseif want[USE .. ft] then
-            k = it:getCurrentUses()
-            key = k > 0 and USE .. ft or nil
-        end
-        if key then
-            n[key] = (n[key] or 0) + k
-            found[#found + 1] = { it = it, ft = key, type = ft, c = c }
+        if want[USE .. ft] and it:getCurrentUses() > 0 then
+            local big = Materials.whole(it)
+            found[#found + 1] = { it = it, use = USE .. ft, big = big, whole = want[ft] and big and ft or nil,
+                full = want[FULL .. ft] and Materials.pristine(it) and FULL .. ft or nil, type = ft, c = c }
+        else
+            local key
+            if want[FULL .. ft] and (n[FULL .. ft] or 0) < want[FULL .. ft] and Materials.pristine(it) then
+                key = FULL .. ft
+            elseif want[ft] and (n[ft] or 0) < want[ft] and Materials.whole(it) then
+                key = ft
+            end
+            if key then
+                n[key] = (n[key] or 0) + 1
+                found[#found + 1] = { it = it, ft = key, type = ft, c = c }
+            end
         end
     end
     return found
 end
 
--- 袋子（q＝{ e… }，e.u＝剩幾次、e.w＝重量）裡沒被挑走的，湊得到 n 次、總重最輕的那幾袋：0/1 背包，best[j]＝湊到 j 次
--- （n 以上都算 n）最輕的挑法，節點 { w, u, e, from } 串回去就是挑的那幾袋。同重留先找到的（近的箱子）。湊不到回 nil
-local function lightest(q, taken, n)
-    local best = { [0] = { w = 0, u = 0 } }
+-- 照次數收的（q＝{ e… }，e.u＝剩幾次、e.w＝重量）裡沒被挑走、在 box 裡（沒給＝哪個箱子都行）的，湊得到 n 次、總重最輕的那幾件：
+-- 0/1 背包，best[j]＝湊到 j 次（n 以上都算 n）最輕的挑法，節點 { w, u, p, e, from } 串回去就是挑的那幾件。同重先挑剛好用完的
+-- （剩的會一直占負重），再來先找到的（近的箱子）。save＝還沒蓋的片（不只這一批）一共要幾件整的：滿的多出這個數的照輕重挑，
+-- 剩這幾件時先少拆（p＝比輕重用的分數，一件加 KEEP），拆了那幾片就蓋不成。湊不到回 nil
+local KEEP = 1000000
+local function lightest(q, taken, n, box, save)
+    if #q * n > 20000 then
+        -- shortcut: 次數和件數都很多時（例：一片 1,000 次、箱子裡 50 件）照箱子近到遠拿，不挑最輕的，免得卡住畫面；
+        -- 有人因此背不動時再改成先拿滿的
+        local got = { w = 0, u = 0, p = 0 }
+        for _, e in ipairs(q) do
+            if got.u >= n then break end
+            if not taken[e] and (not box or e.c == box) then got = { w = got.w + e.w, u = got.u + e.u, p = 0, e = e, from = got } end
+        end
+        return got.u >= n and got or nil
+    end
+    local free = -save -- 可以拆的滿的還有幾件；這一趟已經挑給整件的，要留的也跟著少一件
     for _, e in ipairs(q) do
-        if not taken[e] then
+        if e.big and taken[e] ~= "use" then free = free + 1 end
+    end
+    local best = { [0] = { w = 0, u = 0, p = 0 } }
+    for _, e in ipairs(q) do
+        if not taken[e] and (not box or e.c == box) then
+            local p = e.w
+            if e.big then
+                if free <= 0 then p = p + KEEP end
+                free = free - 1
+            end
             for j = n - 1, 0, -1 do
                 local s = best[j]
                 if s then
                     local k = math.min(n, j + e.u)
                     local t = best[k]
-                    if not t or s.w + e.w < t.w then best[k] = { w = s.w + e.w, u = s.u + e.u, e = e, from = s } end
+                    if not t or s.p + p < t.p or (s.p + p == t.p and t.u > n and s.u + e.u == n) then
+                        best[k] = { w = s.w + e.w, u = s.u + e.u, p = s.p + p, e = e, from = s }
+                    end
                 end
             end
         end
@@ -624,58 +652,65 @@ end
 -- 箱子只掃一遍記在 c.found：前面的箱子走不到、重新挑時不重掃。
 -- must＝前幾組是現在要蓋的；後面的是順便拿的：要蓋的全湊齊了才拿，而且只拿這一趟去的那個箱子裡的（先去別的箱子的話，
 -- 要蓋的還是缺料，負重又被占掉，反而多跑），有一組湊不齊就到此為止（evaluate 算後面那幾組缺多少時，當前面的都蓋了）。
+-- save＝{ [fullType]＝還沒蓋的片一共要幾件整的 }（見 lightest）。
 -- 回 挑到的 { it, ft, c }…、要蓋的有沒有背不動的組、挑到的是第幾組
-local function choose(player, cands, sets, want, must)
+local function choose(player, cands, sets, want, must, save)
     local stock, at, have, USE = {}, {}, {}, Materials.USE -- at＝各種類挑到第幾個，have＝收了幾件
+    local function put(key, e)
+        if not stock[key] then stock[key], at[key] = {}, 1 end
+        stock[key][#stock[key] + 1] = e
+    end
     for _, c in ipairs(cands) do
         c.found = c.found or scan(c, want)
         for _, e in ipairs(c.found) do
-            local q = stock[e.ft]
-            if not q then
-                q = {}
-                stock[e.ft], at[e.ft] = q, 1
-            end
-            if e.ft:sub(1, #USE) == USE then
-                -- 袋子每一袋都收，次數、重量這次挑之前現讀（c.found 會留到下次挑）
+            if e.use then
+                -- 照次數收的每一件都收，次數、重量這次挑之前現讀（c.found 會留到下次挑）
                 e.u, e.w = e.it:getCurrentUses(), e.it:getUnequippedWeight()
-                q[#q + 1] = e
+                put(e.use, e)
+                if e.whole then put(e.whole, e) end
+                if e.full then put(e.full, e) end
             elseif (have[e.ft] or 0) < want[e.ft] then
-                q[#q + 1] = e
+                put(e.ft, e)
                 have[e.ft] = (have[e.ft] or 0) + 1
             end
         end
     end
     local room = player:getMaxWeight() - player:getInventory():getCapacityWeight()
-    -- spare＝已挑的釘子盒還能抵幾根釘子，bag＝已挑的袋子還剩幾次（鍵同 set），taken＝已挑的袋子；都等那一組挑定了才記
+    -- spare＝已挑的釘子盒還能抵幾根釘子，bag＝已挑的照次數收的還剩幾次（鍵同 set），taken＝已挑的那幾件（"whole" 當整件、
+    -- "use" 照次數）；都等那一組挑定了才記（taken 先記，那一組不要了再放回）
     local out, heavy, spare, bag, taken, fit = {}, false, 0, {}, {}, {}
     local box
-    for i, set in ipairs(sets) do
-        if i > must then
-            if #fit < i - 1 then break end
-            box = box or nearestBox(out)
-        end
+    -- 一組要的那幾件（any＝滿的也照輕重挑）。回 挑到的、總重、各種類挑到第幾個、釘子盒剩幾根、湊齊了沒、照次數收的剩幾次
+    local function gather(set, any)
         local got, w, to, left, full, rest = {}, 0, {}, spare, true, {}
         for ft, n in pairs(set) do
+            if ft:sub(1, #USE) ~= USE and ft ~= NAILS then
+                local q, k = stock[ft], at[ft]
+                while n > 0 and q and q[k] do
+                    if not taken[q[k]] then
+                        got[#got + 1], taken[q[k]] = q[k], "whole"
+                        w, n = w + q[k].it:getUnequippedWeight(), n - 1
+                    end
+                    k = k + 1
+                end
+                to[ft] = k
+                if n > 0 then full = false end
+            end
+        end
+        for ft, n in pairs(set) do
             if ft:sub(1, #USE) == USE then
-                -- 天然地面的袋子照次數：先用前面幾組挑的袋子剩的，再挑湊得齊、總重最輕的那幾袋（lightest）
+                -- 照次數收的（等整件的挑完）：先用前面幾組挑的剩的，再挑湊得齊、總重最輕的那幾件（lightest）
                 local r = bag[ft] or 0
                 local t = math.min(n, r)
                 n, r = n - t, r - t
-                local pick = n > 0 and lightest(stock[ft] or {}, taken, n)
-                if pick then
+                local pick = n > 0 and lightest(stock[ft] or {}, taken, n, box, not any and save[ft:sub(#USE + 1)] or 0)
+                if pick and not (box and pick.p >= KEEP) then -- 順便拿的不拆要留的滿件：別的箱子可能有拆過的
                     w, r = w + pick.w, r + pick.u - n
-                    while pick.e do got[#got + 1], pick = pick.e, pick.from end
+                    while pick.e do got[#got + 1], taken[pick.e], pick = pick.e, "use", pick.from end
                 elseif n > 0 then
                     full = false
                 end
                 rest[ft] = r
-            elseif ft ~= NAILS then
-                local q, k = stock[ft], at[ft]
-                while n > 0 and q and q[k] do
-                    got[#got + 1], w, k, n = q[k], w + q[k].it:getUnequippedWeight(), k + 1, n - 1
-                end
-                to[ft] = k
-                if n > 0 then full = false end
             end
         end
         -- 釘子放最後：先用已挑的釘子盒剩的，再挑散的，再挑整盒（這一組自己也要整盒時不挑同一盒）
@@ -699,14 +734,29 @@ local function choose(player, cands, sets, want, must)
         for _, g in ipairs(got) do
             if box and g.c ~= box then full = false end
         end
+        return got, w, to, left, full, rest
+    end
+    for i, set in ipairs(sets) do
+        if i > must then
+            if #fit < i - 1 then break end
+            box = box or nearestBox(out)
+        end
+        local got, w, to, left, full, rest = gather(set, false)
+        if full and w > room and not box then -- 整組（連釘子盒）背不動：放回去，改挑最輕的再看一次
+            for _, g in ipairs(got) do taken[g] = nil end
+            got, w, to, left, full, rest = gather(set, true)
+        end
         if full and w > room then
             heavy = heavy or i <= must
         elseif full then
             fit[#fit + 1] = i
-            for _, g in ipairs(got) do out[#out + 1], taken[g] = g, true end
+            for _, g in ipairs(got) do out[#out + 1] = g end
             for ft, k in pairs(to) do at[ft] = k end
             for ft, r in pairs(rest) do bag[ft] = r end
             room, spare = room - w, left
+        end
+        if fit[#fit] ~= i then
+            for _, g in ipairs(got) do taken[g] = nil end
         end
     end
     return out, heavy, fit
@@ -745,9 +795,15 @@ local function startFetch(player, sets, must)
             boxFailed(o, why, true)
         end
     end
-    local inv, want = player:getInventory(), wanted(sets)
+    local inv, want, save = player:getInventory(), wanted(sets), {}
+    for key in pairs(want) do
+        if key:sub(1, #Materials.USE) == Materials.USE then
+            save = planCheck().materials(player).need -- 有照次數收的才算：整張圖掃一次
+            break
+        end
+    end
     while cands[1] do
-        local picks, heavy, fit = choose(player, cands, sets, want, must)
+        local picks, heavy, fit = choose(player, cands, sets, want, must, save)
         if not picks[1] then
             -- 各箱子的原因是這一批的概括：有要的東西但背不動＝HEAVY，其餘＝EMPTY
             for _, c in ipairs(cands) do boxFailed(c.o, heavy and c.found[1] and "HEAVY" or "EMPTY", false) end
@@ -1213,8 +1269,8 @@ local function pickBatch(player, plan, settled)
 end
 
 -- list 逐片問 Check.item（同游標預覽：可蓋的照順序扣掉材料，屋頂、地板能靠前面可蓋的撐）。
--- 回 可蓋的 { c, info }…、缺料的片各缺什麼（一片一組；耗材與工具不拿，缺的片不列）、蓋不了的片、第幾組是哪一片。
--- 天然地面的袋子（Cost.BAGS）例外：缺的次數照 use: 鍵放進那一組，choose 一袋一袋挑，前面那袋剩的次數給後面的組
+-- 回 可蓋的 { c, info }…、缺料的片各缺什麼（一片一組；工具與箱子不拿的耗材（Cost.boxable）缺的片不列）、蓋不了的片、第幾組是
+-- 哪一片。照次數收的缺幾次照 use: 鍵放進那一組，choose 一件一件挑，前面那件剩的次數給後面的組
 local function evaluate(player, list)
     local S = Materials.summary(player, true) -- 不算旁邊的箱子：蓋的位置不一定搆得到，缺的照材料箱去拿
     local work = {}
@@ -1245,7 +1301,7 @@ local function evaluate(player, list)
             for ft, n in pairs(extra.need) do
                 if ft:sub(1, #USE) ~= USE then
                     set[Materials.keyOf(cost, ft)], any = n, true
-                elseif B.Cost.BAGS[ft:sub(#USE + 1)] then
+                elseif B.Cost.boxable(ft:sub(#USE + 1)) then
                     set[ft], any = n, true
                 else
                     stuck = true
