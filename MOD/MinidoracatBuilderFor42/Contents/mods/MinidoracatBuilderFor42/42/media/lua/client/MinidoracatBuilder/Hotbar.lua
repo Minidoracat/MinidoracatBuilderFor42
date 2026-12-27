@@ -140,7 +140,7 @@ end
 local function pick(_, name)
     if not hb then return end
     local pn, W = hb.pn, B.Window
-    if W and W.swapTo then W.swapTo(pn, name) end
+    if W and W.swapTo and not W.swapTo(pn, name) then Hotbar.refresh() end -- 換不過去：反白從點到的那格回到手上那一項
     local F = hb and hb.UI.Focus
     if F and F.releaseJoypad then F.releaseJoypad(hb.win) end -- 手把：換好就交回游標
 end

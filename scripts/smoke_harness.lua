@@ -33843,7 +33843,7 @@ end)()
             t.isTabs = true return t end },
         Window = { new = function(o) return el({ x = o.x, y = o.y, width = o.width, height = o.height, title = o.title }) end },
         TileGrid = { new = function(o) return el({ x = o.x, y = o.y, width = o.width, height = o.height, items = {}, drawTile = o.drawTile,
-            tipFn = o.tooltip, labelFn = o.focusLabel }) end },
+            tipFn = o.tooltip, labelFn = o.focusLabel, onPick = o.onPick }) end },
         Button = { new = function(o) return el({ x = o.x, y = o.y, width = o.width, height = o.height, title = o.title, target = o.target, onClick = o.onClick, style = o.style }) end },
         TextField = { new = function(o) -- 照框架 rev 28：setText 不叫兩個回呼、同步 onChange 的比對基準
             local f = el({ x = o.x, y = o.y, width = o.width, text = o.text or "", field = true, maxLength = o.maxLength,
@@ -33907,6 +33907,13 @@ end)()
         check(win.title == "IGUI_MBLD_Hotbar_Collapsed(Two)", "快選列：收合中換項目，標題跟著換（每幀的檢查照跑）")
         check(H.toggle() == false and g1.visible and g2.visible and win.height == openH and win.y + win.height == bottom
             and win.title == "IGUI_MBLD_Hotbar_Title" and disk[HOTBAR] == "0\n", "快選列：再一次恢復兩排、高度、標題")
+        -- 點了換不過去的（issue #41：規劃中點別的模組接管的配方）：框架先反白點到的那格才叫 onPick，要選回手上那一項
+        local swapReal, asked = W.swapTo, nil
+        W.swapTo = function(_, name) asked = name return nil end
+        g1.sel = 1
+        g1.onPick(nil, "r_1")
+        check(asked == "r_1" and H.visible() and g1.sel == 2, "快選列：點了換不過去的，反白回到手上那一項")
+        W.swapTo = swapReal
         H.toggle()
         reopen()
         win = made[#made]
@@ -51238,6 +51245,17 @@ end)()
     W.swapTo(0, "test_chair_w1_0")
     check(started[1].ov == 2 and started[2].ov == true and started[3].ov == nil and started[4].ov == 2,
         "W.build / W.swapTo：正確把模式值 2 / true / nil 傳給 Cursor.start")
+    -- 放置中從 Dock 開視窗、選了開不了的按建造（issue #41）：手上的游標還在，快選列要留著；手上沒有東西就收掉
+    local hbReal, inHand, hbOpen = B.Hotbar, "test_chair_w1_0", true
+    B.Hotbar = { current = function() return inHand end, hide = function() hbOpen = false end,
+        show = function() hbOpen = inHand ~= nil end }
+    Cursor.start = function() return nil end
+    W.build()
+    local kept = hbOpen
+    inHand = nil
+    W.build()
+    check(kept and not hbOpen, "W.build 開不了：手上還拿著游標就留著快選列，沒有才收")
+    B.Hotbar = hbReal
 
     -- 真的呼叫 Cursor.new 確認 2 / true / nil 都保留（規劃中亦保留）
     Cursor.start = real.cursorStart

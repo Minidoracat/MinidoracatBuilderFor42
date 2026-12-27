@@ -3895,6 +3895,7 @@ function W.build()
     end
     if not (ok and res) then
         W.onCursorEnd(W.playerNum)
+        showHotbar(W.playerNum) -- 手上原本的游標還在（放置中從 Dock 開的視窗）：快選列留著；沒在放置時不會開
     end
     W.refreshCats(v) -- 「最近使用」的數量
     if W.st.cat == "recent" then W.refilter(true) end
