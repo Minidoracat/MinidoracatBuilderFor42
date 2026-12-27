@@ -2163,23 +2163,46 @@ end
 local STEP = { [T.stairsTN] = { 0, 1, 0 }, [T.stairsMN] = { 0, 1, 1 }, [T.stairsBN] = { 0, 1, 2 },
     [T.stairsTW] = { 1, 0, 0 }, [T.stairsMW] = { 1, 0, 1 }, [T.stairsBW] = { 1, 0, 2 } }
 
--- 回填的格子上可以留著跟著填掉的：本 MOD 挖的泥土地、土牆、牆角柱、入口樓梯的片，都沒掛東西（附加圖、覆蓋帳本的記號）
-local function fillOk(o)
-    local list = o:getAttachedAnimSprite()
-    if list and list:size() > 0 then return false end
+-- 地板拆完剩下的泥土片：原版拆解 z ≤ 0 的地板只把圖換成泥土、退了料，人造物件還留在格上（ISMoveableSpriteProps.lua:3730-3750）。
+-- 照原本蓋的是什麼認：本 MOD 的看記號，原版配方的看名稱（ISBuildIsoEntity.lua:900）對到的配方。原本就是泥土地板的
+-- （付泥土袋鋪的，DirtFloor）和認不出來的不算
+local function bared(o)
+    if not o:isFloor() then return false end
+    local made = o:hasModData() and o:getModData().builderEntry
+    if made then return made ~= Place.DIRT end
+    local name = o:getName()
+    local info = name and SpriteConfigManager.GetObjectInfo(name)
+    return info ~= nil and info:getFaceForSprite(Place.DIRT) == nil
+end
+
+-- 回填的格子（sq）上可以留著跟著填掉的：本 MOD 挖的泥土地、土牆、牆角柱、入口樓梯的片，都沒掛東西（附加圖、覆蓋帳本的記號）。
+-- 泥土地板（含上面 bared 的）例外：別的 MOD 會在載入格子時替它長草（TileOverlays），那種附加圖跟著填掉，不看圖名；只擋玩家
+-- 付料貼的（Place.attach 的記號，伺服器再對帳本，記號掉了也不誤刪）
+local function fillOk(o, sq)
     local hung = o:hasModData() and o:getModData().builderOverlays
     if type(hung) == "table" then
         for _ in pairs(hung) do return false end
     end
-    if dirtOf(o) or Basement.isPost(o) then return true end
+    local list = o:getAttachedAnimSprite()
+    local n = list and list:size() or 0
     local spr = o:getSprite()
     local name = spr and spr:getName()
+    local p = o:getProperties()
+    if name == Place.DIRT and p ~= nil and p:has(F.solidfloor) then
+        local Overlays = MinidoracatBuilder.Overlays -- 只有伺服器與單機有
+        for i = 0, Overlays and n - 1 or -1 do
+            local a = list:get(i):getParentSprite()
+            if a and Overlays.get(sq, a:getName()) then return false end
+        end
+        return not instanceof(o, "IsoThumpable") or bared(o)
+    end
+    if n > 0 then return false end
+    if dirtOf(o) or Basement.isPost(o) then return true end
     -- 樓梯片照圖認之外還要是引擎的樓梯物件、有本 MOD 的記號：同圖的原版木樓梯拆除不收（Dismantle.plan 的 foreign），會拆到一半留下來
     if MinidoracatBuilder.Entry.digStair(name) then
         return instanceof(o, "IsoThumpable") and o:isStairsObject() and o:hasModData() and o:getModData().builderEntry ~= nil
     end
-    local p = o:getProperties()
-    return name == Place.DIRT and p ~= nil and p:has(F.solidfloor) and not instanceof(o, "IsoThumpable")
+    return false
 end
 
 -- 回填那格的東、南、東南鄰格上，填了之後會被拆掉的土牆、牆角柱掛著東西：蓋住 k 邊（"W"／"N"；false＝只看牆角柱）的土牆
@@ -2320,7 +2343,7 @@ function Basement.fillPre(player, list, sprites, preview, ...)
         if sq:getWorldObjects():size() > 0 or not sq:getStaticMovingObjects():isEmpty() then return "FILL_CLEAR", at(f) end
         local objects = sq:getObjects()
         for i = 0, objects:size() - 1 do
-            if not fillOk(objects:get(i)) then return "FILL_CLEAR", at(f) end
+            if not fillOk(objects:get(i), sq) then return "FILL_CLEAR", at(f) end
         end
         if fillHung(cell:getGridSquare(f.x + 1, f.y, Z), "W") or fillHung(cell:getGridSquare(f.x, f.y + 1, Z), "N")
             or fillHung(cell:getGridSquare(f.x + 1, f.y + 1, Z), false) then

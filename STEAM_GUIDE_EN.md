@@ -526,7 +526,9 @@ Ramps inside a house whose roof was taken down, or where a house used to stand:
 [*] [b]Order[/b]: start from the end farthest from the entrance and do the entrance last.
 [*] [b]Stairs turn red and won't fill[/b]: filling them would cut other tiles off from the entrance. Fill the other tiles first, or use Fill Whole Basement below.
 [*] [b]What can be filled[/b]: only tiles dug with Build Anything.
-[*] [b]Clear it first[/b]: tiles with furniture, walls, a built floor, things hung on the dirt walls, items on the ground or corpses aren't filled.
+[*] [b]Clear it first[/b]: tiles with furniture, walls, a floor or floor overlay you built, things hung on the dirt walls, items on the ground or corpses aren't filled.
+[*] [b]After picking up a rug or floor tile[/b]: a wooden floor is left underneath. Dismantle it and pick up the materials, then the tile can be filled.
+[*] [b]Grass another mod grows on basement dirt[/b]: no need to clear it; it goes away when you fill the tile.
 [*] [b]Materials from dismantling[/b]: drop at your feet, so pick them up too.
 [*] [b]Lamps and other movable furniture[/b]: Dismantle an area leaves them alone, so take them with vanilla Pick Up.
 [*] [b]Entrances[/b]: stand on the ground beside the opening and click it, or click the stairs from below. The whole staircase is filled and the opening is patched with dirt; lay the old floor again yourself.

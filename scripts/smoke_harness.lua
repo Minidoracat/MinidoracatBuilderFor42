@@ -39819,6 +39819,62 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
         .. "格上有物品 FILL_CLEAR、南鄰格會拆掉的土牆上掛著東西 FILL_CLEAR；清掉就過（" .. none .. " " .. cut .. " " .. unloaded
         .. " " .. occupied .. " " .. clear .. " " .. hung .. " " .. okNow .. "）")
 
+    -- issue #39：別的 MOD 長在泥土地板上的草（沒有記號的附加圖）跟著填掉；付料貼的照擋——記號在就擋，記號掉了伺服器照帳本擋，
+    -- 帳本有、圖已經不在的不擋。原版拆解木地板剩下的泥土片（人造物件、圖換成泥土）能填：本 MOD 鋪的看 builderEntry、原版配方的
+    -- 看名稱；泥土袋鋪的（原本就是泥土）、認不出來的、還沒拆的木底板照擋。留一片長草的泥土片在格上，後面「室填光」一起驗真的拿掉
+    ;(function()
+        local di
+        for i, o in ipairs(farSq.objects) do
+            if o:getSprite() and o:getSprite():getName() == B.Place.DIRT then di = i end
+        end
+        local dirt = farSq.objects[di]
+        local function hang(o, name)
+            local s = sprite(name, 0, {})
+            o.getAttachedAnimSprite = function() return name and javaList({ { getParentSprite = function() return s end } }) end
+        end
+        local function try() return code(X0 - 1, Y0 + 4) end
+        hang(dirt, "t_modgrass")
+        local grass = try()
+        dirt.hasModData, dirt.getModData = yes, function() return { builderOverlays = { t_paid = true } } end
+        local marked = try()
+        dirt.hasModData = no
+        B.Overlays.put(farSq, "t_paid", {})
+        local stale = try()
+        hang(dirt, "t_paid")
+        local ledger = try()
+        B.Overlays.forget(farSq, "t_paid")
+        check(grass == "nil" and marked == "FILL_CLEAR" and stale == "nil" and ledger == "FILL_CLEAR",
+            "回填 #39：別的 MOD 長的草能填；付料貼的有記號就擋、記號掉了照帳本擋；帳本過期（圖不在）不擋（"
+            .. table.concat({ grass, marked, stale, ledger }, " ") .. "）")
+        local keepInfo = SpriteConfigManager.GetObjectInfo
+        SpriteConfigManager.GetObjectInfo = function(name)
+            local own = ({ WoodFloorLvl1 = "carpentry_02_58", DirtFloor = B.Place.DIRT })[name]
+            return own and { getFaceForSprite = function(_, s) return s == own and {} or nil end }
+        end
+        local function shell(entry, name, img)
+            local o = IsoThumpable.new(nil, farSq, img or B.Place.DIRT)
+            o:setIsFloor(true)
+            o:setName(name)
+            o.md.builderEntry = entry
+            farSq.objects[di] = o
+            return o, try()
+        end
+        local _, bag = shell(nil, "DirtFloor")
+        local _, bag2 = shell(B.Place.DIRT, B.Place.DIRT)
+        local _, odd = shell(nil, "t_unknown")
+        local _, anon = shell(nil, nil)
+        local _, wood = shell("carpentry_02_57", "carpentry_02_57", Entry.STAIR_FLOOR)
+        local _, vanilla = shell(nil, "WoodFloorLvl1")
+        local own, ours = shell("carpentry_02_57", "carpentry_02_57")
+        hang(own, "t_modgrass")
+        local ourGrass = try()
+        SpriteConfigManager.GetObjectInfo = keepInfo
+        check(vanilla == "nil" and ours == "nil" and ourGrass == "nil" and bag == "FILL_CLEAR" and bag2 == "FILL_CLEAR"
+            and odd == "FILL_CLEAR" and anon == "FILL_CLEAR" and wood == "FILL_CLEAR",
+            "回填 #39：木地板拆剩的泥土片能填（原版蓋的、本 MOD 鋪的、又長了草的）；泥土袋鋪的、認不出來的、還鋪著的木底板照擋（"
+            .. table.concat({ vanilla, ours, ourGrass, bag, bag2, odd, anon, wood }, " ") .. "）")
+    end)()
+
     -- 隔牆的房間：(X0−1, Y0+3) 和樓梯前面那格 (X0, Y0+3) 中間是實牆，只能從門口格 (X0−1, Y0+4) 繞進去。填門口格會把那間封死：
     -- FILL_CUT（同拆入口的 Dismantle.reach 走法，不跨實牆）；回填順序的步數也照牆算，牆後那格比門口格遠、先填
     local front = at(X0, Y0 + 3)
@@ -39981,6 +40037,7 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
     Ledger.fill = realFill
     local kept = Basement.has(X0, Y0, Z) and Basement.has(X0, Y0 + 2, Z) and inLedger(X0, Y0 + 1) and s2.rolls == 0
     local dStair, dCell = Entry.duration("dig", qq, FILL, { X0, Y0 + 1, Z }), Entry.duration("dig", qq, FILL, { X0 + 3, Y0, Z })
+    check(not hasDirtFloor(X0 - 1, Y0 + 4), "回填 #39：長了草的泥土片填完整片拿掉")
     check(rooms and bad == "INTERNAL" and kept and dStair > dCell,
         "回填入口：拆樓梯出錯 → INTERNAL、帳本與集合不動、不磨鏟子；填樓梯比填一格久（" .. tostring(rooms) .. " " .. bad
         .. " " .. tostring(dStair) .. "/" .. tostring(dCell) .. "）")
