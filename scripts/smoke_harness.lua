@@ -39910,6 +39910,10 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
         local _, bag = shell(nil, "DirtFloor")
         local _, bag2 = shell(B.Place.DIRT, B.Place.DIRT)
         local _, bag3 = shell("carpentry_02_57", "DirtFloor")
+        local proofed = shell("carpentry_02_57", B.Place.DIRT) -- 殭屍打不壞的：讀檔時照耐久認得，但不照記號改名稱
+        proofed:setThumpDmg(2147483647)
+        local kept = B.Place.built(proofed) and proofed:getName() == B.Place.DIRT
+        local bag4 = try()
         local wallish = shell("carpentry_02_57", "carpentry_02_57")
         wallish:setIsFloor(false)
         local notFloor = try()
@@ -39923,9 +39927,10 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
         local ourGrass = try()
         SpriteConfigManager.GetObjectInfo = keepInfo
         check(vanilla == "nil" and ours == "nil" and ourGrass == "nil" and bag == "FILL_CLEAR" and bag2 == "FILL_CLEAR"
-            and bag3 == "FILL_CLEAR" and notFloor == "FILL_CLEAR" and odd == "FILL_CLEAR" and anon == "FILL_CLEAR" and wood == "FILL_CLEAR",
+            and bag3 == "FILL_CLEAR" and kept and bag4 == "FILL_CLEAR" and notFloor == "FILL_CLEAR" and odd == "FILL_CLEAR"
+            and anon == "FILL_CLEAR" and wood == "FILL_CLEAR",
             "回填 #39：木地板拆剩的泥土片能填（原版蓋的、本 MOD 鋪的、又長了草的）；泥土袋鋪的（含記號對不上的）、不是地板的、認不出來的、"
-            .. "還鋪著的木底板照擋（" .. table.concat({ vanilla, ours, ourGrass, bag, bag2, bag3, notFloor, odd, anon, wood }, " ") .. "）")
+            .. "還鋪著的木底板照擋（" .. table.concat({ vanilla, ours, ourGrass, bag, bag2, bag3, bag4, notFloor, odd, anon, wood }, " ") .. "）")
     end)()
 
     -- 隔牆的房間：(X0−1, Y0+3) 和樓梯前面那格 (X0, Y0+3) 中間是實牆，只能從門口格 (X0−1, Y0+4) 繞進去。填門口格會把那間封死：

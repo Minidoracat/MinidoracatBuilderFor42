@@ -2752,7 +2752,9 @@ function Place.built(obj, ...)
     if not id then return false end
     local ev = legacy(o)
     if ev ~= true then return false, ev == "cap" end
-    o:setName(id)
+    -- 圖是泥土、記號是別的圖：不照記號補名稱，回填只憑名稱認拆剩的泥土片（Basement.lua 的 bared），補了會把泥土地板認成拆剩的
+    local spr = o:getSprite()
+    if id == Place.DIRT or not (spr and spr:getName() == Place.DIRT) then o:setName(id) end
     return true
 end
 
