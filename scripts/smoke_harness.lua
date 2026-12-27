@@ -234,8 +234,8 @@ __classmetatables = {
 IsoGridSquare = { class = "IsoGridSquare" }
 IsoObject = { class = "IsoObject" }
 -- 假 SpriteConfigManager：建造配方的轉角柱（Rules.recordCorners 讀 getScript():getCornerSprite()）。
--- 名稱放 SpriteConfigManager.corners（主程式的 local 已到 200 上限）
-SpriteConfigManager = { corners = {}, GetObjectInfoList = function()
+-- 名稱放 SpriteConfigManager.corners（主程式的 local 已到 200 上限）。GetObjectInfo 查不到配方回 nil，照引擎
+SpriteConfigManager = { corners = {}, GetObjectInfo = function() return nil end, GetObjectInfoList = function()
     local infos = {}
     for i, name in ipairs(SpriteConfigManager.corners) do
         infos[i] = { getScript = function() return { getCornerSprite = function() return name end } end }
@@ -39921,7 +39921,7 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
         hang(own, "t_modgrass")
         own.group = { { sq = { removeHere = function() return -1 end }, o = own } } -- 多格配方：整組移除什麼都拿不掉
         local ourGrass = try()
-        SpriteConfigManager.GetObjectInfo = keepInfo or function() return nil end -- 那片留在格上，後面填它還會查
+        SpriteConfigManager.GetObjectInfo = keepInfo
         check(vanilla == "nil" and ours == "nil" and ourGrass == "nil" and bag == "FILL_CLEAR" and bag2 == "FILL_CLEAR"
             and bag3 == "FILL_CLEAR" and notFloor == "FILL_CLEAR" and odd == "FILL_CLEAR" and anon == "FILL_CLEAR" and wood == "FILL_CLEAR",
             "回填 #39：木地板拆剩的泥土片能填（原版蓋的、本 MOD 鋪的、又長了草的）；泥土袋鋪的（含記號對不上的）、不是地板的、認不出來的、"
