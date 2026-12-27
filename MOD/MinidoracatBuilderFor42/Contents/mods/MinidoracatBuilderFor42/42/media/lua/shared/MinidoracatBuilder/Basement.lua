@@ -2164,15 +2164,15 @@ local STEP = { [T.stairsTN] = { 0, 1, 0 }, [T.stairsMN] = { 0, 1, 1 }, [T.stairs
     [T.stairsTW] = { 1, 0, 0 }, [T.stairsMW] = { 1, 0, 1 }, [T.stairsBW] = { 1, 0, 2 } }
 
 -- 地板拆完剩下的泥土片：原版拆解 z ≤ 0 的地板只把圖換成泥土、退了料，人造物件還留在格上（ISMoveableSpriteProps.lua:3730-3750）。
--- 照原本蓋的是什麼認：本 MOD 的看記號，原版配方的看名稱（ISBuildIsoEntity.lua:900）對到的配方。原本就是泥土地板的
--- （付泥土袋鋪的，DirtFloor）和認不出來的不算
+-- 照原本蓋的是什麼認，只看引擎欄位的名稱（記號玩家改得到，不拿來判斷）：原版的是配方名（ISBuildIsoEntity.lua:900），本 MOD 的是
+-- 圖名（Place.thumpable）。原本就是泥土地板的（付泥土袋鋪的，DirtFloor）和認不出來的不算
 local function bared(o)
-    if not o:isFloor() then return false end
-    local made = o:hasModData() and o:getModData().builderEntry
-    if made then return made ~= Place.DIRT end
-    local name = o:getName()
-    local info = name and SpriteConfigManager.GetObjectInfo(name)
-    return info ~= nil and info:getFaceForSprite(Place.DIRT) == nil
+    local name = o:isFloor() and o:getName()
+    if not name or name == Place.DIRT then return false end
+    local info = SpriteConfigManager.GetObjectInfo(name)
+    if info then return info:getFaceForSprite(Place.DIRT) == nil end
+    local Entry = MinidoracatBuilder.Entry
+    return Entry.real(Entry.sprite(name))
 end
 
 -- 回填的格子（sq）上可以留著跟著填掉的：本 MOD 挖的泥土地、土牆、牆角柱、入口樓梯的片，都沒掛東西（附加圖、覆蓋帳本的記號）。

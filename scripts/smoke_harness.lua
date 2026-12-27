@@ -39857,8 +39857,9 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
         .. " " .. occupied .. " " .. clear .. " " .. hung .. " " .. okNow .. "）")
 
     -- issue #39：別的 MOD 長在泥土地板上的草（沒有記號的附加圖）跟著填掉；付料貼的照擋——記號在就擋，記號掉了伺服器照帳本擋，
-    -- 帳本有、圖已經不在的不擋。原版拆解木地板剩下的泥土片（人造物件、圖換成泥土）能填：本 MOD 鋪的看 builderEntry、原版配方的
-    -- 看名稱；泥土袋鋪的（原本就是泥土）、認不出來的、還沒拆的木底板照擋。留一片長草的泥土片在格上，後面「室填光」一起驗真的拿掉
+    -- 帳本有、圖已經不在的不擋；多人的客戶端沒有帳本，只看記號。原版拆解木地板剩下的泥土片（人造物件、圖換成泥土）能填，只看物件
+    -- 名稱；泥土袋鋪的（原本就是泥土，記號寫成別的也一樣）、認不出來的、不是地板的、還沒拆的木底板照擋。留一片長草的多格配方泥土片
+    -- 在格上，後面「室填光」一起驗真的拿掉
     ;(function()
         local di
         for i, o in ipairs(farSq.objects) do
@@ -39880,9 +39881,16 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
         hang(dirt, "t_paid")
         local ledger = try()
         B.Overlays.forget(farSq, "t_paid")
-        check(grass == "nil" and marked == "FILL_CLEAR" and stale == "nil" and ledger == "FILL_CLEAR",
-            "回填 #39：別的 MOD 長的草能填；付料貼的有記號就擋、記號掉了照帳本擋；帳本過期（圖不在）不擋（"
-            .. table.concat({ grass, marked, stale, ledger }, " ") .. "）")
+        local keepO = B.Overlays
+        B.Overlays = nil
+        local mpGrass = try()
+        dirt.hasModData = yes
+        local mpMarked = try()
+        dirt.hasModData, B.Overlays = no, keepO
+        check(grass == "nil" and marked == "FILL_CLEAR" and stale == "nil" and ledger == "FILL_CLEAR" and mpGrass == "nil"
+            and mpMarked == "FILL_CLEAR",
+            "回填 #39：別的 MOD 長的草能填；付料貼的有記號就擋、記號掉了照帳本擋；帳本過期（圖不在）不擋；多人客戶端一樣（"
+            .. table.concat({ grass, marked, stale, ledger, mpGrass, mpMarked }, " ") .. "）")
         local keepInfo = SpriteConfigManager.GetObjectInfo
         SpriteConfigManager.GetObjectInfo = function(name)
             local own = ({ WoodFloorLvl1 = "carpentry_02_58", DirtFloor = B.Place.DIRT })[name]
@@ -39898,18 +39906,23 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
         end
         local _, bag = shell(nil, "DirtFloor")
         local _, bag2 = shell(B.Place.DIRT, B.Place.DIRT)
+        local _, bag3 = shell("carpentry_02_57", "DirtFloor")
+        local wallish = shell("carpentry_02_57", "carpentry_02_57")
+        wallish:setIsFloor(false)
+        local notFloor = try()
         local _, odd = shell(nil, "t_unknown")
         local _, anon = shell(nil, nil)
         local _, wood = shell("carpentry_02_57", "carpentry_02_57", Entry.STAIR_FLOOR)
         local _, vanilla = shell(nil, "WoodFloorLvl1")
         local own, ours = shell("carpentry_02_57", "carpentry_02_57")
         hang(own, "t_modgrass")
+        own.group = { { sq = { removeHere = function() return -1 end }, o = own } } -- 多格配方：整組移除什麼都拿不掉
         local ourGrass = try()
-        SpriteConfigManager.GetObjectInfo = keepInfo
+        SpriteConfigManager.GetObjectInfo = keepInfo or function() return nil end -- 那片留在格上，後面填它還會查
         check(vanilla == "nil" and ours == "nil" and ourGrass == "nil" and bag == "FILL_CLEAR" and bag2 == "FILL_CLEAR"
-            and odd == "FILL_CLEAR" and anon == "FILL_CLEAR" and wood == "FILL_CLEAR",
-            "回填 #39：木地板拆剩的泥土片能填（原版蓋的、本 MOD 鋪的、又長了草的）；泥土袋鋪的、認不出來的、還鋪著的木底板照擋（"
-            .. table.concat({ vanilla, ours, ourGrass, bag, bag2, odd, anon, wood }, " ") .. "）")
+            and bag3 == "FILL_CLEAR" and notFloor == "FILL_CLEAR" and odd == "FILL_CLEAR" and anon == "FILL_CLEAR" and wood == "FILL_CLEAR",
+            "回填 #39：木地板拆剩的泥土片能填（原版蓋的、本 MOD 鋪的、又長了草的）；泥土袋鋪的（含記號對不上的）、不是地板的、認不出來的、"
+            .. "還鋪著的木底板照擋（" .. table.concat({ vanilla, ours, ourGrass, bag, bag2, bag3, notFloor, odd, anon, wood }, " ") .. "）")
     end)()
 
     -- 隔牆的房間：(X0−1, Y0+3) 和樓梯前面那格 (X0, Y0+3) 中間是實牆，只能從門口格 (X0−1, Y0+4) 繞進去。填門口格會把那間封死：
