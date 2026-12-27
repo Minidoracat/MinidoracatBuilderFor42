@@ -3608,9 +3608,9 @@ function W.swapTo(playerNum, name)
     return o
 end
 
--- 吸管鍵（Cursor:pickValid）點到 obj：它自己能蓋（或同一件東西有能蓋的那一項、是看得到的配方的圖）就換成它；不然那一格
--- 只有一張能蓋就換成那張；好幾張或沒有交給 Menu.pickAt（跳同一份「挑圖塊」清單、選了開視窗，或說這一格沒有可挑的），
--- 游標照舊
+-- 吸管鍵（Cursor:pickValid）點到 obj：它自己能蓋（或同一件東西有能蓋的那一項、是看得到的配方的圖）就換成它；不然掛在它
+-- 上面的圖（Menu.clicked）只有一張能蓋就換成那張；好幾張或沒有交給 Menu.pickAt（跳同一份「挑圖塊」清單、不能蓋的寫原因、
+-- 選了開視窗，或說這一格沒有可挑的），游標照舊
 function W.pickSwap(playerNum, obj)
     local M = B.Menu
     if not (M and obj) then return end
@@ -3630,7 +3630,7 @@ function W.pickSwap(playerNum, obj)
     local pick = leaf and leaf:getName() and item(leaf:getName()) or spr and spr:getName() and item(spr:getName())
     if not pick then
         local n = 0
-        for _, name in ipairs(M.tiles({ obj })) do
+        for _, name in ipairs(M.clicked(obj)) do
             local it = item(name)
             if it and it ~= pick then pick, n = it, n + 1 end
         end

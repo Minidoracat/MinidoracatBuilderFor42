@@ -233,6 +233,9 @@ local METAL_WINDOW_PRICE = { items = { ["Base.GlassPanel"] = 4, ["Base.MetalBar"
 -- 照玻璃欄杆（GLASS.fence）的料與工具；疊圖不要技能、不收硬核耗材
 local SHOWER_PANE = { fixtures_bathroom_01_34 = true, fixtures_bathroom_01_35 = true }
 local SHOWER_PANE_PRICE = { items = { ["Base.GlassPanel"] = 1, ["Base.MetalBar"] = 1 }, tools = TOOLS.metal, perk = PERK.metal }
+-- 紅色橫管（issue #40）：屬性沒寫材質，照疊圖的木價會收木板、釘子。照同組小號水管的拆解價收，工具也一樣
+local RED_PIPE = { industry_02_20 = true, industry_02_21 = true }
+local RED_PIPE_PRICE = { items = { [PIPE] = 1 }, tools = TOOLS.metal, perk = PERK.metal }
 local scrapInto -- 定義在下面（拆解價）
 local function fixedPrice(kind, spr)
     if kind == "well" then -- 有限水的圖照原版那張（Rules.wellBase）
@@ -246,6 +249,7 @@ local function fixedPrice(kind, spr)
     if LOG_FENCE[name] then return LOG_FENCE_PRICE end
     if name == "crafted_04_119" then return LOG_POST_PRICE end
     if SHOWER_PANE[name] then return SHOWER_PANE_PRICE end
+    if RED_PIPE[name] then return RED_PIPE_PRICE end
     if kind == "window" and name and name:sub(1, 23) == "fixtures_windows_metal_"
         and not MinidoracatBuilder.Rules.framedWindow(spr) then
         return METAL_WINDOW_PRICE

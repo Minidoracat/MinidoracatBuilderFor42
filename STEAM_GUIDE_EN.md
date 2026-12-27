@@ -79,7 +79,7 @@ Roofs fade out while you build. Change that with Roof display at the top of the 
 [h3]Eyedropper and Pick tile[/h3]
 {{img:15-pick-en.jpg}}
 [list]
-[*] [b]Eyedropper[/b]: press the eyedropper button left of the search bar, the window hides, and clicking something in the world selects it; right-click to cancel.
+[*] [b]Eyedropper[/b]: press the eyedropper button left of the search bar, the window hides, and clicking something in the world selects it. If it can't be built, a list pops up and tells you why. Right-click to cancel.
 [*] [b]Several images on one square[/b]: a list pops up to choose from.
 [*] [b]Pick tile with a right-click[/b]: right-click the ground and choose Build Anything > Pick tile to list every image on that square.
 [*] [b]Red names[/b]: these can't be built, and hovering one tells you why.
@@ -707,6 +707,7 @@ Tiles without dismantle materials cost this, by material (multiplier 1):
 [tr][td]Thin wall-detail posts (walls_detailing_02_0–7)[/td][td]1 Plank + 1 Nails[/td][td]Stand on the floor and don't block[/td][/tr]
 [tr][td]Porch beams (carpentry_03_16–39)[/td][td]1 Plank + 1 Nails[/td][td]Don't block; refund uses vanilla dismantle chance[/td][/tr]
 [tr][td]Bathroom glass panels (fixtures_bathroom_01_34, 35)[/td][td]1 Glass Pane + 1 Steel Rod[/td][td]Needs a Welding Torch + Welder Mask; you can walk through[/td][/tr]
+[tr][td]Industrial water pipes (industry_02_20, 21, 232–263)[/td][td]Red horizontal pipes, joints and valves 1 Iron Pipe; upright pipes 2 Iron Pipe[/td][td]Needs a Welding Torch + Welder Mask; don't block[/td][/tr]
 [/table]
 Trees, water, wells and hand pumps have their materials in their own sections.
 [h3]Doors and hardware[/h3]

@@ -117,29 +117,31 @@ function Menu.replace(playerNum, name)
     if W and W.openReplace then W.openReplace(playerNum, name) end
 end
 
--- 一個格子上每一張圖：物件本身、掛在它上面的疊圖（地圖的地面與牆面疊圖讀地圖時掛到地板或牆上，
+-- 一件物件的每一張圖：物件本身、掛在它上面的疊圖（地圖的地面與牆面疊圖讀地圖時掛到地板或牆上，
 -- CellLoader.java:201-264；IsoObject.getAttachedAnimSprite :1824、IsoSpriteInstance.getName :86）、overlaySprite
 -- （IsoObject.getOverlaySprite :4904）。只收「名稱_編號」的 tiledef 圖，同一張只列一次（seen），加進 out
-local function squareTiles(sq, out, seen)
+local function objectTiles(o, out, seen)
     local function add(name)
         if name and not seen[name] and name:find("_%d+$") then
             seen[name] = true
             out[#out + 1] = name
         end
     end
-    local objects = sq:getObjects()
-    for i = 0, objects:size() - 1 do
-        local o = objects:get(i)
-        local spr = o:getSprite()
-        add(spr and spr:getName())
-        local att = o:getAttachedAnimSprite()
-        for j = 0, att and att:size() - 1 or -1 do
-            local a = att:get(j)
-            add(a and a:getName())
-        end
-        local ov = o:getOverlaySprite()
-        add(ov and ov:getName())
+    local spr = o:getSprite()
+    add(spr and spr:getName())
+    local att = o:getAttachedAnimSprite()
+    for j = 0, att and att:size() - 1 or -1 do
+        local a = att:get(j)
+        add(a and a:getName())
     end
+    local ov = o:getOverlaySprite()
+    add(ov and ov:getName())
+end
+
+-- 一個格子上每一張圖（objectTiles）
+local function squareTiles(sq, out, seen)
+    local objects = sq:getObjects()
+    for i = 0, objects:size() - 1 do objectTiles(objects:get(i), out, seen) end
 end
 
 -- 點到的格子上每一張圖（squareTiles），不設上限（比畫面高時原版選單會捲動，ISContextMenu.lua:603-607）。回 { 名稱, ... }
@@ -153,6 +155,13 @@ function Menu.tiles(worldobjects)
         end
     end
     return out
+end
+
+-- 吸管點到的那一件（obj）的圖；它沒有圖塊的圖（地上的物品）時是那一格的全部
+function Menu.clicked(obj)
+    local out = {}
+    objectTiles(obj, out, {})
+    return #out > 0 and out or Menu.tiles({ obj })
 end
 
 -- 「當作藍圖的材料箱」（照圖蓋缺料時角色走來拿，Runner）：點到的格子上每個容器，地上有藍圖時才列。
@@ -256,8 +265,9 @@ end
 
 -- 吸管（Window.startPick）點了一格：按下時引擎照圖點到的物件（obj，Cursor.onObjectLeftMouseButtonDown）在哪一格就列那一格
 -- （指著牆、門的上半時滑鼠下的地板格是牆後那一格；別層看得到的東西也拿得到），沒點到物件時列滑鼠那格（sq）。
--- 只有一張能蓋（或同一件東西有能蓋的那一項、或是看得到的配方的圖）就直接選；好幾張就在滑鼠旁跳出和右鍵「挑圖塊」子選單
--- 同一份清單（addPick）；格子上沒有圖就說一聲
+-- 只有一張能蓋（或同一件東西有能蓋的那一項、或是看得到的配方的圖）而且就在點到的那一件上，就直接選；好幾張、或點到的那一件
+-- 不能蓋（不默默換成同格的地板，issue #40）就在滑鼠旁跳出和右鍵「挑圖塊」子選單同一份清單（addPick，不能蓋的寫原因）；
+-- 格子上沒有圖就說一聲
 function Menu.pickAt(playerNum, sq, ...)
     local obj = ...
     sq = obj and obj:getSquare() or sq
@@ -272,7 +282,9 @@ function Menu.pickAt(playerNum, sq, ...)
         local code, _, alt = why(name) -- 能蓋的回 nil
         if not code or alt or Recipes.forSprite(playerNum, name) then only, n = name, n + 1 end
     end
-    if n == 1 then return Menu.pickTile(playerNum, only) end
+    local hit = not obj
+    for _, name in ipairs(obj and Menu.clicked(obj) or {}) do hit = hit or name == only end
+    if n == 1 and hit then return Menu.pickTile(playerNum, only) end
     local menu = ISContextMenu.get(playerNum, getMouseX(), getMouseY())
     for _, name in ipairs(tiles) do addPick(menu, playerNum, name) end
     keepOnTop(menu)

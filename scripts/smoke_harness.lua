@@ -35398,13 +35398,50 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
         local o = { getSprite = function() return spr end, getAttachedAnimSprite = function() return nil end,
             getOverlaySprite = function() return nil end }
         local ok, err = pcall(Menu.pickAt, 0, { getObjects = function() return javaList({ o }) end })
+        local opt, nOpt, picked1 = menu.options[1], #menu.options, picked
+        -- issue #40：點到不能蓋的（o）、同格只有地板能蓋 → 跳清單（不能蓋的紅字），不默默選地板；點到地板、沒點到物件、點到
+        -- 沒有圖塊圖的東西（地上的物品）、不能蓋的那件上面掛著能蓋的圖 → 照舊直接選
+        local W, realSwap = B.Window, B.Window.swapTo
+        local swapped
+        W.swapTo = function(_, name) swapped = name end
+        local function piece(name, att)
+            local s = name and Entry.sprite(name)
+            return { getSprite = function() return s end, getOverlaySprite = function() return nil end,
+                getAttachedAnimSprite = function()
+                    local a = att and Entry.sprite(att)
+                    return a and javaList({ { getName = function() return att end, getParentSprite = function() return a end } }) or nil
+                end }
+        end
+        local function click(fn, objs, i)
+            menu.options, picked, swapped = {}, nil, nil
+            local sq = { getObjects = function() return javaList(objs) end }
+            for _, x in ipairs(objs) do x.getSquare = function() return sq end end
+            local okC, e = pcall(fn, sq, objs[i])
+            local bad = 0
+            for _, x in ipairs(menu.options) do if x.notAvailable then bad = bad + 1 end end
+            return okC and (picked or swapped or ("menu" .. #menu.options .. "/" .. bad)) or tostring(e)
+        end
+        local function button(sq, x) return Menu.pickAt(0, sq, x) end
+        local function key(_, x) return W.pickSwap(0, x) end
+        local got = {}
+        for _, fn in ipairs({ button, key }) do
+            got[#got + 1] = click(fn, { piece("pcf_01_0"), piece(CELL) }, 2)
+            got[#got + 1] = click(fn, { piece("pcf_01_0"), piece(CELL) }, 1)
+            got[#got + 1] = click(fn, { piece("pcf_01_0"), piece(nil) }, 2)
+            got[#got + 1] = click(fn, { piece(CELL, "pcf_01_0") }, 1)
+        end
+        got[#got + 1] = click(button, { piece("pcf_01_0"), piece(CELL) }, 3)
+        got = table.concat(got, " ")
+        W.swapTo = realSwap
         Events.OnTick.Add = realAdd
         if rec then rec.forSprite = realFor end
         Menu.pickTile, ISContextMenu, ISWorldObjectContextMenu = realPick, realCM, realWOCM
         getMouseX, getMouseY = realMX, realMY
-        local opt = menu.options[1]
-        check(ok and rec ~= nil and picked == nil and #menu.options == 1 and opt.notAvailable == true and opt.param1 == CELL,
+        check(ok and rec ~= nil and picked1 == nil and nOpt == 1 and opt.notAvailable == true and opt.param1 == CELL,
             "吸管點到格上的 invisible_01_1：列成不能蓋（紅字），不直接選成挖掘項目（" .. tostring(err) .. "）")
+        check(got == "menu2/1 pcf_01_0 pcf_01_0 pcf_01_0 menu2/1 pcf_01_0 pcf_01_0 pcf_01_0 pcf_01_0",
+            "吸管 #40（視窗按鈕、按住鍵各四種）：點到不能蓋的跳清單、不默默換成同格的地板；點地板、地上的物品、掛著能蓋的圖的、"
+            .. "沒點到物件照舊直接選（" .. got .. "）")
     end)()
 
     -- c16 讀檔：含挖掘項目的藍圖丟掉那幾片，其他片與項目照讀
@@ -35528,7 +35565,7 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
         local swapped, asked = {}, 0
         local okWhy = Entry.why(S) == nil and Entry.why(E) == nil and Entry.why(CELL) == nil
         W.swapTo = function(_, name) swapped[#swapped + 1] = name end
-        B.Menu = { tiles = function(objs) return { objs[1]:getSprite():getName() } end,
+        B.Menu = { clicked = function(o) return { o:getSprite():getName() } end,
             pickAt = function() asked = asked + 1 end }
         local okP, err = pcall(function()
             for _, n in ipairs({ S, E, CELL }) do
@@ -45305,6 +45342,20 @@ print("情境（1130 #7、#8）：沒寫 MaterialType 的照主材料 Material �
     check(kindOf("fixtures_bathroom_01_34", PANE) == "overlay" and kindOf("fixtures_bathroom_01_35", PANE) == "overlay"
         and kindOf("fixtures_bathroom_01_36", { flags = { "WallSE" } }) == "post",
         "浴室玻璃隔板 34、35：疊圖；轉角細柱 _36 照舊是柱子")
+    -- issue #40 工業水管 industry_02_20、21、232..263：歸疊圖；同組其他圖照舊。20、21 沒寫材質，另訂鐵管 1（其他照原版拆解表，
+    -- 由實機情境驗）
+    local RED, GREY = { keys = { CanScrap = "", ScrapSize = "Small" } }, { keys = { CanScrap = "", Material = "MetalPipe", MaterialType = "Metal" } }
+    local pipes = 0
+    for i = 0, 300 do
+        if kindOf("industry_02_" .. i, i < 22 and RED or GREY) == "overlay" then pipes = pipes + 1 end
+    end
+    local red = c("overlay", "industry_02_21", RED)
+    check(pipes == 34 and kindOf("industry_02_20", RED) == "overlay" and kindOf("industry_02_232", GREY) == "overlay"
+        and kindOf("industry_02_263", GREY) == "overlay" and select(2, kindOf("industry_02_156", { keys = { MaterialType = "Metal" } })) == "NO_KIND"
+        and kindOf("industry_02_224", { keys = { BlocksPlacement = "", CanScrap = "", Material = "MetalPipe" } }) == "solid"
+        and only(red.items, { ["Base.MetalPipe"] = 1 }) and tools(red) == "BLOW_TORCH+WELDING_MASK" and skill("overlay", "industry_02_20", RED) == "nilnil"
+        and Cost.refund("overlay", spr("industry_02_20", RED)) == "builder",
+        "工業水管 20、21、232–263：疊圖（" .. pipes .. " 張）；224 照舊實心、機械手臂 156 照舊 NO_KIND；紅色橫管鐵管 1、噴槍＋面罩、由本工具拆")
     local paneOk = true
     for _, name in ipairs({ "fixtures_bathroom_01_34", "fixtures_bathroom_01_35" }) do
         sb.RecipeMaterials = true
