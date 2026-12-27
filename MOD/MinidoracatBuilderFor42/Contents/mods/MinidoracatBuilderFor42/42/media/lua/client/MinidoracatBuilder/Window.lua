@@ -3608,9 +3608,9 @@ function W.swapTo(playerNum, name)
     return o
 end
 
--- 吸管鍵（Cursor:pickValid）點到 obj：它自己能蓋（或同一件東西有能蓋的那一項、是看得到的配方的圖）就換成它；不然那一格
--- 只有一張能蓋就換成那張；好幾張或沒有交給 Menu.pickAt（跳同一份「挑圖塊」清單、選了開視窗，或說這一格沒有可挑的），
--- 游標照舊
+-- 吸管鍵（Cursor:pickValid）點到 obj：它自己能蓋（或同一件東西有能蓋的那一項、是看得到的配方的圖）就換成它；不然掛在它
+-- 上面的圖（Menu.clicked）只有一張能蓋就換成那張；好幾張或沒有交給 Menu.pickAt（跳同一份「挑圖塊」清單、不能蓋的寫原因、
+-- 選了開視窗，或說這一格沒有可挑的），游標照舊
 function W.pickSwap(playerNum, obj)
     local M = B.Menu
     if not (M and obj) then return end
@@ -3630,7 +3630,7 @@ function W.pickSwap(playerNum, obj)
     local pick = leaf and leaf:getName() and item(leaf:getName()) or spr and spr:getName() and item(spr:getName())
     if not pick then
         local n = 0
-        for _, name in ipairs(M.tiles({ obj })) do
+        for _, name in ipairs(M.clicked(obj)) do
             local it = item(name)
             if it and it ~= pick then pick, n = it, n + 1 end
         end
@@ -3917,7 +3917,7 @@ function W.onCursorEnd(playerNum)
 end
 
 -- 吸管（設計稿，使用者 2026-11-01 選 button）：視窗收起，點世界裡一格（Menu.pickAt：
--- 一張能蓋就選到它，好幾張跳出右鍵「挑圖塊」同一份清單），選到或右鍵取消時視窗回來。手把不開（Cursor.startPick 回 nil，
+-- 點到的那件能蓋、格上也只有它能蓋就選到它，其他跳出右鍵「挑圖塊」同一份清單），選到或右鍵取消時視窗回來。手把不開（Cursor.startPick 回 nil，
 -- 按鈕也不排出來）
 function W.startPick()
     local v, C, M = W.v, B.Cursor, B.Menu

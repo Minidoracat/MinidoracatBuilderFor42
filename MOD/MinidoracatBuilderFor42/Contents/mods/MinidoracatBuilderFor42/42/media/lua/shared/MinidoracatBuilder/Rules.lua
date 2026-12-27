@@ -277,9 +277,12 @@ end
 --   門廊橫樑 carpentry_03_16..39（卡 #661）：柱子 _0..15 頂端那一圈，16..19 四個方向，20..39 是帶金屬接頭的同一根
 --     （原版門廊轉角用 32..35）。只寫能拆、木頭＋釘子。40 起是貼地的底樑與三角架，不列
 --   浴室玻璃隔板 fixtures_bathroom_01_34（西）、_35（北）（卡 #661）：只寫能拆、玻璃。原版沒有碰撞旗標，人走得過去
-local DECOR = { fixtures_bathroom_01_34 = true, fixtures_bathroom_01_35 = true }
+--   工業水管 industry_02_20、21（紅色橫管）、232..263（立管、彎頭、接頭、閥門）（issue #40）：只寫能拆、多半有金屬材質，
+--     人走得過去。同組 224..231 帶 BlocksPlacement，照舊是實心物件
+local DECOR = { fixtures_bathroom_01_34 = true, fixtures_bathroom_01_35 = true, industry_02_20 = true, industry_02_21 = true }
 for i = 0, 7 do DECOR["walls_detailing_02_" .. i] = true end
 for i = 16, 39 do DECOR["carpentry_03_" .. i] = true end
+for i = 232, 263 do DECOR["industry_02_" .. i] = true end
 -- 礦脈與燧石、石灰岩巨石：原版照 CustomName 當成礦（IsoObject.isOre，IsoObject.java:6815-6823），十字鎬敲得出礦石與
 -- 石工經驗（ISPickAxeGroundCoverItem.lua:70-143），收什麼料都換得到，所以不列
 local ORE = { "ironOre", "copperOre", "FlintBoulder", "LimestoneBoulder" }

@@ -234,8 +234,8 @@ __classmetatables = {
 IsoGridSquare = { class = "IsoGridSquare" }
 IsoObject = { class = "IsoObject" }
 -- 假 SpriteConfigManager：建造配方的轉角柱（Rules.recordCorners 讀 getScript():getCornerSprite()）。
--- 名稱放 SpriteConfigManager.corners（主程式的 local 已到 200 上限）
-SpriteConfigManager = { corners = {}, GetObjectInfoList = function()
+-- 名稱放 SpriteConfigManager.corners（主程式的 local 已到 200 上限）。GetObjectInfo 查不到配方回 nil，照引擎
+SpriteConfigManager = { corners = {}, GetObjectInfo = function() return nil end, GetObjectInfoList = function()
     local infos = {}
     for i, name in ipairs(SpriteConfigManager.corners) do
         infos[i] = { getScript = function() return { getCornerSprite = function() return name end } end }
@@ -35657,13 +35657,53 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
         local o = { getSprite = function() return spr end, getAttachedAnimSprite = function() return nil end,
             getOverlaySprite = function() return nil end }
         local ok, err = pcall(Menu.pickAt, 0, { getObjects = function() return javaList({ o }) end })
+        local opt, nOpt, picked1 = menu.options[1], #menu.options, picked
+        -- issue #40：點到不能蓋的（o）、同格只有地板能蓋 → 跳清單（不能蓋的紅字），不默默選地板；點到地板、沒點到物件、點到
+        -- 沒有圖塊圖的東西（地上的物品）、不能蓋的那件上面掛著能蓋的圖 → 照舊直接選
+        local W, realSwap = B.Window, B.Window.swapTo
+        local swapped
+        W.swapTo = function(_, name) swapped = name end
+        local function piece(name, att)
+            local s = name and Entry.sprite(name)
+            return { getSprite = function() return s end, getOverlaySprite = function() return nil end,
+                getAttachedAnimSprite = function()
+                    local a = att and Entry.sprite(att)
+                    return a and javaList({ { getName = function() return att end, getParentSprite = function() return a end } }) or nil
+                end }
+        end
+        local function click(fn, objs, i)
+            menu.options, picked, swapped = {}, nil, nil
+            local sq = { getObjects = function() return javaList(objs) end }
+            for _, x in ipairs(objs) do x.getSquare = function() return sq end end
+            local okC, e = pcall(fn, sq, objs[i])
+            local bad = "" -- 紅字的是哪張、有沒有寫原因（提示＝原因 <LINE> 圖名）
+            for _, x in ipairs(menu.options) do
+                local why = x.notAvailable and (x.toolTip and x.toolTip.description or ""):match("^(.-) <LINE> " .. x.param1 .. "$") or ""
+                if x.notAvailable then bad = bad .. "/" .. x.param1 .. (why ~= "" and "+why" or "") end
+            end
+            return okC and (picked or swapped or ("menu" .. #menu.options .. bad)) or tostring(e)
+        end
+        local function button(sq, x) return Menu.pickAt(0, sq, x) end
+        local function key(_, x) return W.pickSwap(0, x) end
+        local got = {}
+        for _, fn in ipairs({ button, key }) do
+            got[#got + 1] = click(fn, { piece("pcf_01_0"), piece(CELL) }, 2)
+            got[#got + 1] = click(fn, { piece("pcf_01_0"), piece(CELL) }, 1)
+            got[#got + 1] = click(fn, { piece("pcf_01_0"), piece(nil) }, 2)
+            got[#got + 1] = click(fn, { piece(CELL, "pcf_01_0") }, 1)
+        end
+        got[#got + 1] = click(button, { piece("pcf_01_0"), piece(CELL) }, 3)
+        got = table.concat(got, " ")
+        W.swapTo = realSwap
         Events.OnTick.Add = realAdd
         if rec then rec.forSprite = realFor end
         Menu.pickTile, ISContextMenu, ISWorldObjectContextMenu = realPick, realCM, realWOCM
         getMouseX, getMouseY = realMX, realMY
-        local opt = menu.options[1]
-        check(ok and rec ~= nil and picked == nil and #menu.options == 1 and opt.notAvailable == true and opt.param1 == CELL,
+        check(ok and rec ~= nil and picked1 == nil and nOpt == 1 and opt.notAvailable == true and opt.param1 == CELL,
             "吸管點到格上的 invisible_01_1：列成不能蓋（紅字），不直接選成挖掘項目（" .. tostring(err) .. "）")
+        check(got == "menu2/invisible_01_1+why pcf_01_0 pcf_01_0 pcf_01_0 menu2/invisible_01_1+why pcf_01_0 pcf_01_0 pcf_01_0 pcf_01_0",
+            "吸管 #40（視窗按鈕、按住鍵各四種）：點到不能蓋的跳清單、不默默換成同格的地板；點地板、地上的物品、掛著能蓋的圖的、"
+            .. "沒點到物件照舊直接選（" .. got .. "）")
     end)()
 
     -- c16 讀檔：含挖掘項目的藍圖丟掉那幾片，其他片與項目照讀
@@ -35787,7 +35827,7 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
         local swapped, asked = {}, 0
         local okWhy = Entry.why(S) == nil and Entry.why(E) == nil and Entry.why(CELL) == nil
         W.swapTo = function(_, name) swapped[#swapped + 1] = name end
-        B.Menu = { tiles = function(objs) return { objs[1]:getSprite():getName() } end,
+        B.Menu = { clicked = function(o) return { o:getSprite():getName() } end,
             pickAt = function() asked = asked + 1 end }
         local okP, err = pcall(function()
             for _, n in ipairs({ S, E, CELL }) do
@@ -40078,6 +40118,80 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
         .. "格上有物品 FILL_CLEAR、南鄰格會拆掉的土牆上掛著東西 FILL_CLEAR；清掉就過（" .. none .. " " .. cut .. " " .. unloaded
         .. " " .. occupied .. " " .. clear .. " " .. hung .. " " .. okNow .. "）")
 
+    -- issue #39：別的 MOD 長在泥土地板上的草（沒有記號的附加圖）跟著填掉；付料貼的照擋——記號在就擋，記號掉了伺服器照帳本擋，
+    -- 帳本有、圖已經不在的不擋；多人的客戶端沒有帳本，只看記號。原版拆解木地板剩下的泥土片（人造物件、圖換成泥土）能填，只看物件
+    -- 名稱；泥土袋鋪的（原本就是泥土，記號寫成別的也一樣）、認不出來的、不是地板的、還沒拆的木底板照擋。留一片長草的多格配方泥土片
+    -- 在格上，後面「室填光」一起驗真的拿掉
+    ;(function()
+        local di
+        for i, o in ipairs(farSq.objects) do
+            if o:getSprite() and o:getSprite():getName() == B.Place.DIRT then di = i end
+        end
+        local dirt = farSq.objects[di]
+        local function hang(o, name)
+            local s = sprite(name, 0, {})
+            o.getAttachedAnimSprite = function() return name and javaList({ { getParentSprite = function() return s end } }) end
+        end
+        local function try() return code(X0 - 1, Y0 + 4) end
+        hang(dirt, "t_modgrass")
+        local grass = try()
+        dirt.hasModData, dirt.getModData = yes, function() return { builderOverlays = { t_paid = true } } end
+        local marked = try()
+        dirt.hasModData = no
+        B.Overlays.put(farSq, "t_paid", {})
+        local stale = try()
+        hang(dirt, "t_paid")
+        local ledger = try()
+        B.Overlays.forget(farSq, "t_paid")
+        local keepO = B.Overlays
+        B.Overlays = nil
+        local mpGrass = try()
+        dirt.hasModData = yes
+        local mpMarked = try()
+        dirt.hasModData, B.Overlays = no, keepO
+        check(grass == "nil" and marked == "FILL_CLEAR" and stale == "nil" and ledger == "FILL_CLEAR" and mpGrass == "nil"
+            and mpMarked == "FILL_CLEAR",
+            "回填 #39：別的 MOD 長的草能填；付料貼的有記號就擋、記號掉了照帳本擋；帳本過期（圖不在）不擋；多人客戶端一樣（"
+            .. table.concat({ grass, marked, stale, ledger, mpGrass, mpMarked }, " ") .. "）")
+        local keepInfo = SpriteConfigManager.GetObjectInfo
+        SpriteConfigManager.GetObjectInfo = function(name)
+            local own = ({ WoodFloorLvl1 = "carpentry_02_58", DirtFloor = B.Place.DIRT })[name]
+            return own and { getFaceForSprite = function(_, s) return s == own and {} or nil end }
+        end
+        local function shell(entry, name, img)
+            local o = IsoThumpable.new(nil, farSq, img or B.Place.DIRT)
+            o:setIsFloor(true)
+            o:setName(name)
+            o.md.builderEntry = entry
+            farSq.objects[di] = o
+            return o, try()
+        end
+        local _, bag = shell(nil, "DirtFloor")
+        local _, bag2 = shell(B.Place.DIRT, B.Place.DIRT)
+        local _, bag3 = shell("carpentry_02_57", "DirtFloor")
+        local proofed = shell("carpentry_02_57", B.Place.DIRT) -- 殭屍打不壞的：讀檔時照耐久認得，但不照記號改名稱
+        proofed:setThumpDmg(2147483647)
+        local kept = B.Place.built(proofed) and proofed:getName() == B.Place.DIRT
+        local bag4 = try()
+        local wallish = shell("carpentry_02_57", "carpentry_02_57")
+        wallish:setIsFloor(false)
+        local notFloor = try()
+        local _, odd = shell(nil, "t_unknown")
+        local _, anon = shell(nil, nil)
+        local _, wood = shell("carpentry_02_57", "carpentry_02_57", Entry.STAIR_FLOOR)
+        local _, vanilla = shell(nil, "WoodFloorLvl1")
+        local own, ours = shell("carpentry_02_57", "carpentry_02_57")
+        hang(own, "t_modgrass")
+        own.group = { { sq = { removeHere = function() return -1 end }, o = own } } -- 多格配方：整組移除什麼都拿不掉
+        local ourGrass = try()
+        SpriteConfigManager.GetObjectInfo = keepInfo
+        check(vanilla == "nil" and ours == "nil" and ourGrass == "nil" and bag == "FILL_CLEAR" and bag2 == "FILL_CLEAR"
+            and bag3 == "FILL_CLEAR" and kept and bag4 == "FILL_CLEAR" and notFloor == "FILL_CLEAR" and odd == "FILL_CLEAR"
+            and anon == "FILL_CLEAR" and wood == "FILL_CLEAR",
+            "回填 #39：木地板拆剩的泥土片能填（原版蓋的、本 MOD 鋪的、又長了草的）；泥土袋鋪的（含記號對不上的）、不是地板的、認不出來的、"
+            .. "還鋪著的木底板照擋（" .. table.concat({ vanilla, ours, ourGrass, bag, bag2, bag3, bag4, notFloor, odd, anon, wood }, " ") .. "）")
+    end)()
+
     -- 隔牆的房間：(X0−1, Y0+3) 和樓梯前面那格 (X0, Y0+3) 中間是實牆，只能從門口格 (X0−1, Y0+4) 繞進去。填門口格會把那間封死：
     -- FILL_CUT（同拆入口的 Dismantle.reach 走法，不跨實牆）；回填順序的步數也照牆算，牆後那格比門口格遠、先填
     local front = at(X0, Y0 + 3)
@@ -40240,6 +40354,7 @@ print("回填：填一格、入口整組、拒絕原因、拆樓梯出錯不動�
     Ledger.fill = realFill
     local kept = Basement.has(X0, Y0, Z) and Basement.has(X0, Y0 + 2, Z) and inLedger(X0, Y0 + 1) and s2.rolls == 0
     local dStair, dCell = Entry.duration("dig", qq, FILL, { X0, Y0 + 1, Z }), Entry.duration("dig", qq, FILL, { X0 + 3, Y0, Z })
+    check(not hasDirtFloor(X0 - 1, Y0 + 4), "回填 #39：長了草的泥土片填完整片拿掉")
     check(rooms and bad == "INTERNAL" and kept and dStair > dCell,
         "回填入口：拆樓梯出錯 → INTERNAL、帳本與集合不動、不磨鏟子；填樓梯比填一格久（" .. tostring(rooms) .. " " .. bad
         .. " " .. tostring(dStair) .. "/" .. tostring(dCell) .. "）")
@@ -45507,6 +45622,26 @@ print("情境（1130 #7、#8）：沒寫 MaterialType 的照主材料 Material �
     check(kindOf("fixtures_bathroom_01_34", PANE) == "overlay" and kindOf("fixtures_bathroom_01_35", PANE) == "overlay"
         and kindOf("fixtures_bathroom_01_36", { flags = { "WallSE" } }) == "post",
         "浴室玻璃隔板 34、35：疊圖；轉角細柱 _36 照舊是柱子")
+    -- issue #40 工業水管 industry_02_20、21、232..263：歸疊圖；同組其他圖照舊。20、21 沒寫材質，另訂鐵管 1（其他照原版拆解表，
+    -- 由實機情境驗）
+    local RED, GREY = { keys = { CanScrap = "", ScrapSize = "Small" } }, { keys = { CanScrap = "", Material = "MetalPipe", MaterialType = "Metal" } }
+    local pipes, odd = 0, ""
+    for i = 0, 300 do
+        local got = kindOf("industry_02_" .. i, i < 22 and RED or GREY) == "overlay"
+        if got then pipes = pipes + 1 end
+        if got ~= (i == 20 or i == 21 or (i >= 232 and i <= 263)) then odd = odd .. " " .. i end
+    end
+    for i = 156, 159 do
+        if select(2, kindOf("industry_02_" .. i, { keys = { MaterialType = "Metal" } })) ~= "NO_KIND" then odd = odd .. " arm" .. i end
+    end
+    for _, name in ipairs({ "industry_02_20", "industry_02_21" }) do
+        local red = c("overlay", name, RED)
+        if not (only(red.items, { ["Base.MetalPipe"] = 1 }) and tools(red) == "BLOW_TORCH+WELDING_MASK" and skill("overlay", name, RED) == "nilnil"
+            and Cost.refund("overlay", spr(name, RED)) == "builder") then odd = odd .. " price:" .. name end
+    end
+    check(pipes == 34 and odd == "" and kindOf("industry_02_224", { keys = { BlocksPlacement = "", CanScrap = "", Material = "MetalPipe" } }) == "solid",
+        "工業水管 20、21、232–263：疊圖（" .. pipes .. " 張，不對的：" .. odd .. "）；224 照舊實心、機械手臂 156–159 照舊 NO_KIND；紅色橫管兩張"
+        .. "都是鐵管 1、噴槍＋面罩、由本工具拆")
     local paneOk = true
     for _, name in ipairs({ "fixtures_bathroom_01_34", "fixtures_bathroom_01_35" }) do
         sb.RecipeMaterials = true
@@ -52705,7 +52840,7 @@ print("情境：種樹（issue #21）：分類、種類開關")
     local W13, keepSwap13, keepMenu13 = MinidoracatBuilder.Window, MinidoracatBuilder.Window.swapTo, MinidoracatBuilder.Menu
     local swapped13
     W13.swapTo = function(_, name) swapped13 = name end
-    MinidoracatBuilder.Menu = { tiles = function() return {} end, pickAt = function() end }
+    MinidoracatBuilder.Menu = { clicked = function() return {} end, pickAt = function() end }
     local leafObj = { class = "IsoTree" }
     function leafObj:getSprite() return baseMap3 end
     function leafObj:getAttachedAnimSprite() return javaList({ { getParentSprite = function() return leafMap15 end } }) end

@@ -382,7 +382,7 @@ function BasementLedger.send(player, ...)
     end
 end
 
--- Server.complete 回填（Basement.fillPre 驗過：格子都在集合、那一塊整塊載入、填了不切斷、格上只剩本 MOD 挖出來的）。
+-- Server.complete 回填（Basement.fillPre 驗過：格子都在集合、那一塊整塊載入、填了不切斷、格上只剩本 MOD 挖出來的和地板拆剩的泥土片）。
 -- unstair(物件, cells)＝拆這一組入口樓梯（Server 的 fillStairs：照拆除先把正上方的洞補成泥土地、拆三片與平台，回退料表；同一組有
 -- 別人的片、或有片不在 cells 裡時動手前就丟錯）。
 -- 帳本刪掉之前不做別的：拆樓梯出錯往上丟（Server.complete 回 INTERNAL、不磨鏟子）。帳本刪了就算填好：之後每一步（拿掉泥土地、
@@ -405,13 +405,14 @@ function BasementLedger.fill(player, cells, unstair)
         if k then S:del(k) end
     end
     for _, t in ipairs(tiles) do
-        step("unfloor", function() -- 挖的時候鋪的泥土地（fillPre 驗過格上只剩本 MOD 挖出來的）
+        step("unfloor", function() -- 挖的時候鋪的泥土地、地板拆剩的泥土片（fillPre 驗過）
             local sq = cell:getGridSquare(t[1], t[2], Z)
             local objects = sq and sq:getObjects()
             for i = (objects and objects:size() or 0) - 1, 0, -1 do
                 local o = objects:get(i)
                 local spr = o:getSprite()
-                if spr and spr:getName() == Place.DIRT and o:isFloor() then sq:transmitRemoveItemFromSquare(o) end
+                -- false＝只拿這一片：別的 MOD 的多格地板拆剩的，整組移除認不得換過的圖，會什麼都不拿（IsoGridSquare.java:5897-5922）
+                if spr and spr:getName() == Place.DIRT and o:isFloor() then sq:transmitRemoveItemFromSquare(o, false) end
             end
         end)
     end

@@ -79,7 +79,7 @@ Roofs fade out while you build. Change that with Roof display at the top of the 
 [h3]Eyedropper and Pick tile[/h3]
 {{img:15-pick-en.jpg}}
 [list]
-[*] [b]Eyedropper[/b]: press the eyedropper button left of the search bar, the window hides, and clicking something in the world selects it; right-click to cancel.
+[*] [b]Eyedropper[/b]: press the eyedropper button left of the search bar, the window hides, and clicking something in the world selects it. If it can't be built, a list pops up and tells you why. Right-click to cancel.
 [*] [b]Several images on one square[/b]: a list pops up to choose from.
 [*] [b]Pick tile with a right-click[/b]: right-click the ground and choose Build Anything > Pick tile to list every image on that square.
 [*] [b]Red names[/b]: these can't be built, and hovering one tells you why.
@@ -526,7 +526,9 @@ Ramps inside a house whose roof was taken down, or where a house used to stand:
 [*] [b]Order[/b]: start from the end farthest from the entrance and do the entrance last.
 [*] [b]Stairs turn red and won't fill[/b]: filling them would cut other tiles off from the entrance. Fill the other tiles first, or use Fill Whole Basement below.
 [*] [b]What can be filled[/b]: only tiles dug with Build Anything.
-[*] [b]Clear it first[/b]: tiles with furniture, walls, a built floor, things hung on the dirt walls, items on the ground or corpses aren't filled.
+[*] [b]Clear it first[/b]: tiles with furniture, walls, a floor or floor overlay you built, things hung on the dirt walls, items on the ground or corpses aren't filled.
+[*] [b]After picking up a rug or floor tile[/b]: a wooden floor is left underneath. Dismantle it and pick up the materials, then the tile can be filled.
+[*] [b]Grass another mod grows on basement dirt[/b]: no need to clear it; it goes away when you fill the tile.
 [*] [b]Materials from dismantling[/b]: drop at your feet, so pick them up too.
 [*] [b]Lamps and other movable furniture[/b]: Dismantle an area leaves them alone, so take them with vanilla Pick Up.
 [*] [b]Entrances[/b]: stand on the ground beside the opening and click it, or click the stairs from below. The whole staircase is filled and the opening is patched with dirt; lay the old floor again yourself.
@@ -705,6 +707,7 @@ Tiles without dismantle materials cost this, by material (multiplier 1):
 [tr][td]Thin wall-detail posts (walls_detailing_02_0–7)[/td][td]1 Plank + 1 Nails[/td][td]Stand on the floor and don't block[/td][/tr]
 [tr][td]Porch beams (carpentry_03_16–39)[/td][td]1 Plank + 1 Nails[/td][td]Don't block; refund uses vanilla dismantle chance[/td][/tr]
 [tr][td]Bathroom glass panels (fixtures_bathroom_01_34, 35)[/td][td]1 Glass Pane + 1 Steel Rod[/td][td]Needs a Welding Torch + Welder Mask; you can walk through[/td][/tr]
+[tr][td]Industrial water pipes (industry_02_20, 21, 232–263)[/td][td]Red horizontal pipes, joints and valves 1 Iron Pipe; upright pipes 2 Iron Pipe[/td][td]Needs a Welding Torch + Welder Mask; don't block[/td][/tr]
 [/table]
 Trees, water, wells and hand pumps have their materials in their own sections.
 [h3]Doors and hardware[/h3]
