@@ -3916,7 +3916,7 @@ function W.onCursorEnd(playerNum)
 end
 
 -- 吸管（設計稿，使用者 2026-11-01 選 button）：視窗收起，點世界裡一格（Menu.pickAt：
--- 一張能蓋就選到它，好幾張跳出右鍵「挑圖塊」同一份清單），選到或右鍵取消時視窗回來。手把不開（Cursor.startPick 回 nil，
+-- 點到的那件能蓋、格上也只有它能蓋就選到它，其他跳出右鍵「挑圖塊」同一份清單），選到或右鍵取消時視窗回來。手把不開（Cursor.startPick 回 nil，
 -- 按鈕也不排出來）
 function W.startPick()
     local v, C, M = W.v, B.Cursor, B.Menu

@@ -35417,9 +35417,12 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
             local sq = { getObjects = function() return javaList(objs) end }
             for _, x in ipairs(objs) do x.getSquare = function() return sq end end
             local okC, e = pcall(fn, sq, objs[i])
-            local bad = 0
-            for _, x in ipairs(menu.options) do if x.notAvailable then bad = bad + 1 end end
-            return okC and (picked or swapped or ("menu" .. #menu.options .. "/" .. bad)) or tostring(e)
+            local bad = "" -- 紅字的是哪張、有沒有寫原因（提示＝原因 <LINE> 圖名）
+            for _, x in ipairs(menu.options) do
+                local why = x.notAvailable and (x.toolTip and x.toolTip.description or ""):match("^(.-) <LINE> " .. x.param1 .. "$") or ""
+                if x.notAvailable then bad = bad .. "/" .. x.param1 .. (why ~= "" and "+why" or "") end
+            end
+            return okC and (picked or swapped or ("menu" .. #menu.options .. bad)) or tostring(e)
         end
         local function button(sq, x) return Menu.pickAt(0, sq, x) end
         local function key(_, x) return W.pickSwap(0, x) end
@@ -35439,7 +35442,7 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
         getMouseX, getMouseY = realMX, realMY
         check(ok and rec ~= nil and picked1 == nil and nOpt == 1 and opt.notAvailable == true and opt.param1 == CELL,
             "吸管點到格上的 invisible_01_1：列成不能蓋（紅字），不直接選成挖掘項目（" .. tostring(err) .. "）")
-        check(got == "menu2/1 pcf_01_0 pcf_01_0 pcf_01_0 menu2/1 pcf_01_0 pcf_01_0 pcf_01_0 pcf_01_0",
+        check(got == "menu2/invisible_01_1+why pcf_01_0 pcf_01_0 pcf_01_0 menu2/invisible_01_1+why pcf_01_0 pcf_01_0 pcf_01_0 pcf_01_0",
             "吸管 #40（視窗按鈕、按住鍵各四種）：點到不能蓋的跳清單、不默默換成同格的地板；點地板、地上的物品、掛著能蓋的圖的、"
             .. "沒點到物件照舊直接選（" .. got .. "）")
     end)()
@@ -45358,17 +45361,23 @@ print("情境（1130 #7、#8）：沒寫 MaterialType 的照主材料 Material �
     -- issue #40 工業水管 industry_02_20、21、232..263：歸疊圖；同組其他圖照舊。20、21 沒寫材質，另訂鐵管 1（其他照原版拆解表，
     -- 由實機情境驗）
     local RED, GREY = { keys = { CanScrap = "", ScrapSize = "Small" } }, { keys = { CanScrap = "", Material = "MetalPipe", MaterialType = "Metal" } }
-    local pipes = 0
+    local pipes, odd = 0, ""
     for i = 0, 300 do
-        if kindOf("industry_02_" .. i, i < 22 and RED or GREY) == "overlay" then pipes = pipes + 1 end
+        local got = kindOf("industry_02_" .. i, i < 22 and RED or GREY) == "overlay"
+        if got then pipes = pipes + 1 end
+        if got ~= (i == 20 or i == 21 or (i >= 232 and i <= 263)) then odd = odd .. " " .. i end
     end
-    local red = c("overlay", "industry_02_21", RED)
-    check(pipes == 34 and kindOf("industry_02_20", RED) == "overlay" and kindOf("industry_02_232", GREY) == "overlay"
-        and kindOf("industry_02_263", GREY) == "overlay" and select(2, kindOf("industry_02_156", { keys = { MaterialType = "Metal" } })) == "NO_KIND"
-        and kindOf("industry_02_224", { keys = { BlocksPlacement = "", CanScrap = "", Material = "MetalPipe" } }) == "solid"
-        and only(red.items, { ["Base.MetalPipe"] = 1 }) and tools(red) == "BLOW_TORCH+WELDING_MASK" and skill("overlay", "industry_02_20", RED) == "nilnil"
-        and Cost.refund("overlay", spr("industry_02_20", RED)) == "builder",
-        "工業水管 20、21、232–263：疊圖（" .. pipes .. " 張）；224 照舊實心、機械手臂 156 照舊 NO_KIND；紅色橫管鐵管 1、噴槍＋面罩、由本工具拆")
+    for i = 156, 159 do
+        if select(2, kindOf("industry_02_" .. i, { keys = { MaterialType = "Metal" } })) ~= "NO_KIND" then odd = odd .. " arm" .. i end
+    end
+    for _, name in ipairs({ "industry_02_20", "industry_02_21" }) do
+        local red = c("overlay", name, RED)
+        if not (only(red.items, { ["Base.MetalPipe"] = 1 }) and tools(red) == "BLOW_TORCH+WELDING_MASK" and skill("overlay", name, RED) == "nilnil"
+            and Cost.refund("overlay", spr(name, RED)) == "builder") then odd = odd .. " price:" .. name end
+    end
+    check(pipes == 34 and odd == "" and kindOf("industry_02_224", { keys = { BlocksPlacement = "", CanScrap = "", Material = "MetalPipe" } }) == "solid",
+        "工業水管 20、21、232–263：疊圖（" .. pipes .. " 張，不對的：" .. odd .. "）；224 照舊實心、機械手臂 156–159 照舊 NO_KIND；紅色橫管兩張"
+        .. "都是鐵管 1、噴槍＋面罩、由本工具拆")
     local paneOk = true
     for _, name in ipairs({ "fixtures_bathroom_01_34", "fixtures_bathroom_01_35" }) do
         sb.RecipeMaterials = true
@@ -52154,7 +52163,7 @@ print("情境：種樹（issue #21）：分類、種類開關")
     local W13, keepSwap13, keepMenu13 = MinidoracatBuilder.Window, MinidoracatBuilder.Window.swapTo, MinidoracatBuilder.Menu
     local swapped13
     W13.swapTo = function(_, name) swapped13 = name end
-    MinidoracatBuilder.Menu = { tiles = function() return {} end, pickAt = function() end }
+    MinidoracatBuilder.Menu = { clicked = function() return {} end, pickAt = function() end }
     local leafObj = { class = "IsoTree" }
     function leafObj:getSprite() return baseMap3 end
     function leafObj:getAttachedAnimSprite() return javaList({ { getParentSprite = function() return leafMap15 end } }) end
