@@ -376,6 +376,7 @@
   "IGUI_MBLD_Refuse_COVER": "Farby, tapety i tynku nie da się budować według projektu. Wyłącz planowanie, a potem nałóż je jak zwykle.",
   "IGUI_MBLD_Refuse_DARK": "Za ciemno. Weź lub włącz światło, a potem buduj.",
   "IGUI_MBLD_Recipe_NoPlan": "Farby, tapety i tynku nie da się dodać do projektu. Wyłącz planowanie, a potem nałóż je jak zwykle.",
+  "IGUI_MBLD_Recipe_NoPlanMod": "Budową tego elementu steruje inny mod, więc nie da się go dodać do projektu. Wyłącz planowanie, a potem zbuduj go jak zwykle.",
   "IGUI_MBLD_Why_DOOR_SET": "Bramy garażowe i drzwi dwuskrzydłowe buduje się całym kompletem, a ten kafelek nie ma pełnego (brak części lub wersji otwartej), więc nie jest wyświetlany. Poszukaj pełnego kompletu.",
   "IGUI_MBLD_Append": "W kolejce za poprzednim rzędem (pola przed nim: %1)",
   "IGUI_MBLD_AppendDig": "Kopanie w kolejce za poprzednim rzędem (pola przed nim: %1)",

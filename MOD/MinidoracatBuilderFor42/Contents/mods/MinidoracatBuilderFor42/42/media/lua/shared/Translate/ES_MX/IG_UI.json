@@ -376,6 +376,7 @@
   "IGUI_MBLD_Refuse_COVER": "La pintura, el papel tapiz y el yeso no se pueden construir según el plano. Deja de trazar y aplícalos como siempre.",
   "IGUI_MBLD_Refuse_DARK": "Está demasiado oscuro. Trae una luz o enciende una, y luego construye.",
   "IGUI_MBLD_Recipe_NoPlan": "La pintura, el papel tapiz y el yeso no se pueden añadir a un plano. Deja de trazar y aplícalos como siempre.",
+  "IGUI_MBLD_Recipe_NoPlanMod": "Otro mod controla cómo se construye este objeto, así que no se puede añadir a un plano. Deja de trazar y constrúyelo como siempre.",
   "IGUI_MBLD_Why_DOOR_SET": "Las puertas de garaje y dobles se construyen como conjunto completo; a este tile le falta una pieza o su tile abierto, así que no se muestra. Busca uno completo.",
   "IGUI_MBLD_Append": "En cola tras tu última fila (%1 casillas por delante)",
   "IGUI_MBLD_AppendDig": "Excavación en cola tras tu última fila (%1 casillas por delante)",

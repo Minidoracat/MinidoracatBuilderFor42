@@ -376,6 +376,7 @@
   "IGUI_MBLD_Refuse_COVER": "Paint, wallpaper and plaster can't be built from a blueprint. Turn off planning, then apply them as usual.",
   "IGUI_MBLD_Refuse_DARK": "Too dark. Bring a light or turn one on, then build.",
   "IGUI_MBLD_Recipe_NoPlan": "Paint, wallpaper and plaster can't be added to a blueprint. Turn off planning, then apply them as usual.",
+  "IGUI_MBLD_Recipe_NoPlanMod": "Another mod controls how this item is built, so it can't be added to a blueprint. Turn off planning, then build it as usual.",
   "IGUI_MBLD_Why_DOOR_SET": "Garage doors and double doors are built as a whole set, and this tile doesn't form a complete set (a piece or its open tile is missing), so it is not listed. Search for a complete one instead.",
   "IGUI_MBLD_Append": "Queued after your last row (%1 tiles still ahead)",
   "IGUI_MBLD_AppendDig": "Digging queued after your last row (%1 tiles still ahead)",

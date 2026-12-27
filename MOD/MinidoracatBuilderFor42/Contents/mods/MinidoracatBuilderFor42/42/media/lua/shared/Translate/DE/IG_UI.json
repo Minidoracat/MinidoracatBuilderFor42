@@ -376,6 +376,7 @@
   "IGUI_MBLD_Refuse_COVER": "Farbe, Tapete und Putz können nicht nach Plan gebaut werden. Schalte das Planen aus und bring sie wie gewohnt an.",
   "IGUI_MBLD_Refuse_DARK": "Zu dunkel. Nimm ein Licht mit oder schalte eins an und bau dann.",
   "IGUI_MBLD_Recipe_NoPlan": "Farbe, Tapete und Putz können nicht zu einem Bauplan hinzugefügt werden. Schalte das Planen aus und bring sie wie gewohnt an.",
+  "IGUI_MBLD_Recipe_NoPlanMod": "Ein anderer Mod steuert, wie dieses Objekt gebaut wird, daher kann es nicht zu einem Bauplan hinzugefügt werden. Schalte das Planen aus und bau es wie gewohnt.",
   "IGUI_MBLD_Why_DOOR_SET": "Garagentore und Doppeltüren werden als ganzes Set gebaut. Diese Kachel ergibt kein vollständiges Set (ein Teil oder seine offene Kachel fehlt), daher wird sie nicht gelistet. Such stattdessen ein vollständiges.",
   "IGUI_MBLD_Append": "Nach deiner letzten Reihe eingereiht (noch %1 Kacheln davor)",
   "IGUI_MBLD_AppendDig": "Graben nach deiner letzten Reihe eingereiht (noch %1 Kacheln davor)",

@@ -376,6 +376,7 @@
   "IGUI_MBLD_Refuse_COVER": "La peinture, le papier peint et le plâtre ne peuvent pas être construits depuis un plan. Désactivez la planification, puis appliquez-les comme d'habitude.",
   "IGUI_MBLD_Refuse_DARK": "Trop sombre. Apportez une lumière ou allumez-en une, puis construisez.",
   "IGUI_MBLD_Recipe_NoPlan": "La peinture, le papier peint et le plâtre ne peuvent pas être ajoutés à un plan. Désactivez la planification, puis appliquez-les comme d'habitude.",
+  "IGUI_MBLD_Recipe_NoPlanMod": "Un autre mod contrôle la construction de cet objet : il ne peut pas être ajouté à un plan. Désactivez la planification, puis construisez-le comme d'habitude.",
   "IGUI_MBLD_Why_DOOR_SET": "Les portes de garage et doubles portes se construisent par ensemble complet. Cette tile n'en forme pas un (il manque une pièce ou sa tile ouverte) : elle n'est pas listée. Cherchez une porte complète.",
   "IGUI_MBLD_Append": "En file après votre dernière rangée (encore %1 cases avant)",
   "IGUI_MBLD_AppendDig": "Creusage en file après votre dernière rangée (encore %1 cases avant)",

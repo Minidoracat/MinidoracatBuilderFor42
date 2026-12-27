@@ -376,6 +376,7 @@
   "IGUI_MBLD_Refuse_COVER": "Boya, duvar kâğıdı ve sıva plana göre inşa edilemez. Planlamayı kapat, sonra her zamanki gibi uygula.",
   "IGUI_MBLD_Refuse_DARK": "Çok karanlık. Bir ışık getir ya da aç, sonra inşa et.",
   "IGUI_MBLD_Recipe_NoPlan": "Boya, duvar kâğıdı ve sıva plana eklenemez. Planlamayı kapat, sonra her zamanki gibi uygula.",
+  "IGUI_MBLD_Recipe_NoPlanMod": "Bu öğenin nasıl inşa edileceğini başka bir mod belirliyor, bu yüzden plana eklenemez. Planlamayı kapat, sonra her zamanki gibi inşa et.",
   "IGUI_MBLD_Why_DOOR_SET": "Garaj kapıları ve çift kanatlı kapılar bütün bir set olarak inşa edilir; bu tile tam bir set oluşturmuyor (bir parçası veya açık hâli eksik), bu yüzden listelenmez. Bunun yerine tam olanını ara.",
   "IGUI_MBLD_Append": "Son sıranın arkasına eklendi (önde hâlâ %1 kare var)",
   "IGUI_MBLD_AppendDig": "Kazı son sıranın arkasına eklendi (önde hâlâ %1 kare var)",

@@ -376,6 +376,7 @@
   "IGUI_MBLD_Refuse_COVER": "牆面油漆、壁紙、灰泥不能照圖蓋。先關掉規劃，再照平常的方式刷。",
   "IGUI_MBLD_Refuse_DARK": "太暗了。拿盞燈或開燈再蓋。",
   "IGUI_MBLD_Recipe_NoPlan": "牆面油漆、壁紙、灰泥不能記進藍圖。先關掉規劃，再照平常的方式刷。",
+  "IGUI_MBLD_Recipe_NoPlanMod": "這項由別的 MOD 控制怎麼蓋，不能記進藍圖。先關掉規劃，再照平常的方式蓋。",
   "IGUI_MBLD_Why_DOOR_SET": "車庫門、雙開門要整組一起蓋，這張湊不成完整的一組（缺片或開門的圖），所以不列。請改找同一組完整的那一扇。",
   "IGUI_MBLD_Append": "接在前一排後面蓋（前面還有 %1 格）",
   "IGUI_MBLD_AppendDig": "接在前一排後面挖（前面還有 %1 格）",

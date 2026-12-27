@@ -1393,6 +1393,15 @@ function Recipes.build(pn, id)
         else
             o.render, o.tryBuild = singleRender, single
         end
+        -- 放下的函式換不掉：別的模組接管了這個游標（Bunker Gate 的大門、塔、牆），放下由它自己動工、記不進藍圖。規劃開著時
+        -- 不開；沒開時拿掉 mbldR，拿著它開規劃時 PM.toggle 照牆面油漆收掉
+        if o.tryBuild ~= (mode and rowBuild or single) then
+            if planning() then
+                Messages.toast(player, getText("IGUI_MBLD_Recipe_NoPlanMod"))
+                return nil
+            end
+            o.mbldR = nil
+        end
         o.onActionComplete = actionDone -- 拖一排的每格送前另換成 cellDone（send）
         gate(o, L, player)
         track(pn, o, L, player, mode)

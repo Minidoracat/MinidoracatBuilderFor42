@@ -376,6 +376,7 @@
   "IGUI_MBLD_Refuse_COVER": "墙面油漆、壁纸、灰泥不能按图建造。先关闭规划，再按平常的方式刷。",
   "IGUI_MBLD_Refuse_DARK": "太暗了。拿盏灯或开灯再建。",
   "IGUI_MBLD_Recipe_NoPlan": "墙面油漆、壁纸、灰泥不能记进蓝图。先关闭规划，再按平常的方式刷。",
+  "IGUI_MBLD_Recipe_NoPlanMod": "这项由别的模组控制怎么建，不能记进蓝图。先关闭规划，再按平常的方式建。",
   "IGUI_MBLD_Why_DOOR_SET": "车库门、双开门要整组一起建，这个图块凑不成完整的一组（缺块或开门的图），所以不列出。请改找同一组完整的那一扇。",
   "IGUI_MBLD_Append": "接在上一排后面建（前面还有 %1 格）",
   "IGUI_MBLD_AppendDig": "接在上一排后面挖（前面还有 %1 格）",

@@ -968,7 +968,7 @@ Draw a whole building on the ground as a blueprint first (only a ghost, nothing 
 [*] [b]One at a time[/b]: only one blueprint can be on the ground.
 [*] [b]Floors in one cell[/b]: a cell holds only one floor per level, and the later one replaces the earlier one.
 [*] [b]Build recipes[/b]: drawing ignores materials, tools and skill. Only the terrain, someone standing there and someone else's safehouse get in the way.
-[*] [b]Can't be added to a blueprint[/b]: wall paint, wallpaper, plaster, basement entrances, and digging or filling basement tiles.
+[*] [b]Can't be added to a blueprint[/b]: wall paint, wallpaper, plaster, basement entrances, digging or filling basement tiles, and buildings that another mod places itself (such as Bunker Gate's gates and towers).
 [/list]
 [h3]Toolbar[/h3]
 [list]

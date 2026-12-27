@@ -376,6 +376,7 @@
   "IGUI_MBLD_Refuse_COVER": "Pintura, gesso e papel de parede não podem ser construídos pelo projeto. Desative o planeamento e aplique-os como de costume.",
   "IGUI_MBLD_Refuse_DARK": "Está escuro demais. Traga uma luz ou acenda uma, depois construa.",
   "IGUI_MBLD_Recipe_NoPlan": "Pintura, gesso e papel de parede não podem ser adicionados a um projeto. Desative o planeamento e aplique-os como de costume.",
+  "IGUI_MBLD_Recipe_NoPlanMod": "Outro mod controla como este item é construído, por isso não pode ser adicionado a um projeto. Desative o planeamento e construa-o como de costume.",
   "IGUI_MBLD_Why_DOOR_SET": "Portas de garagem e portas duplas são construídas como um conjunto inteiro, e este tile não forma um conjunto completo (falta uma peça ou o tile aberto), por isso não é listado. Procure um completo.",
   "IGUI_MBLD_Append": "Na fila após a sua última linha (ainda %1 quadrados à frente)",
   "IGUI_MBLD_AppendDig": "Escavação na fila após a sua última linha (ainda %1 quadrados à frente)",

@@ -916,7 +916,7 @@ function PM.toggle(playerNum)
         if not ok then print(LOG .. "runner pause failed: " .. tostring(err)) end
     end
     if S.drag then getCell():setDrag(nil, S.drag.player) end
-    -- 手上的牆面油漆、壁紙、灰泥游標（配方游標裡沒有 mbldR 的那種，Recipes.build）放開照樣會刷：先收掉
+    -- 手上的牆面油漆、壁紙、灰泥與別的模組接管的游標（配方游標裡沒有 mbldR 的那種，Recipes.build）放開照樣會動工：先收掉
     local held = getCell():getDrag(PM.playerNum)
     if held and held.mbldRecipe and not held.mbldR then getCell():setDrag(nil, PM.playerNum) end
     if not S.plan then

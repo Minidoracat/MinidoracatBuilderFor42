@@ -21548,7 +21548,49 @@ print("情境（排程與轉向）：配方項目照圖蓋（Recipes.runCells）
     local nt = #toasts
     check(R.build(2, rPaint.id) == nil and #toasts == nt + 1 and toasts[#toasts] == "IGUI_MBLD_Recipe_NoPlan",
         "規劃開著：牆面油漆不開游標，說不能記進藍圖")
+    -- 別的模組接管的配方游標（issue #41，照 Bunker Gate 的寫法：放下、畫、轉、收尾的函式寫不進去，放下就由它自己動工）
+    local plainNew, theirs, LOCKED = ISBuildIsoEntity.new, 0, { render = true, tryBuild = true, rotateMouse = true, onActionComplete = true }
+    local function theirBuild() theirs = theirs + 1 end
+    ISBuildIsoEntity.new = function(...)
+        local o = plainNew(...)
+        local how = o.objectInfo.how
+        if how == "own" then o.tryBuild = theirBuild end -- 只是先放了自己的函式、換得掉：照常記進藍圖
+        if how ~= "locked" then return o end
+        return setmetatable({}, { __index = function(_, k)
+            if k == "tryBuild" then return theirBuild end
+            return o[k]
+        end, __newindex = function(t, k, v) if not LOCKED[k] then rawset(t, k, v) end end })
+    end
+    local rGate = { id = "recipe:QT.Gate", recipe = cr, info = info("qt_rgate_01_1", "qt_rgate_01_0"), kind = "wall" }
+    local rTower = { id = "recipe:QT.Tower", recipe = cr, info = info("qt_rtower_01_0", "qt_rtower_01_1"), kind = "furniture" }
+    local rOwn = { id = "recipe:QT.Own", recipe = cr, info = info("qt_rown_01_0", "qt_rown_01_1"), kind = "furniture" }
+    rGate.info.how, rTower.info.how, rOwn.info.how = "locked", "locked", "own"
+    for _, r in ipairs({ rGate, rTower, rOwn }) do R.byId[r.id] = r end
+    R.list = { n = 6, rWall, rBox, rPaint, rGate, rTower, rOwn }
+    R.gen = R.gen + 1
+    check(R.dragMode(rGate) and not R.dragMode(rTower), "（準備）一個能拖一排、一個不能")
+    for _, r in ipairs({ rGate, rTower }) do
+        local held, k = drag[2], #toasts
+        local got = R.build(2, r.id)
+        check(got == nil and held ~= nil and drag[2] == held and not held.replaced and #toasts == k + 1
+            and toasts[#toasts] == "IGUI_MBLD_Recipe_NoPlanMod",
+            "規劃開著：別的模組接管的配方（" .. r.id .. "）不開游標、說明原因，手上的照舊")
+    end
+    local own = R.build(2, rOwn.id)
+    if own then own:tryBuild(46, 44, 0) end
+    check(own and own.mbldR == rOwn.id and theirs == 0 and #added == 4 and added[4].id == rOwn.id,
+        "✗ 規劃開著：別的模組放了自己的函式但換得掉的配方不擋，照常記進藍圖")
     on = false
+    for i, r in ipairs({ rGate, rTower }) do
+        local got = R.build(2, r.id)
+        if got then got:tryBuild(47, 44, 0) end
+        check(got and drag[2] == got and got.mbldRecipe and got.mbldR == nil and theirs == i,
+            "沒開規劃：接管的配方（" .. r.id .. "）照開、照它自己的蓋法；不留 mbldR，之後開規劃時收得掉（PM.toggle）")
+    end
+    ISBuildIsoEntity.new = plainNew
+    R.byId[rGate.id], R.byId[rTower.id], R.byId[rOwn.id] = nil, nil, nil
+    R.list = { n = 3, rWall, rBox, rPaint }
+    R.gen = R.gen + 1
     c.lineX = nil
     c:render(41, 45, 0, getCell():getGridSquare(41, 45, 0))
     check(c.blockBuild == true and c.noNeedHammer == false, "關掉規劃：材料不夠照舊擋、鎚子照舊要")
@@ -21556,7 +21598,7 @@ print("情境（排程與轉向）：配方項目照圖蓋（Recipes.runCells）
     c:render(41, 45, 0, getCell():getGridSquare(41, 45, 0))
     getCell():setDrag(c, 2)
     c:tryBuild(41, 45, 0)
-    check(#tried == n0 + 1 and #added == 3 and R.row(2) ~= nil, "關掉規劃：放下照舊送原版建造，不記進藍圖")
+    check(#tried == n0 + 1 and #added == 4 and R.row(2) ~= nil, "關掉規劃：放下照舊送原版建造，不記進藍圖")
     done(false)
     check(R.row(2) == nil and toasts[#toasts] == "IGUI_MBLD_Refuse_WALK", "關掉規劃：手放的一排被打斷照舊通知")
 
@@ -24973,13 +25015,20 @@ end)()
     end
     local paused
     B.Runner = { pause = function(r) paused = r end }
+    -- 手上放下就直接動手的配方游標（牆面油漆、別的模組接管的，沒有 mbldR）開規劃時收掉
+    drags[0] = { mbldRecipe = true }
     PM.toggle(0)
     check(paused == "EDIT" and PM.planning(), "C8：進入規劃前先暫停照圖蓋（原因 EDIT）")
+    check(drags[0] == nil, "開規劃：手上放下就直接動手的配方游標收掉")
     PM.eraseRect(51, 51, 51, 51)
     local want = worldSig()
     check(PM.save() == true and quit() == true and worldSig() == want, "C5：角變了以後按存檔，重進每片仍在原處")
     -- 第 2 輪 PM6：按隱藏只改記錄的 hidden，不重寫藍圖檔
+    local keepCursor = { mbldRecipe = true, mbldR = "recipe:QT.Box" }
+    drags[0] = keepCursor
     PM.toggle(0)
+    check(PM.planning() and drags[0] == keepCursor, "✗ 開規劃：記得進藍圖的配方游標留著")
+    drags[0] = nil
     PM.eraseRect(52, 50, 52, 50)
     want = worldSig()
     local planPath = "MinidoracatBuilder/plans/" .. PM.plan().file
