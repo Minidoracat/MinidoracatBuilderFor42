@@ -6701,7 +6701,7 @@ local function circuitScenario()
         "自動接線的通知：沒接上寫原因、線路已有燈寫現況、只有一組開關時才說之後會試著自動接")
     check(notice({ auto = "switch", n = 0, l = {}, full = true, later = false }) == "IGUI_MBLD_Wire_AutoFull",
         "自動接線：房間裡的線路燈已滿、沒併進去：說明原因與之後手動接")
-    check(notice({ auto = "switch", jx = 125, jy = 101, l = {}, mapRoom = true }) ==
+    check(notice({ auto = "switch", jx = 125, jy = 101, nl = 0, mapRoom = true }) ==
             "IGUI_MBLD_Wire_AutoJoined IGUI_MBLD_Wire_MapRoom" and
         notice({ auto = "switch", full = true, mapRoom = true }) == "IGUI_MBLD_Wire_AutoFull IGUI_MBLD_Wire_MapRoom",
         "零燈雙切、線路已滿沒接上：照樣說明地圖房間燈")
@@ -6835,11 +6835,10 @@ local function circuitScenario()
         local next0 = Ledger.instance.circuits.next
         Ledger.circuits.put = function() return false end
         r = many("addMany", S1, list(L[2], L[5]))
-        local thrown = nil
         Ledger.circuits.put = function() error("disk") end
-        thrown = not pcall(many, "addMany", S1, list(L[2], L[5])) or ask(PM, S1).id == nil
+        local thrown = many("addMany", S1, list(L[2], L[5]))
         Ledger.circuits.put = function(...) puts = puts + 1 return realPut(...) end
-        check(r.code == "INTERNAL" and thrown and ask(PM, S1).id == nil and ask(PM, L[2]).id == nil
+        check(r.code == "INTERNAL" and thrown.code == "INTERNAL" and ask(PM, S1).id == nil and ask(PM, L[2]).id == nil
             and Ledger.instance.circuits.next == next0 and Ledger.circuits:stats().n == before,
             "框選記不進帳或中途出錯：整筆拒絕，線路與反查都沒變")
         -- 混合：沒權限、別條線路、不見了、太遠、重複、一般；多格燈只送一片整組接
@@ -6871,6 +6870,14 @@ local function circuitScenario()
             "框選「拔」：多格燈整組拔；別條線路的、沒接的不動；只寫一次帳")
         r = many("removeMany", S1, list(L[4]))
         check(r.n == 0 and r.gone == 1 and nL(r) == 12, "框選「拔」時那盞已經拔掉：不會反過來接上")
+        local id1 = ask(PM, S1).id
+        for _, bad in ipairs({ function() return false end, function() error("disk") end }) do
+            Ledger.circuits.put = bad
+            local a, b = many("addMany", S1, list(L[4])).code, many("removeMany", S1, list(L[6])).code
+            Ledger.circuits.put = realPut
+            check(a == "INTERNAL" and b == "INTERNAL" and nL(ask(PM, S1)) == 12 and ask(PM, L[4]).id == nil and ask(PM, L[6]).id == id1,
+                "既有線路記不進帳或出錯：回 INTERNAL，燈與反查都沒變")
+        end
         -- 伺服器重讀存檔：反查表與帳本一致
         HARNESS_REOPEN(Ledger)
         Ledger.circuits.put = realPut
@@ -6920,6 +6927,17 @@ local function circuitScenario()
         local shown = false
         for _, c in ipairs(ask(PM, S1, true).cand) do shown = shown or c.x == 311 and c.y == 106 end
         at(312, 106).owner = nil
+        local t3, t4 = light(313, 107, movS), light(314, 107, movS)
+        t3.group = { t3, t4 }
+        t4.group = t3.group
+        local function groupAt() for _, c in ipairs(ask(PM, S1, true).cand) do if c.x == 313 and c.y == 107 then return c.g end end end
+        at(311, 106).owner, at(312, 106).owner = "someone", "someone"
+        local g1 = groupAt()
+        at(311, 106).owner, at(312, 106).owner = nil, nil
+        local g2 = groupAt()
+        at(313, 107):transmitRemoveItemFromSquare(t3)
+        at(314, 107):transmitRemoveItemFromSquare(t4)
+        check(g1 == 1 and g2 == 2, "別人安全屋裡沒列出的多格燈不佔編號（" .. tostring(g1) .. "/" .. tostring(g2) .. "）")
         check(info["311,106"] ~= nil and not shown, "兩格的燈有一格在別人的安全屋：整盞不列")
         check(ask(PM, S1, true).cut == nil, "可接清單沒收滿：沒有 cut")
 
@@ -6970,7 +6988,7 @@ local function circuitScenario()
             "線路剩 2 個名額：從按下那格由近到遠，兩格的燈先接滿，其餘標放不下（仍送出，由伺服器照當時名額算）")
         m.nL = 16
         s = Wiring.select(m, 305, 105, 307, 105, 0)
-        check(s.adding and s.n == 0 and s.over == 2 and s.at["305,105,0,q_305_105"] == nil, "線路已滿：框到可接的燈不會變成拔掉已接的")
+        check(s.adding and s.n == 0 and s.over == 2 and s.text[1] == "IGUI_MBLD_Wire_BoxRelease" and s.at["305,105,0,q_305_105"] == nil, "線路已滿：框到可接的燈不會變成拔掉已接的")
         m.nL = 2
         PM.pos.x = 326.5
         s = Wiring.select(m, 305, 105, 311, 105, 0)
@@ -7008,6 +7026,11 @@ local function circuitScenario()
         -- 一幀：down＝左鍵按著，(x, y)＝滑鼠那格
         local function frame(c, down, x, y)
             if down then
+                if not c.isLeftDown and c.lastSq then -- 按到物件那一幀：引擎先用上一幀的格子叫一次，不經 isValid
+                    c.isLeftDown = true
+                    c:rotateMouse(c.lastSq.x, c.lastSq.y)
+                    if not c.square then c.square = c.lastSq end
+                end
                 c.isLeftDown = true
                 c:rotateMouse(x, y)
             else
@@ -7015,6 +7038,7 @@ local function circuitScenario()
                 c.isLeftDown = false
             end
             if not ((c.isLeftDown or c.build) and c.square) then c.square = at(x, y) end
+            c.lastSq = at(x, y)
             c.can = c:isValid(c.square)
             if c.can and c.build then c.build = false c:tryBuild(c.square:getX(), c.square:getY(), 0) end
             c.build = false
@@ -7055,6 +7079,21 @@ local function circuitScenario()
         check(#ops == 2 and clicks == 2 and drag == c and m.sel == nil, "拖到一半按住右鍵、先放左鍵再放右鍵：不送，接線模式留著")
         B.Cursor.onRightMouseUp()
         check(drag == nil, "下一次右鍵照舊離開")
+        -- 框裡沒有可送的燈也一樣；右鍵在面板上放開（沒有事件）之後，下一次右鍵照舊離開
+        c = cursor()
+        go(c, { { false, 308, 105, 100 }, { true, 308, 105 }, { true, 309, 105, 140 } })
+        mouseR = true
+        go(c, { { false, 309, 105 } })
+        mouseR = false
+        B.Cursor.onRightMouseUp()
+        check(#ops == 2 and drag == c, "空框拖到一半按右鍵、同時放左鍵：接線模式留著")
+        go(c, { { false, 306, 105, 100 }, { true, 306, 105 }, { true, 307, 105, 140 } })
+        mouseR = true
+        go(c, { { true, 307, 105 } })
+        mouseR = false
+        go(c, { { true, 307, 105 }, { false, 307, 105 } })
+        B.Cursor.onRightMouseUp()
+        check(#ops == 2 and drag == nil, "右鍵在面板上放開之後：下一次右鍵照舊離開")
         -- 放開的下一幀就在別處按下（中間沒有空的一幀）：是新的一次點擊，不會從上一次的起點變成框選
         c = cursor()
         go(c, { { false, 305, 105, 100 }, { true, 305, 105 }, { false, 305, 105 }, { true, 307, 105, 200 }, { true, 307, 105 } })
@@ -7109,15 +7148,21 @@ local function circuitScenario()
         local ok1 = c:isValid(at(307, 105))
         check(ok0 and ok1 and m.sel ~= nil and m.sel.n == 2 and c:getAPrompt() == "IGUI_MBLD_Wire_BoxAdd"
             and c:getRBPrompt() == "IGUI_MBLD_Wire_BoxStart", "手把 RB 定起點再移動：框選預覽、A 的提示寫要接幾盞")
+        padDown = true
         c:onJoypadPressButton(0, {}, Joypad.BButton)
         check(m.sel == nil and c.anchor == nil and base == 0 and #ops == n0, "手把 B：框選中只取消這次，不離開接線模式、不送")
         -- A 還按著時按 B：放開 A 那一下不能變成點終點那盞；之後再按 A 才算
-        padDown = true
         local h1 = c:isValid(at(307, 105))
         padDown, padUp = false, true
         local h2 = c:isValid(at(307, 105))
-        padUp = false
-        local h3 = c:isValid(at(307, 105))
+        padDown, padUp = true, false
+        local h3 = c:isValid(at(307, 105)) -- 放開的下一幀馬上再按：算新的
+        padDown = false
+        c:onJoypadPressButton(0, {}, Joypad.RBumper)
+        c:onJoypadPressButton(0, {}, Joypad.BButton)
+        padDown = true
+        h3 = h3 and c:isValid(at(307, 105)) -- 取消時沒按 A：下一幀按 A 照算
+        padDown = false
         check(not h1 and not h2 and h3, "手把按住 A 時用 B 取消：放開 A 不會切換終點的燈")
         c:onJoypadPressButton(0, {}, Joypad.RBumper)
         PM.pos.z, padDown = 1, true

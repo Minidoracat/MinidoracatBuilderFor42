@@ -860,10 +860,7 @@ local function candidates(player, d, sw)
         local ps, ks = pieces(o), {}
         for _, p in ipairs(ps) do ks[#ks + 1] = Ledger.key(p) end
         lamp = { ks = ks, far = not fits(sKeys, ks) or nil }
-        if #ps > 1 then
-            groups = groups + 1
-            lamp.g, lamp.p = groups, #ks
-        end
+        if #ps > 1 then lamp.p = #ks end
         for _, p in ipairs(ps) do lamps[p] = lamp end
         return lamp
     end
@@ -873,6 +870,10 @@ local function candidates(player, d, sw)
         local c = { x = s:getX(), y = s:getY(), z = s:getZ(), e = o:getSprite():getName(), k = kind, c = live(d, Ledger.key(o)) }
         if kind == "l" then
             local lamp = lampOf(o)
+            if lamp.p and not lamp.g then -- 列出時才編號：沒列的（別人安全屋）不會讓編號跳號
+                groups = groups + 1
+                lamp.g = groups
+            end
             c.far, c.g, c.p = lamp.far, lamp.g, lamp.p
         end
         out[#out + 1] = c
@@ -1149,7 +1150,11 @@ local function many(player, d, id, swKey, list, adding)
     local counter, c = Ledger.instance.circuits, id and copy(d.c[id]) or { s = { [swKey] = true }, l = {} }
     for _, k in ipairs(todo) do c.l[k] = adding or nil end
     local new = id or counter.next
-    if not Ledger.circuits:put(new, c) then return "INTERNAL" end
+    local fine, kept = pcall(Ledger.circuits.put, Ledger.circuits, new, c)
+    if not (fine and kept) then
+        print(LOG .. "circuit box not recorded: circuit " .. new .. " " .. tostring(kept))
+        return "INTERNAL"
+    end
     if not id then counter.next, byKey[swKey] = new + 1, new end
     d.c[new] = c
     for _, k in ipairs(todo) do byKey[k] = adding and new or nil end

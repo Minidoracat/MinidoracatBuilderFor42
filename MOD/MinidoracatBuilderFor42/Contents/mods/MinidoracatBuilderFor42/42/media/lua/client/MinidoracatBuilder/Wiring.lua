@@ -433,7 +433,7 @@ function Wiring.select(m, ax, ay, bx, by, z)
     s.main = getText((adding and "IGUI_MBLD_Wire_BoxAdd") or (removing and "IGUI_MBLD_Wire_BoxRemove") or "IGUI_MBLD_Wire_BoxNone",
         tostring(s.n))
     s.rgb = (adding and COLOR.add) or (removing and COLOR.del) or COLOR.other
-    local text = { (s.n > 0 and not pad) and getText("IGUI_MBLD_Wire_BoxRelease", s.main) or s.main }
+    local text = { (#s.list > 0 and not pad) and getText("IGUI_MBLD_Wire_BoxRelease", s.main) or s.main }
     if adding then text[2] = getText("IGUI_MBLD_Wire_BoxAfter", tostring((m.nL or 0) + s.pieces), tostring(max)) end
     if adding and s.pieces > s.n then text[3] = getText("IGUI_MBLD_Wire_BoxMulti") end
     for _, l in ipairs(Wiring.skipped(s)) do text[#text + 1] = l end
@@ -496,7 +496,9 @@ function WireCursor:getSprite() return self.mode.sw.e end
 function WireCursor:rotateKey() end
 -- 按住左鍵時每幀先來（ISBuildingObject.lua:121），x, y 是滑鼠現在那格；isValid 收到的 square 固定在按下那格
 function WireCursor:rotateMouse(x, y)
-    if self.ended then -- 上一次放開後沒隔一幀又按下：重新算，格子也換成現在這格
+    -- 還沒 isValid 過的按下，格子每次都換成現在這格：上一次放開後可能沒隔一幀；點到物件時引擎會先用上一幀的格子
+    -- 多叫一次、不經 isValid（UIManager.java:591，那時 pickedTile 還沒更新）
+    if self.ended or self.downX == nil then
         self:release()
         self.square = nil
     end
@@ -551,7 +553,8 @@ end
 
 -- 手把取消這次框選（B、上下樓）：A 還按著的話，放開那一下也不算（放開 A 時原版會 tryBuild）
 function WireCursor:dropAnchor()
-    self.anchor, self.hold = nil, true
+    local p = self.mode.player
+    self.anchor, self.hold = nil, p:isBuildButtonDown() or p:isBuildButtonReleased() or nil
     dropBox(self.mode)
 end
 
@@ -559,25 +562,32 @@ function WireCursor:isValid(square)
     local m, z = self.mode, math.floor(self.mode.player:getZ())
     if self.joypad then
         if self.anchor and self.anchor.z ~= z then self:dropAnchor() end
-        if self.hold and (m.player:isBuildButtonDown() or m.player:isBuildButtonReleased()) then
-            self.hover = nil
-            setHover(m, nil)
-            return false
+        if self.hold then
+            local down = m.player:isBuildButtonDown()
+            local up = m.player:isBuildButtonReleased()
+            if not down then self.hold = nil end -- 只吃這一次放開，馬上再按算新的
+            if down or up then
+                self.hover = nil
+                setHover(m, nil)
+                return false
+            end
         end
-        self.hold = nil
         local a = self.anchor
         if a then return self:boxValid(a.x, a.y, square:getX(), square:getY(), z) end
     else
         local over = B.Cursor.mouseOverUI(nil)
+        local right = isMouseButtonDown(1)
+        if right and self.dragging and not self.cancelled then
+            self.cancelled, self.eatRight = true, true -- 按下右鍵就取消；先放左鍵也不送，右鍵放開那一下由 rightUp 吃掉
+        elseif not right then
+            self.eatRight = nil -- 放開的事件比畫面先到（GameWindow 先 UIManager.update）；在面板上放開的沒有事件
+        end
         if not (self.isLeftDown or self.build) then
             self:release()
         elseif self.downX == nil then
             self.downX, self.downY, self.downZ, self.pressUI = getMouseX(), getMouseY(), z, over -- 從面板按下的不算
-            self.eatRight = nil
         elseif self.downZ ~= z then
             self.cancelled = true -- 按著的時候上下樓：這次不算
-        elseif self.dragging and isMouseButtonDown(1) then
-            self.cancelled, self.eatRight = true, true -- 按下右鍵就取消；先放左鍵也不送，右鍵放開那一下由 rightUp 吃掉
         elseif self.isLeftDown and not self.dragging and not self.pressUI and self.endX
             and (self.endX ~= square:getX() or self.endY ~= square:getY())
             and (getMouseX() - self.downX) ^ 2 + (getMouseY() - self.downY) ^ 2 > DRAG_PX * DRAG_PX then
@@ -681,7 +691,7 @@ end
 
 function WireCursor:getAPrompt()
     local s = self.mode.sel
-    if s then return s.n > 0 and s.main or nil end
+    if s then return #s.list > 0 and s.main or nil end
     return self.mode.hoverRaw
 end
 function WireCursor:getXPrompt() return getText("IGUI_MBLD_Wire_Room") end
