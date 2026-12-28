@@ -1054,7 +1054,7 @@
   "IGUI_MBLD_Wire_LegendOther": "Autre circuit",
   "IGUI_MBLD_Wire_Hint1": "Clic sur une lampe : ajouter/retirer. Clic sur un interrupteur câblé : le retirer.",
   "IGUI_MBLD_Wire_Hint3": "Clic sur un autre interrupteur : va-et-vient, tout son circuit rejoint celui-ci.",
-  "IGUI_MBLD_Wire_Hint2": "Esc ou clic droit pour quitter. Manette : A ajouter/retirer, X câbler la pièce, B quitter.",
+  "IGUI_MBLD_Wire_Hint2": "Esc ou clic droit pour quitter. Manette : A ajouter/retirer, X câbler la pièce, LB tout retirer, B quitter.",
   "IGUI_MBLD_Wire_Room": "Câbler la pièce",
   "IGUI_MBLD_Wire_Clear": "Tout retirer",
   "IGUI_MBLD_Wire_Done": "Terminé",

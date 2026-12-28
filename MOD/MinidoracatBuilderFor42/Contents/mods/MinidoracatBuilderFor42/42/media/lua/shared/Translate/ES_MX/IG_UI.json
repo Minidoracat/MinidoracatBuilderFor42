@@ -1054,7 +1054,7 @@
   "IGUI_MBLD_Wire_LegendOther": "Otro circuito",
   "IGUI_MBLD_Wire_Hint1": "Clic en una luz: añadirla o quitarla. Clic en un interruptor conectado: quitarlo.",
   "IGUI_MBLD_Wire_Hint3": "Clic en otro interruptor: hacerlo conmutado; se une todo su circuito.",
-  "IGUI_MBLD_Wire_Hint2": "Esc o clic derecho para salir. Mando: A añadir o quitar, X conectar habitación, B salir.",
+  "IGUI_MBLD_Wire_Hint2": "Esc o clic derecho para salir. Mando: A añadir o quitar, X conectar habitación, LB desconectar todo, B salir.",
   "IGUI_MBLD_Wire_Room": "Conectar habitación",
   "IGUI_MBLD_Wire_Clear": "Desconectar todo",
   "IGUI_MBLD_Wire_Done": "Listo",

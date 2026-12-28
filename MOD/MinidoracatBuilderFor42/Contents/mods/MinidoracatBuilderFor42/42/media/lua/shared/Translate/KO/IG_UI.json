@@ -1054,7 +1054,7 @@
   "IGUI_MBLD_Wire_LegendOther": "다른 회로",
   "IGUI_MBLD_Wire_Hint1": "조명 클릭: 추가 또는 제거. 배선된 스위치 클릭: 분리.",
   "IGUI_MBLD_Wire_Hint3": "다른 스위치 클릭: 양방향으로 연결, 그 회로 전체가 합쳐집니다.",
-  "IGUI_MBLD_Wire_Hint2": "Esc 또는 우클릭: 나가기. 게임패드: A 추가/제거, X 이 방 배선, B 나가기.",
+  "IGUI_MBLD_Wire_Hint2": "Esc 또는 우클릭: 나가기. 게임패드: A 추가/제거, X 이 방 배선, LB 모두 해제, B 나가기.",
   "IGUI_MBLD_Wire_Room": "이 방 배선",
   "IGUI_MBLD_Wire_Clear": "모두 해제",
   "IGUI_MBLD_Wire_Done": "완료",

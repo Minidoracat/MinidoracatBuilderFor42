@@ -1054,7 +1054,7 @@
   "IGUI_MBLD_Wire_LegendOther": "Other circuit",
   "IGUI_MBLD_Wire_Hint1": "Click a light to add or remove it. Click a wired switch to take it off.",
   "IGUI_MBLD_Wire_Hint3": "Click another switch to make it two-way; its whole circuit joins.",
-  "IGUI_MBLD_Wire_Hint2": "Esc or right-click to leave. Gamepad: A add or remove, X wire this room, B leave.",
+  "IGUI_MBLD_Wire_Hint2": "Esc or right-click to leave. Gamepad: A add or remove, X wire this room, LB unwire all, B leave.",
   "IGUI_MBLD_Wire_Room": "Wire this room",
   "IGUI_MBLD_Wire_Clear": "Unwire all",
   "IGUI_MBLD_Wire_Done": "Done",

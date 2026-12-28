@@ -1054,7 +1054,7 @@
   "IGUI_MBLD_Wire_LegendOther": "Başka devre",
   "IGUI_MBLD_Wire_Hint1": "Eklemek veya çıkarmak için lambaya tıkla. Çıkarmak için bağlı düğmeye tıkla.",
   "IGUI_MBLD_Wire_Hint3": "Vavien yapmak için başka bir düğmeye tıkla; onun tüm devresi katılır.",
-  "IGUI_MBLD_Wire_Hint2": "Çıkmak için Esc veya sağ tık. Oyun kolu: A ekle/çıkar, X bu odayı bağla, B çık.",
+  "IGUI_MBLD_Wire_Hint2": "Çıkmak için Esc veya sağ tık. Oyun kolu: A ekle/çıkar, X bu odayı bağla, LB hepsini ayır, B çık.",
   "IGUI_MBLD_Wire_Room": "Bu odayı bağla",
   "IGUI_MBLD_Wire_Clear": "Hepsini ayır",
   "IGUI_MBLD_Wire_Done": "Tamam",

@@ -1054,7 +1054,7 @@
   "IGUI_MBLD_Wire_LegendOther": "其他线路",
   "IGUI_MBLD_Wire_Hint1": "点灯：加入或移除。点已接的开关：断开。",
   "IGUI_MBLD_Wire_Hint3": "点另一个开关：接成双控，它原来的整条线路并入。",
-  "IGUI_MBLD_Wire_Hint2": "Esc 或右键退出。手柄：A 加入或移除、X 接本房间、B 退出。",
+  "IGUI_MBLD_Wire_Hint2": "Esc 或右键退出。手柄：A 加入或移除、X 接本房间、LB 全部断开、B 退出。",
   "IGUI_MBLD_Wire_Room": "接本房间",
   "IGUI_MBLD_Wire_Clear": "全部断开",
   "IGUI_MBLD_Wire_Done": "完成",

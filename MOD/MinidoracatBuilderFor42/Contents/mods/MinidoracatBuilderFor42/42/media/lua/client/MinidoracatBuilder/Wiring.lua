@@ -437,10 +437,14 @@ function WireCursor:deactivate()
 end
 
 -- 手把：A 加入或移除（放開 A 時原版 DoTileBuilding 呼叫 tryBuild，見 Cursor:onJoypadPressButton）、X 接同一房間、
--- Y 回角色位置、B 離開（原版）；LB／RB 不轉向
+-- LB 全部拔掉（手把按不到面板上的鈕）、Y 回角色位置、B 離開（原版）；RB 不轉向
 function WireCursor:onJoypadPressButton(joypadIndex, joypadData, button)
     if button == Joypad.XButton then
         Wiring.op("room")
+        return
+    end
+    if button == Joypad.LBumper then
+        if (self.mode.nL or 0) > 0 then Wiring.confirmClear() end -- 線路沒有燈時沒東西可拔，不送
         return
     end
     if button == Joypad.BButton or button == Joypad.YButton then
@@ -450,7 +454,7 @@ end
 
 function WireCursor:getAPrompt() return self.mode.hoverRaw end
 function WireCursor:getXPrompt() return getText("IGUI_MBLD_Wire_Room") end
-function WireCursor:getLBPrompt() return nil end
+function WireCursor:getLBPrompt() return (self.mode.nL or 0) > 0 and getText("IGUI_MBLD_Wire_Clear") or nil end
 function WireCursor:getRBPrompt() return nil end
 
 local function newCursor(m)
@@ -625,6 +629,13 @@ function Wiring.confirmClear()
             m.confirm = nil
             if ok and Wiring.mode == m then MinidoracatBuilder.Wiring.op("clear") end
         end })
+    -- 框架一律把手把焦點交給第 1 位玩家（Widgets/Window.lua onShown）；分割畫面其他位開的框換給他自己。
+    -- 焦點仍在「取消」：框裡第一個控制項就是它，框架替 danger 框預設的也是
+    local F = UI.Focus
+    if m.pn ~= 0 and F and F.takeJoypad and JoypadState.players[m.pn + 1] then
+        F.releaseJoypad(m.confirm)
+        F.takeJoypad(m.confirm, m.pn)
+    end
     return m.confirm
 end
 

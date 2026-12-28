@@ -1054,7 +1054,7 @@
   "IGUI_MBLD_Wire_LegendOther": "別條線路",
   "IGUI_MBLD_Wire_Hint1": "點燈：加入或移除。點已接的開關：拿掉。",
   "IGUI_MBLD_Wire_Hint3": "點另一個開關：接成雙切，它原本的線路整條併進來。",
-  "IGUI_MBLD_Wire_Hint2": "Esc 或右鍵離開。手把：A 加入或移除、X 接同一房間、B 離開。",
+  "IGUI_MBLD_Wire_Hint2": "Esc 或右鍵離開。手把：A 加入或移除、X 接同一房間、LB 全部拔掉、B 離開。",
   "IGUI_MBLD_Wire_Room": "接同一房間",
   "IGUI_MBLD_Wire_Clear": "全部拔掉",
   "IGUI_MBLD_Wire_Done": "完成",

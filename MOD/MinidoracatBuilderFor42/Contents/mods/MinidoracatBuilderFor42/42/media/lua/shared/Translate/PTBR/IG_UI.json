@@ -1054,7 +1054,7 @@
   "IGUI_MBLD_Wire_LegendOther": "Outro circuito",
   "IGUI_MBLD_Wire_Hint1": "Clique numa luz para pôr ou tirar. Clique num interruptor conectado para tirá-lo.",
   "IGUI_MBLD_Wire_Hint3": "Clique em outro interruptor para ligar em paralelo; o circuito dele entra inteiro.",
-  "IGUI_MBLD_Wire_Hint2": "Esc ou botão direito para sair. Controle: A adiciona ou remove, X conecta o cômodo, B sai.",
+  "IGUI_MBLD_Wire_Hint2": "Esc ou botão direito para sair. Controle: A adiciona ou remove, X conecta o cômodo, LB desconecta tudo, B sai.",
   "IGUI_MBLD_Wire_Room": "Conectar o cômodo",
   "IGUI_MBLD_Wire_Clear": "Desconectar tudo",
   "IGUI_MBLD_Wire_Done": "Pronto",

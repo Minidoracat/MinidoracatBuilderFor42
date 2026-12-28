@@ -1054,7 +1054,7 @@
   "IGUI_MBLD_Wire_LegendOther": "別の回路",
   "IGUI_MBLD_Wire_Hint1": "照明をクリックで追加、削除。配線済みのスイッチをクリックで外します。",
   "IGUI_MBLD_Wire_Hint3": "別のスイッチをクリックで連動させます（その回路全体が合流）。",
-  "IGUI_MBLD_Wire_Hint2": "Esc か右クリックで終了。コントローラー：A 追加、削除、X この部屋を配線、B 終了。",
+  "IGUI_MBLD_Wire_Hint2": "Esc か右クリックで終了。コントローラー：A 追加、削除、X この部屋を配線、LB すべて外す、B 終了。",
   "IGUI_MBLD_Wire_Room": "この部屋を配線",
   "IGUI_MBLD_Wire_Clear": "すべて外す",
   "IGUI_MBLD_Wire_Done": "完了",

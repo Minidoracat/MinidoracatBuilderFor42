@@ -22361,6 +22361,57 @@ end)()
     shown.onResult(true)
     check(#sent == 1, "接線模式已經換掉才按確認：不送（不會拔到別條線路）")
 
+    -- 手把 LB＝面板的「全部拔掉」（issue #43）：有燈才跳確認框、才有提示；沒燈、還沒收到線路時不跳也不送
+    ;(function()
+        local function upv(f, name)
+            for i = 1, 200 do
+                local n, v = debug.getupvalue(f, i)
+                if n == nil then return nil end
+                if n == name then return v end
+            end
+        end
+        local WC = upv(upv(Wiring.open, "newCursor"), "WireCursor")
+        local realPad, realBase = Joypad, ISBuildingObject
+        Joypad = { AButton = 1, BButton = 2, XButton = 3, YButton = 4, LBumper = 5, RBumper = 6 }
+        ISBuildingObject = { onJoypadPressButton = function() end }
+        JoypadState = { players = { {} } }
+        local padMode = { player = {}, pn = 0, sw = m.sw, nL = 2, marked = {}, cand = {}, pick = {} }
+        local cur = { mode = padMode }
+        Wiring.mode, shown = padMode, nil
+        local function lb() WC.onJoypadPressButton(cur, 0, {}, Joypad.LBumper) end
+        check(WC.getLBPrompt(cur) == "IGUI_MBLD_Wire_Clear", "手把：線路有燈時畫面下方有 LB「全部拔掉」提示")
+        lb()
+        check(shown ~= nil and shown.danger == true and shown.anchor == nil and #sent == 1,
+            "手把 LB：跳出同一個確認框、不開在滑鼠旁；確認前不送")
+        if shown then shown.onResult(false) end
+        check(#sent == 1 and padMode.confirm == nil, "手把 LB 後取消：不送")
+        lb()
+        if shown then shown.onResult(true) end
+        check(#sent == 2 and sent[2] == "clear", "手把 LB 後確認：送一次 clear")
+        padMode.busy, shown = nil, nil
+        for _, n in ipairs({ 0, false }) do
+            padMode.nL = n or nil
+            lb()
+            check(shown == nil and #sent == 2 and WC.getLBPrompt(cur) == nil,
+                "手把 LB：" .. (n and "線路沒有燈" or "還沒收到線路") .. "時不跳框、不送、沒有提示")
+        end
+        -- 分割畫面：框架把焦點交給第 1 位玩家，第 2 位開的框要換到第 2 位手上
+        local focus = {}
+        MinidoracatUI.v1.Focus = { releaseJoypad = function(w) focus[#focus + 1] = w == shown and "release" or "?" end,
+            takeJoypad = function(w, pn) focus[#focus + 1] = w == shown and "take" .. pn or "?" end }
+        padMode.nL = 1
+        lb()
+        check(shown ~= nil and #focus == 0, "手把 LB：第 1 位玩家的焦點照框架的，不另外搬")
+        if shown then shown.onResult(false) end
+        padMode.pn, JoypadState = 1, { players = { [2] = {} } }
+        lb()
+        check(table.concat(focus, ",") == "release,take1", "手把 LB：分割畫面第 2 位玩家的確認框由第 2 位的手把操作")
+        if shown then shown.onResult(false) end
+        MinidoracatUI.v1.Focus = nil
+        Joypad, ISBuildingObject, JoypadState = realPad, realBase, { players = {} }
+        Wiring.mode, sent[2] = nil, nil
+    end)()
+
     -- 第 3 條：世界上的標記每種都有圖示（同一格兩個時往右排開；找不到物件的不畫）
     local function lsw(name, lit)
         local props = { has = function(_, k) return lit and (k == "lightR" or k == "IsMoveAble") end }

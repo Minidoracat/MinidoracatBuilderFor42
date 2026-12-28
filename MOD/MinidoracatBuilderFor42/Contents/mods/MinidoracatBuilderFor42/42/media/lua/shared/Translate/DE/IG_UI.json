@@ -1054,7 +1054,7 @@
   "IGUI_MBLD_Wire_LegendOther": "Anderer Kreis",
   "IGUI_MBLD_Wire_Hint1": "Klick eine Lampe zum Hinzufügen/Entfernen. Klick einen verkabelten Schalter zum Trennen.",
   "IGUI_MBLD_Wire_Hint3": "Klick einen anderen Schalter für Wechselschaltung; sein ganzer Kreis kommt dazu.",
-  "IGUI_MBLD_Wire_Hint2": "Esc oder Rechtsklick zum Verlassen. Controller: A hinzu/weg, X diesen Raum verkabeln, B verlassen.",
+  "IGUI_MBLD_Wire_Hint2": "Esc oder Rechtsklick zum Verlassen. Controller: A hinzu/weg, X diesen Raum verkabeln, LB alle trennen, B verlassen.",
   "IGUI_MBLD_Wire_Room": "Raum verkabeln",
   "IGUI_MBLD_Wire_Clear": "Alle trennen",
   "IGUI_MBLD_Wire_Done": "Fertig",

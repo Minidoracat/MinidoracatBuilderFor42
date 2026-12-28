@@ -1054,7 +1054,7 @@
   "IGUI_MBLD_Wire_LegendOther": "Inny obwód",
   "IGUI_MBLD_Wire_Hint1": "Kliknij lampę, by ją dodać lub usunąć. Kliknij podłączony przełącznik, by go odłączyć.",
   "IGUI_MBLD_Wire_Hint3": "Kliknij inny przełącznik, by połączyć schodowo; dołączy cały jego obwód.",
-  "IGUI_MBLD_Wire_Hint2": "Esc lub PPM: wyjście. Kontroler: A dodaj/usuń, X podłącz pokój, B wyjdź.",
+  "IGUI_MBLD_Wire_Hint2": "Esc lub PPM: wyjście. Kontroler: A dodaj/usuń, X podłącz pokój, LB odłącz wszystko, B wyjdź.",
   "IGUI_MBLD_Wire_Room": "Podłącz pokój",
   "IGUI_MBLD_Wire_Clear": "Odłącz wszystko",
   "IGUI_MBLD_Wire_Done": "Gotowe",
