@@ -698,7 +698,7 @@ end
 -- 另一個開關接成一條。別條線路的燈不搶、只記數。每片燈、被併的開關與
 -- 成員都照預覽查 BUILD（不寫稽核；沒權限的跳過），全部查完才寫入。地下室先照現在的牆確認分房（Basement.resplit）：
 -- 那一塊有格子沒載入、分不了就回 PART_UNLOADED、不接，不照舊的分法接到牆另一邊（客戶端不關接線模式，眼前的燈照樣手動接）。
--- 回 code（NOT_ENCLOSED／PART_UNLOADED／INTERNAL）或 nil, { id（沒有線路時 nil）, n = 接上幾片, taken = 別條線路的幾盞, skipped = 太遠、
+-- 回 code（NOT_ENCLOSED／PART_UNLOADED／INTERNAL）或 nil, { id（沒有線路時 nil）, n = 接上幾盞, taken = 別條線路的幾盞, skipped = 太遠、
 -- 線路滿了或沒權限的幾盞, jx, jy = 併進的那個開關, later = 之後放進房間的燈會自動接上, full = 房間裡有燈已滿、沒併進去的線路 }
 function Circuits.autoWire(player, sw)
     local d = data()
@@ -781,7 +781,7 @@ function Circuits.autoWire(player, sw)
     end
     for _, pk in ipairs(add) do
         for _, k in ipairs(pk) do put(d, id, "l", k) end
-        info.n = info.n + #pk
+        info.n = info.n + 1 -- 算盞，和 taken、skipped 同一個單位（多格燈每格一片）
     end
     info.id = id
     info.later = groupsOf(d, switches) <= 1
@@ -834,13 +834,29 @@ end
 -- 開關附近（RANGE 格、上下 LEVELS 層）可接的燈與本工具的開關：{ x, y, z, e, k = "l"／"s", c = 線路編號或 nil }。
 -- 這條線路的成員先放（一定全在），再從同一層、由近到遠（一圈一圈）收不在線路上的，另外收滿 MAX_CAND 個就停（共用名額的話
 -- 燈數上限調高後成員會佔滿、看不到新燈）。不在線路上、那格沒有 BUILD 權限的不列（預覽，不寫稽核）。
+-- 燈另帶：far＝true 離線路上某個開關超出範圍、接不上；多格燈 g＝同一盞的編號、p＝共幾片。第二個回傳＝收滿了、還有沒列的
 local function candidates(player, d, sw)
     local out, seen, cell, R, L = {}, { [sw] = true }, getCell(), Circuits.RANGE, Circuits.LEVELS
     local id = live(d, Ledger.key(sw))
+    local sKeys, lamps, groups = id and keys(d.c[id].s) or { Ledger.key(sw) }, {}, 0
     local function add(o, kind)
         seen[o] = true
         local s = o:getSquare()
-        out[#out + 1] = { x = s:getX(), y = s:getY(), z = s:getZ(), e = o:getSprite():getName(), k = kind, c = live(d, Ledger.key(o)) }
+        local c = { x = s:getX(), y = s:getY(), z = s:getZ(), e = o:getSprite():getName(), k = kind, c = live(d, Ledger.key(o)) }
+        if kind == "l" then
+            local lamp = lamps[o]
+            if not lamp then
+                local ps, pk = pieces(o), pieceKeys(o)
+                lamp = { far = not fits(sKeys, pk) or nil }
+                if #ps > 1 then
+                    groups = groups + 1
+                    lamp.g, lamp.p = groups, #pk
+                    for _, p in ipairs(ps) do lamps[p] = lamp end
+                end
+            end
+            c.far, c.g, c.p = lamp.far, lamp.g, lamp.p
+        end
+        out[#out + 1] = c
     end
     if id then
         local ms, ml = members(d, id)
@@ -871,7 +887,7 @@ local function candidates(player, d, sw)
         for r = 0, R do
             for dy = -r, r do
                 for dx = -r, r do
-                    if #out >= cap then return out end
+                    if #out >= cap then return out, true end
                     if math.abs(dx) == r or math.abs(dy) == r then scan(sx + dx, sy + dy, z) end
                 end
             end
@@ -880,14 +896,18 @@ local function candidates(player, d, sw)
     return out
 end
 
--- 回給玩家的那一條線路：{ q, who, id, s = { 開關 }, l = { 燈 }, cand（要的話）}
+-- 回給玩家的那一條線路：{ q, who, id, s = { 開關 }, l = { 燈 }, cand（要的話）, cut = 附近太多、cand 只列最近的幾個 }
 local function reply(player, q, d, id, extra, ...)
     local sw, cand = ...
     local c = d and id and d.c[id]
     local args = { q = q, who = player:getOnlineID(), id = c and id or nil, s = c and sideList(c.s) or {},
         l = c and sideList(c.l) or {} }
     for k, v in pairs(extra or {}) do args[k] = v end
-    if cand and sw and d then args.cand = candidates(player, d, sw) end
+    if cand and sw and d then
+        local more
+        args.cand, more = candidates(player, d, sw)
+        args.cut = more and Circuits.MAX_CAND or nil
+    end
     Circuits.send(player, args)
 end
 
@@ -952,7 +972,7 @@ end
 
 -- ---------------------------------------------------------------- 客戶端指令
 
-local OPS = { add = true, remove = true, join = true, room = true, clear = true, unplug = true }
+local OPS = { add = true, remove = true, join = true, room = true, clear = true, unplug = true, addMany = true, removeMany = true }
 local TARGET = { add = true, remove = true, join = true }
 
 -- prefix＝""（x, y, z, e）或 "t"（tx, ty, tz, te）
@@ -1056,7 +1076,62 @@ function OP.room(player, _, _, _, _, sw)
         full = info.full, mapRoom = info.mapRoom }, info.id
 end
 
--- wire：{ q, op, x, y, z, e（開關；unplug 時是燈）, tx, ty, tz, te（add／remove 的燈、join 的開關）, cand }
+-- 框選（接線模式拖一塊）：list＝客戶端看到要接或要拔的燈，由近到遠，多格燈只列一片。每盞各自重查，不行的跳過、記原因
+-- （taken 別條線路、full 滿了、far 太遠、denied 沒權限、gone 不見了或已經是那個狀態），全部查完才一次寫入：整批只換一張表、
+-- 只記一次帳。沒有一盞過就什麼都不寫（不建空線路）。清單本身不對（不是表、太長、欄位壞）整筆拒絕
+local function many(player, d, id, swKey, list, adding)
+    if type(list) ~= "table" or #list == 0 or #list > CC.TOP_L then return "BAD_REQUEST" end
+    local sKeys, have = id and keys(d.c[id].s) or { swKey }, id and count(d.c[id].l) or 0
+    local info, todo, seen = { n = 0, taken = 0, full = 0, far = 0, denied = 0, gone = 0 }, {}, {}
+    -- 回原因或 nil, 要改的鍵（同一盞列了兩次：都是 nil）
+    local function one(e)
+        if type(e) ~= "table" then return "BAD_REQUEST" end
+        local x, y, z, name = target(e, "")
+        local lamp, code = find(x, y, z, name)
+        if code == "BAD_REQUEST" then return code end
+        if not lamp or not Circuits.isLamp(lamp) then return "gone" end
+        local pk, ks = pieceKeys(lamp), {}
+        for _, k in ipairs(pk) do
+            if seen[k] then return nil end
+        end
+        for _, k in ipairs(pk) do seen[k] = true end
+        if not near(player, lamp) then return "far" end
+        for _, k in ipairs(pk) do
+            local lid = live(d, k)
+            if adding and lid and lid ~= id then return "taken" end
+            if (adding and not lid) or (not adding and lid and lid == id) then ks[#ks + 1] = k end
+        end
+        if #ks == 0 then return "gone" end
+        local why = deniedKeys(player, pk, true)
+        if why then return why == "NOT_LOADED" and "gone" or "denied" end
+        why = adding and lampFits(sKeys, have, pk, #ks)
+        if why then return why == "FULL" and "full" or "far" end
+        return nil, ks
+    end
+    for i = 1, #list do
+        local why, ks = one(list[i])
+        if why == "BAD_REQUEST" then return why end
+        if why then
+            info[why] = info[why] + 1
+        elseif ks then
+            info.n, have = info.n + 1, have + #ks
+            for _, k in ipairs(ks) do todo[#todo + 1] = k end
+        end
+    end
+    if #todo == 0 then return nil, info, id end
+    id = id or newCircuit(d, { swKey })
+    local c = copy(d.c[id])
+    for _, k in ipairs(todo) do c.l[k] = adding or nil end
+    keep(d, id, c)
+    for _, k in ipairs(todo) do byKey[k] = adding and id or nil end
+    return nil, info, id
+end
+
+function OP.addMany(player, d, id, swKey, _, _, list) return many(player, d, id, swKey, list, true) end
+function OP.removeMany(player, d, id, swKey, _, _, list) return many(player, d, id, swKey, list, false) end
+
+-- wire：{ q, op, x, y, z, e（開關；unplug 時是燈）, tx, ty, tz, te（add／remove 的燈、join 的開關）,
+-- t = { { x, y, z, e } }（addMany／removeMany 的燈）, cand }
 local function wire(player, q, args, d)
     local op = args.op
     if not OPS[op] then return refuse(player, q, "BAD_REQUEST") end
@@ -1090,12 +1165,12 @@ local function wire(player, q, args, d)
             if not t then return refuse(player, q, code, { side = "t" }) end
             if not near(player, t) then return refuse(player, q, "TOO_FAR", { side = "t" }) end
         end
-        code, extra, id = OP[op](player, d, id, swKey, t, obj)
+        code, extra, id = OP[op](player, d, id, swKey, t, obj, args.t)
         if code then return refuse(player, q, code, { side = TARGET[op] and "t" or op == "clear" and "l" or nil }) end
         extra.op = op
     end
     print(LOG .. "CIRCUIT wire user=" .. server().who(player) .. " op=" .. op .. " at=" .. sx .. "," .. sy .. "," .. sz
-        .. " id=" .. tostring(id))
+        .. " id=" .. tostring(id) .. (extra.n and " n=" .. extra.n or ""))
     reply(player, q, d, id and d.c[id] and id or nil, extra, Circuits.isSwitch(obj) and obj or nil, args.cand == true)
     return true
 end

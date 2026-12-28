@@ -19,10 +19,14 @@ local KEEP = 32 -- Wiring.results 只留最近幾筆
 local BUSY_MS = 5000 -- 送出後這麼久沒回覆就不再等（伺服器每個指令都回，這是保險）
 local PAD, GAP, SW = 8, 6, 10
 -- 接線模式的外框顏色（設計稿）：這個開關綠、已接黃、可接白、別條線路灰。綠色盲分不出綠與黃，所以每種
--- 另配一個框架圖示（UI.Icons，rev 2／6），世界上與面板圖例畫同一個；缺圖示時退回 ASCII 字（Kahlua 字串字面值不能有非 ASCII）
-local COLOR = { this = { 0, 1, 0 }, wired = { 1, 0.85, 0.4 }, free = { 0.95, 0.95, 0.95 }, other = { 0.55, 0.55, 0.55 } }
-local ICON = { this = "plug", wired = "check", free = "plus", other = "lock" }
-local ALT = { this = "S", wired = "v", free = "+", other = "x" }
+-- 另配一個框架圖示（UI.Icons，rev 2／6），世界上與面板圖例畫同一個；缺圖示時退回 ASCII 字（Kahlua 字串字面值不能有非 ASCII）。
+-- far＝離線路上某個開關太遠、接不上；add／del／over＝框選中，放開後會接上、會拔掉、線路滿了放不下
+local COLOR = { this = { 0, 1, 0 }, wired = { 1, 0.85, 0.4 }, free = { 0.95, 0.95, 0.95 }, other = { 0.55, 0.55, 0.55 },
+    far = { 0.55, 0.55, 0.55 }, add = { 1, 0.85, 0.4 }, del = { 1, 0.4, 0.35 }, over = { 0.55, 0.55, 0.55 } }
+local ICON = { this = "plug", wired = "check", free = "plus", other = "lock", far = "warning", add = "plus", del = "close",
+    over = "warning" }
+local ALT = { this = "S", wired = "v", free = "+", other = "x", far = "!", add = "+", del = "-", over = "!" }
+local DRAG_PX = 10 -- 按住後滑鼠要移動超過這麼多像素、而且換了一格，才從「點一下」變成框選
 local ICOL = {}
 for k, c in pairs(COLOR) do ICOL[k] = { r = c[1], g = c[2], b = c[3], a = 1 } end
 local MARK = 16 -- 世界上狀態圖示的邊長（同 Cursor 的警告三角）
@@ -146,8 +150,8 @@ local function localPlayer(who)
     return getSpecificPlayer(0)
 end
 
--- circuit：{ q, who, code, side, id, s = { { x, y, z, e } }, l, cand = { { x, y, z, e, k, c } }, auto, n, taken, skipped,
--- later, jx, jy, moved, op, note }。player：單機時伺服器程式直接傳操作的人
+-- circuit：{ q, who, code, side, id, s = { { x, y, z, e } }, l, cand = { { x, y, z, e, k, c, far, g, p } }, cut, auto, n, taken,
+-- skipped, full, far, denied, gone, later, jx, jy, moved, op, note }。player：單機時伺服器程式直接傳操作的人
 function Wiring.onServerCommand(cmd, args, ...)
     local player = ...
     if cmd ~= "circuit" then return end
@@ -207,7 +211,7 @@ local function remark(m)
     if sw then add(sw, m.sw, "this") end
     for _, c in ipairs(m.cand or {}) do
         local o = objAt(c)
-        if o then add(o, c, c.status) end
+        if o then add(o, c, m.sel and m.sel.at[keyOf(c)] or c.status) end
     end
     m.icons = icons
 end
@@ -219,14 +223,15 @@ function Wiring.apply(m, r)
     for _, c in ipairs(r.s or {}) do inS[keyOf(c)] = true end
     for _, c in ipairs(r.l or {}) do inL[keyOf(c)] = true end
     m.nS, m.nL = math.max(1, #(r.s or {})), #(r.l or {})
-    if r.cand then m.cand = r.cand end
+    if r.cand then m.cand, m.cut = r.cand, r.cut end
+    m.gen = (m.gen or 0) + 1 -- 框選到一半收到新的線路：預覽重算（boxValid）
     m.byPos = {}
     for _, c in ipairs(m.cand or {}) do
         local k = keyOf(c)
         if (c.k == "l" and inL[k]) or (c.k == "s" and inS[k]) then
             c.status = "wired"
         elseif c.c == nil then
-            c.status = "free"
+            c.status = c.far and "far" or "free"
         else
             c.status = "other"
         end
@@ -299,14 +304,14 @@ function Wiring.atMouse(pn, zmin)
     end
 end
 
--- 送一個接線指令（op＝add／remove／join／room／clear，c＝點到的那一個）。回覆前不收下一個。onDone：成功（apply 之後），
--- 或被拒而接線模式還開著時呼叫（限流不算）。busy 在送出前設：單機的回覆在 send 裡面就到了，回呼清掉 busy 之後
--- 不能再被 send 的回傳值蓋回去
+-- 送一個接線指令（op＝add／remove／join／room／clear，c＝點到的那一個；addMany／removeMany，list＝框選的燈）。回覆前不收
+-- 下一個。onDone(回覆)：成功（apply 之後），或被拒而接線模式還開著時呼叫（限流不算）。busy 在送出前設：單機的回覆在
+-- send 裡面就到了，回呼清掉 busy 之後不能再被 send 的回傳值蓋回去
 function Wiring.op(op, ...)
-    local c, onDone = ...
+    local c, onDone, list = ...
     local m = Wiring.mode
     if not m or busy(m) then return nil end
-    local args = { op = op, x = m.sw.x, y = m.sw.y, z = m.sw.z, e = m.sw.e, cand = true }
+    local args = { op = op, x = m.sw.x, y = m.sw.y, z = m.sw.z, e = m.sw.e, cand = true, t = list }
     if c then args.tx, args.ty, args.tz, args.te = c.x, c.y, c.z, c.e end
     m.busy, m.busyAt = true, getTimestampMs()
     return Wiring.send(m.player, "wire", args, function(r)
@@ -315,11 +320,11 @@ function Wiring.op(op, ...)
         if r.code then
             refused(m.player, r.code)
             if FATAL[r.code] and not r.side then return Wiring.close() end
-            if onDone and r.code ~= "RATE_LIMITED" then onDone() end
+            if onDone and r.code ~= "RATE_LIMITED" then onDone(r) end
             return
         end
         Wiring.apply(m, r)
-        if onDone then onDone() end
+        if onDone then onDone(r) end
         if op == "room" then
             tell(m.player, wiredText(r))
         elseif r.moved and op == "add" then
@@ -352,6 +357,101 @@ function Wiring.click(x, y, z, ...)
     return Wiring.op(c.k == "s" and "join" or c.status == "wired" and "remove" or "add", c, advance)
 end
 
+-- ---------------------------------------------------------------- 框選（issue #44）
+
+-- 沒動的燈各幾盞，一種原因一句（放開前的標籤與放開後的通知共用）
+function Wiring.skipped(s)
+    local out = {}
+    local function line(key, n)
+        if (n or 0) > 0 then out[#out + 1] = getText(key, tostring(n)) end
+    end
+    line("IGUI_MBLD_Wire_BoxOver", (s.over or 0) + (s.full or 0))
+    line("IGUI_MBLD_Wire_BoxTaken", s.taken)
+    line("IGUI_MBLD_Wire_BoxFar", s.far)
+    line("IGUI_MBLD_Wire_BoxDenied", s.denied)
+    line("IGUI_MBLD_Wire_BoxGone", s.gone)
+    return out
+end
+
+-- 從 (ax, ay) 拉到 (bx, by)、只算 z 這一層：放開後會怎樣。框裡有可接的燈就是接（已接的不動），沒有可接、但有已接的才是拔；
+-- 開關不動。多格燈碰到一片就整盞。接的時候由近到遠接到滿。只看客戶端手上的清單，伺服器會逐盞重查。回
+-- { adding, n＝會接或拔幾盞, list＝那幾盞（各一片）, pieces＝共幾片, over, taken, far, at＝鍵 → 標記, main, text＝標籤各行 }
+function Wiring.select(m, ax, ay, bx, by, z)
+    local x1, x2, y1, y2 = math.min(ax, bx), math.max(ax, bx), math.min(ay, by), math.max(ay, by)
+    local p, R = m.player, CC.RANGE
+    local px, py, pz = math.floor(p:getX()), math.floor(p:getY()), math.floor(p:getZ())
+    local best, order, adding, removing = {}, {}, false, false
+    for _, c in ipairs(m.cand or {}) do
+        if c.k == "l" and c.z == z and c.x >= x1 and c.x <= x2 and c.y >= y1 and c.y <= y2 then
+            local g, d = c.g or keyOf(c), (c.x - ax) * (c.x - ax) + (c.y - ay) * (c.y - ay)
+            local b = best[g]
+            if not b then
+                b = {}
+                best[g], order[#order + 1] = b, b
+            end
+            if not b.d or d < b.d then b.c, b.d = c, d end
+        end
+    end
+    for i = 1, #order do -- 由近到遠，一樣近的照清單順序（不用 table.sort，家族規則）
+        local b, j = order[i], i - 1
+        local c = b.c
+        b.s = c.status
+        if math.abs(px - c.x) > R or math.abs(py - c.y) > R or math.abs(pz - z) > CC.LEVELS then b.s = "far" end
+        if b.s == "free" then adding = true elseif b.s == "wired" then removing = true end
+        while j > 0 and order[j].d > b.d do
+            order[j + 1] = order[j]
+            j = j - 1
+        end
+        order[j + 1] = b
+    end
+    removing = removing and not adding
+    local max = B.Check.maxLights()
+    local s = { adding = adding, n = 0, pieces = 0, over = 0, taken = 0, far = 0, list = {}, at = {} }
+    for _, b in ipairs(order) do
+        local c = b.c
+        local size = c.p or 1
+        if b.s == "far" then
+            s.far = s.far + 1
+        elseif b.s == "other" then
+            s.taken = s.taken + 1
+        elseif b.s == "free" and (m.nL or 0) + s.pieces + size > max then
+            s.over, b.k = s.over + 1, "over"
+        elseif b.s == "free" or removing then
+            s.n, s.pieces, b.k = s.n + 1, s.pieces + size, adding and "add" or "del"
+            s.list[s.n] = { x = c.x, y = c.y, z = c.z, e = c.e }
+        end
+    end
+    for _, c in ipairs(m.cand or {}) do -- 多格燈在框外的片也標
+        local b = c.k == "l" and best[c.g or keyOf(c)]
+        if b and b.k then s.at[keyOf(c)] = b.k end
+    end
+    local pad = m.cursor.joypad
+    s.main = getText((adding and "IGUI_MBLD_Wire_BoxAdd") or (removing and "IGUI_MBLD_Wire_BoxRemove") or "IGUI_MBLD_Wire_BoxNone",
+        tostring(s.n))
+    s.rgb = (adding and COLOR.add) or (removing and COLOR.del) or COLOR.other
+    local text = { (s.n > 0 and not pad) and getText("IGUI_MBLD_Wire_BoxRelease", s.main) or s.main }
+    if adding then text[2] = getText("IGUI_MBLD_Wire_BoxAfter", tostring((m.nL or 0) + s.pieces), tostring(max)) end
+    if adding and s.pieces > s.n then text[3] = getText("IGUI_MBLD_Wire_BoxMulti") end
+    for _, l in ipairs(Wiring.skipped(s)) do text[#text + 1] = l end
+    if m.cut then text[#text + 1] = getText("IGUI_MBLD_Wire_BoxCut", tostring(m.cut)) end
+    if not pad then text[#text + 1] = getText("IGUI_MBLD_HintCancel") end
+    s.text = text
+    return s
+end
+
+-- 送出框選，回來後一則通知：做了幾盞、沒動的各幾盞（放開前就知道不行的沒送，兩邊加起來）
+function Wiring.box(sel)
+    local m = Wiring.mode
+    if not m or sel.n == 0 then return nil end
+    return Wiring.op(sel.adding and "addMany" or "removeMany", nil, function(r)
+        if r.code then return end
+        local s = getText(sel.adding and "IGUI_MBLD_Wire_BoxAdded" or "IGUI_MBLD_Wire_BoxRemoved", tostring(r.n))
+        local all = { over = sel.over, full = r.full, taken = sel.taken + r.taken, far = sel.far + r.far, denied = r.denied, gone = r.gone }
+        for _, l in ipairs(Wiring.skipped(all)) do s = s .. getText("IGUI_MBLD_Sep") .. l end
+        tell(m.player, s)
+    end, sel.list)
+end
+
 -- 向伺服器要這條線路與附近可接的（打開時）
 function Wiring.refresh(m)
     m.busy, m.busyAt = true, getTimestampMs()
@@ -369,7 +469,7 @@ end
 -- 游標停的那一格的說明：「加入：名稱（1／2）」。已在這條線路上的（燈或開關）＝移除
 function Wiring.hoverText(c, i, n)
     local key = (c.status == "wired" and "IGUI_MBLD_Wire_PadRemove") or (c.k == "s" and "IGUI_MBLD_Wire_PadJoin")
-        or "IGUI_MBLD_Wire_PadAdd"
+        or (c.status == "far" and "IGUI_MBLD_Wire_PadFar") or "IGUI_MBLD_Wire_PadAdd"
     local s = getText(key, Names.of(c.e, "light"))
     if n > 1 then s = s .. " " .. getText("IGUI_MBLD_Wire_PickOf", tostring(i), tostring(n)) end
     return s
@@ -390,7 +490,8 @@ local WireCursor, Class = {}, nil
 
 function WireCursor:getSprite() return self.mode.sw.e end
 function WireCursor:rotateKey() end
-function WireCursor:rotateMouse() end
+-- 按住左鍵時每幀先來（ISBuildingObject.lua:121），x, y 是滑鼠現在那格；isValid 收到的 square 固定在按下那格
+function WireCursor:rotateMouse(x, y) self.endX, self.endY = x, y end
 function WireCursor:beforeWorldRender() local R = B.RoofShow if R then R.before(self.player) end end -- 建造時顯示同層屋頂
 
 -- 點燈接線時不讓原版順便開關燈（原版只在拖曳物件有這個方法時才擋，ISObjectClickHandler.lua:315-318；點號呼叫，
@@ -399,12 +500,73 @@ function WireCursor.onObjectLeftMouseButtonDown()
     return true
 end
 
+-- 標籤：照 Cursor:layout 的寬度斷行、量寬高（drawBox 畫）
+local function layoutBox(m, sel)
+    local tm = getTextManager()
+    local maxW = math.min(m.fh * 32, math.floor(getPlayerScreenWidth(m.pn) * 0.4))
+    sel.lines, sel.w = {}, 0
+    for i, s in ipairs(sel.text) do
+        for _, l in ipairs(m.UI.Text.wrap(s, maxW, m.font)) do
+            sel.lines[#sel.lines + 1] = { t = l, main = i == 1 }
+            sel.w = math.max(sel.w, tm:MeasureStringX(m.font, l))
+        end
+    end
+end
+
+local function dropBox(m)
+    if not m.sel then return end
+    m.sel = nil
+    remark(m)
+end
+
+-- 框選中：框、玩家站的格子或線路變了才重算；其餘幀只比數字
+function WireCursor:boxValid(ax, ay, bx, by, z)
+    local m, p = self.mode, self.mode.player
+    local far = CC.RANGE * 2 -- 可接的燈都在開關與玩家附近，再拉遠也不會多；邊框就不會畫不完
+    bx, by = math.max(ax - far, math.min(ax + far, bx)), math.max(ay - far, math.min(ay + far, by))
+    local px, py, s = math.floor(p:getX()), math.floor(p:getY()), m.sel
+    if not s or s.ax ~= ax or s.ay ~= ay or s.bx ~= bx or s.by ~= by or s.z ~= z or s.px ~= px or s.py ~= py or s.gen ~= m.gen then
+        s = Wiring.select(m, ax, ay, bx, by, z)
+        s.ax, s.ay, s.bx, s.by, s.z, s.px, s.py, s.gen = ax, ay, bx, by, z, px, py, m.gen
+        s.edge = B.Cursor.shape(ax, ay, z, bx, by, "edge", far * 4)
+        layoutBox(m, s)
+        m.sel = s
+        remark(m)
+        setHover(m, s.text[1])
+    end
+    self.hover = nil
+    return s.n > 0 and not busy(m)
+end
+
 function WireCursor:isValid(square)
-    local m = self.mode
-    if not self.joypad and B.Cursor.mouseOverUI(nil) then
-        self.hover = nil
-        setHover(m, nil)
-        return false
+    local m, z = self.mode, math.floor(self.mode.player:getZ())
+    if self.joypad then
+        local a = self.anchor
+        if a and a.z == z then return self:boxValid(a.x, a.y, square:getX(), square:getY(), z) end
+        self.anchor = nil
+        dropBox(m)
+    else
+        local over = B.Cursor.mouseOverUI(nil)
+        if not (self.isLeftDown or self.build) then
+            self.downX, self.endX, self.dragZ, self.pressUI, self.cancelled = nil, nil, nil, nil, nil
+        elseif self.downX == nil then
+            self.downX, self.downY, self.pressUI = getMouseX(), getMouseY(), over -- 從面板按下的不算
+        elseif self.isLeftDown and not self.dragZ and not self.pressUI and self.endX
+            and (self.endX ~= square:getX() or self.endY ~= square:getY())
+            and (getMouseX() - self.downX) ^ 2 + (getMouseY() - self.downY) ^ 2 > DRAG_PX * DRAG_PX then
+            self.dragZ = z
+        end
+        if self.dragZ and self.dragZ ~= z then self.cancelled = true end -- 拖到一半上下樓：這次不算
+        if self.dragZ and not self.cancelled then
+            local u = 3 * (z - square:getZ()) -- 沒有地板的地方引擎給的是下面那層的格子；換到玩家這層（同 Cursor:areaValid）
+            return self:boxValid(square:getX() + u, square:getY() + u, self.endX + u, self.endY + u, z)
+        end
+        dropBox(m)
+        if self.cancelled or self.pressUI or over then
+            self.hover = nil
+            setHover(m, nil)
+            return false
+        end
     end
     local c, i, n
     if not self.joypad then c, i, n = Wiring.atMouse(m.pn, square:getZ()) end
@@ -417,7 +579,15 @@ end
 -- 停在可以點的那一個：它那一格畫好色（照圖選到的不一定在滑鼠下那格），再用它自己的圖畫一次（一格好幾個時看得出選的是
 -- 哪個）。沒有可以點的：滑鼠那格畫灰色（使用者 2026-11-09 選：不畫紅色，玩家看到整片紅以為壞了）
 function WireCursor:render(x, y, z)
-    local h = self.hover
+    local h, s = self.hover, self.mode.sel
+    if s then
+        local floor, c = self:getFloorCursorSprite(), s.rgb
+        for i = 1, #s.edge do
+            local e = s.edge[i]
+            floor:RenderGhostTileColor(e[1], e[2], e[3], c[1], c[2], c[3], 0.6)
+        end
+        return
+    end
     if not h then
         self:getFloorCursorSprite():RenderGhostTileColor(x, y, z, 0.55, 0.55, 0.55, 0.6)
         return
@@ -429,7 +599,26 @@ function WireCursor:render(x, y, z)
     if spr then spr:RenderGhostTileColor(h.x, h.y, h.z, 0, 0, 1, 1, 1, 0.6) end
 end
 
-function WireCursor:tryBuild(x, y, z) Wiring.click(x, y, z, self.hover) end
+function WireCursor:tryBuild(x, y, z)
+    local s = self.mode.sel
+    if not s then return Wiring.click(x, y, z, self.hover) end
+    self.anchor, self.dragZ = nil, nil
+    dropBox(self.mode)
+    Wiring.box(s)
+end
+
+-- 放開右鍵（Cursor.onRightMouseUp）：框選到一半只取消這次，左鍵放開前不再算；其他時候離開接線模式。回 true＝只取消了框選
+function Wiring.rightUp(pn)
+    local m = Wiring.mode
+    if not m or m.pn ~= pn or getCell():getDrag(pn) ~= m.cursor then return false end
+    if m.sel and not m.cursor.joypad then
+        m.cursor.cancelled = true
+        dropBox(m)
+        return true
+    end
+    getCell():setDrag(nil, pn)
+    return false
+end
 
 function WireCursor:deactivate()
     local m = Wiring.mode
@@ -437,8 +626,17 @@ function WireCursor:deactivate()
 end
 
 -- 手把：A 加入或移除（放開 A 時原版 DoTileBuilding 呼叫 tryBuild，見 Cursor:onJoypadPressButton）、X 接同一房間、
--- LB 全部拔掉（手把按不到面板上的鈕）、Y 回角色位置、B 離開（原版）；RB 不轉向
+-- LB 全部拔掉（手把按不到面板上的鈕）、Y 回角色位置、B 離開（原版）。RB 定框選的起點，移動後 A 確認、B 取消這次框選
 function WireCursor:onJoypadPressButton(joypadIndex, joypadData, button)
+    if button == Joypad.RBumper then
+        self.anchor = { x = self.xJoypad, y = self.yJoypad, z = math.floor(self.mode.player:getZ()) }
+        return
+    end
+    if button == Joypad.BButton and self.anchor then
+        self.anchor = nil
+        dropBox(self.mode)
+        return
+    end
     if button == Joypad.XButton then
         Wiring.op("room")
         return
@@ -452,10 +650,14 @@ function WireCursor:onJoypadPressButton(joypadIndex, joypadData, button)
     end
 end
 
-function WireCursor:getAPrompt() return self.mode.hoverRaw end
+function WireCursor:getAPrompt()
+    local s = self.mode.sel
+    if s then return s.n > 0 and s.main or nil end
+    return self.mode.hoverRaw
+end
 function WireCursor:getXPrompt() return getText("IGUI_MBLD_Wire_Room") end
 function WireCursor:getLBPrompt() return (self.mode.nL or 0) > 0 and getText("IGUI_MBLD_Wire_Clear") or nil end
-function WireCursor:getRBPrompt() return nil end
+function WireCursor:getRBPrompt() return getText("IGUI_MBLD_Wire_BoxStart") end
 
 local function newCursor(m)
     if not Class then
@@ -489,6 +691,29 @@ end
 -- backMost 不蓋在介面上，不收滑鼠）
 local Marks
 local function noClick() return false end
+-- 框選的標籤：滑鼠右下（手把是游標那格），超出玩家的畫面就換到左邊、上面（同 Cursor 的標籤框）
+local function drawBox(self, m)
+    local s, pn, c = m.sel, m.pn, m.colors
+    local mx, my
+    if m.cursor.joypad then
+        mx, my = isoToScreenX(pn, s.bx, s.by, s.z), isoToScreenY(pn, s.bx, s.by, s.z)
+    else
+        mx, my = getMouseX(), getMouseY()
+    end
+    local w, h = s.w + PAD * 2 + math.ceil(m.fh / 2), #s.lines * m.fh + PAD * 2
+    local left, top = getPlayerScreenLeft(pn), getPlayerScreenTop(pn)
+    local x, y = mx + 32, my + 10
+    if x + w > left + getPlayerScreenWidth(pn) then x = mx - 16 - w end
+    if y + h > top + getPlayerScreenHeight(pn) then y = my - 10 - h end
+    x, y = math.max(left, x) - self:getAbsoluteX(), math.max(top, y) - self:getAbsoluteY()
+    self.UI.Skin.fill(self, x, y, w, h, c.surface, nil, 1)
+    self.UI.Skin.border(self, x, y, w, h, c.border, nil, 1)
+    for i, l in ipairs(s.lines) do
+        local r, g, b = c.text.r, c.text.g, c.text.b
+        if l.main then r, g, b = s.rgb[1], s.rgb[2], s.rgb[3] end
+        self:drawText(l.t, x + PAD, y + PAD + (i - 1) * m.fh, r, g, b, 1, m.font)
+    end
+end
 local function marksRender(self)
     local m = Wiring.mode
     if not m or m.marks ~= self or not m.icons then return end
@@ -499,6 +724,7 @@ local function marksRender(self)
         local sy = isoToScreenY(pn, it.x + 0.5, it.y + 0.5, it.z) - oy - MARK / 2
         drawMark(self, UI, it.k, sx, sy, bg)
     end
+    if m.sel then drawBox(self, m) end
 end
 
 local function drawPanel(panel)
