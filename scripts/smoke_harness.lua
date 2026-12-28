@@ -7186,14 +7186,15 @@ local function circuitScenario()
         h2 = c:isValid(at(307, 105))
         padDown = false
         check(not h1 and h2, "手把上下樓那一幀剛好放開 A：不點；下一幀再按照算")
+        c.xJoypad = 308 -- 只框到別條線路的燈：放開 A 時不會送，起點還在
         c:onJoypadPressButton(0, {}, Joypad.RBumper)
         padUp = true
-        c:isValid(at(308, 105))
+        h2 = c:isValid(at(308, 105))
         c:onJoypadPressButton(0, {}, Joypad.BButton)
         padDown, padUp = true, false
         h1 = c:isValid(at(307, 105))
-        padDown = false
-        check(h1, "手把放開 A 的同一幀按 B 取消：下一幀再按 A 照算")
+        padDown, c.xJoypad = false, 306
+        check(not h2 and h1 and c.anchor == nil, "手把放開 A 的同一幀按 B 取消：下一幀再按 A 照算")
         c.anchor, m.nL = { x = 306, y = 105, z = 0 }, 16
         c:isValid(at(307, 105))
         local p1 = m.sel.n == 0 and c:getAPrompt()
