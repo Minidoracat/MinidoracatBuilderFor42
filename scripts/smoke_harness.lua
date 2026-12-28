@@ -6705,6 +6705,15 @@ local function circuitScenario()
             "IGUI_MBLD_Wire_AutoJoined IGUI_MBLD_Wire_MapRoom" and
         notice({ auto = "switch", full = true, mapRoom = true }) == "IGUI_MBLD_Wire_AutoFull IGUI_MBLD_Wire_MapRoom",
         "零燈雙切、線路已滿沒接上：照樣說明地圖房間燈")
+    do -- 通知裡的數量是盞數（nl），不是片數
+        local realText = getText
+        getText = function(k, ...) return k .. "(" .. table.concat({ ... }, ",") .. ")" end
+        local l = { {}, {} }
+        local j, a = notice({ auto = "switch", jx = 1, jy = 2, l = l, nl = 1 }), notice({ auto = "switch", n = 0, l = l, nl = 1 })
+        getText = realText
+        check(j == "IGUI_MBLD_Wire_AutoJoined(1,2,1)" and a == "IGUI_MBLD_Wire_AutoNoNew(1)",
+            "雙切與沒有新燈的通知：一盞兩格的燈報 1 盞（" .. tostring(j) .. " " .. tostring(a) .. "）")
+    end
     -- 框架缺 textWrap（接線面板一定用 UI.Text.wrap）：說要更新框架、不開面板，原本的接線模式不動
     local realMUI, realSpecW = MinidoracatUI, getSpecificPlayer
     MinidoracatUI = { v1 = { API_MAJOR = 1, API_REVISION = 99, CAPABILITIES = { window = true, controls = true } } }
@@ -7169,6 +7178,29 @@ local function circuitScenario()
         h1 = c:isValid(at(307, 105))
         PM.pos.z, padDown = 0, false
         check(not h1 and c.anchor == nil and m.sel == nil, "手把框選中上下樓：取消，按著的 A 也不算")
+        c:isValid(at(307, 105))
+        c:onJoypadPressButton(0, {}, Joypad.RBumper)
+        PM.pos.z, padUp = 1, true
+        h1 = c:isValid(at(307, 105))
+        PM.pos.z, padDown, padUp = 0, true, false
+        h2 = c:isValid(at(307, 105))
+        padDown = false
+        check(not h1 and h2, "手把上下樓那一幀剛好放開 A：不點；下一幀再按照算")
+        c:onJoypadPressButton(0, {}, Joypad.RBumper)
+        padUp = true
+        c:isValid(at(308, 105))
+        c:onJoypadPressButton(0, {}, Joypad.BButton)
+        padDown, padUp = true, false
+        h1 = c:isValid(at(307, 105))
+        padDown = false
+        check(h1, "手把放開 A 的同一幀按 B 取消：下一幀再按 A 照算")
+        c.anchor, m.nL = { x = 306, y = 105, z = 0 }, 16
+        c:isValid(at(307, 105))
+        local p1 = m.sel.n == 0 and c:getAPrompt()
+        c.anchor, m.nL = { x = 308, y = 105, z = 0 }, 2
+        c:isValid(at(308, 105))
+        check(p1 == "IGUI_MBLD_Wire_BoxAdd" and c:getAPrompt() == nil, "手把 A 的提示：線路已滿但可送時有，框到空的沒有")
+        c.anchor, m.sel = nil, nil
         c:isValid(at(306, 105))
         -- 起點離得很遠：終點不截短，接或拔照真正的兩端判斷
         m.cand[#m.cand + 1] = cand(320, 108, "free")

@@ -553,15 +553,17 @@ end
 
 -- 手把取消這次框選（B、上下樓）：A 還按著的話，放開那一下也不算（放開 A 時原版會 tryBuild）
 function WireCursor:dropAnchor()
-    local p = self.mode.player
-    self.anchor, self.hold = nil, p:isBuildButtonDown() or p:isBuildButtonReleased() or nil
+    self.anchor, self.hold = nil, self.mode.player:isBuildButtonDown() or nil
     dropBox(self.mode)
 end
 
 function WireCursor:isValid(square)
     local m, z = self.mode, math.floor(self.mode.player:getZ())
     if self.joypad then
-        if self.anchor and self.anchor.z ~= z then self:dropAnchor() end
+        if self.anchor and self.anchor.z ~= z then
+            self:dropAnchor()
+            self.hold = true -- 這裡比 tryBuild 早，同一幀放開的也要吃掉；按 B 的時候這一幀的放開已經處理完了
+        end
         if self.hold then
             local down = m.player:isBuildButtonDown()
             local up = m.player:isBuildButtonReleased()
