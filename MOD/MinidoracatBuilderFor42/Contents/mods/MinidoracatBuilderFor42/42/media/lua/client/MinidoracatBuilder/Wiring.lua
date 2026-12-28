@@ -27,6 +27,7 @@ local ICON = { this = "plug", wired = "check", free = "plus", other = "lock", fa
     over = "warning" }
 local ALT = { this = "S", wired = "v", free = "+", other = "x", far = "!", add = "+", del = "-", over = "!" }
 local DRAG_PX = 10 -- 按住後滑鼠要移動超過這麼多像素、而且換了一格，才從「點一下」變成框選
+local EDGE_MAX = 400 -- 框的邊最多畫幾格（手把可以一直往外移）
 local ICOL = {}
 for k, c in pairs(COLOR) do ICOL[k] = { r = c[1], g = c[2], b = c[3], a = 1 } end
 local MARK = 16 -- 世界上狀態圖示的邊長（同 Cursor 的警告三角）
@@ -123,11 +124,11 @@ local function wiredText(r)
         if r.miss then return missText(r.miss) end
         text = getText("IGUI_MBLD_Wire_LampJoined")
     elseif r.jx then
-        text = getText("IGUI_MBLD_Wire_AutoJoined", tostring(r.jx), tostring(r.jy), tostring(#(r.l or {})))
+        text = getText("IGUI_MBLD_Wire_AutoJoined", tostring(r.jx), tostring(r.jy), tostring(r.nl))
     elseif (r.n or 0) > 0 then
         text = getText("IGUI_MBLD_Wire_Auto", tostring(r.n))
-    elseif #(r.l or {}) > 0 then
-        text = getText("IGUI_MBLD_Wire_AutoNoNew", tostring(#r.l))
+    elseif (r.nl or 0) > 0 then
+        text = getText("IGUI_MBLD_Wire_AutoNoNew", tostring(r.nl))
     elseif r.full then
         text = getText("IGUI_MBLD_Wire_AutoFull", tostring(B.Check.maxLights()))
     else
@@ -375,7 +376,7 @@ end
 
 -- 從 (ax, ay) 拉到 (bx, by)、只算 z 這一層：放開後會怎樣。框裡有可接的燈就是接（已接的不動），沒有可接、但有已接的才是拔；
 -- 開關不動。多格燈碰到一片就整盞。接的時候由近到遠接到滿。只看客戶端手上的清單，伺服器會逐盞重查。回
--- { adding, n＝會接或拔幾盞, list＝那幾盞（各一片）, pieces＝共幾片, over, taken, far, at＝鍵 → 標記, main, text＝標籤各行 }
+-- { adding, n＝會接或拔幾盞, list＝送出的那幾盞（各一片；標放不下的也送，隊友可能剛拔掉幾盞，由伺服器照當時的名額算）, pieces＝共幾片, over, taken, far, at＝鍵 → 標記, main, text＝標籤各行 }
 function Wiring.select(m, ax, ay, bx, by, z)
     local x1, x2, y1, y2 = math.min(ax, bx), math.max(ax, bx), math.min(ay, by), math.max(ay, by)
     local p, R = m.player, CC.RANGE
@@ -396,8 +397,9 @@ function Wiring.select(m, ax, ay, bx, by, z)
         local b, j = order[i], i - 1
         local c = b.c
         b.s = c.status
-        if math.abs(px - c.x) > R or math.abs(py - c.y) > R or math.abs(pz - z) > CC.LEVELS then b.s = "far" end
-        if b.s == "free" then adding = true elseif b.s == "wired" then removing = true end
+        b.far = b.s == "far" or math.abs(px - c.x) > R or math.abs(py - c.y) > R or math.abs(pz - z) > CC.LEVELS
+        if b.s == "free" and b.far then b.s = "far" end
+        if b.s == "free" then adding = true elseif b.s == "wired" and not b.far then removing = true end
         while j > 0 and order[j].d > b.d do
             order[j + 1] = order[j]
             j = j - 1
@@ -410,15 +412,17 @@ function Wiring.select(m, ax, ay, bx, by, z)
     for _, b in ipairs(order) do
         local c = b.c
         local size = c.p or 1
-        if b.s == "far" then
+        if b.s == "far" or (b.s == "wired" and b.far and not adding) then -- 接的時候已接的本來就不動，不算
             s.far = s.far + 1
         elseif b.s == "other" then
             s.taken = s.taken + 1
-        elseif b.s == "free" and (m.nL or 0) + s.pieces + size > max then
-            s.over, b.k = s.over + 1, "over"
         elseif b.s == "free" or removing then
-            s.n, s.pieces, b.k = s.n + 1, s.pieces + size, adding and "add" or "del"
-            s.list[s.n] = { x = c.x, y = c.y, z = c.z, e = c.e }
+            if adding and (m.nL or 0) + s.pieces + size > max then
+                s.over, b.k = s.over + 1, "over"
+            else
+                s.n, s.pieces, b.k = s.n + 1, s.pieces + size, adding and "add" or "del"
+            end
+            s.list[#s.list + 1] = { x = c.x, y = c.y, z = c.z, e = c.e }
         end
     end
     for _, c in ipairs(m.cand or {}) do -- 多格燈在框外的片也標
@@ -439,14 +443,14 @@ function Wiring.select(m, ax, ay, bx, by, z)
     return s
 end
 
--- 送出框選，回來後一則通知：做了幾盞、沒動的各幾盞（放開前就知道不行的沒送，兩邊加起來）
+-- 送出框選，回來後一則通知：做了幾盞、沒動的各幾盞（別條線路、太遠的沒送，兩邊加起來）
 function Wiring.box(sel)
     local m = Wiring.mode
-    if not m or sel.n == 0 then return nil end
+    if not m or #sel.list == 0 then return nil end
     return Wiring.op(sel.adding and "addMany" or "removeMany", nil, function(r)
         if r.code then return end
         local s = getText(sel.adding and "IGUI_MBLD_Wire_BoxAdded" or "IGUI_MBLD_Wire_BoxRemoved", tostring(r.n))
-        local all = { over = sel.over, full = r.full, taken = sel.taken + r.taken, far = sel.far + r.far, denied = r.denied, gone = r.gone }
+        local all = { full = r.full, taken = sel.taken + r.taken, far = sel.far + r.far, denied = r.denied, gone = r.gone }
         for _, l in ipairs(Wiring.skipped(all)) do s = s .. getText("IGUI_MBLD_Sep") .. l end
         tell(m.player, s)
     end, sel.list)
@@ -491,7 +495,16 @@ local WireCursor, Class = {}, nil
 function WireCursor:getSprite() return self.mode.sw.e end
 function WireCursor:rotateKey() end
 -- 按住左鍵時每幀先來（ISBuildingObject.lua:121），x, y 是滑鼠現在那格；isValid 收到的 square 固定在按下那格
-function WireCursor:rotateMouse(x, y) self.endX, self.endY = x, y end
+function WireCursor:rotateMouse(x, y)
+    if self.ended then -- 上一次放開後沒隔一幀又按下：重新算，格子也換成現在這格
+        self:release()
+        self.square = nil
+    end
+    self.endX, self.endY = x, y
+end
+function WireCursor:release()
+    self.downX, self.endX, self.dragging, self.pressUI, self.cancelled, self.ended = nil, nil, nil, nil, nil, nil
+end
 function WireCursor:beforeWorldRender() local R = B.RoofShow if R then R.before(self.player) end end -- 建造時顯示同層屋頂
 
 -- 點燈接線時不讓原版順便開關燈（原版只在拖曳物件有這個方法時才擋，ISObjectClickHandler.lua:315-318；點號呼叫，
@@ -522,44 +535,58 @@ end
 -- 框選中：框、玩家站的格子或線路變了才重算；其餘幀只比數字
 function WireCursor:boxValid(ax, ay, bx, by, z)
     local m, p = self.mode, self.mode.player
-    local far = CC.RANGE * 2 -- 可接的燈都在開關與玩家附近，再拉遠也不會多；邊框就不會畫不完
-    bx, by = math.max(ax - far, math.min(ax + far, bx)), math.max(ay - far, math.min(ay + far, by))
     local px, py, s = math.floor(p:getX()), math.floor(p:getY()), m.sel
     if not s or s.ax ~= ax or s.ay ~= ay or s.bx ~= bx or s.by ~= by or s.z ~= z or s.px ~= px or s.py ~= py or s.gen ~= m.gen then
         s = Wiring.select(m, ax, ay, bx, by, z)
         s.ax, s.ay, s.bx, s.by, s.z, s.px, s.py, s.gen = ax, ay, bx, by, z, px, py, m.gen
-        s.edge = B.Cursor.shape(ax, ay, z, bx, by, "edge", far * 4)
+        s.edge = B.Cursor.shape(ax, ay, z, bx, by, "edge", EDGE_MAX)
         layoutBox(m, s)
         m.sel = s
         remark(m)
         setHover(m, s.text[1])
     end
     self.hover = nil
-    return s.n > 0 and not busy(m)
+    return #s.list > 0 and not busy(m)
+end
+
+-- 手把取消這次框選（B、上下樓）：A 還按著的話，放開那一下也不算（放開 A 時原版會 tryBuild）
+function WireCursor:dropAnchor()
+    self.anchor, self.hold = nil, true
+    dropBox(self.mode)
 end
 
 function WireCursor:isValid(square)
     local m, z = self.mode, math.floor(self.mode.player:getZ())
     if self.joypad then
+        if self.anchor and self.anchor.z ~= z then self:dropAnchor() end
+        if self.hold and (m.player:isBuildButtonDown() or m.player:isBuildButtonReleased()) then
+            self.hover = nil
+            setHover(m, nil)
+            return false
+        end
+        self.hold = nil
         local a = self.anchor
-        if a and a.z == z then return self:boxValid(a.x, a.y, square:getX(), square:getY(), z) end
-        self.anchor = nil
-        dropBox(m)
+        if a then return self:boxValid(a.x, a.y, square:getX(), square:getY(), z) end
     else
         local over = B.Cursor.mouseOverUI(nil)
         if not (self.isLeftDown or self.build) then
-            self.downX, self.endX, self.dragZ, self.pressUI, self.cancelled = nil, nil, nil, nil, nil
+            self:release()
         elseif self.downX == nil then
-            self.downX, self.downY, self.pressUI = getMouseX(), getMouseY(), over -- 從面板按下的不算
-        elseif self.isLeftDown and not self.dragZ and not self.pressUI and self.endX
+            self.downX, self.downY, self.downZ, self.pressUI = getMouseX(), getMouseY(), z, over -- 從面板按下的不算
+            self.eatRight = nil
+        elseif self.downZ ~= z then
+            self.cancelled = true -- 按著的時候上下樓：這次不算
+        elseif self.dragging and isMouseButtonDown(1) then
+            self.cancelled, self.eatRight = true, true -- 按下右鍵就取消；先放左鍵也不送，右鍵放開那一下由 rightUp 吃掉
+        elseif self.isLeftDown and not self.dragging and not self.pressUI and self.endX
             and (self.endX ~= square:getX() or self.endY ~= square:getY())
             and (getMouseX() - self.downX) ^ 2 + (getMouseY() - self.downY) ^ 2 > DRAG_PX * DRAG_PX then
-            self.dragZ = z
+            self.dragging = true
         end
-        if self.dragZ and self.dragZ ~= z then self.cancelled = true end -- 拖到一半上下樓：這次不算
-        if self.dragZ and not self.cancelled then
-            local u = 3 * (z - square:getZ()) -- 沒有地板的地方引擎給的是下面那層的格子；換到玩家這層（同 Cursor:areaValid）
-            return self:boxValid(square:getX() + u, square:getY() + u, self.endX + u, self.endY + u, z)
+        if self.build and not self.isLeftDown then self.ended = true end
+        -- 兩端都是玩家那一層的格子（IsoCell.doBuildingInternal 用鏡頭角色的樓層）
+        if self.dragging and not self.cancelled then
+            return self:boxValid(square:getX(), square:getY(), self.endX, self.endY, z)
         end
         dropBox(m)
         if self.cancelled or self.pressUI or over then
@@ -602,7 +629,7 @@ end
 function WireCursor:tryBuild(x, y, z)
     local s = self.mode.sel
     if not s then return Wiring.click(x, y, z, self.hover) end
-    self.anchor, self.dragZ = nil, nil
+    self.anchor, self.dragging = nil, nil
     dropBox(self.mode)
     Wiring.box(s)
 end
@@ -611,8 +638,9 @@ end
 function Wiring.rightUp(pn)
     local m = Wiring.mode
     if not m or m.pn ~= pn or getCell():getDrag(pn) ~= m.cursor then return false end
-    if m.sel and not m.cursor.joypad then
-        m.cursor.cancelled = true
+    local c = m.cursor
+    if c.eatRight or (m.sel and not c.joypad) then
+        c.cancelled, c.eatRight = true, nil
         dropBox(m)
         return true
     end
@@ -629,12 +657,13 @@ end
 -- LB 全部拔掉（手把按不到面板上的鈕）、Y 回角色位置、B 離開（原版）。RB 定框選的起點，移動後 A 確認、B 取消這次框選
 function WireCursor:onJoypadPressButton(joypadIndex, joypadData, button)
     if button == Joypad.RBumper then
-        self.anchor = { x = self.xJoypad, y = self.yJoypad, z = math.floor(self.mode.player:getZ()) }
+        if self.xJoypad then -- 游標出現後第一次 DoTileBuildingJoyPad 才有
+            self.anchor = { x = self.xJoypad, y = self.yJoypad, z = math.floor(self.mode.player:getZ()) }
+        end
         return
     end
     if button == Joypad.BButton and self.anchor then
-        self.anchor = nil
-        dropBox(self.mode)
+        self:dropAnchor()
         return
     end
     if button == Joypad.XButton then

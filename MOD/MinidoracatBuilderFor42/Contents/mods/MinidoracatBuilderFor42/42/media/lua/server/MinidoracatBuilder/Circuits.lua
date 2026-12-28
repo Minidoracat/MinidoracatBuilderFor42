@@ -224,6 +224,19 @@ local function newCircuit(d, sKeys)
     return id
 end
 
+-- 線路上有幾盞燈（多格燈算一盞；沒載入的分不出來，一片算一盞）
+local function lampsOn(d, id)
+    local n, seen = 0, {}
+    for k in pairs(d.c[id].l) do
+        if not seen[k] then
+            n = n + 1
+            local o = resolve(k)
+            for _, pk in ipairs(o and pieceKeys(o) or {}) do seen[pk] = true end
+        end
+    end
+    return n
+end
+
 -- 兩把鍵的距離在範圍內（水平各軸 RANGE、樓層差 LEVELS）
 local function within(a, b)
     local ax, ay, az = parse(a)
@@ -784,6 +797,7 @@ function Circuits.autoWire(player, sw)
         info.n = info.n + 1 -- 算盞，和 taken、skipped 同一個單位（多格燈每格一片）
     end
     info.id = id
+    info.nl = id and lampsOn(d, id) or 0
     info.later = groupsOf(d, switches) <= 1
     info.mapRoom = (not id or count(d.c[id].l) == 0) and type(rid) ~= "string" and sq:getRoom() ~= nil and not sq:isUserDefinedRoom() or nil
     return nil, info
@@ -833,27 +847,32 @@ end
 
 -- 開關附近（RANGE 格、上下 LEVELS 層）可接的燈與本工具的開關：{ x, y, z, e, k = "l"／"s", c = 線路編號或 nil }。
 -- 這條線路的成員先放（一定全在），再從同一層、由近到遠（一圈一圈）收不在線路上的，另外收滿 MAX_CAND 個就停（共用名額的話
--- 燈數上限調高後成員會佔滿、看不到新燈）。不在線路上、那格沒有 BUILD 權限的不列（預覽，不寫稽核）。
+-- 燈數上限調高後成員會佔滿、看不到新燈）。不在線路上、沒有 BUILD 權限的不列（預覽，不寫稽核）。
 -- 燈另帶：far＝true 離線路上某個開關超出範圍、接不上；多格燈 g＝同一盞的編號、p＝共幾片。第二個回傳＝收滿了、還有沒列的
 local function candidates(player, d, sw)
     local out, seen, cell, R, L = {}, { [sw] = true }, getCell(), Circuits.RANGE, Circuits.LEVELS
     local id = live(d, Ledger.key(sw))
     local sKeys, lamps, groups = id and keys(d.c[id].s) or { Ledger.key(sw) }, {}, 0
+    -- 一盞燈（每一片共用一份）：ks 每一片的鍵、far、g、p
+    local function lampOf(o)
+        local lamp = lamps[o]
+        if lamp then return lamp end
+        local ps, ks = pieces(o), {}
+        for _, p in ipairs(ps) do ks[#ks + 1] = Ledger.key(p) end
+        lamp = { ks = ks, far = not fits(sKeys, ks) or nil }
+        if #ps > 1 then
+            groups = groups + 1
+            lamp.g, lamp.p = groups, #ks
+        end
+        for _, p in ipairs(ps) do lamps[p] = lamp end
+        return lamp
+    end
     local function add(o, kind)
         seen[o] = true
         local s = o:getSquare()
         local c = { x = s:getX(), y = s:getY(), z = s:getZ(), e = o:getSprite():getName(), k = kind, c = live(d, Ledger.key(o)) }
         if kind == "l" then
-            local lamp = lamps[o]
-            if not lamp then
-                local ps, pk = pieces(o), pieceKeys(o)
-                lamp = { far = not fits(sKeys, pk) or nil }
-                if #ps > 1 then
-                    groups = groups + 1
-                    lamp.g, lamp.p = groups, #pk
-                    for _, p in ipairs(ps) do lamps[p] = lamp end
-                end
-            end
+            local lamp = lampOf(o)
             c.far, c.g, c.p = lamp.far, lamp.g, lamp.p
         end
         out[#out + 1] = c
@@ -863,18 +882,25 @@ local function candidates(player, d, sw)
         for _, o in ipairs(ms) do if not seen[o] then add(o, "s") end end
         for _, o in ipairs(ml) do if not seen[o] then add(o, "l") end end
     end
-    local cap = #out + Circuits.MAX_CAND
+    local cap, more = #out + Circuits.MAX_CAND, false
     local sq = sw:getSquare()
     local sx, sy, sz = sq:getX(), sq:getY(), sq:getZ()
     local function scan(x, y, z)
         local s = cell:getGridSquare(x, y, z)
         local objs = s and s:getObjects()
         for i = 0, (objs and objs:size() or 0) - 1 do
-            if #out >= cap then return end
             local o = objs:get(i)
             if not seen[o] and instanceof(o, "IsoLightSwitch") then
                 local kind = (Circuits.isLamp(o) and "l") or (Circuits.isSwitch(o) and "s") or nil
-                if kind and not deniedKeys(player, { Ledger.key(o) }, true) then add(o, kind) else seen[o] = true end
+                -- 燈照整盞查（一片在別人的安全屋就不列），和 many 同一個判斷
+                if not kind or deniedKeys(player, kind == "l" and lampOf(o).ks or { Ledger.key(o) }, true) then
+                    seen[o] = true
+                elseif #out >= cap then
+                    more = true
+                    return
+                else
+                    add(o, kind)
+                end
             end
         end
     end
@@ -887,13 +913,13 @@ local function candidates(player, d, sw)
         for r = 0, R do
             for dy = -r, r do
                 for dx = -r, r do
-                    if #out >= cap then return out, true end
+                    if more then return out, true end
                     if math.abs(dx) == r or math.abs(dy) == r then scan(sx + dx, sy + dy, z) end
                 end
             end
         end
     end
-    return out
+    return out, more
 end
 
 -- 回給玩家的那一條線路：{ q, who, id, s = { 開關 }, l = { 燈 }, cand（要的話）, cut = 附近太多、cand 只列最近的幾個 }
@@ -959,7 +985,7 @@ function Circuits.placed(player, objs)
             .. " taken=" .. info.taken .. " skipped=" .. info.skipped .. " joined=" .. tostring(info.jx ~= nil)
             .. " full=" .. tostring(info.full == true))
         return reply(player, nil, d, info.id, { auto = "switch", n = info.n, taken = info.taken, skipped = info.skipped,
-            jx = info.jx, jy = info.jy, later = info.later, full = info.full, mapRoom = info.mapRoom })
+            jx = info.jx, jy = info.jy, later = info.later, full = info.full, mapRoom = info.mapRoom, nl = info.nl })
     elseif Circuits.isLamp(first) then
         local id, miss = Circuits.lampPlaced(player, first)
         if id then
@@ -1073,7 +1099,7 @@ function OP.room(player, _, _, _, _, sw)
     local code, info = Circuits.autoWire(player, sw)
     if code then return code end
     return nil, { n = info.n, taken = info.taken, skipped = info.skipped, jx = info.jx, jy = info.jy, later = info.later,
-        full = info.full, mapRoom = info.mapRoom }, info.id
+        full = info.full, mapRoom = info.mapRoom, nl = info.nl }, info.id
 end
 
 -- 框選（接線模式拖一塊）：list＝客戶端看到要接或要拔的燈，由近到遠，多格燈只列一片。每盞各自重查，不行的跳過、記原因
@@ -1096,14 +1122,14 @@ local function many(player, d, id, swKey, list, adding)
         end
         for _, k in ipairs(pk) do seen[k] = true end
         if not near(player, lamp) then return "far" end
+        local why = deniedKeys(player, pk, true) -- 先查權限：別人安全屋裡的燈一律只說沒權限，不透露它接在哪
+        if why then return why == "NOT_LOADED" and "gone" or "denied" end
         for _, k in ipairs(pk) do
             local lid = live(d, k)
             if adding and lid and lid ~= id then return "taken" end
             if (adding and not lid) or (not adding and lid and lid == id) then ks[#ks + 1] = k end
         end
         if #ks == 0 then return "gone" end
-        local why = deniedKeys(player, pk, true)
-        if why then return why == "NOT_LOADED" and "gone" or "denied" end
         why = adding and lampFits(sKeys, have, pk, #ks)
         if why then return why == "FULL" and "full" or "far" end
         return nil, ks
@@ -1119,12 +1145,15 @@ local function many(player, d, id, swKey, list, adding)
         end
     end
     if #todo == 0 then return nil, info, id end
-    id = id or newCircuit(d, { swKey })
-    local c = copy(d.c[id])
+    -- 先記帳，記得進去才換這一場用的表：記不進去或中途出錯時一盞都沒動（keep 相反，先換表）
+    local counter, c = Ledger.instance.circuits, id and copy(d.c[id]) or { s = { [swKey] = true }, l = {} }
     for _, k in ipairs(todo) do c.l[k] = adding or nil end
-    keep(d, id, c)
-    for _, k in ipairs(todo) do byKey[k] = adding and id or nil end
-    return nil, info, id
+    local new = id or counter.next
+    if not Ledger.circuits:put(new, c) then return "INTERNAL" end
+    if not id then counter.next, byKey[swKey] = new + 1, new end
+    d.c[new] = c
+    for _, k in ipairs(todo) do byKey[k] = adding and new or nil end
+    return nil, info, new
 end
 
 function OP.addMany(player, d, id, swKey, _, _, list) return many(player, d, id, swKey, list, true) end
@@ -1170,7 +1199,8 @@ local function wire(player, q, args, d)
         extra.op = op
     end
     print(LOG .. "CIRCUIT wire user=" .. server().who(player) .. " op=" .. op .. " at=" .. sx .. "," .. sy .. "," .. sz
-        .. " id=" .. tostring(id) .. (extra.n and " n=" .. extra.n or ""))
+        .. " id=" .. tostring(id) .. (extra.n and " n=" .. extra.n or "")
+        .. ((extra.denied or 0) > 0 and " denied=" .. extra.denied or ""))
     reply(player, q, d, id and d.c[id] and id or nil, extra, Circuits.isSwitch(obj) and obj or nil, args.cand == true)
     return true
 end
