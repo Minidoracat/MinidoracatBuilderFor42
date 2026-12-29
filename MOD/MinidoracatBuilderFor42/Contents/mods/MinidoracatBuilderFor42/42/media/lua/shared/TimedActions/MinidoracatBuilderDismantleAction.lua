@@ -111,8 +111,9 @@ function MinidoracatBuilderDismantleAction:stop()
     ISBaseTimedAction.stop(self)
 end
 
-function MinidoracatBuilderDismantleAction:perform()
+function MinidoracatBuilderDismantleAction:perform() -- 只在客戶端（與單機）跑
     stopSound(self)
+    MinidoracatBuilder.Client.performed(self.n, self.i)
     ISBaseTimedAction.perform(self)
 end
 

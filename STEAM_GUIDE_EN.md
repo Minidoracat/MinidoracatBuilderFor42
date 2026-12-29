@@ -458,7 +458,7 @@ Ramps inside a house whose roof was taken down, or where a house used to stand:
 [*] [b]How[/b]: press Fill Ceiling (N) to add the missing tiles to the blueprint. Materials are used only when you build from it (1 plank and 1 nail each), and Undo takes them all back.
 [*] [b]Close the gaps first[/b]: if the area isn't enclosed, it can't tell which tiles are missing.
 [*] [b]Lay the floor first[/b]: tiles with no floor can't get a ceiling.
-[*] [b]Dismantling ceilings[/b]: possible from the floor below too. If a roof piece sits on the same tile, dismantle the roof first, or use Dismantle an area from downstairs to take both in one go.
+[*] [b]Dismantling ceilings[/b]: tiles from Fill Ceiling can be dismantled from the floor below too. If a roof piece sits on the same tile, dismantle the roof first, or use Dismantle an area from downstairs to take both in one go. For ceilings the roof helper added, go up to that level.
 [/list]
 [h3]The map's own buildings[/h3]
 [list]
@@ -908,6 +908,7 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [h3]Right-click Build Anything > Dismantle[/h3]
 [list]
 [*] [b]How[/b]: right-click and choose Build Anything > Dismantle: name. Your character walks over, and a notice says what came back.
+[*] [b]Roofs[/b]: right-click the piece you want and it comes first in the Dismantle list. If you can't see the roof from downstairs, turn on Always show roofs on your level and point at it, or right-click the floor right below the piece. Two or more levels away is too far and greyed out.
 [*] [b]What it removes[/b]: walls, floors, floor overlays, roofs, stairs, ramps, garage doors and double doors built with Build Anything, plus furniture and lights that can't be moved.
 [*] [b]Water you dug[/b]: it fills it back in.
 [*] [b]What isn't listed[/b]: things built in vanilla or other ways, and what the map already had. Pick those up, disassemble them or smash them as in vanilla, or use Dismantle an area below.
@@ -929,7 +930,7 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [h3]Dismantle an area[/h3]
 [list]
 [*] [b]How[/b]: right-click any square and choose Build Anything > Dismantle an area..., then hold the left button and drag a rectangle. Nothing happens until you press Dismantle (N) in the confirmation panel.
-[*] [b]Range[/b]: the level you stand on, plus the roof and ceilings right above it.
+[*] [b]Range[/b]: the level you stand on, plus the roof and any Fill Ceiling tiles right above it. To include ceilings the roof helper added, stand on the roof's level.
 [*] [b]Built with Build Anything[/b]: listed by kind with counts, and you can untick any of them.
 [*] [b]Built in vanilla or other ways, or already on the map[/b]: tick Vanilla disassemble or Sledgehammer. Both are unticked by default.
 [*] [b]Vanilla disassemble[/b]: your character disassembles each one the vanilla way, with vanilla time, tools, skills and returns. Things you built whose details say "Vanilla dismantle" go this way too.
@@ -941,7 +942,7 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [*] [b]Someone else's safehouse[/b]: vanilla rules apply, so you can't disassemble or smash things there.
 [*] [b]Order[/b]: hanging things and furniture first, then walls, then roofs and floors last.
 [*] [b]At most[/b]: both parts together share the same limit as building (32 by default), so select again for the rest.
-[*] [b]What can't be dismantled[/b]: is skipped and the next one goes ahead, and the final notice says why.
+[*] [b]What can't be dismantled[/b]: is skipped and the next one goes ahead, and the final notice says why. That includes anything your character can't walk to.
 [*] [b]Stopping[/b]: walking away, pressing Esc or being interrupted stops it. Select the area again to continue.
 [/list]
 [h3]Before you dismantle[/h3]

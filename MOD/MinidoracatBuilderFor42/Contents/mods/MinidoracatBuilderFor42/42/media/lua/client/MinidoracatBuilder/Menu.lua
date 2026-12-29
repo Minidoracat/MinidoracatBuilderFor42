@@ -1,7 +1,7 @@
 -- 右鍵的項目都收在父項目「自由建造」（IGUI_MBLD_Title，Menu.root）底下，子項不帶字尾。
 -- 「拆除」（設計稿「拆」）：本 MOD 蓋的、本工具能拆的東西（Dismantle.kindOf）寫名稱列出，停上去亮出要拆的
--- 每一片。選了送一件的拆除清單（Client.dismantleMany），伺服器收下才走過去、排動作。這裡的判斷只給選單看：不能拆的照樣
--- 列出、變灰並寫原因（距離不查，選了會先走過去；建造作弊不走）；能不能拆、退什麼料由伺服器重查（Server.dismantle）。本 MOD 蓋的、
+-- 每一片；滑鼠指著的那片屋頂排第一（Menu.roofAt）。選了送一件的拆除清單（Client.dismantleMany），伺服器收下才走過去、排動作。這裡的判斷只給選單看：不能拆的照樣
+-- 列出、變灰並寫原因（超過 Check.inReach 的變灰，例：差兩層；其他距離不查，選了會先走過去；建造作弊不走）；能不能拆、退什麼料由伺服器重查（Server.dismantle）。本 MOD 蓋的、
 -- 不歸本工具拆的（能搬、原版拆解、只能砸、窗簾）也列，變灰並寫該用原版哪個動作。
 -- 「拆除一區...」（Area.start，只用滑鼠）與「換成...」（Window.openReplace）。
 -- 「挑圖塊」（使用者 2026-10-31 定案）：點到的格子上每一張圖，選了就打開建造視窗、用完整圖塊名搜尋，
@@ -15,6 +15,7 @@ require "MinidoracatBuilder/Area"
 require "MinidoracatBuilder/RepairMenu"
 require "MinidoracatBuilder/Recipes"
 require "MinidoracatBuilder/Indoor"
+require "MinidoracatBuilder/UpperRoofs"
 
 local Dismantle, Names = MinidoracatBuilder.Dismantle, MinidoracatBuilder.Names
 local Messages, Client = MinidoracatBuilder.Messages, MinidoracatBuilder.Client
@@ -41,6 +42,75 @@ function Menu.targets(worldobjects)
         if t.route == "builder" then out[#out + 1] = t else others[#others + 1] = t end
     end
     return out, others
+end
+
+-- t（Area.scan 的一項）拆的是不是有 o 這一片
+local function holds(t, o)
+    for _, r in ipairs(t.plan and t.plan.remove or {}) do
+        if r == o then return true end
+    end
+    return false
+end
+
+-- 滑鼠那一點畫的是哪片屋頂（issue #45）：回本工具拆得掉的那一項（同 Menu.targets），不是屋頂、看不到、不歸本工具拆時回 nil。
+-- 右鍵點到的格子是引擎挑的，樓上收起來的、畫成虛影的屋頂它挑不到，落在後面的牆或樓下的地板上，選單就列不出玩家指的那片。
+-- 這裡照圖找：從最前面（樓層高、x + y 大）往後看每一層在滑鼠下的格子，圖伸得到那一點的只有 x 差與 y 差相差 1 以內的
+-- （圖寬正好一格的菱形，同 FBORenderObjectPicker 的候選格）。虛影疊在整個畫面上面，比引擎照畫的前面；引擎照畫的前面有東西
+-- 擋著就不算。同一格裡牆在斜屋頂後面，屋頂優先；平屋頂是地板，上面的東西會擋住它
+local BESIDE = { { 1, 0 }, { 0, 1 }, { 0, 0 } }
+function Menu.roofAt(pn)
+    local seen, ghosts = MinidoracatBuilder.UpperRoofs.seer(pn)
+    local mx, my, zoom, ts, cell = getMouseX(), getMouseY(), getCore():getZoom(pn), Core.getTileScale(), getCell()
+    -- 算式同 Wiring.atMouse。虛影畫在固定的位置，不看物件自己的偏移；64×128 的舊尺寸圖引擎放大兩倍畫（IsoSprite.java:520-527、1491-1493）
+    local function clicked(o, x, y, z, ghost)
+        local ox, oy = 32 * ts, 96 * ts
+        if not ghost then ox, oy = o:getOffsetX(), o:getOffsetY() + o:getRenderYOffset() * ts end
+        local lx = (mx - isoToScreenX(pn, x, y, z)) * zoom + ox
+        local ly = (my - isoToScreenY(pn, x, y, z)) * zoom + oy
+        if lx < 0 or lx >= 64 * ts or ly < 0 or ly >= 128 * ts then return false end
+        local tex = o:getSprite():getTextureForCurrentFrame(IsoDirections.N)
+        local k = tex and tex:getWidthOrig() == 64 and tex:getHeightOrig() == 128 and 2 or 1
+        return o:isMaskClicked(math.floor(lx / k), math.floor(ly / k))
+    end
+    local hit, ghost, done
+    local function look(x, y, z)
+        local sq = cell:getGridSquare(x, y, z)
+        local objs, shut, flat = sq and sq:getObjects(), false, nil
+        for n = objs and objs:size() - 1 or -1, 0, -1 do
+            local o = objs:get(n)
+            local v, roof = seen(o, sq, x, y, z)
+            if v and (v == 2 or not done) and clicked(o, x, y, z, v == 2) then
+                if v == 2 then
+                    hit, ghost = o, true
+                    return
+                elseif roof and o:isFloor() then
+                    flat = o
+                elseif roof then
+                    hit, done = o, true
+                else
+                    shut = true
+                end
+            end
+        end
+        if flat and not (done or shut) then hit, done = flat, true end
+        done = done or shut
+    end
+    for z = 31, math.min(math.floor(getSpecificPlayer(pn):getZ()), 0), -1 do -- 31＝最高一層（IsoCell.maxHeight - 1）
+        if ghost or done and not ghosts then break end
+        local x, y = math.floor(screenToIsoX(pn, mx, my, z)), math.floor(screenToIsoY(pn, mx, my, z))
+        for k = 4, -1, -1 do
+            for _, d in ipairs(BESIDE) do
+                if not ghost and (ghosts or not done) then look(x + k + d[1], y + k + d[2], z) end
+            end
+        end
+    end
+    if not hit then return nil end
+    local found = {}
+    Area.scan(hit:getSquare(), {}, found, false)
+    for _, t in ipairs(found) do
+        if t.route == "builder" and holds(t, hit) then return t end
+    end
+    return nil
 end
 
 -- 選單開著時那件可能已被別人拆掉（Area.item 回 nil）：什麼都不送
@@ -86,6 +156,9 @@ end
 -- 原版只把它畫成紅字（ISContextMenu.lua:441-443），對比低又只靠顏色；E2E 照「以那句開頭」比對，不受影響
 local function addOne(context, label, player, t, cancels)
     local code, extra = Dismantle.check(player, t.kind, t.plan, true)
+    -- 差兩層以上：伺服器收請求時就拒（Server.dismantleIntent 同一份 Check.inReach），走過去、拿了工具也沒用，先說這個
+    local sq = t.overlay and t.overlay.sq or t.obj:getSquare()
+    if sq and not MinidoracatBuilder.Check.inReach(player, sq:getX(), sq:getY(), sq:getZ()) then code, extra = "TOO_FAR", nil end
     local opt = context:addOption(code and getText("IGUI_MBLD_Menu_NoDismantle", label) or label, player, Menu.onPick, t)
     highlight(opt, t, getCore():getBadHighlitedColor())
     if code then
@@ -357,7 +430,7 @@ local function addFillAll(context, player, sq)
     opt.toolTip.description = getText("IGUI_MBLD_Menu_FillAll_tooltip")
 end
 
--- 拆除：一件直接列「拆除：名稱」，好幾件時展開成子選單、每件寫名稱（不歸本工具拆的排在後面、變灰）。
+-- 拆除：一件直接列「拆除：名稱」，好幾件時展開成子選單、每件寫名稱（滑鼠指著的那片屋頂排第一，不歸本工具拆的排在後面、變灰）。
 -- 「拆除一區...」（手把不開：長方形游標只用滑鼠）點到格子或東西就列：區域裡原版的東西也能拆（原版拆解、大鎚）。
 -- 能原地換的加「換成...」。挑圖塊：一律子選單。
 -- 點到格子就加「這裡算室內嗎？」（Indoor.open，空地上也列：自建房子不算室內時從這裡查、補封頂）
@@ -365,8 +438,13 @@ function Menu.fill(playerNum, context, worldobjects, test)
     local player = getSpecificPlayer(playerNum)
     if not player or player:getVehicle() then return end
     local targets, others = Menu.targets(worldobjects)
+    local top = getJoypadData(playerNum) == nil and Menu.roofAt(playerNum) or nil
+    local cuts = { top }
+    for _, t in ipairs(targets) do
+        if not (top and holds(t, top.obj)) then cuts[#cuts + 1] = t end
+    end
     local tiles = MinidoracatBuilder.Window and Menu.tiles(worldobjects) or {}
-    local n = #targets + #others
+    local n = #cuts + #others
     local boxes = Menu.planBoxes(worldobjects)
     local isq = worldobjects[1] and worldobjects[1]:getSquare()
     if n == 0 and #tiles == 0 and #boxes == 0 and not isq then return end
@@ -408,7 +486,7 @@ function Menu.fill(playerNum, context, worldobjects, test)
         end
         return n > 1 and name or getText("IGUI_MBLD_Menu_Named", label, name)
     end
-    for _, t in ipairs(targets) do addOne(into, named(t), player, t, cancels) end
+    for _, t in ipairs(cuts) do addOne(into, named(t), player, t, cancels) end
     for _, t in ipairs(others) do addOther(into, named(t), t) end
     if canArea then addArea() end
     B.RepairMenu.add(context, player, targets, others, canArea, cancel, highlight, tip)
@@ -436,6 +514,43 @@ end
 
 Events.OnFillWorldObjectContextMenu.Add(function(playerNum, context, worldobjects, test)
     return MinidoracatBuilder.Menu.fill(playerNum, context, worldobjects, test)
+end)
+
+-- 指著虛影按右鍵，引擎挑到的是後面那件；那格玩家還沒看過（屋外、隔壁房間）時原版連選單都不開（ISObjectClickHandler.lua 的
+-- doRClick 看 isSeen）。原版沒開、滑鼠又指著本工具拆得掉的屋頂，就拿那片照原版同一支函式開。條件照原版：按下與放開點到同一件、
+-- 不到 500 毫秒、不是連按兩下、放開時沒有人清掉 rdownObject（取消選單的慣例，Cursor.onRightMouseUp）；按下時拿著游標、
+-- 用手把的不開。那格看過的話原版一定開了（或照它自己的規矩不給開），交易中原版自己開了一份提示，都不再開
+local down
+function Menu.onRightDown(object)
+    down = { o = object, at = getTimestampMs(), busy = getCell():getDrag(0) ~= nil or ISObjectClickHandler.isDoubleClick }
+end
+
+function Menu.onRightUp(object, x, y)
+    local d, player = down, getSpecificPlayer(0)
+    down = nil
+    if not d or d.busy or d.opened or d.o ~= object or math.abs(getTimestampMs() - d.at) >= 500 then return end
+    if not player or player:isDead() or player:getVehicle() or getJoypadData(0) then return end
+    local sq, trade = instanceof(object, "IsoMovingObject") and object:getCurrentSquare() or object:getSquare(), ISTradingUI.GetUIForPlayer(player)
+    if sq and sq:isSeen(0) or trade and trade:isVisible() then return end
+    local t = Menu.roofAt(0)
+    if t then ISContextManager.getInstance().createWorldMenu(0, t.obj, { t.obj }, x, y) end
+end
+
+-- 只有滑鼠那位（玩家 0）真的開了才算：分割畫面另一位、手把提示的試探（test）也會叫
+Events.OnPreFillWorldObjectContextMenu.Add(function(pn, _, _, test)
+    if down and pn == 0 and not test then down.opened = true end
+end)
+-- 原版的處理在 server 目錄、比這裡晚載入。這一個排在它前面（它做完會自己清掉 rdownObject）：OnRightMouseUp 全部跑完了
+-- （UIManager.java:750-756），看有沒有人取消
+Events.OnObjectRightMouseButtonUp.Add(function()
+    if down and ISObjectClickHandler.rdownObject ~= down.o then down = nil end
+end)
+-- 這兩個進遊戲才掛：排在原版後面才知道它開了沒
+Events.OnGameStart.Add(function()
+    if Menu.clickHooked then return end
+    Menu.clickHooked = true
+    Events.OnObjectRightMouseButtonDown.Add(function(o) MinidoracatBuilder.Menu.onRightDown(o) end)
+    Events.OnObjectRightMouseButtonUp.Add(function(o, x, y) MinidoracatBuilder.Menu.onRightUp(o, x, y) end)
 end)
 
 return Menu

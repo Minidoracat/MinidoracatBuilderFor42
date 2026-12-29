@@ -345,10 +345,14 @@ end
 -- 輪到第 i 格才找站位、排走路（站位動作開著 beginAddingActions，走路插在它後面）。找不到站位但伺服器的距離檢查原地就過
 -- （屋頂站位算在下一層，前面蓋好的屋頂片不會變出站位），原地蓋。挖這一格不原地挖：伺服器要站在已挖的鄰格（回 DIG_STAND）。
 -- 都不行時記 noRoom、回 false。n 是還沒輪完的拆除那一筆時，改照拆除的規則（unbuildStand）
-local unbuildStand
+local unbuildStand, guardWalks
 function Client.stand(n, i)
     local u = Client.pendingUnbuild
-    if u and u.n == n then return unbuildStand(u, i) end
+    if u and u.n == n then
+        local r = unbuildStand(u, i)
+        guardWalks(u)
+        return r
+    end
     local b = Client.pending
     if not (b and b.n == n) then return false end
     local c = b.cells[i]
@@ -576,6 +580,14 @@ local function resolve(b, i, code, args)
     settle(b, code, args)
 end
 
+-- 第 i 件動手做完（拆除動作的 perform）：拆掉牆、門、家具可能開出路來，記著走不到的（markDead）作廢，後面的重新走走看。
+-- 屋頂在頭上、地板拆了只會更難走，修理沒拆東西，都不算。不等伺服器的 dismantled 才作廢：它和「動作做完」走不同通道
+-- （PacketTypes.java:518、NetTimedActionPacket.java:18-23），晚到時下一件已經照舊的記錄跳過了
+function Client.performed(n, i)
+    local b = Client.pendingUnbuild
+    if b and b.n == n and not (b.repair or b.floor[i] or b.list[i].kind == "roof") then b.dead = nil end
+end
+
 -- 沒給 onDone 時的通知：單件拆不了照舊說原因；其他照 Messages.unbuildSummary（拆了幾件、退了什麼、留著幾件與原因、停下）
 local function tell(b, s)
     -- 一件都還沒拆就被拒：原因收到 dismantleRefused 時已經說了；拆到一半才被拒（例：中途 INTERNAL）照停下跳總結
@@ -648,6 +660,138 @@ local function fromHere(b, i)
     local edge, spr = it.side ~= nil, not wireRoute(it.route) and Entry.sprite(it.name)
     if spr then edge = Place.nearSide(it.kind, spr, it.x, it.y, it.z) end
     return not sledgeFar(p, it) and Check.near(p, cells, edge, true) == nil
+end
+
+local function placeIn(queue, act)
+    for k, a in ipairs(queue) do if a == act then return k end end
+    return 0
+end
+
+-- s 和旁邊的 n（往 d 那一邊）中間是實牆。門、窗、窗框、矮欄杆都不算：原版走路會自己開、自己爬（PathFindBehavior2.java:1078-1171），
+-- 開不開得了要人走到門前才知道（從屋裡開得了上鎖的外門，IsoDoor.java:1281-1303）。canPath 是引擎自己的標記（VGAStar.java:215-222）
+local function walled(s, n, d)
+    local o, F = (d[1] > 0 or d[2] > 0) and n or s, IsoFlagType
+    if d[1] ~= 0 then
+        if not o:has(F.collideW) or o:has(F.canPathW) or o:has(F.DoorWallW) then return false end
+    elseif not o:has(F.collideN) or o:has(F.canPathN) or o:has(F.DoorWallN) then
+        return false
+    end
+    return s:getDoorTo(n) == nil
+end
+
+-- 從 from 一格一格往外走（同一層）：碰得到 to 回 nil；碰不到回 seen, 走完了沒。旁邊有樓梯或坡道（引擎會從別層繞，
+-- PolygonalMap2.java:1155-1250）、滿 FLOOD 格，都不算走完
+local FLOOD = 1000
+local function climbs(sq) return sq ~= nil and (sq:HasStairs() or sq:hasSlopedSurface()) end
+local function flood(from, to)
+    local cell, z, seen, open, k, all = getCell(), from:getZ(), { [from] = true }, { from }, 1, true
+    while open[k] do
+        if k > FLOOD then return seen, false end
+        local s = open[k]
+        for _, d in ipairs(DIRS4) do
+            local x, y = s:getX() + d[1], s:getY() + d[2]
+            local n = cell:getGridSquare(x, y, z)
+            all = all and not (climbs(n) or climbs(cell:getGridSquare(x, y, z - 1)))
+            if n and not seen[n] and (n == to or n:canStand()) and not walled(s, n, d) then
+                if n == to then return nil end
+                seen[n] = true
+                open[#open + 1] = n
+            end
+        end
+        k = k + 1
+    end
+    return seen, all
+end
+
+-- 走不到 t，後面要站那裡的不再白走（一趟約 5 秒，issue #45）：記進 b.dead。確定和玩家隔開（從 t 或從玩家腳下往外走，其中一邊
+-- 走完了都碰不到另一邊）時，和 t 走得通的格子一起記；不能確定時只記 t，寧可多白走、不漏拆。only＝這趟只有 t 一個目的地；
+-- 好幾格選一格時引擎只試了其中一格，不能確定隔開就都不記
+local function markDead(b, t, only)
+    local here = b.player:getCurrentSquare()
+    b.dead = b.dead or {}
+    if only then b.dead[t] = true end
+    if t == here or t:getZ() ~= here:getZ() or not t:canStand() then return end
+    local seen, apart = flood(t, here)
+    if seen and not apart then
+        local _, shut = flood(here, t)
+        apart = shut
+    end
+    for s in pairs(apart and seen or {}) do b.dead[s] = true end
+end
+
+-- 走路動作要去的格子：ISWalkToTimedAction 一格；ISPathFindAction（原版拆解多格家具，luautils.walkAdjSquares）好幾格選一格，
+-- goal[2]＝x, y, z, …
+local function goals(w)
+    if not w.goal then return { w.location } end
+    local out, g, cell = {}, w.goal[2], getCell()
+    for k = 1, #g, 3 do out[#out + 1] = cell:getGridSquare(math.floor(g[k]), math.floor(g[k + 1]), g[k + 2]) end
+    return out
+end
+
+-- 走路 w 走不到（或目的地都在 b.dead 裡）：後面那一件（w.act）原地構得到就照做（走到最近的地方才失敗，常常已經夠近），不然跳過，
+-- 連同替它排的動作（拿工具等）一起拿掉。走路本身算做完，後面的照走
+local function skipWalk(b, w)
+    w:forceComplete()
+    local act = w.act
+    if not act or b.res[act.i] or fromHere(b, act.i) then return end
+    local q = ISTimedActionQueue.getTimedActionQueue(b.player).queue
+    for k = placeIn(q, act), placeIn(q, w) + 1, -1 do table.remove(q, k):forceCancel() end
+    local it = b.list[act.i]
+    print(LOG .. "dismantle not reachable at " .. it.x .. "," .. it.y .. "," .. it.z .. "; skipped")
+    resolve(b, act.i, "UNREACHABLE", { code = "UNREACHABLE" })
+    if b.got >= #b.list then finish(b) end
+end
+
+-- 原版走路走不到就 forceStop、整串佇列清空（WalkToTimedAction.lua:20-23、ISPathFindAction.lua:23-34、ISBaseTimedAction.lua:63-66）：
+-- 一件蓋在走不到的地方，後面全部跟著停（issue #45，地圖房屋一區拆除 0／30）。只換這一批排的走路實例，不碰原版類別：
+-- ISWalkToTimedAction 換 start 與 forceStop，玩家按移動、按取消時 result 還不是 Failed，照原版整串停；ISPathFindAction 換
+-- start，失敗走它自己的 onFail（按移動、按取消不會叫）
+local function walkStart(w)
+    local b = Client.pendingUnbuild
+    local go = not (b and b.n == w.n and b.dead)
+    for _, s in ipairs(go and {} or goals(w)) do go = go or not b.dead[s] end
+    if not go then return skipWalk(b, w) end
+    local class = w.goal and ISPathFindAction or ISWalkToTimedAction
+    class.start(w)
+end
+
+local function walkFail(w)
+    local b = Client.pendingUnbuild
+    if not b or b.n ~= w.n then return end
+    local to = goals(w)
+    for _, s in ipairs(to) do
+        if not (b.dead and b.dead[s]) then markDead(b, s, #to == 1) end
+    end
+    skipWalk(b, w)
+end
+
+local function walkStop(w)
+    local b = Client.pendingUnbuild
+    if w.result ~= BehaviorResult.Failed or not b or b.n ~= w.n then return ISBaseTimedAction.forceStop(w) end
+    walkFail(w)
+end
+
+-- 站位動作這次排進來的走路（插在它後面 _numAddedActions 個）：配上走完要做的那一件。queueFill 一次排好幾件；沒配到的是那一件
+-- 已經跳過（例：缺工具）
+guardWalks = function(b)
+    local q = ISTimedActionQueue.getTimedActionQueue(b.player).queue
+    local walks = {}
+    for k = 2, 1 + (q[1] and q[1]._numAddedActions or 0) do
+        local a = q[k]
+        if a.Type == "ISWalkToTimedAction" or a.Type == "ISPathFindAction" then
+            a.n, a.start = b.n, walkStart
+            if a.goal then
+                a:setOnFail(walkFail, a)
+                a:setRunActionsAfterFailing(true)
+            else
+                a.forceStop = walkStop
+            end
+            walks[#walks + 1] = a
+        elseif a.n == b.n and a.i then
+            for _, w in ipairs(walks) do w.act = a end
+            walks = {}
+        end
+    end
 end
 
 local function floorStand(b, i)

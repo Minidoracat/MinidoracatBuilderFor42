@@ -464,6 +464,7 @@ square = function(x, y, z, o)
         local no = other.noReach
         return other == self or not (no == true or no and no[self])
     end
+    function sq:getDoorTo() return nil end
     squares[x .. "," .. y .. "," .. z] = sq
     return sq
 end
@@ -2122,7 +2123,10 @@ ISBaseTimedAction = {
     end,
     forceComplete = function(self) self.ended = "complete" end,
     forceStop = function(self) self.ended = "stop" end,
+    forceCancel = function() end,
+    perform = function() end,
 }
+BehaviorResult = { Failed = "Failed", Succeeded = "Succeeded", Working = "Working" }
 local cleared, added = {}, 0
 ISTimedActionQueue = { clear = function(p) cleared[#cleared + 1] = p end, add = function() added = added + 1 end,
     getTimedActionQueue = function() return { queue = {} } end }
@@ -4728,11 +4732,11 @@ local function dismantleScenario()
     do
         local C = MinidoracatBuilder.Client
         local keep = { isServer, isClient, ISTimedActionQueue, luautils, AdjacentFreeTileFinder, ISWalkToTimedAction,
-            sb.MaxCellsPerDrag }
+            sb.MaxCellsPerDrag, ISPathFindAction }
         isServer, isClient, sb.MaxCellsPerDrag = function() return false end, function() return false end, 32
         for x = 259, 267 do for y = 259, 263 do engineSq(x, y, 0) end end
         for x = 260, 266 do engineSq(x, 261, -1) end
-        local queued, blocked, here, instant = {}, {}, nil, false
+        local queued, blocked, here, instant, snag = {}, {}, nil, false, nil -- snag＝找得到、輪到時卻走不到的格子
         ISTimedActionQueue = { clear = function() queued = {} end, isPlayerDoingAction = function() return false end,
             add = function(x)
                 local cur = queued[1]
@@ -4749,7 +4753,23 @@ local function dismantleScenario()
                 end
             end,
             getTimedActionQueue = function() return { queue = queued } end }
-        ISWalkToTimedAction = { new = function(_, _, sq) return { walk = sq } end }
+        -- 走不到時原版 update 設 result 再叫 forceStop（WalkToTimedAction.lua:20-23）；沒換過的 forceStop 就是整串清空
+        ISWalkToTimedAction = { new = function(_, p, sq)
+            return setmetatable({ character = p, location = sq, walk = sq }, { __index = ISWalkToTimedAction })
+        end, Type = "ISWalkToTimedAction", start = function() end }
+        setmetatable(ISWalkToTimedAction, { __index = ISBaseTimedAction })
+        -- 原版多格家具的走路（luautils.walkAdjSquares）：好幾格選一格走；失敗照 ISPathFindAction.lua:23-34
+        ISPathFindAction = { Type = "ISPathFindAction", start = function() end,
+            setOnFail = function(a, f, ...) a.onFailFunc, a.onFailArgs = f, { ... } end,
+            setRunActionsAfterFailing = function(a, v) a.runActionsAfterFailing = v end,
+            fail = function(a)
+                if a.onFailFunc then
+                    a.onFailFunc(a.onFailArgs[1])
+                    if a.runActionsAfterFailing then return a:forceComplete() end
+                end
+                a:forceStop()
+            end }
+        setmetatable(ISPathFindAction, { __index = ISBaseTimedAction })
         -- 照原版找站位：上下左右、不在排除清單、離玩家最近（同距取先看到的）；blocked＝站不了的格子
         AdjacentFreeTileFinder = { Find = function(sq, p, skip)
             local best, far
@@ -4809,7 +4829,7 @@ local function dismantleScenario()
         local function shape()
             local out = {}
             for k, a in ipairs(queued) do
-                out[k] = a.walk and ("W" .. a.walk:getX()) or a.tool and "E"
+                out[k] = a.walk and ("W" .. a.walk:getX()) or a.goal and "P" or a.tool and "E"
                     or (a.Type == "MinidoracatBuilderStandAction" and "S" or "D") .. a.i
             end
             return table.concat(out, " ")
@@ -4817,7 +4837,7 @@ local function dismantleScenario()
         -- 走得到：從所在格一格一格經過有地板、站得住的格子（斜著走，引擎也要中間兩格都能走，VGAStar.java:202-243）；
         -- 人就在實心件那格時起點是擋住的，哪裡都走不到（undorow-mp 實機：第一段走路 5 毫秒就失敗）
         local function reaches(to)
-            if here:has(IsoFlagType.solid) then return false end
+            if here:has(IsoFlagType.solid) or to == snag then return false end
             local seen, open = { [here] = true }, { here }
             while open[1] do
                 local s = table.remove(open)
@@ -4836,9 +4856,24 @@ local function dismantleScenario()
             while queued[1] and guard < 100 do
                 guard = guard + 1
                 local a = queued[1]
-                if a.walk and not reaches(a.walk) then -- 走不到：走路當場停，整串清空（ISBaseTimedAction.stop → resetQueue）
-                    queued = {}
+                if a.walk or a.goal then a:start() end
+                if (a.walk or a.goal) and a.ended == "complete" then -- 已知走不到：沒走就結束
+                    table.remove(queued, 1)
+                    log[#log + 1] = a.walk and "-W" .. a.walk:getX() or "-P"
+                elseif a.goal then -- P＝原版多格家具的走路
+                    local g, to = a.goal[2], nil
+                    for k = 1, #g, 3 do
+                        local s = at(math.floor(g[k]), math.floor(g[k + 1]), g[k + 2])
+                        if not to and reaches(s) then to = s end
+                    end
+                    log[#log + 1] = to and "P" .. to:getX() or "!P"
+                    if to then moveTo(to) else a:fail() end
+                    if to or a.ended == "complete" then table.remove(queued, 1) else queued = {} end
+                elseif a.walk and not reaches(a.walk) then -- 走不到：走路當場停，整串清空（ISBaseTimedAction.stop → resetQueue）
                     log[#log + 1] = "!W" .. a.walk:getX()
+                    a.result = BehaviorResult.Failed
+                    a:forceStop()
+                    if a.ended == "complete" then table.remove(queued, 1) else queued = {} end
                 elseif a.walk then
                     table.remove(queued, 1)
                     moveTo(a.walk)
@@ -4853,6 +4888,7 @@ local function dismantleScenario()
                     log[#log + 1] = "S" .. a.i
                 else
                     table.remove(queued, 1)
+                    a:perform() -- 客戶端這一步不等伺服器的結果（多人可能晚到；單機 complete 在它後面）
                     a:complete()
                     local r = C.results[#C.results]
                     log[#log + 1] = "D" .. a.i .. (r and r.cmd == "dismantleSkipped" and (":" .. tostring(r.code)) or "")
@@ -5317,6 +5353,220 @@ local function dismantleScenario()
                 keep2[1], keep2[2], keep2[3], keep2[4], keep2[5], keep2[6], keep2[7], keep2[8]
             for x = 260, 266 do squares[x .. ",261,1"] = nil end
         end)()
+        -- 走不過去的那一件跳過、接著做下一件（issue #45：蓋在隔壁低屋頂上方的那片走不到，整批 30 片停在第一片）。264 整排是牆，
+        -- 右半邊走不到。-W＝已知走不到、沒走就跳過。包成函式：外層的區域變數快到 Lua 的 200 個上限
+        ;(function()
+            local wall = {}
+            for x = 259, 268 do for y = 259, 263 do engineSq(x, y, 0, { flags = { solidfloor = true } }) end end -- 前面幾輪換過格子
+            for y = 259, 263 do
+                local sq = at(264, y, 0)
+                wall[y] = sq.has
+                sq.has = function(s, k) return k == IsoFlagType.solid or wall[y](s, k) end
+            end
+            local function box(x, z, kind, spr)
+                local sq = at(x, 261, z)
+                local o = ours(sq, spr or boxS, {})
+                return { x = x, y = 261, z = z, name = (spr or boxS):getName(), kind = kind or "container", route = "builder", own = {}, obj = o }
+            end
+            local function go3(items, start)
+                here, blocked, queued, Server.unbuilds, C.pendingUnbuild = nil, {}, {}, {}, nil
+                for x = 261, 267 do at(x, 261, 0).objects, at(x, 261, 0).moving = {}, {} end
+                local list, sum = {}, nil
+                for k, f in ipairs(items) do list[k] = f() end
+                moveTo(at(start, 261, 0))
+                nowMs = nowMs + 6000
+                C.dismantleMany(P, list, function(r) sum = r end)
+                return function() local r = run() return r, sum end, list
+            end
+            local function b(x, ...) local z, k, spr = ... return function() return box(x, z or 0, k, spr) end end
+            local l1, s1 = go3({ b(266), b(267), b(261) }, 260)()
+            check(l1 == "S1 !W265 S2 -W266 S3 D3" and s1 and s1.done == 1 and s1.skipped.UNREACHABLE == 2 and not s1.stopped,
+                "拆一排、前兩件在走不過去的那一邊：第一件白走一次就跳過，同一邊的第二件不再走，第三件照拆（" .. l1 .. " "
+                    .. tostring(s1 and s1.done) .. "）")
+            -- 走路失敗時人已經構得到（樓上那片在牆的另一邊、差一層）：原地拆，不算跳過
+            engineSq(265, 261, 1)
+            local l2, s2 = go3({ b(265, 1) }, 263)()
+            squares["265,261,1"] = nil
+            check(l2 == "S1 !W265 D1" or l2 == "S1 !W266 D1", "走不過去、但原地構得到（差一層、兩格外）：照樣拆（" .. l2 .. "）")
+            check(s2 and s2.done == 1 and not s2.stopped, "走不過去、原地拆掉：算拆好（" .. tostring(s2 and s2.done) .. "）")
+            -- 不是隔開、只是那一格走不上去：只有站那格的跳過，同一邊其他的照走
+            for y = 259, 263 do at(264, y, 0).has = wall[y] end
+            snag = at(264, 261, 0)
+            local l3, s3 = go3({ b(265), b(266) }, 260)()
+            snag = nil
+            check(l3 == "S1 !W264 S2 W265 D2" and s3 and s3.done == 1 and s3.skipped.UNREACHABLE == 1,
+                "站位那格走不上去、但沒有隔開：只跳過那一件，同一邊的下一件照走照拆（" .. l3 .. "）")
+            -- 玩家自己停（按移動、按取消）：result 不是 Failed，照原版整串停
+            local halt, near5 = go3({ b(265), b(261) }, 260)
+            queued[1]:waitToStart()
+            queued[1]:start()
+            table.remove(queued, 1)
+            local w = queued[1]
+            w:start()
+            w.result = BehaviorResult.Working
+            w:forceStop()
+            if w.ended == "stop" then queued = {} end
+            for _ = 1, 2 do
+                nowMs = nowMs + 6000
+                C.tickUnbuild()
+            end
+            local lw, sw = halt()
+            check(w.walk ~= nil and w.ended == "stop" and lw == "" and sw and sw.stopped and sw.done == 0
+                and not sw.skipped.UNREACHABLE and has(at(265, 261, 0), near5[1].obj) and has(at(261, 261, 0), near5[2].obj),
+                "走到一半玩家自己按移動：照原版整串停，後面的沒拆，不算走不到（" .. lw .. " " .. tostring(sw and sw.done) .. "）")
+            -- 隔著的那條邊：實牆才算過不去；門（上鎖的從屋裡開得了、有鑰匙也開得了）、窗、窗框、矮欄杆原版走路自己會過，
+            -- 不能拿來斷定隔開，只有站位那格走不上去的跳過
+            local a4, a3, wasHas = at(264, 261, 0), at(263, 261, 0), nil
+            for y = 259, 263 do
+                if y ~= 261 then at(264, y, 0).has = function(s, k) return k == IsoFlagType.solid or wall[y](s, k) end end
+            end
+            wasHas = a4.has
+            local function edge(flags, door)
+                a4.has = function(s, k) return flags[k] or wasHas(s, k) end
+                a3.getDoorTo = function(_, o) return o == a4 and door or nil end
+                a4.getDoorTo = function(_, o) return o == a3 and door or nil end
+                snag = at(265, 261, 0)
+                local l = go3({ b(266), b(267) }, 262)()
+                snag, a4.has, a3.getDoorTo, a4.getDoorTo = nil, wasHas, function() end, function() end
+                return l
+            end
+            local F = IsoFlagType
+            local ed = { edge({ [F.collideW] = true }), edge({ [F.collideW] = true }, {}), edge({ [F.collideW] = true, [F.canPathW] = true }),
+                edge({ [F.collideW] = true, [F.DoorWallW] = true }) }
+            check(ed[1] == "S1 !W265 S2 -W266" and ed[2] == "S1 !W265 S2 W266 D2" and ed[3] == ed[2] and ed[4] == ed[2],
+                "隔著實牆：同一邊的一起跳過；隔著門、窗或矮欄杆、門框：只跳過站不上去的那一件（" .. table.concat(ed, "／") .. "）")
+            for y = 259, 263 do at(264, y, 0).has = function(s, k) return k == IsoFlagType.solid or wall[y](s, k) end end
+            -- 繞得過去的不算隔開；那一邊太大走不完時，看玩家自己這邊走不走得完；旁邊有樓梯（從別層繞得過去）就不能斷定
+            for x = 265, 268 do for y = 264, 266 do engineSq(x, y, 0, { flags = { solidfloor = true } }) end end
+            local lo = go3({ b(266), b(267) }, 262)()
+            for x = 259, 264 do for y = 264, 266 do engineSq(x, y, 0, { flags = { solidfloor = true } }) end end
+            at(264, 264, 0).has = function(_, k) return k == IsoFlagType.solid end
+            snag = at(265, 261, 0)
+            local lp, sp = go3({ b(266), b(267) }, 262)()
+            snag = nil
+            check(lo == "S1 !W265 S2 -W266" and lp == "S1 !W265 S2 W266 D2" and sp.done == 1,
+                "繞得過去的：不算隔開，下一件照走照拆；繞不過去的：一起跳過（" .. lp .. "／" .. lo .. "）")
+            for x = 259, 264 do for y = 264, 266 do squares[x .. "," .. y .. ",0"] = nil end end
+            for x = 269, 480 do for y = 259, 263 do engineSq(x, y, 0, { flags = { solidfloor = true } }) end end
+            local lh = go3({ b(266), b(267) }, 262)()
+            local st = { [at(259, 259, 0)] = at(259, 259, 0).HasStairs, [at(268, 259, 0)] = at(268, 259, 0).HasStairs }
+            for sq in pairs(st) do function sq:HasStairs() return true end end
+            local ls = go3({ b(266), b(267) }, 262)()
+            for sq, f in pairs(st) do sq.HasStairs = f end
+            for x = 269, 480 do for y = 259, 263 do squares[x .. "," .. y .. ",0"] = nil end end
+            check(lh == "S1 !W265 S2 -W266" and ls == "S1 !W265 S2 !W266",
+                "那一邊大到走不完、玩家這邊是封閉的：一起跳過；兩邊旁邊都有樓梯：不斷定，第二件自己走走看（" .. lh .. "／" .. ls .. "）")
+            for x = 265, 268 do for y = 264, 266 do squares[x .. "," .. y .. ",0"] = nil end end
+            -- 站位那格走到一半變成站不住（有人擺了東西、拆了樓板），但和玩家同一間：只跳過那一件，不能把整間當成走不到
+            for y = 259, 263 do at(264, y, 0).has = wall[y] end
+            local t5, was5 = at(265, 261, 0), at(265, 261, 0).has
+            local halfway = go3({ b(266), b(268) }, 260)
+            queued[1]:waitToStart()
+            queued[1]:start()
+            table.remove(queued, 1)
+            t5.has = function(s, k) return k == IsoFlagType.solid or was5(s, k) end
+            blocked[t5] = true
+            local lt, st5 = halfway()
+            t5.has = was5
+            check(lt == "!W265 S2 W267 D2" and st5.done == 1,
+                "站位那格走到一半站不住了、沒有隔開：只跳過那一件，同一間的照走照拆（" .. lt .. "）")
+            for y = 259, 263 do at(264, y, 0).has = function(s, k) return k == IsoFlagType.solid or wall[y](s, k) end end
+            -- 同一批把隔開的牆拆了：先前記的走不到作廢，後面的重新走
+            local lq, sq9 = go3({ b(266), function()
+                local it = box(264, 0, "solid", wallS)
+                local s = at(264, 261, 0)
+                s.has = function(_, k) return k == IsoFlagType.solid and has(s, it.obj) or wall[261](s, k) end
+                return it
+            end, b(267) }, 260)()
+            check(lq == "S1 !W265 S2 W263 D2 S3 W266 D3" and sq9.done == 2 and sq9.skipped.UNREACHABLE == 1,
+                "同一批拆掉隔開的牆：後面那一邊的重新走、照拆（" .. lq .. "）")
+            -- 只有拆掉擋路的才作廢：屋頂、地板、修理，或已經換成別筆的都不算
+            local function after(o)
+                C.pendingUnbuild = { n = 9, repair = o.repair, floor = { o.floor }, list = { { kind = o.kind or "solid" } }, dead = {} }
+                C.performed(o.n or 9, 1)
+                return C.pendingUnbuild.dead ~= nil
+            end
+            check(not after({}) and after({ repair = true }) and after({ floor = true }) and after({ kind = "roof" }) and after({ n = 8 }),
+                "拆掉牆、家具才重算走不走得到；修理、拆屋頂、拆地板、別筆的不算")
+            -- 工具已經排在走路後面：連工具一起拿掉；第二件目的地已知走不到，排進來當場拿掉，佇列數得對
+            for y = 259, 263 do at(264, y, 0).has = function(s, k) return k == IsoFlagType.solid or wall[y](s, k) end end
+            local keep3 = { ISMoveableSpriteProps, ISWorldObjectContextMenu, P.getPrimaryHandItem, luautils.walkAdj }
+            local took, saw, multi = 0, {}, nil -- multi＝當成多格家具：走路換成 ISPathFindAction，目的地是左右兩格
+            function P:getPrimaryHandItem() return nil end
+            ISMoveableSpriteProps = { fromObject = function(o)
+                local t = { object = o, scrapThumpable = false, canScrapObject = function() return { canScrap = true } end,
+                    hasScrapTool = function(_, _, second) return second or saw end }
+                if multi then
+                    function t:getSpriteGridTopLeft(x, y) return x, y end
+                    function t:getMultiTileSquares() return {} end
+                    function t:walkAdj(p, s)
+                        ISTimedActionQueue.add(setmetatable({ character = p, goal = { "Nearest",
+                            { s:getX() - 0.5, 261.5, 0, s:getX() + 1.5, 261.5, 0 } } }, { __index = ISPathFindAction }))
+                        return true
+                    end
+                end
+                return t
+            end }
+            ISWorldObjectContextMenu = { equip = function(_, _, it)
+                took = took + 1
+                ISTimedActionQueue.add(setmetatable({ tool = function() end }, { __index = ISBaseTimedAction }))
+                return it
+            end }
+            local function scrap(x)
+                return function()
+                    local it = box(x, 0, "solid", wallS)
+                    it.route = "scrap"
+                    return it
+                end
+            end
+            local l4, s4 = go3({ scrap(266), scrap(267), b(261) }, 260)()
+            local took4 = took
+            multi = true
+            local l6, s6 = go3({ scrap(266), scrap(266), b(261) }, 260)()
+            -- 玩家自己按移動：原版不叫 onFail，整串停
+            local stopped, near7 = go3({ scrap(266), b(261) }, 260)
+            queued[1]:waitToStart()
+            queued[1]:start()
+            table.remove(queued, 1)
+            local pw = queued[1]
+            pw:start()
+            pw:forceStop()
+            if pw.ended == "stop" then queued = {} end
+            for _ = 1, 2 do
+                nowMs = nowMs + 6000
+                C.tickUnbuild()
+            end
+            local l7, s7 = stopped()
+            local kept7 = has(at(261, 261, 0), near7[2].obj)
+            -- 沒有隔開、引擎選了其中一格卻沒走到：另一格沒試過，不能當成走不到
+            for y = 259, 263 do at(264, y, 0).has = wall[y] end
+            local other = go3({ scrap(266), b(268) }, 260)
+            queued[1]:waitToStart()
+            queued[1]:start()
+            table.remove(queued, 1)
+            queued[1]:start()
+            queued[1]:fail()
+            local ended8 = queued[1].ended
+            table.remove(queued, 1)
+            local l8, s8 = other()
+            for y = 259, 263 do at(264, y, 0).has = function(s, k) return k == IsoFlagType.solid or wall[y](s, k) end end
+            multi = nil
+            ISMoveableSpriteProps, ISWorldObjectContextMenu, P.getPrimaryHandItem, luautils.walkAdj = keep3[1], keep3[2], keep3[3], keep3[4]
+            check(l4 == "S1 !W265 S2 -W266 S3 D3" and took4 == 2 and s4 and s4.done == 1 and s4.skipped.UNREACHABLE == 2,
+                "原版拆解走不過去：排在走路後面的拿工具跟著拿掉，後面的照拆（" .. l4 .. "）")
+            check(l6 == "S1 !P S2 -P S3 D3" and s6 and s6.done == 1 and s6.skipped.UNREACHABLE == 2 and not s6.stopped,
+                "原版拆解多格家具走不過去（另一種走路動作）：一樣跳過、第二件不再走、後面的照拆（" .. l6 .. "）")
+            check(pw.goal ~= nil and pw.ended == "stop" and l7 == "" and s7 and s7.stopped and s7.done == 0
+                and not s7.skipped.UNREACHABLE and kept7,
+                "多格家具走到一半玩家自己按移動：照原版整串停，後面的沒拆，不算走不到（" .. l7 .. "）")
+            check(ended8 == "complete" and l8 == "S2 W267 D2" and s8.done == 1 and s8.skipped.UNREACHABLE == 1,
+                "多格家具走不到、沒有隔開：只跳過那一件，站另一格的下一件照走照拆（" .. l8 .. "）")
+            -- 最後一起排的水面：每段走路只配自己那一件
+            local l5, s5 = go3({ b(266, 0, "water", floorS), b(267, 0, "water", floorS), b(262, 0, "water", floorS) }, 260)()
+            check(l5:find("D3 !W265 -W266", 1, true) ~= nil and not l5:find("D1", 1, true) and not l5:find("D2", 1, true)
+                and s5 and s5.skipped.UNREACHABLE == 2, "一起排的水面有兩格走不過去：只跳過那兩格、只白走一次（" .. l5 .. "）")
+            for y = 259, 263 do squares["268," .. y .. ",0"] = nil end
+        end)()
         for x = 259, 267 do
             for y = 259, 263 do squares[x .. "," .. y .. ",0"] = nil end
             squares[x .. ",261,-1"] = nil
@@ -5324,7 +5574,7 @@ local function dismantleScenario()
         C.pendingUnbuild, Server.unbuilds = nil, {}
         isServer, isClient, ISTimedActionQueue, luautils, AdjacentFreeTileFinder, ISWalkToTimedAction =
             keep[1], keep[2], keep[3], keep[4], keep[5], keep[6]
-        sb.MaxCellsPerDrag = keep[7]
+        sb.MaxCellsPerDrag, ISPathFindAction = keep[7], keep[8]
     end
 
     -- 一樓的地板退料在伺服器的地板帳本：本工具照它退，不看 modData；圖和蓋的時候不同的地板不退
@@ -19937,7 +20187,7 @@ print("情境四十七：水面（使用者 2026-11-13 選 pond=do、cost=shovel
     isServer, isClient = function() return false end, function() return false end
     local q, finds, adjWalks = {}, {}, 0
     ISTimedActionQueue = { clear = function() q = {} end, add = function(a) q[#q + 1] = a end,
-        isPlayerDoingAction = function() return false end }
+        isPlayerDoingAction = function() return false end, getTimedActionQueue = function() return { queue = q } end }
     luautils = { walkAdj = function() adjWalks = adjWalks + 1 return true end, walkAdjWall = function() return true end,
         getCorrectSquareForWall = harnessWallSquare }
     AdjacentFreeTileFinder = { Find = function(sq, _, skip)
@@ -22887,9 +23137,11 @@ end)()
         getBadHighlitedColor = function() return color end } end
     getJoypadData = function() return nil end
     local realTargets, realTiles, realCheck = Menu.targets, Menu.tiles, B.Dismantle.check
+    local realRoofAt, realReach, roofT = Menu.roofAt, B.Check.inReach, nil
+    Menu.roofAt = function() return roofT end
     local realOf, realRepl, realCancels = B.Names.of, B.Dismantle.replaceableOld, B.Cursor.cancels
     Menu.targets = function()
-        local plain = { hasModData = function() return false end }
+        local plain = { hasModData = function() return false end, getSquare = function() return nil end }
         return { { obj = plain, kind = "wall", name = "ok_0" }, { obj = plain, kind = "fence", name = "bad_0" } },
             { { obj = plain, kind = "furniture", name = "chair_0", route = "pickup" } }
     end
@@ -22921,7 +23173,42 @@ end)()
             and have.IGUI_MBLD_Menu_Circuit
     end
     check(shared(true) and shared(false), "同一次右鍵：拆除與燈的線路進同一個父項目，最外層只有一項（兩種先後都對）")
-    Menu.targets, Menu.tiles, B.Dismantle.check = realTargets, realTiles, realCheck
+    -- 滑鼠指著的那片屋頂排第一、不重複；差兩層以上變灰寫太遠（issue #45）
+    ;(function()
+        local function sqZ(z) return { getX = function() return 5 end, getY = function() return 5 end, getZ = function() return z end } end
+        local function it(name, z)
+            local o = { hasModData = function() return false end, getSquare = function() return sqZ(z) end }
+            return { obj = o, kind = "roof", name = name, route = "builder", plan = { remove = { o } } }
+        end
+        local a, r = it("wall_0", 1), it("roof_0", 1)
+        local again = { obj = r.obj, kind = "roof", name = "roof_0", route = "builder", plan = r.plan }
+        local base = Menu.targets
+        Menu.targets = function() return { a, again }, {} end
+        B.Check.inReach = function(_, _, _, z) return z <= 1 end
+        local function rows()
+            local c = fakeMenu()
+            Menu.fill(0, c, {}, false)
+            local rt = c.options[1] and c.options[1].subOption
+            local first = rt and rt.options[1]
+            return first and first.subOption and first.subOption.options or { first }
+        end
+        roofT = r
+        local two = rows()
+        check(#two == 2 and two[1].name == "roof_0" and two[1].param1 == r and two[2].name == "wall_0",
+            "滑鼠指著的那片屋頂：排在拆除第一個，原本就在清單裡的不重複列（" .. #two .. " " .. tostring(two[1] and two[1].name) .. "）")
+        roofT = it("far_0", 2)
+        roofT.kind = "fence" -- 這個檢查裡 fence 一律另有拆不了的原因：差兩層時還是先說太遠
+        local far = rows()
+        check(#far == 3 and far[1].name == "IGUI_MBLD_Menu_NoDismantle(far_0)" and far[1].notAvailable
+            and far[1].toolTip.description:find("IGUI_MBLD_UnbuildRefuse_TOO_FAR", 1, true) ~= nil and not far[2].notAvailable,
+            "指著的屋頂差兩層以上：排第一、變灰、說明寫太遠（" .. tostring(far[1] and far[1].name) .. "）")
+        getJoypadData = function() return {} end
+        local pad = rows()
+        getJoypadData = function() return nil end
+        check(#pad == 2 and pad[1].name == "wall_0", "手把：不看滑鼠，清單照舊（" .. #pad .. "）")
+        roofT, Menu.targets, B.Check.inReach = nil, base, realReach
+    end)()
+    Menu.targets, Menu.tiles, B.Dismantle.check, Menu.roofAt = realTargets, realTiles, realCheck, realRoofAt
     B.Names.of, B.Dismantle.replaceableOld, B.Cursor.cancels = realOf, realRepl, realCancels
     -- 燈的「線路」子選單：回覆前拔線、打開接線模式標「（不能選）」，接著開關後拿掉
     local function lampSub()
@@ -37954,7 +38241,7 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
     local TX, TY = 90500, 90500
     local keepQ, keepWalk = ISTimedActionQueue, ISWalkToTimedAction
     local q7 = {}
-    ISTimedActionQueue = { add = function(a) q7[#q7 + 1] = a end }
+    ISTimedActionQueue = { add = function(a) q7[#q7 + 1] = a end, getTimedActionQueue = function() return { queue = q7 } end }
     ISWalkToTimedAction = { new = function(_, _, sq) return { walk = sq } end }
     local made = {}
     for dy = -1, 1 do
@@ -41561,6 +41848,8 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     Menu.targets = function() return {}, {} end
     Menu.tiles = function() return {} end
     Menu.planBoxes = function() return {} end
+    local keepRoofAt = Menu.roofAt
+    Menu.roofAt = function() return nil end
     local here = { { getSquare = function() return click end } }
     -- 滑鼠時點到格子也列「拆除一區...」（原版的東西也能框）；手把不列
     local keepJoy, keepCancels = getJoypadData, B.Cursor.cancels
@@ -41601,7 +41890,7 @@ print("室內檢查：右鍵「這裡算室內嗎？」照引擎實際值寫結�
     getWorld = originalWorld
     IsoRegions.getSquareFlags = keep.flags
     getSpecificPlayer, ISContextMenu, ISWorldObjectContextMenu = keep.sp, keep.cm, keep.wcm
-    Menu.targets, Menu.tiles, Menu.planBoxes = keep.targets, keep.tiles, keep.boxes
+    Menu.targets, Menu.tiles, Menu.planBoxes, Menu.roofAt = keep.targets, keep.tiles, keep.boxes, keepRoofAt
     spriteMap, spriteOrder = keepMap, keepOrder
 end)()
 
@@ -44636,6 +44925,237 @@ end)()
     check(okN, "夜裡（環境光 0）：屋頂亮度 0.3、封板 0.18")
     amb = 1
 
+    -- 3b. 右鍵選單：滑鼠指著的那片屋頂（Menu.roofAt、UR.seer，issue #45）。真的算圖上哪一點，貼圖換成一段高度
+    ;(function()
+        local M, keep = B.Menu, { getMouseX, getMouseY, getCore, Core, isoToScreenX, isoToScreenY, screenToIsoX, screenToIsoY,
+            B.Area.scan, ISContextManager, ISObjectClickHandler, B.Menu.roofAt }
+        local mx, my, zoom, route = 0, 0, 1, "builder"
+        getMouseX = function() return mx / zoom end
+        getMouseY = function() return my / zoom end
+        getCore = function() return { getZoom = function() return zoom end } end
+        Core = { getTileScale = function() return 2 end }
+        isoToScreenX = function(_, x, y) return (x - y) * 64 / zoom end
+        isoToScreenY = function(_, x, y, z) return ((x + y) * 32 - z * 192) / zoom end
+        screenToIsoX = function(_, sx, sy, z) return (sx * zoom / 64 + (sy * zoom + z * 192) / 32) / 2 end
+        screenToIsoY = function(_, sx, sy, z) return ((sy * zoom + z * 192) / 32 - sx * zoom / 64) / 2 end
+        B.Area.scan = function(sq, _, found)
+            for _, o in ipairs(sq.objs) do found[#found + 1] = { obj = o, route = route, plan = { remove = { o } } } end
+        end
+        local cut = {}
+        local function dress(o, sq, top)
+            o.top, o.alpha, o.dr = top, 1, true
+            function o:getSquare() return sq end
+            function o:getOffsetX() return 64 end
+            function o:getOffsetY() return self.oy or 192 end
+            function o:getRenderYOffset() return 0 end
+            function o:isFloor() return self:getSprite():getProperties():has(IsoFlagType.solidfloor) end
+            function o:isMaskClicked(lx, ly) return lx >= 32 and lx < 96 and ly >= self.top end
+            function o:getTargetAlpha() return self.alpha end
+            function o:getDoRender() return self.dr end
+            function o:getSpriteGrid() return self.sg end
+            return o
+        end
+        for _, sq in pairs(W) do
+            function sq:getPlayerCutawayFlag() return cut[sq] or 0 end
+            for _, o in ipairs(sq.objs) do dress(o, sq, 96) end
+        end
+        local front = W[key(303, 303, 1)]
+        local a, b = roofH1.objs[1], front.objs[1]
+        local function who()
+            local t = M.roofAt(0)
+            return t == nil and "nil" or t.obj == a and "A" or t.obj == b and "B" or "?"
+        end
+        my = 602 * 32 - 192 - 192 + 150 -- A 那張圖正中間、從上面數 150 像素；B 的圖從 96 像素以下才有東西，蓋不到這一點
+        local z = {}
+        for i, v in ipairs({ 0.5, 1, 1.5, 2 }) do zoom = v z[i] = who() end
+        zoom = 1
+        check(table.concat(z, " ") == "A A A A", "站在屋裡指著虛影：鏡頭 0.5、1、1.5、2 都認出滑鼠下那片（" .. table.concat(z, " ") .. "）")
+        b.top = 0
+        check(who() == "B", "兩片虛影疊在同一點：算前面那片（" .. who() .. "）")
+        b.top = 96
+        route = "scrap"
+        check(who() == "nil", "指著的不歸本工具拆：不列（" .. who() .. "）")
+        route = "builder"
+        local save = W[key(303, 303, 0)].objs
+        local near = dress(obj(piece("walls_ur_01_9", 42107)), W[key(303, 303, 0)], -200)
+        W[key(303, 303, 0)].objs = { near }
+        check(who() == "A", "虛影疊在畫面最上面：同一點有引擎照畫的牆也算虛影（" .. who() .. "）")
+        W[key(303, 303, 0)].objs = save
+        -- 「真的屋頂」：清單上記著引擎照畫，但這一幀沒換上、還是畫虛影 → 照樣疊在最上面，前面的牆擋不住
+        local list, nl, ea = UR.list(0)
+        for i = 1, nl do if list[i][2] == 301 and list[i][3] == 301 and list[i][4] == 1 then ea = list[i] end end
+        local top = mk(307, 307, 3, {}) -- 同一點、更前面
+        function top:getPlayerCutawayFlag() return cut[top] or 0 end
+        top.objs = { dress(obj(piece("walls_ur_01_7", 42111)), top, 0) }
+        ea[8] = true
+        local fall = who()
+        ea[8] = nil
+        W[key(307, 307, 3)] = nil
+        check(fall == "A", "「真的屋頂」這一幀沒換上、退回畫虛影：前面有牆也算虛影（" .. fall .. "）")
+        -- 虛影畫在固定的位置，不看物件自己的偏移；64×128 的舊尺寸圖放大兩倍畫，問遮罩要除回去
+        a.oy = 400
+        local off = who()
+        a.oy = nil
+        local tex = a:getSprite().getTextureForCurrentFrame
+        a:getSprite().getTextureForCurrentFrame = function()
+            return { getWidthOrig = function() return 64 end, getHeightOrig = function() return 128 end }
+        end
+        a.top = 75
+        local half = who()
+        a.top = 76
+        local under = who()
+        a:getSprite().getTextureForCurrentFrame, a.top = tex, 96
+        check(off == "A" and half == "A" and under == "nil", "虛影不看物件偏移、舊尺寸圖的遮罩座標除以 2（"
+            .. off .. "／" .. half .. "／" .. under .. "）")
+        -- 收起的建築裡有多格家具的格：引擎多半整格不畫；有跨層的東西、底在玩家這層才照畫，而且只畫那件和地板
+        local flat = dress(obj(piece("roofs_ur_01_5", 42113, { "solidfloor" })), front, 0)
+        local statue = dress(obj(piece("statue_ur_01_1", 42114)), front, 999)
+        local function grid(levels, low)
+            return { getLevels = function() return levels end, getSpriteGridPosZ = function() return low end }
+        end
+        local function boxed(list)
+            front.objs = list
+            RS.touch()
+            now = now + 600 render()
+            local t = M.roofAt(0)
+            return t == nil and "nil" or t.obj == b and "B" or t.obj == flat and "flat" or "?"
+        end
+        roofH1.objs, b.top, front.props.SpriteGridPos = {}, 0, true
+        local gs = { boxed({ b }) }
+        statue.sg = grid(1, 0)
+        gs[2] = boxed({ flat, statue })
+        statue.sg = grid(2, 1) -- 上半截在這格、下半截在玩家這層
+        local chair = dress(obj(piece("chair_ur_01_1", 42115)), front, 999)
+        chair.sg = grid(1, 0)
+        gs[3] = boxed({ flat, chair, statue }) -- 前面那件不跨層，看的是第一件跨層的
+        gs[4] = boxed({ b, statue })
+        statue.sg = grid(2, 0) -- 從這格往上長，底在樓上
+        gs[5] = boxed({ flat, statue })
+        front.objs, roofH1.objs, b.top, front.props.SpriteGridPos = { b }, { a }, 96, nil
+        RS.touch()
+        now = now + 600 render()
+        local gg = table.concat(gs, " ")
+        check(gg == "nil nil flat nil nil" and names() == HSET,
+            "收起的建築裡和多格家具同一格：引擎沒畫的不列；從玩家這層長上來的那格地板照畫，平屋頂照列、斜的不列（" .. gg .. "）")
+        upper.v = 1
+        RS.sync()
+        check(who() == "nil", "選「不顯示」：收起來的屋頂畫面上看不到，不列（" .. who() .. "）")
+        upper.v = 2
+        RS.sync()
+        now = now + 600 render()
+
+        -- 屋外：引擎照畫的
+        px, py = 290, 310
+        now = now + 600 render()
+        check(names() == "" and who() == "A", "站在屋外指著引擎照畫的屋頂：認得出（" .. who() .. "）")
+        a.alpha = 0.05
+        local faded = who()
+        a.alpha, a.dr = 1, false
+        check(faded == "nil" and who() == "nil", "淡到看不見、關掉不畫的：不列（" .. faded .. "／" .. who() .. "）")
+        a.dr = true
+        local wall = dress(obj(piece("walls_ur_01_8", 42109, { "cutN" })), front, 0)
+        front.objs = { wall }
+        local shut = who()
+        wall.alpha = 0.5
+        local thin = who()
+        wall.alpha, cut[front] = 1, 1
+        local open = who()
+        cut[front] = 2
+        local side = who()
+        local shelf = dress(obj(piece("shelf_ur_01_0", 42112)), front, 0)
+        front.objs, cut[front] = { shelf }, 3
+        local inside = who()
+        cut[front] = nil
+        check(shut == "nil" and thin == "A" and open == "A" and side == "nil" and inside == "nil",
+            "前面有牆擋住：不列牆後的屋頂；牆是半透明、那一面被引擎切開時照列；切的是另一面、或那格是家具時照樣擋（"
+                .. table.concat({ shut, thin, open, side, inside }, "／") .. "）")
+        front.objs = { b }
+        roofH1.objs = { a, dress(wall, roofH1, 0) }
+        check(who() == "A", "同一格的牆在斜屋頂後面：算屋頂（" .. who() .. "）")
+        dress(flat, roofH1, 0)
+        roofH1.objs = { flat }
+        local bare = M.roofAt(0)
+        roofH1.objs = { flat, dress(shelf, roofH1, 0) }
+        local under2 = M.roofAt(0)
+        roofH1.objs = { shelf, flat } -- 地板換過，排在家具後面，畫的時候還是在下面
+        local under3 = M.roofAt(0)
+        roofH1.objs = { a, flat }
+        local slope = who()
+        roofH1.objs = { a }
+        check(bare and bare.obj == flat and under2 == nil and under3 == nil and slope == "A",
+            "平屋頂上面擺了東西：不管物件誰先誰後，指著那件東西時都不算指著平屋頂；同格有斜屋頂算斜的")
+
+        -- 原版沒開選單（引擎挑到玩家沒看過的格子）：指著屋頂就補開；原版開了、拿著游標、連按、按太久、放開在別的東西上不補
+        local opened, held, dead, roofT = {}, nil, false, { obj = a }
+        M.roofAt = function() return roofT end
+        ISContextManager = { getInstance = function()
+            return { createWorldMenu = function(pn, o, all, x, y) opened[#opened + 1] = { pn, o, all[1], x, y } end }
+        end }
+        ISObjectClickHandler = { isDoubleClick = false }
+        local seenSq, trade, keepTrade = false, nil, ISTradingUI
+        ISTradingUI = { GetUIForPlayer = function() return trade end }
+        wall.getSquare = function() return { isSeen = function() return seenSq end } end
+        cellObj.getDrag = function() return held end
+        function p:isDead() return dead end
+        function p:getVehicle() return nil end
+        local function menuHook(name)
+            for _, f in ipairs(handlers[name] or {}) do
+                if debug.getinfo(f, "S").source:find("MinidoracatBuilder/Menu", 1, true) then return f end
+            end
+        end
+        local pre, up, keepPad, pad = menuHook("OnPreFillWorldObjectContextMenu"), menuHook("OnObjectRightMouseButtonUp"), getJoypadData, nil
+        getJoypadData = function() return pad end
+        local function click(o)
+            opened = {}
+            ISObjectClickHandler.rdownObject = wall
+            M.onRightDown(wall)
+            now = now + (o.ms or 100)
+            if o.taken then ISObjectClickHandler.rdownObject = nil end
+            up() -- 載入檔案時就掛的那一個：比原版的處理早
+            ISObjectClickHandler.rdownObject = nil -- 原版做完自己清掉
+            if o.pre then pre(o.pn or 0, nil, nil, o.test) end
+            M.onRightUp(o.other or wall, 7, 8)
+            return #opened
+        end
+        local one = click({})
+        local c = opened[1] or {}
+        check(one == 1 and c[1] == 0 and c[2] == a and c[3] == a and c[4] == 7 and c[5] == 8,
+            "原版沒開選單、指著屋頂：拿那片開一次，位置是滑鼠放開的地方（" .. one .. "）")
+        local n1, n2, n3 = click({ pre = true }), click({ ms = 500 }), click({ other = {} })
+        held = {}
+        local n4 = click({})
+        held, ISObjectClickHandler.isDoubleClick = nil, true
+        local n5 = click({})
+        ISObjectClickHandler.isDoubleClick, dead = false, true
+        local n6 = click({})
+        dead = false
+        local n8, n10, n11 = click({ taken = true }), click({ pre = true, pn = 1 }), click({ pre = true, test = true })
+        pad = {}
+        local n9 = click({})
+        pad, seenSq = nil, true
+        local n12 = click({})
+        seenSq, trade = false, { isVisible = function() return true end }
+        local n13 = click({})
+        trade.isVisible = function() return false end
+        local n14 = click({})
+        trade, roofT = nil, nil
+        local n7 = click({})
+        getJoypadData, ISTradingUI = keepPad, keepTrade
+        check(n1 + n2 + n3 + n4 + n5 + n6 + n7 + n8 + n9 + n12 + n13 == 0 and n14 == 1,
+            "原版開了、按滿 500 毫秒、放開在別的東西上、拿著游標、連按、死亡、沒指著屋頂、別人取消了選單、用手把、"
+                .. "點到的格子看過（原版自己處理）、交易中：都不補開（"
+                .. table.concat({ n1, n2, n3, n4, n5, n6, n7, n8, n9, n12, n13, n14 }, " ") .. "）")
+        check(n10 == 1 and n11 == 1, "同時有別的玩家開選單、手把提示的試探：不算原版開了，照補（" .. n10 .. " " .. n11 .. "）")
+
+        getMouseX, getMouseY, getCore, Core, isoToScreenX, isoToScreenY, screenToIsoX, screenToIsoY, B.Area.scan, ISContextManager,
+            ISObjectClickHandler, M.roofAt = keep[1], keep[2], keep[3], keep[4], keep[5], keep[6], keep[7], keep[8], keep[9],
+            keep[10], keep[11], keep[12]
+        cellObj.getDrag, p.isDead, p.getVehicle = nil, nil, nil
+        px, py = 304, 304
+        now = now + 600 render()
+        check(names() == HSET, "右鍵選單檢查收尾：回到屋裡、虛影照舊（" .. names() .. "）")
+    end)()
+
     -- 4. 換格才掃
     scans, corner = 0, 0
     for _ = 1, 4 do now = now + 600 render() end
@@ -44963,6 +45483,17 @@ end)()
     local rnOn
     step(function() rnOn = on() end)
     check(rnOn, "那次重掃照收 real 格（不會把自己 set 的 SpriteGridPos 當成本來就有的）")
+    do -- 右鍵選單問怎麼畫（UR.seer）：真的換上的那一幀是引擎照畫（1）；切回半透明、還沒重畫就問，不能讀到舊的
+        local function how() return (UR.seer(0))(sqA.objs[1], sqA, 301, 301, 1) end
+        local solid = how()
+        upper.v = 2
+        RS.sync()
+        local after = how()
+        upper.v = 3
+        RS.sync()
+        now = now + 600 step() step()
+        check(solid == 1 and after == 2, "真的換上的屋頂算引擎照畫、切回半透明當場算虛影（" .. tostring(solid) .. "／" .. tostring(after) .. "）")
+    end
     -- 玩家看得到自己：站在 H 後面（296,296），擋住玩家的那幾條線經過 301,301,1 與 302,301,1，這兩格退回虛影；
     -- 換格那一幀（還沒重掃）洞就跟著走
     px, py = 296, 296

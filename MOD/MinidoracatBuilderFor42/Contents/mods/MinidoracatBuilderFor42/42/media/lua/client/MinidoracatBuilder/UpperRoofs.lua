@@ -38,7 +38,7 @@ local ALPHA, FASCIA, NIGHT = 0.5, 0.6, 0.3
 -- per[pn]：list[i] = 清單一片（見 add）、n、上次掃描的時間與位置 at、x、y、z；「真的屋頂」另有 rs／rg（要掛 grid 的 sprite 與它的
 -- grid）、rq／rc（real 格與它們的座標 x, y, z, …）、rk（同序的內容鍵）、rn（real 格數）、zs（real 格的層）、sig（內容鍵串）、
 -- rf（real 格上的天花板片）、was（上一次 UR.on 有沒有換）、dq／dk／dsig（已經標髒、烤進繪製快取的那組格）、
--- swapped（這一幀換了，UR.draw 不畫 real 片）
+-- swapped（這一幀換了，UR.draw 不畫 real 片）、solid（上一次 UR.draw 沒畫 real 片，UR.seer 用）
 local per = {}
 local mode, live, fresh = "off", false, false
 -- 換著的那一次：{ spr、g = 這次真的掛上的 sprite 與 grid, sq、n = 這次真的 set 了 SpriteGridPos 的格與掃描時的物件數,
@@ -903,7 +903,7 @@ function UR.draw()
     -- 這一幀「真的屋頂」換了：引擎已經照畫 real 片，不再疊虛影。
     -- shortcut: 這一幀剛重掃、real 格變了時照新清單跳過，少畫或疊畫一幀；看得出閃再改成記住換上時的清單
     local skip = s.swapped
-    s.swapped = false
+    s.swapped, s.solid = false, skip
     local now = getTimestampMs()
     -- stale：停過再開（UR.on 收到 restart），上次掃描的格子可能已經隨 chunk 卸載回收，不等 EVERY 立刻重掃
     if s.stale or s.z ~= z or (math.abs(now - s.at) >= EVERY and (not idle or fresh or s.x ~= x or s.y ~= y)) then
@@ -952,7 +952,7 @@ function UR.sync()
         for _, s in pairs(per) do
             if s.was then dirty(s.dq) end
             dirty(s.hn)
-            s.was, s.dq, s.dsig, s.rn, s.cq, s.swapped, s.pend, s.hn = false, nil, nil, 0, nil, false, false, nil
+            s.was, s.dq, s.dsig, s.rn, s.cq, s.swapped, s.pend, s.hn, s.solid = false, nil, nil, 0, nil, false, false, nil, false
         end
         grids = {}
     elseif swap and not B.RoofShow.wanted(swap.pn, swap.idle) then
@@ -961,7 +961,7 @@ function UR.sync()
         local s = swap.s
         UR.off()
         if s.was then dirty(s.dq) end
-        s.was, s.dq, s.dsig, s.swapped, s.redo = false, nil, nil, false, nil
+        s.was, s.dq, s.dsig, s.swapped, s.redo, s.solid = false, nil, nil, false, nil, false
     end
     fresh = true
     if on ~= live then
@@ -992,6 +992,61 @@ end
 function UR.list(pn)
     local s = per[pn]
     return s and s.list or {}, s and s.n or 0
+end
+
+-- 收起的建築裡、有多格家具的格（c.gp）上的 o 引擎照不照畫：格上第一件跨層的物件底在玩家這層以下才照畫，而且只畫地板與
+-- 跨層的物件（FBORenderCutaways.java:739-775、FBORenderCell.java:2370-2386）
+local function forced(c, o, sq)
+    local objs = sq:getObjects()
+    for k = 0, objs:size() - 1 do
+        local q = objs:get(k)
+        local g = q:getSpriteGrid()
+        if g and g:getLevels() > 1 then
+            local own = o:getSpriteGrid()
+            return sq:getZ() - g:getSpriteGridPosZ(q:getSprite()) <= c.z and (o:isFloor() or own ~= nil and own:getLevels() > 1)
+        end
+    end
+    return false
+end
+
+-- 右鍵選單找滑鼠指的那片屋頂時問每一件畫不畫得出來（Menu.roofAt，issue #45）。回 fn, 這一幀有沒有虛影；
+-- fn(o, sq, x, y, z) → 怎麼畫, 是不是屋頂：2＝畫成虛影（疊在整個畫面上面）；1＝引擎照畫；nil＝看不到。屋頂＝屋頂片
+-- （RS.piece）與屋簷封板：引擎收起來又沒畫虛影、關掉 doRender、淡到快看不見（同層屋頂 0.05，FBORenderCell.java:2104）都算
+-- 看不到。其他東西只用來判斷有沒有擋在屋頂前面：半透明的、那一面被引擎切開的牆（旗標 1＝北、2＝西，FBORenderCell.java:2093-2095）、
+-- 隱形地板不算擋。收起的建築裡有多格家具的格 hidden 一律說沒藏，這裡再分（forced）
+function UR.seer(pn)
+    local p = getSpecificPlayer(pn)
+    local x, y, z = math.floor(p:getX()), math.floor(p:getY()), math.floor(p:getZ())
+    local c = { cell = getCell(), mg = getWorld():getMetaGrid(), x = x, y = y, z = z, all = z < 0, defs = {}, nd = 0,
+        orphan = false, memo = {}, col = {}, gp = {} }
+    if not c.all then model(c, x, y, z, pn) end
+    -- 這一幀有畫的虛影（條件同 UR.draw；沒在畫時 per 裡留著的是舊的）：ghosts[sprite]["x,y,z"]
+    local RS, s, ghosts = B.RoofShow, per[pn], {}
+    local n = s and mode ~= "off" and RS.wanted(pn, not RS.held(pn)) and s.n or 0
+    for i = 1, n do
+        local e = s.list[i]
+        local g = ghosts[e[1]] or {}
+        ghosts[e[1]] = g
+        g[e[2] .. "," .. e[3] .. "," .. e[4]] = (s.solid and e[8] or e[10] and e[10].lit) and 1 or 2
+    end
+    return function(o, sq, i, j, k)
+        local spr = o:getSprite()
+        if not spr then return nil end
+        local g = ghosts[spr]
+        g = g and g[i .. "," .. j .. "," .. k]
+        if g then return g, true end
+        local at = RS.piece(spr) and sq or (o:isFascia() and o:getFasciaAttachedSquare()) or nil
+        if at == nil then
+            local p, cut = spr:getProperties(), sq:getPlayerCutawayFlag(pn, 0)
+            if spr:getName() == B.Entry.SEAL or p:has(IsoFlagType.cutN) and cut % 2 == 1 or p:has(IsoFlagType.cutW) and cut >= 2 then
+                return nil
+            end
+        end
+        if o:getTargetAlpha(pn) < (at and 0.1 or 1) or not o:getDoRender() then return nil end
+        local h = at or sq
+        if hidden(c, h, h:getX(), h:getY(), h:getZ()) or c.gp[h] and not forced(c, o, h) then return nil end
+        return 1, at ~= nil
+    end, n > 0
 end
 
 -- 給檢查用：開機以來標髒過幾格（「真的屋頂」換上、real 格變了、換回時讓繪製快取重烤的格數）
