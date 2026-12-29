@@ -869,8 +869,12 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 {{img:08-wiring-en.jpg}}
 [list]
 [*] [b]Open wiring mode[/b]: right-click the switch and choose Build Anything > Wiring...
-[*] [b]Outline colours[/b]: green is this switch, yellow a wired light, white a light you can wire, grey a light on another switch.
+[*] [b]Outline colours[/b]: green is this switch, yellow a wired light, white a light you can wire, grey a light on another switch or too far away to wire.
 [*] [b]Click a light[/b]: adds or removes it.
+[*] [b]Drag a box[/b]: hold the left mouse button and drag. The label by the box says whether it will wire or unwire, and how many lights; release to do it. If any light in the box can be wired, it only wires. It unwires only when all of them are already wired.
+[*] [b]Not enough room on the circuit[/b]: a box wires from the light you started on outwards. Lights that don't fit turn grey, and the label says how many.
+[*] [b]What a box leaves alone[/b]: switches, lights on another level, lights on another circuit, and lights too far away or without permission.
+[*] [b]Cancel a box[/b]: right-click while dragging. Wiring mode stays open.
 [*] [b]Click a light on another circuit[/b]: moves it over.
 [*] [b]Click another switch[/b]: makes it two-way, and its whole circuit joins.
 [*] [b]Click a wired switch[/b]: takes it off.
@@ -1238,7 +1242,9 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [h3]Wiring mode[/h3]
 [list]
 [*] [b]Add or remove[/b]: A.
+[*] [b]Select several lights[/b]: RB sets the first corner, move to the other corner and press A to confirm, or B to drop the box.
 [*] [b]Wire this room[/b]: X.
+[*] [b]Unwire all[/b]: LB. It asks first.
 [*] [b]Leave[/b]: B.
 [/list]
 === ⚙️ Admin panel
