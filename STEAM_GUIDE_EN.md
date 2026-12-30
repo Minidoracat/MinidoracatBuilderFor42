@@ -908,7 +908,7 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [h3]Right-click Build Anything > Dismantle[/h3]
 [list]
 [*] [b]How[/b]: right-click and choose Build Anything > Dismantle: name. Your character walks over, and a notice says what came back.
-[*] [b]Roofs[/b]: right-click the piece you want and it comes first in the Dismantle list. If you can't see the roof from downstairs, turn on Always show roofs on your level and point at it, or right-click the floor right below the piece. Two or more levels away is too far and greyed out.
+[*] [b]Roofs[/b]: right-click the piece you want and it comes first in the Dismantle list. If you can't see the roof from downstairs, turn on Always show roofs on your level and point at it, or right-click the floor right below the piece. Two or more levels away is too far and marked "can't dismantle".
 [*] [b]What it removes[/b]: walls, floors, floor overlays, roofs, stairs, ramps, garage doors and double doors built with Build Anything, plus furniture and lights that can't be moved.
 [*] [b]Water you dug[/b]: it fills it back in.
 [*] [b]What isn't listed[/b]: things built in vanilla or other ways, and what the map already had. Pick those up, disassemble them or smash them as in vanilla, or use Dismantle an area below.
