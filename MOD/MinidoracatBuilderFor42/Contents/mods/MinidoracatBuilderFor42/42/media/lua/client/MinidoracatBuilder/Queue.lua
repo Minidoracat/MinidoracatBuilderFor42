@@ -1,6 +1,7 @@
 -- 客戶端的建造排程（使用者 2026-11-16 選 queue=append：排隊中再拖一排，接在後面蓋）。伺服器每人只留一個請求，
 -- Client.build 每送一筆就清角色的動作佇列，所以一次只跑一筆：前一筆蓋完、角色的動作佇列空了才送下一筆。
 -- 超過沙盒「一次最多幾格」（MaxCellsPerDrag）的切成幾筆依序送，算同一組；伺服器每筆照舊驗上限（Server.intent）。
+-- 走不過去、旁邊沒地方站的那一格跳過，其餘接著蓋（issue #46，Client 的 skipCell）。
 -- 一筆停下（玩家走開、按 Esc、動作被打斷）或被拒：這位玩家排著的全部取消，照圖蓋（owner＝"plan"）的結果交給它的
 -- onDone。游標關掉後照樣排、照樣通知。能不能蓋、扣什麼料照舊由伺服器重算；這裡只排程、畫排隊虛影、發通知。
 require "MinidoracatBuilder/Entry"
@@ -22,9 +23,10 @@ local QR, QG, QB = 0.45, 0.75, 1 -- 排著與正在蓋的格子外框（藍）�
 -- playerNum → { player, list＝{ 筆, ... }（第一筆有 n＝已送出、正在跑；沒有 n＝前一筆剛做完、等動作佇列空了才送）,
 -- last＝上一組手拖的蓋好的片, undo＝正在跑的復原, lastDig＝上一組手拖的是挖掘（不含回填）, dug＝那一組挖開的地下一層格子
 -- { { x, y }, ... }（照挖好的順序，Queue.undoDig 收回） }。
--- 筆＝{ group, slot, anchors, parts, base（組裡前面有幾格）, count, ran（輪完幾格＝蓋好＋跳過）, n, req（送出時的
--- Client.pending）, accepted, at, idleAt }；組＝{ id, owner, onDone, name, entry, overlap, count, placed（蓋好幾格）,
--- skipped（跳過幾格）, built, done }
+-- 筆＝{ group, slot, anchors, parts, at0＝{ 這一筆第 k 格是組裡第幾格 }, count, ran（輪完幾格＝蓋好＋跳過）, got＝{ [第 k 格]＝輪完了 },
+-- n, req（送出時的 Client.pending）, accepted, at, idleAt }；組＝{ id, owner, onDone, name, entry, overlap, anchors, parts, count,
+-- placed（蓋好幾格）, skipped（跳過幾格）, codes＝{ [原因碼] = 幾格 }, skips＝{ [組裡第幾格] = skipped 的欄位 }, built, done,
+-- again（跳過的補過一次了）, walked（照圖蓋連著幾片真的走過去卻過不去）, back（剩下的交回去重挑） }
 local slots = {}
 local lastId = 0
 local sending -- 正在 Client.build 裡的那一筆：單機的 intent 在 Client.build 回傳前就答覆，那時 n 還沒記到筆上
@@ -40,7 +42,8 @@ local function tell(player, code, ...)
     Messages.toast(player, Messages.refusal(code, extra), title)
 end
 
--- 整組結束（蓋完、停下、被拒、被取消）：交給 onDone 一次。why＝nil（蓋完）或 { refused, extra, noRoom }
+-- 整組結束（蓋完、停下、被拒、被取消）：交給 onDone 一次。why＝nil（蓋完）或 { refused, extra, noRoom }。
+-- sum.skips＝跳過的格子：{ [第幾格] = { code, x, y, z（跳過時人站的格子） } }
 local function finish(g, ...)
     local why = ...
     if g.done then return end
@@ -48,7 +51,7 @@ local function finish(g, ...)
     if not g.onDone then return end
     why = why or {}
     local sum = { owner = g.owner, count = g.count, placed = g.placed, refused = why.refused, extra = why.extra,
-        stopped = g.placed + g.skipped < g.count, noRoom = why.noRoom }
+        stopped = not g.back and g.placed + g.skipped < g.count, noRoom = why.noRoom, skips = g.skips }
     local ok, err = pcall(g.onDone, sum)
     if not ok then print(LOG .. "queue onDone failed: " .. tostring(err)) end
 end
@@ -64,7 +67,7 @@ end
 -- 送出一筆。當場不能送（項目不能蓋、某格沒有那一面、單機時請求當場被拒）照被拒停下；回 nonce，或 nil, 原因碼
 local function send(s, j)
     local g = j.group
-    j.at, j.ran = getTimestampMs(), 0
+    j.at, j.ran, j.got = getTimestampMs(), 0, {}
     sending = j
     local ok, n, code = pcall(Client.build, s.player, g.name, j.anchors, g.overlap, g.needTop, g.owner == "drag")
     sending = nil
@@ -81,6 +84,22 @@ local function send(s, j)
         if g.owner == "drag" then tell(s.player, code) end
     end
     return nil, code
+end
+
+-- order＝{ 組裡第幾格, ... }（要蓋的，照順序）：照 MaxCellsPerDrag 切成幾筆，從第 at 個位置起放進隊伍
+local function split(s, g, order, at)
+    local max = perBatch()
+    for base = 0, #order - 1, max do
+        local j = { group = g, slot = s, anchors = {}, parts = g.parts and {} or nil, at0 = {}, ran = 0, got = {} }
+        for k = 1, math.min(max, #order - base) do
+            local i = order[base + k]
+            j.at0[k], j.anchors[k] = i, g.anchors[i]
+            if g.parts then j.parts[k] = g.parts[i] end
+        end
+        j.count = #j.anchors
+        table.insert(s.list, at, j)
+        at = at + 1
+    end
 end
 
 -- 排一筆建造。anchors＝{ { x, y, z, d }, ... }；parts[i]＝第 i 格各片的虛影 { x, y, z, sprite, yoff[, 明暗] }（Queue.drawParts），
@@ -103,22 +122,16 @@ function Queue.push(player, name, anchors, ...)
     if owner == "drag" then Queue.cancel(player, "plan") end
     lastId = lastId + 1
     local g = { id = lastId, owner = owner, onDone = opts.onDone, name = name, overlap = overlap, count = #anchors,
-        placed = 0, skipped = 0, built = {}, needTop = opts.needTop == true or nil }
+        anchors = anchors, parts = parts, placed = 0, skipped = 0, codes = {}, skips = {}, built = {},
+        needTop = opts.needTop == true or nil }
     if #anchors == 0 then -- 沒有格子：排進去就永遠等不到 placed，onDone 不會被叫
         finish(g)
         return g.id
     end
-    local max = perBatch()
     local idle = s.list[1] == nil
-    for base = 0, #anchors - 1, max do
-        local j = { group = g, slot = s, anchors = {}, parts = parts and {} or nil, base = base, ran = 0 }
-        for k = 1, math.min(max, #anchors - base) do
-            j.anchors[k] = anchors[base + k]
-            if parts then j.parts[k] = parts[base + k] end
-        end
-        j.count = #j.anchors
-        s.list[#s.list + 1] = j
-    end
+    local order = {}
+    for i = 1, #anchors do order[i] = i end
+    split(s, g, order, #s.list + 1)
     if not idle then return g.id end
     local n, code = send(s, s.list[1])
     if not n then return nil, code end
@@ -414,20 +427,75 @@ local function find(n)
     return nil
 end
 
--- 這一筆輪完第 i 格（蓋好或跳過）：收掉那一格的虛影；整筆輪完就換下一筆。整組輪完、有跳過的格子時說一次（只拖一格的照被拒的句子說）
-local function passed(s, j, i)
-    local g = j.group
-    j.ran = j.ran + 1
-    if i and j.parts then j.parts[i] = nil end
-    if j.ran < j.count then return end
-    if s.list[1] == j then table.remove(s.list, 1) end
+-- 樓上手拖地板，從遠的一端往回拖：遠的輪到時還走不過去，要等近的蓋好才有路。整組輪完後把「跳過之後又有別格蓋好」的
+-- 倒著再送一次（近的先），只補一次。一樓不補：地面本來就在，蓋好不會多一條路。有補的回 true
+local function again(s, g)
+    local entry = g.owner == "drag" and not g.again and g.placed > 0 and Entry.resolve(g.name)
+    if not entry or entry.kind ~= "floor" then return false end
+    g.again = true
+    local order, later = {}, false
+    for i = g.count, 1, -1 do
+        local k = g.skips[i]
+        if not k then
+            later = true
+        elseif later and k.code and g.anchors[i][3] > 0 then
+            order[#order + 1] = i
+            local n = g.codes[k.code] - 1
+            g.skipped, g.codes[k.code], g.skips[i] = g.skipped - 1, n > 0 and n or nil, nil
+        end
+    end
+    split(s, g, order, 1)
+    return #order > 0
+end
+
+-- 一筆輪完、已經拿掉：換下一筆。手拖的整組輪完、有跳過的格子時說一次：只拖一格的照被拒的句子說，都是有人站著
+-- （OCCUPIED，issue #35）的照它原來的句子，其他寫出每種原因幾格
+local function batchOver(s, g)
     -- 下一筆等角色的動作佇列空了才送（Queue.tick）：MP 這時這一格的動作常還在佇列裡
     if s.list[1] and s.list[1].group == g then return end
+    if again(s, g) then return end
     finish(g)
-    if g.skipped == 0 then return end
-    if g.count == 1 then return tell(s.player, "OCCUPIED") end
-    Messages.toast(s.player, getText("IGUI_MBLD_SkippedOccupied", tostring(g.placed), tostring(g.skipped)),
-        getText("IGUI_MBLD_Title"))
+    if g.skipped == 0 or g.owner ~= "drag" then return end
+    if g.count == 1 then
+        for code in pairs(g.codes) do tell(s.player, code, { i = 1, n = 1 }) end
+        return
+    end
+    Messages.toast(s.player, g.codes.OCCUPIED == g.skipped
+        and getText("IGUI_MBLD_SkippedOccupied", tostring(g.placed), tostring(g.skipped))
+        or Messages.skippedCells(g.placed, g.skipped, g.codes), getText("IGUI_MBLD_Title"))
+end
+
+-- 這一筆輪完第 i 格（蓋好或跳過）：收掉那一格的虛影；整筆輪完就換下一筆
+local function passed(s, j, i)
+    j.ran = j.ran + 1
+    if i then
+        j.got[i] = true
+        if j.parts then j.parts[i] = nil end
+    end
+    if j.ran < j.count then return end
+    if s.list[1] == j then table.remove(s.list, 1) end
+    batchOver(s, j.group)
+end
+
+-- 手拖的第 i 格輪到了，伺服器說太遠或過不去（剛好站在距離邊上，動手時轉個身就超過）：只跳過那一格，後面還沒輪完的重排
+-- 一筆，佇列空了再送（step）。單機下一格的站位動作比這一格的結果先跑，後面的可能已經跳過，所以看 got、不看順序；前面還沒
+-- 回覆的（多人的 placed 晚到）已經動過手，留在這一筆等，不重送。照圖蓋的 Runner 自己會接著挑，不用。算跳過回 true
+local BEYOND = { TOO_FAR = true, UNREACHABLE = true }
+local function beyond(s, j, args)
+    local g, i, code = j.group, args.i or 0, args.code
+    if g.owner ~= "drag" or not BEYOND[code] or not j.accepted or not j.at0[i] or j.got[i] or not Client.skips(j.req) then return false end
+    g.skipped, g.codes[code], g.skips[j.at0[i]] = g.skipped + 1, (g.codes[code] or 0) + 1, args
+    local rest = {}
+    for k = i + 1, j.count do
+        if not j.got[k] then
+            rest[#rest + 1] = j.at0[k]
+            if j.parts then j.parts[k] = nil end
+        end
+    end
+    split(s, g, rest, 2)
+    j.count = j.count - #rest
+    passed(s, j, i)
+    return true
 end
 
 -- Client.onServerCommand 收進 results 後呼叫（Client.onResult）
@@ -443,7 +511,7 @@ function Queue.onResult(cmd, args)
     if cmd == "accepted" then
         j.accepted = true
     elseif cmd == "placed" then
-        g.placed = g.placed + 1
+        g.placed, g.walked = g.placed + 1, nil
         local R = B.RoofShow if R then R.touch() end -- 站著不動也重掃一次，新蓋的屋頂款式收進來
         local U = B.UpperRoofs if U then U.reshape() end -- 可能多一層：樓上的屋頂與屋簷補藏的收起模型記憶重來
         local E = B.EaveHide if E then E.touch() end -- 屋簷補藏也重長
@@ -469,10 +537,13 @@ function Queue.onResult(cmd, args)
         if B.Rules.DIG[g.name] and g.owner == "drag" then s.last = nil end
         passed(s, j, args.i)
     elseif cmd == "skipped" then
-        g.skipped = g.skipped + 1
+        local code = args.code or "OCCUPIED"
+        g.skipped, g.codes[code] = g.skipped + 1, (g.codes[code] or 0) + 1
+        if args.i then g.skips[j.at0[args.i]] = args end
+        if args.walked then g.walked = (g.walked or 0) + 1 end
         passed(s, j, args.i)
-    elseif cmd == "refused" then
-        -- 被拒就停整串：MP 的 Reject 與 Client 都清掉了後面的動作
+    elseif cmd == "refused" and not beyond(s, j, args) then
+        -- 其他原因被拒就停整串：MP 的 Reject 與 Client 都清掉了後面的動作
         stopAll(s, g, { refused = args.code, extra = args })
         if g.owner == "drag" then tell(s.player, args.code, args) end
     end
@@ -507,6 +578,7 @@ local function interrupted(p)
     if p:pressedMovement(false) then return true end
     return p:pressedCancelAction() and not getCell():getDrag(p:getPlayerNum())
 end
+Queue.interrupted = interrupted -- 配方拖的一排（Recipes）兩格之間也看
 
 -- 一位玩家的第一筆：還沒送的等動作佇列空了送；送出的收下後佇列空了一陣子還沒蓋完＝停下了，取消全部、提示一次。
 -- 佇列空了分不出是玩家自己走開、按 ESC，還是路徑走不通（動作停下一律 resetQueue，不留原因：ISBaseTimedAction.lua:63-64），
@@ -516,6 +588,11 @@ end
 -- 更早一點（最後一格的動作做完了、placed 還沒到）按一下就放開的，輪到下一筆時已經讀不到：動作佇列空著時看到就記在 s.cut
 local function step(s, j)
     local p, g = s.player, j.group
+    -- 照圖蓋連著兩片走過去卻過不去、又斷定不了隔開（隔著關著的窗）：剩下的交回去重挑，先蓋別處（Runner 的 STUCK_MIN）
+    if g.owner == "plan" and (g.walked or 0) >= 2 then
+        g.back = true
+        return Queue.cancel(p, "plan")
+    end
     if not j.n then
         if s.cut or interrupted(p) then
             s.cut = nil
@@ -546,7 +623,7 @@ local function step(s, j)
     -- 前面的都輪完了，停在旁邊沒空位的那一格；一次挖好幾格水面時有一格沒空位就整批沒排（Client 的 noneQueued）
     local req = j.req
     local stuck = req.noRoom
-    halt(s, g, stuck and (j.ran + 1 >= stuck or req.noneQueued) and j.base + stuck or nil)
+    halt(s, g, stuck and (j.ran + 1 >= stuck or req.noneQueued) and j.at0[stuck] or nil)
 end
 
 -- 復原輪完一筆、還有下一筆：玩家又開始蓋或拆別的、按取消或走開就停（同建造的兩筆之間），否則送下一筆

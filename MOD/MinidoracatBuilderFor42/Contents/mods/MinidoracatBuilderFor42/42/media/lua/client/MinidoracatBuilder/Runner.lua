@@ -168,6 +168,9 @@ end
 -- 跳過的片的原因：拒絕碼照 Messages；本檔與 PlanCheck 自己的碼（DARK、COVER、DOOR_WIDE 用 PlanCheck 那幾句）另有一句
 function Runner.codeText(code, ...)
     local extra = ...
+    -- 說的是一片：WALK（這裡記的走不過去）那句講整批停下，NO_ROOM 預設寫「第 1 格」
+    if code == "WALK" then code = "UNREACHABLE" end
+    extra = extra or { n = 1 }
     if Messages.CODES[code] then return Messages.refusal(code, extra) end
     if code == "ROOF_STRIPPED" then return getText("IGUI_MBLD_Why_ROOF_STRIPPED") end -- 與藍圖庫匯入摘要同一句（Why_＋PlanCheck 細節碼）
     code = tostring(code)
@@ -305,8 +308,12 @@ local function summaryLines(s)
     end
     if s.skill.n > 0 then lines[#lines + 1] = getText("IGUI_MBLD_Run_Skill", tostring(s.skill.n)) end
     -- 件數多的在前（逐筆插入，不用 table.sort）
-    local rows = {}
+    local rows, blocked = {}, {}
     for code, n in pairs(s.blocked) do
+        if code == "WALK" then code = "UNREACHABLE" end -- 同一句，合起來算
+        blocked[code] = (blocked[code] or 0) + n
+    end
+    for code, n in pairs(blocked) do
         local i = #rows + 1
         while i > 1 and (rows[i - 1].n < n or (rows[i - 1].n == n and rows[i - 1].code > code)) do
             rows[i] = rows[i - 1]
@@ -924,10 +931,9 @@ local function sideOf(px, py, pz)
     return seen
 end
 
--- 記下走不過去的那一片：c＝要蓋的那片
-local function stuckAt(player, c)
+-- 記下走不過去的那一片：c＝要蓋的那片；px, py, pz＝那時人站的格子
+local function stuckAt(c, px, py, pz)
     skip(c.p, "WALK")
-    local px, py, pz = cellOf(player)
     if c.seg > 1 and not st.again[c.p] and (apart(c.x, c.y, px, py) > SIDE
         or not sideOf(px, py, pz)[cellKey(c.x, c.y, standZ(c.id, c.z, pz))]) then
         c.sk = st.skip[c.p]
@@ -1392,7 +1398,8 @@ local function partsOf(id, list)
     return parts
 end
 
--- 一批結束（Queue 的 onDone，或配方的 runCells 的 onDone）。sum＝{ count, placed, refused, extra, stopped, noRoom }
+-- 一批結束（Queue 的 onDone，或配方的 runCells 的 onDone）。sum＝{ count, placed, refused, extra, stopped, noRoom, skips }；
+-- skips＝走不過去、旁邊沒地方站而跳過的（issue #46），後面的照樣蓋了：蓋好的不一定是最前面那幾片
 local function batchDone(b, sum)
     if st.batch ~= b then return end -- 暫停或停止時已經清掉
     st.batch, st.lastDone = nil, getTimestampMs()
@@ -1401,16 +1408,25 @@ local function batchDone(b, sum)
         for _, c in ipairs(b.sent) do touch(c.x, c.y, c.z) end
         return halt("paused", "EDIT")
     end
-    local placed = sum.placed or 0
-    if placed > 0 then
-        st.later = {}
-        if st.stuck and st.stuck.n < STUCK_MIN then st.stuck = nil end -- 接著的片走得到：不是整間房走不到
-    end
+    local placed, skips = sum.placed or 0, sum.skips or NONE
+    if placed > 0 then st.later = {} end
+    local left, nextUp = placed, #b.sent + 1 -- nextUp＝還沒輪到的第一片
     for i, c in ipairs(b.sent) do
-        if i > placed then break end
-        st.placed[c.p] = true
-        touch(c.x, c.y, c.z)
-        if b.ahead then st.around = c end -- 家具那一段與建造作弊照舊，不等
+        local k = skips[i]
+        if k and k.code == "UNREACHABLE" then
+            stuckAt(c, k.x, k.y, k.z)
+        elseif k then
+            skip(c.p, k.code)
+        elseif left == 0 then
+            nextUp = i
+            break
+        else
+            left = left - 1
+            if st.stuck and st.stuck.n < STUCK_MIN then st.stuck = nil end -- 接著的片走得到：不是整間房走不到
+            st.placed[c.p] = true
+            touch(c.x, c.y, c.z)
+            if b.ahead then st.around = c end -- 家具那一段與建造作弊照舊，不等
+        end
     end
     if sum.refused == "RATE_LIMITED" then
         -- 伺服器限流（玩家同時手動送的也算在額度裡）：等一下重挑，連續被限流到 RATE_GIVE_UP_MS 才暫停
@@ -1439,19 +1455,19 @@ local function batchDone(b, sum)
         return
     end
     if sum.why == "short" then -- 配方：材料、工具、技能不夠或太暗
-        for i = placed + 1, #b.sent do skip(b.sent[i].p, "RECIPE_SHORT") end
+        for i = nextUp, #b.sent do skip(b.sent[i].p, "RECIPE_SHORT") end
         st.state = "pick"
         return
     end
-    if sum.why == "missing" and b.sent[placed + 1] then
-        skip(b.sent[placed + 1].p, "BLOCKED")
+    if sum.why == "missing" and b.sent[nextUp] then
+        skip(b.sent[nextUp].p, "BLOCKED")
         st.state = "pick"
         return
     end
     if sum.stopped then
         -- 停下了：可能是玩家自己動手（手拖、拆除、配方拖一排會取消照圖蓋的，onDone 同步叫），也可能走不過去。
         -- 下一幀再看（那時玩家的請求已經排上）
-        st.state, st.checkFor = "check", b.sent[placed + 1]
+        st.state, st.checkFor = "check", b.sent[nextUp]
         return
     end
     st.state = "pick"
@@ -1737,7 +1753,10 @@ end
 local function judgeStop(p)
     if handBusy(p) then return halt("paused", "MANUAL") end
     if p:isJustMoved() and not ISTimedActionQueue.isPlayerDoingAction(p) then return halt("paused", "MOVED") end
-    if st.checkFor then stuckAt(p, st.checkFor) end
+    if st.checkFor then
+        local px, py, pz = cellOf(p)
+        stuckAt(st.checkFor, px, py, pz)
+    end
     st.checkFor, st.state = nil, "pick"
 end
 
