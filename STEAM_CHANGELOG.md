@@ -1,35 +1,25 @@
-[h1]Minidoracat Build Anything for B42 42.23.0-1.22.0[/h1]
-[i]2026-12-29[/i]
+[h1]Minidoracat Build Anything for B42 42.23.0-1.22.1[/h1]
+[i]2026-12-31[/i]
 
 [b]English summary[/b]
 [list]
-[*] New: in wiring mode, hold the left mouse button and drag a box over several lights to wire or unwire them all at once. Clicking one light at a time still works.
-[*] The label by the box says whether it will wire or unwire, and how many lights, before you release. Right-click while dragging to cancel.
-[*] Gamepad: RB sets the first corner of a box, A confirms, B drops it. LB unwires every light on the circuit, after asking first.
-[*] Fixed: with two or more switches on a circuit, lights too far from one of them looked wireable, then failed. They're now marked too far from the start.
-[*] Fixed: right-clicking empty ground didn't leave wiring mode. Notices also counted lights that take up several squares more than once.
-[/list]
-
-[h3]✨ 新增[/h3]
-[list]
-[*] [b]接線時手把也能「全部拔掉」了[/b]：線路上有燈時按 LB，會先問要不要拔掉這條線路的所有燈，確認才拔。以前這顆鈕只有滑鼠按得到。
-[list]
-[*] 確認框一開始停在「取消」，連按 A 不會直接拔掉
-[*] 畫面下方與接線面板的說明都補上了 LB；滑鼠照舊按面板上的鈕
-[/list]
-[*] [b]接線時可以拖一塊，一次接上或拔掉很多燈[/b]：按住左鍵拖出一個框，框旁會寫要接上還是拔掉、有幾盞，放開就做。點一下接一盞照舊。
-[list]
-[*] 框裡只要有可以接的燈，就只接、不動已經接好的；全部都接好了才會變成拔掉。開關不會動
-[*] 線路剩的名額不夠時，從按下的那盞開始由近到遠接，放不下的會變灰並寫有幾盞
-[*] 別條線路的、太遠的、沒有權限的燈會跳過，做完用一則通知寫清楚
-[*] 只框你所在的那一層；拖到一半按右鍵就取消這一次，接線模式不會關
-[*] 手把：按 RB 定起點，移到另一角按 A 確認，按 B 取消
-[/list]
+[*] Fixed: right-click a roof piece you can see, and it now comes first in the Dismantle list. From downstairs it often wasn't listed at all.
+[*] Can't see the roof from downstairs? Pointing at the sky still won't list it. Turn on "Always show roofs on your level" first, or right-click the floor right below the piece.
+[*] Pieces two or more levels away can't be dismantled. The list now marks them "can't dismantle", and hovering shows why.
+[*] Fixed: Dismantle an area stopped completely at the first thing your character couldn't walk to. It now skips it and carries on. Repair an area does the same.
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]接線模式裡，有的燈標成可以接，點了卻說太遠[/b]：線路上有兩個以上的開關時，離其中一個太遠的燈，現在一開始就標成太遠
-[*] [b]自動接線的通知把大型燈具算成好幾盞[/b]：佔兩格以上的燈，現在算一盞
-[*] [b]接線時右鍵點空地沒有離開接線模式[/b]：說明寫按右鍵可以離開，現在點哪裡都可以
+[*] [b]站在樓下指著屋頂按右鍵，「拆除」裡沒有那一片[/b]：現在看得到的屋頂，滑鼠指著哪片，哪片就排在清單第一個，從樓下、屋外、樓上指都一樣。伺服器更新並重新啟動後，玩家下次連線生效；單人更新後生效
+[list]
+[*] 站在樓下看不到屋頂時，指著天空照舊列不出來。先打開「不拿建造工具也顯示同層屋頂」再指，或點那片正下方的地板
+[*] 上下差兩層以上的本來就拆不到，現在清單上直接標「不能拆」，滑鼠停上去寫太遠，不用選了才知道
+[/list]
+[*] [b]「拆除一區」碰到走不過去的一件，整批都停下來[/b]：現在跳過那一件、接著拆後面的，拆完的通知會寫有幾件過不去
+[list]
+[*] 同一邊走不過去的會一起跳過，角色不會每一件都走一趟
+[*] 「修理一區」也一樣：走不過去的那面牆跳過，接著修下一面
+[*] 自己走開或按 ESC 照舊整批停下
+[/list]
 [/list]
