@@ -26,7 +26,7 @@ local QR, QG, QB = 0.45, 0.75, 1 -- 排著與正在蓋的格子外框（藍）�
 -- 筆＝{ group, slot, anchors, parts, at0＝{ 這一筆第 k 格是組裡第幾格 }, count, ran（輪完幾格＝蓋好＋跳過）, got＝{ [第 k 格]＝輪完了 },
 -- n, req（送出時的 Client.pending）, accepted, at, idleAt }；組＝{ id, owner, onDone, name, entry, overlap, anchors, parts, count,
 -- placed（蓋好幾格）, skipped（跳過幾格）, codes＝{ [原因碼] = 幾格 }, skips＝{ [組裡第幾格] = skipped 的欄位 }, built, done,
--- again（跳過的補過一次了）, walked（照圖蓋連著幾片真的走過去卻過不去）, back（剩下的交回去重挑） }
+-- again（跳過的補過一次了）, retried＝{ [組裡第幾格] = 伺服器說太遠、過不去後重走過了 }, walked（照圖蓋連著幾片真的走過去卻過不去）, back（剩下的交回去重挑） }
 local slots = {}
 local lastId = 0
 local sending -- 正在 Client.build 裡的那一筆：單機的 intent 在 Client.build 回傳前就答覆，那時 n 還沒記到筆上
@@ -122,7 +122,7 @@ function Queue.push(player, name, anchors, ...)
     if owner == "drag" then Queue.cancel(player, "plan") end
     lastId = lastId + 1
     local g = { id = lastId, owner = owner, onDone = opts.onDone, name = name, overlap = overlap, count = #anchors,
-        anchors = anchors, parts = parts, placed = 0, skipped = 0, codes = {}, skips = {}, built = {},
+        anchors = anchors, parts = parts, placed = 0, skipped = 0, codes = {}, skips = {}, retried = {}, built = {},
         needTop = opts.needTop == true or nil }
     if #anchors == 0 then -- 沒有格子：排進去就永遠等不到 placed，onDone 不會被叫
         finish(g)
@@ -465,27 +465,33 @@ local function batchOver(s, g)
         or Messages.skippedCells(g.placed, g.skipped, g.codes), getText("IGUI_MBLD_Title"))
 end
 
--- 這一筆輪完第 i 格（蓋好或跳過）：收掉那一格的虛影；整筆輪完就換下一筆
+local function over(s, j) -- 整筆輪完就換下一筆
+    if j.ran < j.count then return end
+    if s.list[1] == j then table.remove(s.list, 1) end
+    batchOver(s, j.group)
+end
+
+-- 這一筆輪完第 i 格（蓋好或跳過）：收掉那一格的虛影
 local function passed(s, j, i)
     j.ran = j.ran + 1
     if i then
         j.got[i] = true
         if j.parts then j.parts[i] = nil end
     end
-    if j.ran < j.count then return end
-    if s.list[1] == j then table.remove(s.list, 1) end
-    batchOver(s, j.group)
+    over(s, j)
 end
 
--- 手拖的第 i 格輪到了，伺服器說太遠或過不去（剛好站在距離邊上，動手時轉個身就超過）：只跳過那一格，後面還沒輪完的重排
--- 一筆，佇列空了再送（step）。單機下一格的站位動作比這一格的結果先跑，後面的可能已經跳過，所以看 got、不看順序；前面還沒
+-- 手拖的第 i 格輪到了，伺服器說太遠或過不去（剛好站在距離邊上，動手時轉個身就超過；翻牆的那趟走路還沒到就算走完）：
+-- 重新找站位再試一次，還是不行才跳過那一格。它和後面還沒輪完的重排一筆，佇列空了再送（step）。單機下一格的站位動作比這一格的結果先跑，後面的可能已經跳過，所以看 got、不看順序；前面還沒
 -- 回覆的（多人的 placed 晚到）已經動過手，留在這一筆等，不重送。照圖蓋的 Runner 自己會接著挑，不用。算跳過回 true
 local BEYOND = { TOO_FAR = true, UNREACHABLE = true }
 local function beyond(s, j, args)
     local g, i, code = j.group, args.i or 0, args.code
     if g.owner ~= "drag" or not BEYOND[code] or not j.accepted or not j.at0[i] or j.got[i] or not Client.skips(j.req) then return false end
-    g.skipped, g.codes[code], g.skips[j.at0[i]] = g.skipped + 1, (g.codes[code] or 0) + 1, args
-    local rest = {}
+    local at = j.at0[i]
+    local retry = not g.retried[at]
+    g.retried[at] = true
+    local rest = retry and { at } or {}
     for k = i + 1, j.count do
         if not j.got[k] then
             rest[#rest + 1] = j.at0[k]
@@ -494,7 +500,13 @@ local function beyond(s, j, args)
     end
     split(s, g, rest, 2)
     j.count = j.count - #rest
-    passed(s, j, i)
+    if retry then
+        if j.parts then j.parts[i] = nil end
+        over(s, j)
+    else
+        g.skipped, g.codes[code], g.skips[at] = g.skipped + 1, (g.codes[code] or 0) + 1, args
+        passed(s, j, i)
+    end
     return true
 end
 

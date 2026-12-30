@@ -21944,7 +21944,7 @@ print("情境（排程與轉向）：再拖一排接在後面、超過上限分�
         answer({ true, true, true, U, U })
         check(#sent == k0 + 4 and Q.busy(P) == 0 and #toasts == 1, "跳過之後沒有再蓋好別格：不補")
         E.resolve = realResolve
-        -- 伺服器說太遠（剛好站在 3 格邊上，動手時轉個身就超過，實機 sr46-n0 far）：只跳過那一格，後面的重送；其他原因照舊停
+        -- 伺服器說太遠（剛好站在 3 格邊上，動手時轉個身就超過，實機 sr46-n0 far）：重走一次，還是不行才跳過那一格、後面的重送；其他原因照舊停
         local k1 = #sent
         toasts = {}
         local ds, sum5 = cells(5), nil
@@ -21958,11 +21958,22 @@ print("情境（排程與轉向）：再拖一排接在後面、超過上限分�
         end
         refuse(2, "TOO_FAR")
         local rest = sent[#sent]
-        local again2 = #sent == k1 + 2 and rest.count == 3 and rest.first == ds[3] and #toasts == 0 and Q.left(P) == 3
+        local again2 = #sent == k1 + 2 and rest.count == 4 and rest.first == ds[2] and #toasts == 0 and Q.left(P) == 4
+        refuse(1, "TOO_FAR")
+        rest = sent[#sent]
+        again2 = again2 and #sent == k1 + 3 and rest.count == 3 and rest.first == ds[3] and #toasts == 0 and Q.left(P) == 3
         refuse(3, U)
-        check(again2 and #sent == k1 + 2 and Q.busy(P) == 0 and #toasts == 1 and toasts[1]:find("IGUI_MBLD_SkippedCells(3,2,", 1, true)
+        again2 = again2 and #sent == k1 + 4 and sent[#sent].count == 1 and sent[#sent].first == ds[5] and Q.busy(P) == 1
+        refuse(1, U)
+        check(again2 and #sent == k1 + 4 and Q.busy(P) == 0 and #toasts == 1 and toasts[1]:find("IGUI_MBLD_SkippedCells(3,2,", 1, true)
             and sum5 and not sum5.stopped and sum5.skips[2].code == "TOO_FAR" and sum5.skips[5].code == U,
-            "伺服器說太遠、過不去：跳過那一格、剩下的重送一筆（" .. tostring(toasts[1]) .. "）")
+            "伺服器說太遠、過不去：重走一次，還是不行才跳過那一格、剩下的重送（" .. tostring(toasts[1]) .. "）")
+        toasts, sum5 = {}, nil
+        Q.push(P, "a_01_0", cells(3), nil, nil, { onDone = function(r) sum5 = r end })
+        refuse(2, U)
+        answer({ true, true })
+        check(sum5 and sum5.placed == 3 and not sum5.stopped and not sum5.skips[2] and #toasts == 0,
+            "伺服器說過不去，重走一次就蓋成了：整排蓋完、不算跳過")
         -- 單機：第 1 格的 complete（回太遠）比第 2 格的站位動作晚，第 2 格已經先跳過了
         k1, toasts = #sent, {}
         ds = cells(4)
@@ -21973,7 +21984,8 @@ print("情境（排程與轉向）：再拖一排接在後面、超過上限分�
         Q.onResult("refused", { n = nr, i = 1, code = "TOO_FAR", x = 1, y = 1, z = 0 })
         Q.tick()
         local late = sent[#sent]
-        local lateOk = #sent == k1 + 2 and late.count == 2 and late.first == ds[3] and late.last == ds[4]
+        local lateOk = #sent == k1 + 2 and late.count == 3 and late.first == ds[1] and late.last == ds[4]
+        refuse(1, "TOO_FAR")
         answer({ true, true })
         check(lateOk and Q.busy(P) == 0 and #toasts == 1 and toasts[1]:find("IGUI_MBLD_SkippedCells(2,2,", 1, true)
             and toasts[1]:find("TOO_FAR,1", 1, true) and toasts[1]:find("NO_ROOM,1", 1, true),
@@ -21990,7 +22002,8 @@ print("情境（排程與轉向）：再拖一排接在後面、超過上限分�
         Q.onResult("placed", { n = nr, i = 1 })
         Q.tick()
         late = sent[#sent]
-        lateOk = held and #sent == k1 + 2 and late.count == 1 and late.first == ds[3]
+        lateOk = held and #sent == k1 + 2 and late.count == 2 and late.first == ds[2]
+        refuse(1, U)
         answer({ true })
         check(lateOk and Q.busy(P) == 0 and #toasts == 1 and toasts[1]:find("IGUI_MBLD_SkippedCells(2,1,", 1, true),
             "前一格蓋好的回覆晚到：不重送它，等到了才送後面的（" .. tostring(toasts[1]) .. "）")
