@@ -132,7 +132,7 @@ function Queue.push(player, name, anchors, ...)
     local g = { id = lastId, owner = owner, onDone = opts.onDone, name = name, overlap = overlap, count = #anchors,
         anchors = anchors, parts = parts, placed = 0, skipped = 0, codes = {}, skips = {}, retried = {}, built = {},
         needTop = opts.needTop == true or nil,
-        past = { done = {}, shut = {} } } -- 下一筆的 Client 要知道前面做了哪些（Client.build 的 past）
+        past = { done = {}, shut = {}, all = anchors } } -- 每一筆的 Client 要知道前面做了哪些、後面還有哪些（Client.build 的 past）
     if name == Entry.DIG_FILL then
         g.past.tiles, g.count = {}, 0
         for _, a in ipairs(anchors) do

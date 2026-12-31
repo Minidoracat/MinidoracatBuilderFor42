@@ -20558,7 +20558,22 @@ print("情境四十七：水面（使用者 2026-11-13 選 pond=do、cost=shovel
     end
     nowMs = nowMs + 6000
     MinidoracatBuilder.Client.build(P, "blends_natural_02_6", { { 493, 492, 0, 0 } }, nil, nil, nil,
-        { done = {}, shut = { { 493, 493, 0, 0 } } })
+        { done = {}, shut = { { 493, 493, 0, 0 } }, all = { { 493, 493, 0, 0 }, {} } })
+    -- 後面幾筆才會跳過的（沒地方站），這一筆也不站上去；後面的站得到就照舊可以站
+    local group, last = { { 493, 492, 0, 0 }, { 493, 493, 0, 0 }, { 491, 494, 0, 0 } }, nil
+    local function ahead(pocket)
+        AdjacentFreeTileFinder.Find = function(sq, _, skip)
+            if sq == at(493, 492) then last = #skip .. "," .. tostring(skip[2] == at(493, 493)) end
+            return not (pocket and sq == at(493, 493)) and at(493, 496) or nil
+        end
+        nowMs = nowMs + 6000
+        MinidoracatBuilder.Client.build(P, "blends_natural_02_6", { group[1] }, nil, nil, nil, { done = {}, shut = {}, all = group })
+        return last .. "," .. #q .. "," .. tostring(MinidoracatBuilder.Client.pending.gone[1])
+    end
+    local pocket48, open48 = ahead(true), ahead(false)
+    check(pocket48 == "2,true,2,nil" and open48 == "1,false,2,nil",
+        "放水：同一組後面幾筆才會跳過的格子，這一筆也不站（" .. pocket48 .. " / " .. open48 .. "）")
+    AdjacentFreeTileFinder.Find = function() return at(493, 496) end
     local alone, realSealed = #q == 2 and q[1].walk == at(493, 496) and q[2].i == 1 and wNo == "2,true", MinidoracatBuilder.Client.sealed
     local asked = 0
     MinidoracatBuilder.Client.sealed = function() asked = asked + 1 return asked == 1 end
@@ -38937,6 +38952,10 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
     next7({ TX, TY, -1, 0 }, { TX, TY + 1, -1, 0 })
     C.pending.player = player({ x = TX + 1.5, y = TY + 0.5, z = -1 })
     local wait8 = C.standReady(7707, 1) == false and C.stand(7707, 1) and C.pending.gone[1] == true and C.standReady(7707, 2)
+    -- 同一筆裡也一樣：第 1 格做好又被別人填回去，第 2 格等滿跳過後，第 3 格不再等
+    BM.reset({ { TX + 5, TY + 5 } }, AT, AT)
+    pend({ { TX + 1, TY, -1, 0 }, { TX, TY, -1, 0 }, { TX, TY + 1, -1, 0 } }, 1).player = P7
+    wait8 = wait8 and C.standReady(7707, 2) == false and C.stand(7707, 2) and C.pending.gone[2] == true and C.standReady(7707, 3)
     BM.reset({ { TX - 1, TY } }, AT, AT)
     next7({ TX, TY, -1, 0 })
     C.pending.player, q7 = P7, {}

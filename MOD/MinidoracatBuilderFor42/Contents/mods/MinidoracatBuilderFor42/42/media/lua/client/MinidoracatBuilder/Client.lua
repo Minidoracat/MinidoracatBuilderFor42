@@ -171,7 +171,7 @@ end
 -- skip＝true（手拖的，Queue）：地板送 s，輪到的那格站著人、殭屍或動物就跳過、後面照蓋（伺服器回 skipped）；其他種類不送。
 -- 車庫門只送一個錨點，第 5 欄是寬度（格數，Cursor.garageAnchor），送成 args.w；其他項目不送 w（伺服器收到會回 BAD_REQUEST）。
 -- past＝同一組前面幾筆的結果（Queue 的組），挖地、回填、水面找站位時用，不送出：{ done＝做好的錨點, last＝上一筆最後做的那個（等它同步，
--- 等過就拿掉）, shut＝沒地方站而跳過的水面, tiles＝只有回填：{ [錨點] = 實際填掉的格子 } }
+-- 等過就拿掉）, all＝整組的錨點，照施工順序, shut＝沒地方站而跳過的水面, tiles＝只有回填：{ [錨點] = 實際填掉的格子 } }
 function Client.build(player, e, cells, ...)
     local overlap, needTop, skip, past = ...
     local entry, code = Entry.resolve(e)
@@ -201,15 +201,18 @@ function Client.build(player, e, cells, ...)
     return n
 end
 
--- 拖一片水面時這一格要站哪：不挑 shut 裡的（{ [第幾格] = { x, y, sq }，可以站的是 false }，含它自己）。
+-- 拖一片水面時這一格要站哪：不挑 shut 裡的（{ [Place.key] = true }，含它自己）。
 -- 排除清單只放緊鄰這一格的（原版 AdjacentFreeTileFinder 對每個候選格逐筆比對清單，全放會隨格數平方長）。
 -- 回站位的格子；false＝旁邊沒有站得到的空格；格子沒載入回 nil，照樣送
 local function standToDig(player, c, shut)
-    local sq = getCell():getGridSquare(c[1], c[2], c[3])
+    local cell = getCell()
+    local sq = cell:getGridSquare(c[1], c[2], c[3])
     if not sq then return nil end
     local skip = {}
-    for _, d in ipairs(shut) do
-        if d and math.abs(d[1] - c[1]) <= 1 and math.abs(d[2] - c[2]) <= 1 then skip[#skip + 1] = d[3] end
+    for y = c[2] - 1, c[2] + 1 do
+        for x = c[1] - 1, c[1] + 1 do
+            if shut[Place.key(x, y, c[3])] then skip[#skip + 1] = cell:getGridSquare(x, y, c[3]) end
+        end
     end
     return AdjacentFreeTileFinder.Find(sq, player, skip) or false
 end
@@ -217,17 +220,22 @@ end
 local guardWalks, skipCell
 -- 水面一次挖好幾格（游標已經把格子排成離玩家遠的在前，Cursor.farFirst）：先把每格的站位都排出來。前面的輪到時已經是水，
 -- 只能站後面的格子或範圍外，所以從最後一格往回排。沒有站位的那格跳過（issue #48），別格也不站它：站進去再把四周挖掉就出不來。
+-- 同一組後面幾筆的（past.all）也一起往回排，只看有沒有站位：後面才會跳過的格子，這一筆也不能站
 -- 每格都真的排一次走路：luautils.walkAdj 照排隊當下的位置判斷，覺得已經在旁邊就不排，輪到時玩家卻可能正站在這一格上
 -- （挖前一格時站的），伺服器會回有人擋著
 local function queueDig(b, busy)
-    local shut, stands = {}, {}
-    for i, c in ipairs(b.cells) do shut[i] = { c[1], c[2], getCell():getGridSquare(c[1], c[2], c[3]) } end
-    for _, c in ipairs(b.past and b.past.shut or {}) do -- 同一組前一筆跳過的
-        shut[#shut + 1] = { c[1], c[2], getCell():getGridSquare(c[1], c[2], c[3]) }
+    local shut, stands, list, later = {}, {}, {}, false
+    for i, c in ipairs(b.cells) do list[i] = c end
+    for _, c in ipairs(b.past and b.past.all or {}) do
+        if later then list[#list + 1] = c end
+        later = later or c == b.cells[#b.cells]
     end
-    for i = #b.cells, 1, -1 do
-        stands[i] = standToDig(b.player, b.cells[i], shut)
-        if stands[i] ~= false then shut[i] = false end
+    for _, c in ipairs(list) do shut[Place.key(c[1], c[2], c[3])] = true end
+    for _, c in ipairs(b.past and b.past.shut or {}) do shut[Place.key(c[1], c[2], c[3])] = true end -- 同一組前面幾筆跳過的
+    for i = #list, 1, -1 do
+        local c = list[i]
+        stands[i] = standToDig(b.player, c, shut)
+        if stands[i] ~= false then shut[Place.key(c[1], c[2], c[3])] = nil end
     end
     -- 排進空佇列的第一趟走路當場就出發，等不到 guardWalks：確定隔開的先看（Client.sealed）。前面還有玩家自己排的動作（busy）
     -- 就不先看：它做完可能路就通了（例如正在拆牆）
@@ -273,7 +281,7 @@ local function queue(b)
     local walk = not Materials.cheat(b.player)
     local actions = walk and ISTimedActionQueue.getTimedActionQueue(b.player).queue
     local first = actions and #actions + 1 -- 等伺服器收下時玩家可能排了別的動作（多人），那些不是這一筆的
-    if walk and b.kind == "water" and (#b.cells > 1 or b.past and #b.past.shut > 0) then
+    if walk and b.kind == "water" and #(b.past and b.past.all or b.cells) > 1 then
         queueDig(b, first > 1)
         return guardWalks(b, first, #actions, false)
     end
@@ -336,6 +344,8 @@ function Client.standReady(n, i)
     if j < 1 then -- 挖地、回填：這一筆前面沒有，看同一組上一筆最後做好的（多人的 dug、basements 可能比 placed 晚到）
         p = b.kind == "dig" and b.past and b.past.last
         if not p then return true end
+    elseif b.seen == j then -- 前一個站位動作等過它了（等到了或等滿了），那格之後跳過
+        return true
     elseif (b.last or 0) < j then
         return false
     elseif b.kind ~= "floor" and b.kind ~= "dig" then
@@ -446,7 +456,7 @@ function Client.stand(n, i)
     local b = Client.pending
     if not (b and b.n == n) then return false end
     local c, tried, past = b.cells[i], b.tried and b.tried[i], b.past or { done = {} }
-    past.last = nil -- 等到了或等滿了：後面連著跳過的不再各等一次
+    past.last, b.seen = nil, prior(b, i) -- 等到了或等滿了：後面連著跳過的不再各等一次（standReady）
     local r
     if b.e == Entry.DIG_FILL then
         local gone = {}
