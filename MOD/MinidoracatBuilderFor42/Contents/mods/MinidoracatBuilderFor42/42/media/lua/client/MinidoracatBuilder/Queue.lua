@@ -522,14 +522,16 @@ local function passed(s, j, i)
 end
 
 -- 手拖的第 i 格輪到了，伺服器說太遠或過不去（剛好站在距離邊上，動手時轉個身就超過；翻牆的那趟走路還沒到就算走完）：
--- 重新找站位再試一次，還是不行才跳過那一格。它和後面還沒輪完的重排一筆，佇列空了再送（step）。單機下一格的站位動作比這一格的結果先跑，後面的可能已經跳過，所以看 got、不看順序；前面還沒
--- 回覆的（多人的 placed 晚到）已經動過手，留在這一筆等，不重送。照圖蓋的 Runner 自己會接著挑，不用。算跳過回 true。
+-- 重新找站位再試一次，還是不行才跳過那一格。它和後面還沒輪完的重排一筆，佇列空了再送（step）。單機下一格的站位動作比
+-- 這一格的結果先跑，後面的可能已經跳過，所以看 got、不看順序；前面還沒回覆的（多人的 placed 晚到）已經動過手，留在這一筆
+-- 等，不重送。照圖蓋的 Runner 自己會接著挑，不用。算跳過回 true。
 -- DIG_STAND＝挖這一格時沒站在已挖的鄰格（同樣是走路沒走到），拖一片的通知寫成過不去。
 -- FILL_CUT＝回填前面有跳過的，現在填會切斷它（Client.stand 先看過，入口那座要走上去才看得出來）：不必重試，直接跳過
 local BEYOND = { TOO_FAR = true, UNREACHABLE = true, DIG_STAND = true }
 local function beyond(s, j, args)
     local g, i, code = j.group, args.i or 0, args.code
-    if g.owner ~= "drag" or not (BEYOND[code] or code == "FILL_CUT") or not j.accepted or not j.at0[i] or j.got[i] or not Client.skips(j.req) then return false end
+    if g.owner ~= "drag" or not (BEYOND[code] or code == "FILL_CUT") or not j.accepted or not j.at0[i] or j.got[i]
+        or not Client.skips(j.req) then return false end
     local at = j.at0[i]
     local retry = BEYOND[code] and not g.retried[at]
     g.retried[at] = true
