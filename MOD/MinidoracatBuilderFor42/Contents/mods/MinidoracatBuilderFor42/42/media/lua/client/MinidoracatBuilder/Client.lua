@@ -170,7 +170,8 @@ end
 -- needTop＝true（配 overlap＝2，照圖蓋的檯面片）：送 t，伺服器沒墊上就回 NO_SURFACE，不落回地上（Check.item 的 opts.needTop）。
 -- skip＝true（手拖的，Queue）：地板送 s，輪到的那格站著人、殭屍或動物就跳過、後面照蓋（伺服器回 skipped）；其他種類不送。
 -- 車庫門只送一個錨點，第 5 欄是寬度（格數，Cursor.garageAnchor），送成 args.w；其他項目不送 w（伺服器收到會回 BAD_REQUEST）。
--- past＝同一組前面幾筆的結果（Queue 的組）：{ done＝做好的錨點, shut＝沒地方站而跳過的錨點 }，挖地、回填、水面找站位時用，不送出
+-- past＝同一組前面幾筆的結果（Queue 的組），挖地、回填、水面找站位時用，不送出：{ done＝做好的錨點, last＝上一筆最後做的那個（等它同步，
+-- 等過就拿掉）, shut＝沒地方站而跳過的水面, tiles＝只有回填：{ [錨點] = 實際填掉的格子 } }
 function Client.build(player, e, cells, ...)
     local overlap, needTop, skip, past = ...
     local entry, code = Entry.resolve(e)
@@ -218,7 +219,7 @@ local guardWalks, skipCell
 -- 只能站後面的格子或範圍外，所以從最後一格往回排。沒有站位的那格跳過（issue #48），別格也不站它：站進去再把四周挖掉就出不來。
 -- 每格都真的排一次走路：luautils.walkAdj 照排隊當下的位置判斷，覺得已經在旁邊就不排，輪到時玩家卻可能正站在這一格上
 -- （挖前一格時站的），伺服器會回有人擋著
-local function queueDig(b)
+local function queueDig(b, busy)
     local shut, stands = {}, {}
     for i, c in ipairs(b.cells) do shut[i] = { c[1], c[2], getCell():getGridSquare(c[1], c[2], c[3]) } end
     for _, c in ipairs(b.past and b.past.shut or {}) do -- 同一組前一筆跳過的
@@ -228,7 +229,9 @@ local function queueDig(b)
         stands[i] = standToDig(b.player, b.cells[i], shut)
         if stands[i] ~= false then shut[i] = false end
     end
-    local off = false -- 排進空佇列的第一趟走路當場就出發，等不到 guardWalks：確定隔開的先看（Client.sealed）
+    -- 排進空佇列的第一趟走路當場就出發，等不到 guardWalks：確定隔開的先看（Client.sealed）。前面還有玩家自己排的動作（busy）
+    -- 就不先看：它做完可能路就通了（例如正在拆牆）
+    local off = busy
     for i = 1, #b.cells do
         local w = stands[i] and ISWalkToTimedAction:new(b.player, stands[i])
         if stands[i] == false or w and not off and Client.sealed(b.player, w) then
@@ -261,7 +264,8 @@ end
 -- luautils.lua:136-142，走完前面幾格就不在旁邊了），先排站位動作，輪到時才找（Client.stand）。回填一律輪到時才找：
 -- 排隊當下挑的鄰格可能正是前面要填掉的格子（填成實心土就站不上去），還要先看會不會切斷別處。會跳過有人站著的格子的那種（b.skip，手拖換地板）也是：
 -- 排隊當下空著的鄰格，輪到時可能站了人，走不上去整串就停。
--- 最近走失敗過的（astray）連第 1 格都輪到時才找：直接排進空佇列的走路當場就出發，來不及先看走不走得到。
+-- 最近走失敗過的（astray）連第 1 格都輪到時才找：直接排進空佇列的走路當場就出發，來不及先看走不走得到。挖這一格的下一筆也是：
+-- 上一筆最後挖好的那格可能還沒同步到（Client.standReady）。
 -- 建造作弊照原版不走過去、原地蓋（ISBuildingObject.lua:212；伺服器也不限距離，Check.near）
 local DEFER = { floor = true, roof = true, dig = true }
 local function queue(b)
@@ -270,12 +274,13 @@ local function queue(b)
     local actions = walk and ISTimedActionQueue.getTimedActionQueue(b.player).queue
     local first = actions and #actions + 1 -- 等伺服器收下時玩家可能排了別的動作（多人），那些不是這一筆的
     if walk and b.kind == "water" and (#b.cells > 1 or b.past and #b.past.shut > 0) then
-        queueDig(b)
+        queueDig(b, first > 1)
         return guardWalks(b, first, #actions, false)
     end
     for i, c in ipairs(b.cells) do
         local before = actions and #actions
-        local onTurn = walk and (b.e == Entry.DIG_FILL or i > 1 and b.skip or skips(b) and astray(b.player))
+        local onTurn = walk and (b.e == Entry.DIG_FILL or i > 1 and b.skip or skips(b) and astray(b.player)
+            or i == 1 and b.kind == "dig" and b.past and b.past.last)
         local r = walk and not onTurn and walkTo(b, i)
         local late = onTurn or walk and (i > 1 and r == true and #actions == before or r ~= true and skips(b))
         if late then
@@ -329,7 +334,7 @@ function Client.standReady(n, i)
     local j = prior(b, i)
     local p = b.cells[j]
     if j < 1 then -- 挖地、回填：這一筆前面沒有，看同一組上一筆最後做好的（多人的 dug、basements 可能比 placed 晚到）
-        p = b.kind == "dig" and b.past and b.past.done[#b.past.done]
+        p = b.kind == "dig" and b.past and b.past.last
         if not p then return true end
     elseif (b.last or 0) < j then
         return false
@@ -440,13 +445,17 @@ function Client.stand(n, i)
     end
     local b = Client.pending
     if not (b and b.n == n) then return false end
-    local c, tried = b.cells[i], b.tried and b.tried[i]
+    local c, tried, past = b.cells[i], b.tried and b.tried[i], b.past or { done = {} }
+    past.last = nil -- 等到了或等滿了：後面連著跳過的不再各等一次
     local r
     if b.e == Entry.DIG_FILL then
         local gone = {}
-        for _, d in ipairs(b.past and b.past.done or {}) do gone[Place.key(d[1], d[2], -1)] = true end
+        local function filled(a) -- 入口樓梯一個錨點填掉一整組
+            for _, t in ipairs(past.tiles and past.tiles[a] or { a }) do gone[Place.key(t[1], t[2], -1)] = true end
+        end
+        for _, a in ipairs(past.done) do filled(a) end
         for j = 1, i - 1 do
-            if not b.gone[j] then gone[Place.key(b.cells[j][1], b.cells[j][2], -1)] = true end
+            if not b.gone[j] then filled(b.cells[j]) end
         end
         if Check.item(b.player, b.e, c[4], c, { preview = true, walk = true, planned = gone }) == "FILL_CUT" then
             skipCell(b, i, "FILL_CUT")
@@ -855,6 +864,7 @@ skipCell = function(b, i, code, ...)
         if q[k].Type == "MinidoracatBuilderPlaceAction" and q[k].n == b.n and q[k].i == i then table.remove(q, k):forceCancel() end
     end
     b.gone[i] = true
+    if code == "NO_ROOM" and b.kind == "water" and b.past then b.past.shut[#b.past.shut + 1] = c end
     print(LOG .. "build skipped at " .. c[1] .. "," .. c[2] .. "," .. c[3] .. ": " .. code)
     Client.onServerCommand("skipped", { n = b.n, i = i, code = code, walked = walked,
         x = math.floor(p:getX()), y = math.floor(p:getY()), z = math.floor(p:getZ()) })

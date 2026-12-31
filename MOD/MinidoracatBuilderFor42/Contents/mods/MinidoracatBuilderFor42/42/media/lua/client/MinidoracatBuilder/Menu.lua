@@ -380,8 +380,8 @@ end
 
 -- 回填整座：點了才逐格預覽（Cursor.preview 帶材料摘要，同游標拖一片的順序與檢查：工具、距離、格上有東西，Basement.fillOrder
 -- 由遠到近、入口最後；帶 whole：照這個順序整座填不會切斷，Basement.fillPre 不逐格查連通），開始前有一格不能填就說第一個
--- 原因、整座不送；都能填就排成手拖的一組（Queue.push 照 MaxCellsPerDrag 分批，伺服器逐格照現況全部重驗，施工中被拒就停在
--- 那一格，已填的不回復）。at＝Menu.fillTarget 開選單時記下的整塊：選單開著時塊可能被併、被切、被填（tilesAt 給的是活的表，
+-- 原因、整座不送；都能填就排成手拖的一組（Queue.push 照 MaxCellsPerDrag 分批，伺服器逐格照現況全部重驗；走不過去或填了會
+-- 切斷通路的跳過，別的原因被拒就停在那一格，已填的不回復）。at＝Menu.fillTarget 開選單時記下的整塊：選單開著時塊可能被併、被切、被填（tilesAt 給的是活的表，
 -- 原地改），點下時重查，格子不同就請他重開選單，不帶過時的 whole（whole 會略過切斷的預檢）。
 -- 填好的格子不能復原：檢查都過了先跳確認框寫出格數（沒帶 confirmed），按了確認再從頭跑一次（晚綁定，框開著時塊可能又變）
 function Menu.fillAll(player, at, ...)

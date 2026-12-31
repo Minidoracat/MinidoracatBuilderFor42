@@ -1371,7 +1371,7 @@
   "IGUI_MBLD_Refuse_FILL_DENIED": "This server's settings don't let you fill basements.",
   "IGUI_MBLD_Refuse_FILL_STAND": "Nowhere to stand: to fill, stand on a dug tile next to it that isn't filled along with it (for the entrance, on the ground beside the hole).",
   "IGUI_MBLD_Menu_FillAll": "Fill Whole Basement (%1 tiles)",
-  "IGUI_MBLD_Menu_FillAll_tooltip": "Fills from the tile farthest from the entrance; the entrance stairs go last. Every tile must be empty; if any tile can't be filled when you start, nothing is touched and the reason is shown. Once started it fills tile by tile; tiles you can't walk to are skipped, but if a tile is blocked for any other reason it stops there. Tiles already filled stay filled. The entrance stairs refund materials like dismantling, and the hole is patched with dirt.",
+  "IGUI_MBLD_Menu_FillAll_tooltip": "Fills from the tile farthest from the entrance; the entrance stairs go last. Every tile must be empty; if any tile can't be filled when you start, nothing is touched and the reason is shown. Once started it fills tile by tile; tiles you can't walk to, or that would cut off the entrance, are skipped, but if a tile is blocked for any other reason it stops there. Tiles already filled stay filled. The entrance stairs refund materials like dismantling, and the hole is patched with dirt.",
   "IGUI_MBLD_Menu_FillAll_Changed": "The basement changed while this menu was open. Right-click again to see its current size.",
   "IGUI_MBLD_Menu_FillAll_Ask": "Fill in the whole basement?",
   "IGUI_MBLD_Menu_FillAll_AskText": "Tiles to fill: %1. Filled tiles cannot be restored.",

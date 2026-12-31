@@ -25,9 +25,9 @@ local QR, QG, QB = 0.45, 0.75, 1 -- 排著與正在蓋的格子外框（藍）�
 -- { { x, y }, ... }（照挖好的順序，Queue.undoDig 收回） }。
 -- 筆＝{ group, slot, anchors, parts, at0＝{ 這一筆第 k 格是組裡第幾格 }, count, ran（輪完幾格＝蓋好＋跳過）, got＝{ [第 k 格]＝輪完了 },
 -- n, req（送出時的 Client.pending）, accepted, held（送出時就按著方向鍵）, at, idleAt }；組＝{ id, owner, onDone, name, entry, overlap,
--- anchors, parts, count（幾格）, tiles（只有回填：{ [第幾個錨點] = 幾格 }）, placed（蓋好幾格）, skipped（跳過幾格）,
+-- anchors, parts, count（幾格）, placed（蓋好幾格）, skipped（跳過幾格）,
 -- codes＝{ [原因碼] = 幾格 }, skips＝{ [組裡第幾格] = skipped 的欄位，加 at＝跳過時已經蓋好幾格 }, built, done, again（跳過的樓上地板補過一次了）, retried＝{ [組裡第幾格] = 伺服器說太遠、過不去後重走過了 },
--- walked（照圖蓋連著幾片真的走過去卻過不去）, back（剩下的交回去重挑）, past＝{ done, shut }（做好的、沒地方站而跳過的錨點） }
+-- walked（照圖蓋連著幾片真的走過去卻過不去）, back（剩下的交回去重挑）, past（Client.build 的 past） }
 local slots = {}
 local lastId = 0
 local sending -- 正在 Client.build 裡的那一筆：單機的 intent 在 Client.build 回傳前就答覆，那時 n 還沒記到筆上
@@ -104,8 +104,11 @@ local function split(s, g, order, at)
     end
 end
 
--- 第 i 個錨點算幾格：回填的入口樓梯一組只有一個錨點、三片一起填（Basement.fillPre），格數照實際的算，和拖曳摘要、確認框一樣
-local function tilesOf(g, i) return g.tiles and g.tiles[i] or 1 end
+-- 第 i 個錨點算幾格：回填的入口樓梯一組只有一個錨點、整組一起填（Basement.fillTiles），格數照實際的算，和拖曳摘要、確認框一樣
+local function tilesOf(g, i)
+    local t = i and g.past.tiles and g.past.tiles[g.anchors[i]]
+    return t and #t or 1
+end
 
 -- 排一筆建造。anchors＝{ { x, y, z, d }, ... }；parts[i]＝第 i 格各片的虛影 { x, y, z, sprite, yoff[, 明暗] }（Queue.drawParts），
 -- 省略就不畫排隊虛影；overlap＝true 同格放置、2 放到檯面上（Client.build）。opts.owner＝"drag"（預設）或 "plan"，
@@ -129,12 +132,12 @@ function Queue.push(player, name, anchors, ...)
     local g = { id = lastId, owner = owner, onDone = opts.onDone, name = name, overlap = overlap, count = #anchors,
         anchors = anchors, parts = parts, placed = 0, skipped = 0, codes = {}, skips = {}, retried = {}, built = {},
         needTop = opts.needTop == true or nil,
-        past = { done = {}, shut = {} } } -- 做好的、沒地方站而跳過的錨點：下一筆的 Client 要知道（Client.build 的 past）
+        past = { done = {}, shut = {} } } -- 下一筆的 Client 要知道前面做了哪些（Client.build 的 past）
     if name == Entry.DIG_FILL then
-        g.tiles, g.count = {}, 0
-        for i, a in ipairs(anchors) do
-            g.tiles[i] = Entry.digStairOn(getCell():getGridSquare(a[1], a[2], -1)) and 3 or 1
-            g.count = g.count + g.tiles[i]
+        g.past.tiles, g.count = {}, 0
+        for _, a in ipairs(anchors) do
+            local t = B.Basement.fillTiles(a[1], a[2])
+            g.past.tiles[a], g.count = t, g.count + #t
         end
     end
     if #anchors == 0 then -- 沒有格子：排進去就永遠等不到 placed，onDone 不會被叫
@@ -184,9 +187,11 @@ function Queue.left(player, ...)
     local owner = ...
     local s = slots[player:getPlayerNum()]
     if not s then return 0 end
-    local n = 0
-    for _, j in ipairs(s.list) do
-        if owner == nil or j.group.owner == owner then n = n + j.count - j.ran end
+    local n, last = 0, nil
+    for _, j in ipairs(s.list) do -- 同一組的幾筆排在一起，照整組的格數算（回填的入口樓梯一個錨點好幾格）
+        local g = j.group
+        if g ~= last and (owner == nil or g.owner == owner) then n = n + g.count - g.placed - g.skipped end
+        last = g
     end
     return n
 end
@@ -447,7 +452,6 @@ local function skipped(g, at, code, args)
     if at then
         args.at = g.placed
         g.skips[at] = args
-        if code == "NO_ROOM" then g.past.shut[#g.past.shut + 1] = g.anchors[at] end
     end
 end
 
@@ -577,6 +581,7 @@ function Queue.onResult(cmd, args)
         local E = B.EaveHide if E then E.touch() end -- 屋簷補藏也重長
         local a = args.i and j.anchors[args.i]
         g.past.done[#g.past.done + 1] = a
+        if a and args.i > (j.top or 0) then j.top, g.past.last = args.i, a end -- 多人的 placed 可能不照順序到
         local dig = g.owner == "drag" and B.Rules.DIG[g.name] and g.name ~= Entry.DIG_FILL or nil
         local p = a and g.owner == "drag" and not B.Rules.DIG[g.name] and piece(g, a, args.t)
         if p then

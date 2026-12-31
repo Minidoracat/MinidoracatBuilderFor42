@@ -2353,6 +2353,18 @@ function Basement.fillPre(player, list, sprites, preview, ...)
     return nil
 end
 
+-- 回填 (x, y) 這一格實際會填掉的格子（入口樓梯同一組還在集合裡的一起填，同 fillPre）：{ { x, y }, ... }，它自己在最前面
+function Basement.fillTiles(x, y)
+    local out, id = { { x, y } }, cells[key(x, y)]
+    local piece = id and MinidoracatBuilder.Entry.digStairOn(getCell():getGridSquare(x, y, Z))
+    local s = piece and STEP[piece:getSprite():getType()]
+    for i = 0, s and 2 or -1 do
+        local tx, ty = x + s[1] * (i - s[3]), y + s[2] * (i - s[3])
+        if i ~= s[3] and blocks[id].tiles[key(tx, ty)] then out[#out + 1] = { tx, ty } end
+    end
+    return out
+end
+
 -- 回填的順序（游標拖一片、右鍵回填整座、收回剛挖的共用）：離樓梯遠的先填（先填近的會切斷遠的，fillPre 回 FILL_CUT）；同一組樓梯
 -- 只留一個錨點（fillPre 整組一起填），有頂片就留頂片（填入口的站位照頂片旁的平台找，Client 的 fillStand；留中、底片時入口兩旁
 -- 貼著別的東西就找不到）。缺片的殘梯在 fillPre 照同組還留在集合裡的格子整組填，所以這三格也併成同一個單位排。

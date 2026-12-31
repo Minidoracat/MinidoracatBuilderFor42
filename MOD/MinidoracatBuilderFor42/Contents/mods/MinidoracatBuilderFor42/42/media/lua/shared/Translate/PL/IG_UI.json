@@ -1371,7 +1371,7 @@
   "IGUI_MBLD_Refuse_FILL_DENIED": "Ustawienia tego serwera nie pozwalają ci zasypywać piwnic.",
   "IGUI_MBLD_Refuse_FILL_STAND": "Nie ma gdzie stanąć: aby zasypać, stań na wykopanym polu obok, które nie jest zasypywane razem z nim (przy wejściu — na ziemi obok otworu).",
   "IGUI_MBLD_Menu_FillAll": "Zasyp całą piwnicę (pola: %1)",
-  "IGUI_MBLD_Menu_FillAll_tooltip": "Zasypuje od pola najdalej od wejścia; schody wejściowe na końcu. Każde pole musi być puste; jeśli przed rozpoczęciem któregoś nie da się zasypać, nic nie jest ruszane i pojawia się powód. Po rozpoczęciu zasypuje pole po polu; pola, do których nie da się dojść, są pomijane, a jeśli któreś jest zablokowane z innego powodu, zatrzymuje się na nim. Już zasypane pola zostają zasypane. Schody wejściowe zwracają materiały jak przy usuwaniu, a otwór zostaje zakryty ziemią.",
+  "IGUI_MBLD_Menu_FillAll_tooltip": "Zasypuje od pola najdalej od wejścia; schody wejściowe na końcu. Każde pole musi być puste; jeśli przed rozpoczęciem któregoś nie da się zasypać, nic nie jest ruszane i pojawia się powód. Po rozpoczęciu zasypuje pole po polu; pola, do których nie da się dojść lub które odcięłyby drogę do wejścia, są pomijane, a jeśli któreś jest zablokowane z innego powodu, zatrzymuje się na nim. Już zasypane pola zostają zasypane. Schody wejściowe zwracają materiały jak przy usuwaniu, a otwór zostaje zakryty ziemią.",
   "IGUI_MBLD_Menu_FillAll_Changed": "Piwnica zmieniła się, gdy menu było otwarte. Kliknij ponownie prawym przyciskiem, aby zobaczyć jej obecny rozmiar.",
   "IGUI_MBLD_Menu_FillAll_Ask": "Zasypać całą piwnicę?",
   "IGUI_MBLD_Menu_FillAll_AskText": "Pola do zasypania: %1. Zasypanych pól nie da się przywrócić.",

@@ -1371,7 +1371,7 @@
   "IGUI_MBLD_Refuse_FILL_DENIED": "As definições deste servidor não deixam aterrar porões.",
   "IGUI_MBLD_Refuse_FILL_STAND": "Não há onde ficar: para aterrar, fique num quadrado cavado ao lado que não seja aterrado junto (para a entrada, no chão ao lado do buraco).",
   "IGUI_MBLD_Menu_FillAll": "Aterrar porão inteiro (%1 quadrados)",
-  "IGUI_MBLD_Menu_FillAll_tooltip": "Aterra a partir do quadrado mais longe da entrada; a escada de entrada fica para o fim. Cada quadrado tem de estar vazio; se ao começar algum não puder ser aterrado, nada é mexido e o motivo é mostrado. Depois de começar, aterra quadrado a quadrado; os quadrados aonde não consegues chegar a pé são pulados, mas se algum estiver bloqueado por outro motivo, para aí. O que já foi aterrado fica aterrado. A escada de entrada devolve materiais como na desmontagem e o buraco é tapado com terra.",
+  "IGUI_MBLD_Menu_FillAll_tooltip": "Aterra a partir do quadrado mais longe da entrada; a escada de entrada fica para o fim. Cada quadrado tem de estar vazio; se ao começar algum não puder ser aterrado, nada é mexido e o motivo é mostrado. Depois de começar, aterra quadrado a quadrado; os quadrados aonde não consegues chegar a pé ou que cortariam o caminho até a entrada são pulados, mas se algum estiver bloqueado por outro motivo, para aí. O que já foi aterrado fica aterrado. A escada de entrada devolve materiais como na desmontagem e o buraco é tapado com terra.",
   "IGUI_MBLD_Menu_FillAll_Changed": "O porão mudou enquanto o menu estava aberto. Clique com o botão direito de novo para ver o tamanho atual.",
   "IGUI_MBLD_Menu_FillAll_Ask": "Aterrar todo o porão?",
   "IGUI_MBLD_Menu_FillAll_AskText": "Quadrados a aterrar: %1. Quadrados aterrados não podem ser restaurados.",
