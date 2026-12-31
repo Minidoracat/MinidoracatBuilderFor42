@@ -20559,22 +20559,26 @@ print("情境四十七：水面（使用者 2026-11-13 選 pond=do、cost=shovel
     nowMs = nowMs + 6000
     MinidoracatBuilder.Client.build(P, "blends_natural_02_6", { { 493, 492, 0, 0 } }, nil, nil, nil,
         { done = {}, shut = { { 493, 493, 0, 0 } }, all = { { 493, 493, 0, 0 }, {} } })
+    local alone = #q == 2 and q[1].walk == at(493, 496) and q[2].i == 1 and wNo == "2,true"
     -- 後面幾筆才會跳過的（沒地方站），這一筆也不站上去；後面的站得到就照舊可以站
     local group, last = { { 493, 492, 0, 0 }, { 493, 493, 0, 0 }, { 491, 494, 0, 0 } }, nil
-    local function ahead(pocket)
+    local function ahead(pocket, done)
         AdjacentFreeTileFinder.Find = function(sq, _, skip)
             if sq == at(493, 492) then last = #skip .. "," .. tostring(skip[2] == at(493, 493)) end
             return not (pocket and sq == at(493, 493)) and at(493, 496) or nil
         end
         nowMs = nowMs + 6000
-        MinidoracatBuilder.Client.build(P, "blends_natural_02_6", { group[1] }, nil, nil, nil, { done = {}, shut = {}, all = group })
+        MinidoracatBuilder.Client.build(P, "blends_natural_02_6", { group[1] }, nil, nil, nil, { done = done or {}, shut = {}, all = group })
         return last .. "," .. #q .. "," .. tostring(MinidoracatBuilder.Client.pending.gone[1])
     end
     local pocket48, open48 = ahead(true), ahead(false)
-    check(pocket48 == "2,true,2,nil" and open48 == "1,false,2,nil",
-        "放水：同一組後面幾筆才會跳過的格子，這一筆也不站（" .. pocket48 .. " / " .. open48 .. "）")
+    table.remove(group, 2)
+    local wet48 = ahead(false, { { 493, 493, 0, 0 } })
+    check(pocket48 == "2,true,2,nil" and open48 == "1,false,2,nil" and wet48 == "2,true,2,nil",
+        "放水：同一組後面幾筆才會跳過的格子，這一筆也不站；前面幾筆放好、還沒同步成水的也不站（" .. pocket48 .. " / " .. open48 .. " / "
+        .. wet48 .. "）")
     AdjacentFreeTileFinder.Find = function() return at(493, 496) end
-    local alone, realSealed = #q == 2 and q[1].walk == at(493, 496) and q[2].i == 1 and wNo == "2,true", MinidoracatBuilder.Client.sealed
+    local realSealed = MinidoracatBuilder.Client.sealed
     local asked = 0
     MinidoracatBuilder.Client.sealed = function() asked = asked + 1 return asked == 1 end
     nowMs = nowMs + 6000

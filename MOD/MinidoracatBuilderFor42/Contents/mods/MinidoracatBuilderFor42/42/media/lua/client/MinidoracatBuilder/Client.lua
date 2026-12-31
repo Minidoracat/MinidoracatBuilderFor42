@@ -230,8 +230,10 @@ local function queueDig(b, busy)
         if later then list[#list + 1] = c end
         later = later or c == b.cells[#b.cells]
     end
-    for _, c in ipairs(list) do shut[Place.key(c[1], c[2], c[3])] = true end
-    for _, c in ipairs(b.past and b.past.shut or {}) do shut[Place.key(c[1], c[2], c[3])] = true end -- 同一組前面幾筆跳過的
+    -- 前面幾筆放好的（多人可能還沒同步成水）、跳過的也不站
+    for _, l in ipairs({ list, b.past and b.past.done or {}, b.past and b.past.shut or {} }) do
+        for _, c in ipairs(l) do shut[Place.key(c[1], c[2], c[3])] = true end
+    end
     for i = #list, 1, -1 do
         local c = list[i]
         stands[i] = standToDig(b.player, c, shut)
