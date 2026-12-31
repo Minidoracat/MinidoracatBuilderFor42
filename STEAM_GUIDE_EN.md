@@ -142,6 +142,7 @@ Roofs fade out while you build. Change that with Roof display at the top of the 
 [*] [b]Paint, wallpaper and plaster[/b]: finish planning first. The placing cursor only opens when you have the materials, tools, skill and light.
 [*] [b]Dragging a row[/b]: wall, fence and post recipes, and floor or roof recipes other mods add, can be dragged if they take up one tile in every direction.
 [*] [b]Dragging too many at once[/b]: recipes aren't split into batches. Anything past Most items at once turns red and needs another drag.
+[*] [b]Squares you can't walk to[/b]: are skipped and the rest go on. Skipped squares cost nothing.
 [*] [b]When the row stops halfway[/b]: clear that square, gather the materials and drag again.
 [*] [b]Dragging another recipe row[/b]: cancels what the last row hadn't built and any tiles still queued; the cursor tells you how many before you release.
 [*] [b]Gamepad[/b]: you place one at a time.
@@ -189,7 +190,7 @@ Roofs fade out while you build. Change that with Roof display at the top of the 
 [list]
 [*] [b]Maximum distance[/b]: 3 tiles by default, at most one level up or down, and the admin can change it.
 [*] [b]Things on a square's edge[/b]: walls, doors, windows, fences and wall overlays can be built from either side.
-[*] [b]Places you can't reach[/b]: through a wall or a closed door or window, furniture and the like can't be placed.
+[*] [b]Places you can't reach[/b]: through a wall or a closed door or window, furniture and the like can't be placed. When you drag a row, those tiles are skipped and the rest go on.
 [*] [b]Someone standing there[/b]: things that block movement are not placed on a square where a player or zombie stands.
 [*] [b]In a vehicle[/b]: you can't build.
 [*] [b]With the build cheat on[/b]: you build and dismantle from where you stand, at any distance, and actions still take their usual time. Area dismantles that use vanilla Disassemble are still walked to.
@@ -199,6 +200,9 @@ Roofs fade out while you build. Change that with Roof display at the top of the 
 [list]
 [*] [b]Read the notice[/b]: it says why and what to do.
 [*] [b]When you pay[/b]: only once it is placed, so tiles that weren't built cost nothing; drag again to continue.
+[*] [b]Tiles you can't walk to[/b]: are skipped when you drag a row or build from a blueprint, and the rest go on. The notice says how many and why. Once you can get there, drag over the same area again (or press Build from blueprint again) to fill them in.
+[*] [b]The whole row stops[/b]: when you walk away, press Esc or are interrupted, or when materials run out or a tool is missing partway.
+[*] [b]Digging, filling and placing water[/b]: stop at a tile you can't walk to instead of skipping it.
 [*] [b]Building settings have changed[/b]: the admin changed a sandbox option, so just reopen the window.
 [/list]
 === 🧰 Replacing in place, same tile and on surface
@@ -943,6 +947,7 @@ Two sandbox options, both off by default, and you can turn on just one. Change t
 [*] [b]Order[/b]: hanging things and furniture first, then walls, then roofs and floors last.
 [*] [b]At most[/b]: both parts together share the same limit as building (32 by default), so select again for the rest.
 [*] [b]What can't be dismantled[/b]: is skipped and the next one goes ahead, and the final notice says why. That includes anything your character can't walk to.
+[*] [b]Dismantling a nearby roof from a terrace[/b]: many pieces will say there's no room to stand. Go to the level right below the roof and dismantle it from there.
 [*] [b]Stopping[/b]: walking away, pressing Esc or being interrupted stops it. Select the area again to continue.
 [/list]
 [h3]Before you dismantle[/h3]
@@ -1110,7 +1115,7 @@ Pick a sloped roof, drag over the house's footprint on the ground, and the whole
 [*] [b]Upstairs floors[/b]: wait until the walls below them are built.
 [*] [b]Things laid on a floor[/b]: rugs, half-tile floors and the like wait for that square's floor. If the floor can't be built, they wait too.
 [*] [b]Build recipes[/b]: built square by square as in vanilla, and skipped when materials, tools or skill are missing or it's too dark.
-[*] [b]What can't be built this round[/b]: is skipped while the rest go on, and a summary at the end says how many are left and why. Fix that and press Build from blueprint again to build only the rest.
+[*] [b]What can't be built this round[/b]: is skipped, including pieces you can't walk to, while the rest go on, and a summary at the end says how many are left and why. Fix that and press Build from blueprint again to build only the rest.
 [*] [b]Pieces two or more floors away from you[/b]: are skipped this round. Go up or down to that floor and press it again.
 [*] [b]Wall paint, wallpaper and plaster[/b]: can't be built from a blueprint and are skipped.
 [*] [b]All built[/b]: the blueprint on the ground is put away by itself.
@@ -1665,6 +1670,7 @@ You can add the mod mid-save. What you built stays after you remove it, but a fe
 [list]
 [*] The notice says why. A chasing zombie, walking away or building something yourself pauses it. Deal with that and press Resume.
 [*] Getting in a vehicle, sleeping, or the blueprint being put away or replaced stops it, so press Build from blueprint again.
+[*] Pieces you can't walk to are skipped, and the summary says how many. Clear a way there, then press Build from blueprint again.
 [*] Pieces missing materials or tools are skipped. Bring the tools yourself. For materials, gather them or right-click a crate to pick it as a supply box, then press Build from blueprint.
 [/list]
 [h3]Can I add it to an existing save?[/h3]

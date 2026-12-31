@@ -1,25 +1,27 @@
-[h1]Minidoracat Build Anything for B42 42.23.0-1.22.1[/h1]
-[i]2026-12-31[/i]
+[h1]Minidoracat Build Anything for B42 42.23.0-1.22.2[/h1]
+[i]2027-01-01[/i]
 
 [b]English summary[/b]
 [list]
-[*] Fixed: right-click a roof piece you can see, and it now comes first in the Dismantle list. From downstairs it often wasn't listed at all.
-[*] Can't see the roof from downstairs? Pointing at the sky still won't list it. Turn on "Always show roofs on your level" first, or right-click the floor right below the piece.
-[*] Pieces two or more levels away can't be dismantled. The list now marks them "can't dismantle", and hovering shows why.
-[*] Fixed: Dismantle an area stopped completely at the first thing your character couldn't walk to. It now skips it and carries on. Repair an area does the same.
+[*] Fixed: when you dragged a row and your character couldn't walk to one tile, everything after it stopped. That tile is now skipped, the rest are built, and a notice says how many and why.
+[*] Building from a blueprint and dragging a row of build recipes skip unreachable tiles too. Skipped tiles use no materials.
+[*] Walking away, pressing Esc, missing materials or a missing tool still stop the whole row.
+[*] Not changed yet: digging, filling and placing water still stop at a tile you can't walk to.
+[*] Fixed: dragging a row of counters or similar furniture stopped after the first one.
+[*] Dismantle an area: if you're on a terrace and pieces of a nearby roof have no room to stand, the notice now tells you to go to the level right below.
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]站在樓下指著屋頂按右鍵，「拆除」裡沒有那一片[/b]：現在看得到的屋頂，滑鼠指著哪片，哪片就排在清單第一個，從樓下、屋外、樓上指都一樣。伺服器更新並重新啟動後，玩家下次連線生效；單人更新後生效
+[*] [b]拖一排建造時，有一格走不過去，後面全部停下來[/b]：現在跳過那一格、接著蓋其他格，蓋完的通知會寫蓋好幾格、跳過幾格和原因。伺服器更新並重新啟動後，玩家下次連線生效；單人更新後生效
 [list]
-[*] 站在樓下看不到屋頂時，指著天空照舊列不出來。先打開「不拿建造工具也顯示同層屋頂」再指，或點那片正下方的地板
-[*] 上下差兩層以上的本來就拆不到，現在清單上直接標「不能拆」，滑鼠停上去寫太遠，不用選了才知道
+[*] 照圖蓋、拖一排建造配方碰到走不過去的格子，也是跳過、接著蓋
+[*] 跳過的不扣材料；過得去以後照原範圍再拖一次，就會補上
+[*] 確定被牆隔在同一邊的會一起跳過，角色不會每一格都走一趟
+[*] 站在二樓從遠的一端往回拖地板時，遠的走不過去會先跳過，近的蓋好後自動回頭補上
+[*] 自己走開或按 ESC 照舊整排停下；材料不夠、缺工具也照舊
+[*] 挖掘、回填、放水還沒改，碰到走不過去的一格照舊停下
 [/list]
-[*] [b]「拆除一區」碰到走不過去的一件，整批都停下來[/b]：現在跳過那一件、接著拆後面的，拆完的通知會寫有幾件過不去
-[list]
-[*] 同一邊走不過去的會一起跳過，角色不會每一件都走一趟
-[*] 「修理一區」也一樣：走不過去的那面牆跳過，接著修下一面
-[*] 自己走開或按 ESC 照舊整批停下
-[/list]
+[*] [b]流理台這類會擋路的家具拖一排，蓋好第一個就停[/b]：現在會一個接一個蓋完
+[*] [b]站在露台上用「拆除一區」拆旁邊的屋頂，很多片說沒地方站[/b]：通知現在會教你走到屋頂正下面那一層再拆
 [/list]
