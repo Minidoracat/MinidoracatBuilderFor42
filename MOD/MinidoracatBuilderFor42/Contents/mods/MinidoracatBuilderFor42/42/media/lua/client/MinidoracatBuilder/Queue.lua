@@ -25,9 +25,9 @@ local QR, QG, QB = 0.45, 0.75, 1 -- 排著與正在蓋的格子外框（藍）�
 -- { { x, y }, ... }（照挖好的順序，Queue.undoDig 收回） }。
 -- 筆＝{ group, slot, anchors, parts, at0＝{ 這一筆第 k 格是組裡第幾格 }, count, ran（輪完幾格＝蓋好＋跳過）, got＝{ [第 k 格]＝輪完了 },
 -- n, req（送出時的 Client.pending）, accepted, held（送出時就按著方向鍵）, at, idleAt }；組＝{ id, owner, onDone, name, entry, overlap,
--- anchors, parts, count, placed（蓋好幾格）, skipped（跳過幾格）, codes＝{ [原因碼] = 幾格 }, skips＝{ [組裡第幾格] = skipped 的欄位，
--- 加 at＝跳過時已經蓋好幾格 }, built, done, again（跳過的樓上地板補過一次了）, retried＝{ [組裡第幾格] = 伺服器說太遠、過不去後重走過了 },
--- walked（照圖蓋連著幾片真的走過去卻過不去）, back（剩下的交回去重挑） }
+-- anchors, parts, count（幾格）, tiles（只有回填：{ [第幾個錨點] = 幾格 }）, placed（蓋好幾格）, skipped（跳過幾格）,
+-- codes＝{ [原因碼] = 幾格 }, skips＝{ [組裡第幾格] = skipped 的欄位，加 at＝跳過時已經蓋好幾格 }, built, done, again（跳過的樓上地板補過一次了）, retried＝{ [組裡第幾格] = 伺服器說太遠、過不去後重走過了 },
+-- walked（照圖蓋連著幾片真的走過去卻過不去）, back（剩下的交回去重挑）, past＝{ done, shut }（做好的、沒地方站而跳過的錨點） }
 local slots = {}
 local lastId = 0
 local sending -- 正在 Client.build 裡的那一筆：單機的 intent 在 Client.build 回傳前就答覆，那時 n 還沒記到筆上
@@ -70,7 +70,7 @@ local function send(s, j)
     local g = j.group
     j.at, j.ran, j.got = getTimestampMs(), 0, {}
     sending = j
-    local ok, n, code = pcall(Client.build, s.player, g.name, j.anchors, g.overlap, g.needTop, g.owner == "drag")
+    local ok, n, code = pcall(Client.build, s.player, g.name, j.anchors, g.overlap, g.needTop, g.owner == "drag", g.past)
     sending = nil
     if not ok then
         print(LOG .. "build failed e=" .. tostring(g.name) .. ": " .. tostring(n))
@@ -78,6 +78,7 @@ local function send(s, j)
     end
     if n then
         j.n, j.req = n, Client.pending
+        j.held = g.owner == "drag" and Queue.interrupted(s.player) -- 送出當下就按著的（step）
         return n
     end
     if s.list[1] == j then -- 單機的 intent 當場被拒時 onResult 已經停過、通知過
@@ -103,6 +104,9 @@ local function split(s, g, order, at)
     end
 end
 
+-- 第 i 個錨點算幾格：回填的入口樓梯一組只有一個錨點、三片一起填（Basement.fillPre），格數照實際的算，和拖曳摘要、確認框一樣
+local function tilesOf(g, i) return g.tiles and g.tiles[i] or 1 end
+
 -- 排一筆建造。anchors＝{ { x, y, z, d }, ... }；parts[i]＝第 i 格各片的虛影 { x, y, z, sprite, yoff[, 明暗] }（Queue.drawParts），
 -- 省略就不畫排隊虛影；overlap＝true 同格放置、2 放到檯面上（Client.build）。opts.owner＝"drag"（預設）或 "plan"，
 -- opts.onDone(sum) 整組結束時叫一次；opts.needTop＝照圖蓋的檯面片，一定要墊在檯面上（Client.build 的 needTop）。
@@ -124,7 +128,15 @@ function Queue.push(player, name, anchors, ...)
     lastId = lastId + 1
     local g = { id = lastId, owner = owner, onDone = opts.onDone, name = name, overlap = overlap, count = #anchors,
         anchors = anchors, parts = parts, placed = 0, skipped = 0, codes = {}, skips = {}, retried = {}, built = {},
-        needTop = opts.needTop == true or nil }
+        needTop = opts.needTop == true or nil,
+        past = { done = {}, shut = {} } } -- 做好的、沒地方站而跳過的錨點：下一筆的 Client 要知道（Client.build 的 past）
+    if name == Entry.DIG_FILL then
+        g.tiles, g.count = {}, 0
+        for i, a in ipairs(anchors) do
+            g.tiles[i] = Entry.digStairOn(getCell():getGridSquare(a[1], a[2], -1)) and 3 or 1
+            g.count = g.count + g.tiles[i]
+        end
+    end
     if #anchors == 0 then -- 沒有格子：排進去就永遠等不到 placed，onDone 不會被叫
         finish(g)
         return g.id
@@ -430,26 +442,30 @@ end
 
 -- 組裡第 at 格跳過：記下原因
 local function skipped(g, at, code, args)
-    g.skipped, g.codes[code] = g.skipped + 1, (g.codes[code] or 0) + 1
+    local n = tilesOf(g, at)
+    g.skipped, g.codes[code] = g.skipped + n, (g.codes[code] or 0) + n
     if at then
         args.at = g.placed
         g.skips[at] = args
+        if code == "NO_ROOM" then g.past.shut[#g.past.shut + 1] = g.anchors[at] end
     end
 end
 
 -- 跳過的格子，後面做好了可能就走得到：整組輪完後，把「跳過之後又有別格做好」的再送一次。有補的回 true。
 -- 樓上手拖地板（從遠的一端往回拖，遠的輪到時還走不過去，要等近的蓋好才有路）：倒著送（近的先），只補一次；一樓不補，
--- 地面本來就在，蓋好不會多一條路。挖這一格與回填：重新排過順序（走道從另一頭接過來時，要挖好一格才走得到下一格），
--- 補到一輪都沒有進展為止；別人已經挖掉（填掉）的不用再送
+-- 地面本來就在，蓋好不會多一條路；回填同理，填掉只會少路。挖這一格：重新排過順序（走道從另一頭接過來時，要挖好一格才
+-- 走得到下一格），補到一輪都沒有進展為止；別人已經挖好的不用再送（帳本有、地板沒有的還要挖，同 Basement.pre）
 local function again(s, g)
     local entry = g.owner == "drag" and Entry.resolve(g.name)
-    local dig, fill = entry and entry.kind == "dig", g.name == Entry.DIG_FILL
+    local dig = g.name == Entry.DIG_CELL
     if not entry or not dig and (entry.kind ~= "floor" or g.again) then return false end
     g.again = true
-    local order = {}
-    for i = g.count, 1, -1 do
+    local order, cell = {}, getCell()
+    for i = #g.anchors, 1, -1 do
         local k, a = g.skips[i], g.anchors[i]
-        if k and k.code and k.at < g.placed and (dig and B.Basement.has(a[1], a[2], -1) == fill or not dig and a[3] > 0) then
+        local late = k and k.code and k.at < g.placed
+        local sq = late and dig and B.Basement.has(a[1], a[2], -1) and cell:getGridSquare(a[1], a[2], -1)
+        if late and (dig and not (sq and sq:getFloor()) or not dig and a[3] > 0) then
             order[#order + 1] = i
             local n = g.codes[k.code] - 1
             g.skipped, g.codes[k.code], g.skips[i] = g.skipped - 1, n > 0 and n or nil, nil
@@ -462,7 +478,7 @@ local function again(s, g)
             list[#list + 1], index[a] = a, order[n]
         end
         order = {}
-        for n, a in ipairs(fill and B.Basement.fillOrder(list) or B.Cursor.nearFirst(list)) do order[n] = index[a] end
+        for n, a in ipairs(B.Cursor.nearFirst(list)) do order[n] = index[a] end
     end
     split(s, g, order, 1)
     return #order > 0
@@ -480,7 +496,7 @@ local function batchOver(s, g)
     if again(s, g) then return end
     finish(g)
     if g.skipped == 0 or g.owner ~= "drag" then return end
-    if g.count == 1 then
+    if #g.anchors == 1 then
         for code in pairs(g.codes) do tell(s.player, code == "NO_ROOM" and STAND[g.name] or code, { i = 1, n = 1 }) end
         return
     end
@@ -508,13 +524,14 @@ end
 -- 手拖的第 i 格輪到了，伺服器說太遠或過不去（剛好站在距離邊上，動手時轉個身就超過；翻牆的那趟走路還沒到就算走完）：
 -- 重新找站位再試一次，還是不行才跳過那一格。它和後面還沒輪完的重排一筆，佇列空了再送（step）。單機下一格的站位動作比這一格的結果先跑，後面的可能已經跳過，所以看 got、不看順序；前面還沒
 -- 回覆的（多人的 placed 晚到）已經動過手，留在這一筆等，不重送。照圖蓋的 Runner 自己會接著挑，不用。算跳過回 true。
--- DIG_STAND＝挖這一格時沒站在已挖的鄰格（同樣是走路沒走到），拖一片的通知寫成過不去
+-- DIG_STAND＝挖這一格時沒站在已挖的鄰格（同樣是走路沒走到），拖一片的通知寫成過不去。
+-- FILL_CUT＝回填前面有跳過的，現在填會切斷它（Client.stand 先看過，入口那座要走上去才看得出來）：不必重試，直接跳過
 local BEYOND = { TOO_FAR = true, UNREACHABLE = true, DIG_STAND = true }
 local function beyond(s, j, args)
     local g, i, code = j.group, args.i or 0, args.code
-    if g.owner ~= "drag" or not BEYOND[code] or not j.accepted or not j.at0[i] or j.got[i] or not Client.skips(j.req) then return false end
+    if g.owner ~= "drag" or not (BEYOND[code] or code == "FILL_CUT") or not j.accepted or not j.at0[i] or j.got[i] or not Client.skips(j.req) then return false end
     local at = j.at0[i]
-    local retry = not g.retried[at]
+    local retry = BEYOND[code] and not g.retried[at]
     g.retried[at] = true
     local rest = retry and { at } or {}
     for k = i + 1, j.count do
@@ -529,7 +546,7 @@ local function beyond(s, j, args)
         if j.parts then j.parts[i] = nil end
         over(s, j)
     else
-        if code == "DIG_STAND" and g.count > 1 then
+        if code == "DIG_STAND" and #g.anchors > 1 then
             code = "UNREACHABLE"
             args.code = code
         end
@@ -552,11 +569,12 @@ function Queue.onResult(cmd, args)
     if cmd == "accepted" then
         j.accepted = true
     elseif cmd == "placed" then
-        g.placed, g.walked = g.placed + 1, nil
+        g.placed, g.walked = g.placed + tilesOf(g, args.i and j.at0[args.i]), nil
         local R = B.RoofShow if R then R.touch() end -- 站著不動也重掃一次，新蓋的屋頂款式收進來
         local U = B.UpperRoofs if U then U.reshape() end -- 可能多一層：樓上的屋頂與屋簷補藏的收起模型記憶重來
         local E = B.EaveHide if E then E.touch() end -- 屋簷補藏也重長
         local a = args.i and j.anchors[args.i]
+        g.past.done[#g.past.done + 1] = a
         local dig = g.owner == "drag" and B.Rules.DIG[g.name] and g.name ~= Entry.DIG_FILL or nil
         local p = a and g.owner == "drag" and not B.Rules.DIG[g.name] and piece(g, a, args.t)
         if p then
@@ -646,7 +664,6 @@ local function step(s, j)
     if now < j.at then j.at = now end -- 時鐘往回調（家族 pitfalls）
     if not j.accepted then
         local cut = g.owner == "drag" and interrupted(p)
-        if j.held == nil then j.held = cut end
         if cut and not j.held then
             Client.pending = nil
             return halt(s, g, nil, true)

@@ -20535,6 +20535,39 @@ print("情境四十七：水面（使用者 2026-11-13 選 pond=do、cost=shovel
     check(#q == 4 and q[1].walk and q[2].i == 1 and q[3].walk and q[4].i == 3 and calls == 3 and shut == "2,true" and pend
         and pend.noRoom == nil and pend.gone[2] == true and last48.cmd == "skipped" and last48.i == 2 and last48.code == "NO_ROOM",
         "一次挖好幾格、其中一格沒有站位：跳過第 2 格、其他照挖，別格也不站它（" .. #q .. " " .. calls .. " " .. tostring(shut) .. "）")
+    -- 放水的站位走不到（issue #48）：只跳過那一格、後面照挖；人就在那格旁邊也不原地挖（會把自己圍住）
+    ;(function()
+    AdjacentFreeTileFinder.Find = function() return at(493, 496) end
+    ISWalkToTimedAction = { new = function(_, _, loc)
+        return { Type = "ISWalkToTimedAction", walk = loc, location = loc, forceComplete = function() end }
+    end }
+    nowMs = nowMs + 6000
+    MinidoracatBuilder.Client.build(P, "blends_natural_02_6", { { 493, 492, 0, 0 }, { 491, 494, 0, 0 } }, nil)
+    q[1].result = BehaviorResult.Failed
+    q[1]:forceStop()
+    local wet, wetLast = MinidoracatBuilder.Client.pending, MinidoracatBuilder.Client.results[#MinidoracatBuilder.Client.results]
+    check(#q == 3 and q[2].walk and q[3].i == 2 and wet.gone[1] == true and not wet.gone[2] and wetLast.code == "UNREACHABLE",
+        "放水的站位走不到：只跳過那一格、不原地挖，後面照挖（" .. #q .. " " .. tostring(wetLast.code) .. "）")
+    -- 同一組前一筆跳過的（沒地方站）這一筆也不站，只剩一格也一樣；最近走失敗過的，確定隔開的不出發、後面照挖
+    local wNo
+    AdjacentFreeTileFinder.Find = function(_, _, skip)
+        wNo = #skip .. "," .. tostring(skip[2] == at(493, 493))
+        return at(493, 496)
+    end
+    nowMs = nowMs + 6000
+    MinidoracatBuilder.Client.build(P, "blends_natural_02_6", { { 493, 492, 0, 0 } }, nil, nil, nil,
+        { done = {}, shut = { { 493, 493, 0, 0 } } })
+    local alone, realSealed = #q == 2 and q[1].walk == at(493, 496) and q[2].i == 1 and wNo == "2,true", MinidoracatBuilder.Client.sealed
+    local asked = 0
+    MinidoracatBuilder.Client.sealed = function() asked = asked + 1 return asked == 1 end
+    nowMs = nowMs + 6000
+    MinidoracatBuilder.Client.build(P, "blends_natural_02_6",
+        { { 493, 492, 0, 0 }, { 491, 494, 0, 0 }, { 491, 492, 0, 0 } }, nil)
+    MinidoracatBuilder.Client.sealed = realSealed
+    check(alone and asked == 2 and #q == 4 and q[1].walk and q[2].i == 2 and q[4].i == 3
+        and MinidoracatBuilder.Client.pending.gone[1] == true,
+        "放水：前一筆沒地方站的格子也不站（" .. tostring(alone) .. "）；第一趟走路出發前先看隔不隔開（" .. asked .. " " .. #q .. "）")
+    end)()
     -- 一次填平好幾格：近的先填；排隊當下四周都是水、沒有地方站的那格，走到緊鄰、前面排過的那一格（輪到時已經填成地面）；
     -- 旁邊沒有排過的格子才跳過
     local w1, w2, w3 = Place.dig(at(491, 492), waterS, nil), Place.dig(at(490, 492), waterS, nil),
@@ -22019,8 +22052,13 @@ print("情境（排程與轉向）：再拖一排接在後面、超過上限分�
         -- 挖一片（issue #48）：跳過的等後面挖好再補，重新排過順序，補到一輪都沒有進展為止；已經挖掉的不再送
         ;(function()
             local BM, keepHas = B.Basement, B.Basement.has
-            local open = { ["0,0"] = true }
+            local open, keepCell, bare = { ["0,0"] = true }, getCell, nil -- bare＝帳本有、地板沒有的那格
             BM.has = function(x, y) return open[x .. "," .. y] == true end
+            getCell = function()
+                return { getDrag = function() return nil end, getGridSquare = function(_, x, y)
+                    return { getFloor = function() return x .. "," .. y ~= bare and {} or nil end, getObjects = function() return nil end }
+                end }
+            end
             E.resolve = function() return { kind = "dig" } end
             local d, sumD = {}, nil
             for i = 1, 6 do d[i] = { 7 - i, 0, -1, 0 } end -- 遠的 6 在前，已挖的 0,0 在另一頭
@@ -22042,6 +22080,12 @@ print("情境（排程與轉向）：再拖一排接在後面、超過上限分�
             check(#sent == k3 + 3 and got == "4:3-6 1:4-4" and Q.busy(P) == 0 and sumD and sumD.placed == 4 and not sumD.stopped
                 and #toasts == 1 and toasts[1]:find("IGUI_MBLD_SkippedCellsDig(4,2,", 1, true) and toasts[1]:find("UNREACHABLE,2", 1, true),
                 "挖一片：跳過的等後面挖好再補，近的先，沒有進展就停（" .. got .. " / " .. tostring(toasts[1]) .. "）")
+            -- 帳本有、地板沒有的那格（Basement.pre 准重挖）：不當成已經挖好，照樣補
+            open, bare = { ["0,0"] = true, ["1,0"] = true, ["2,0"] = true }, "1,0"
+            Q.push(P, E.DIG_CELL, { { 1, 0, -1, 0 }, { 2, 0, -1, 0 } })
+            answer({ U, true })
+            check(names() == "1:1-1" and Q.busy(P) == 1, "挖一片：帳本有、地板沒有的跳過後照樣補（" .. names() .. "）")
+            answer({ true })
             -- 伺服器說沒站在已挖的鄰格（走路沒走到）：重走一次，還是不行才跳過、後面照挖；入口沒了這類原因照舊停
             toasts, open = {}, { ["0,0"] = true }
             Q.push(P, E.DIG_CELL, { { 1, 0, -1, 0 }, { 2, 0, -1, 0 }, { 0, 1, -1, 0 } })
@@ -22054,6 +22098,25 @@ print("情境（排程與轉向）：再拖一排接在後面、超過上限分�
             refuse(1, "DIG_EDGE")
             check(stood and Q.busy(P) == 0 and #toasts == 1 and toasts[1]:find("DIG_EDGE", 1, true),
                 "挖一片：DIG_STAND 重走一次再跳過，DIG_EDGE 照舊整片停（" .. tostring(toasts[1]) .. "）")
+            -- 回填：填掉只會少路，跳過的不補；伺服器說會切斷（走上地面才看得出來的入口）：跳過那格、後面照填；入口一組算 3 格
+            local keepStair, k4 = E.digStairOn, #sent
+            E.digStairOn = function(sq) return sq and sq.stair end
+            getCell = function()
+                return { getDrag = function() return nil end, getGridSquare = function(_, x) return { stair = x >= 8 or nil } end }
+            end
+            toasts = {}
+            Q.push(P, E.DIG_FILL, { { 1, 0, -1, 0 }, { 2, 0, -1, 0 }, { 8, 0, -1, 0 }, { 3, 0, -1, 0 }, { 9, 0, -1, 0 } })
+            Q.onResult("accepted", { n = sent[#sent].n })
+            Q.onResult("skipped", { n = sent[#sent].n, i = 1, code = U })
+            Q.onResult("placed", { n = sent[#sent].n, i = 2 })
+            Q.onResult("refused", { n = sent[#sent].n, i = 3, code = "FILL_CUT" })
+            Q.tick()
+            local restF = sent[#sent].count .. ":" .. sent[#sent].first[1]
+            answer({ true, true })
+            check(#sent == k4 + 2 and restF == "2:3" and Q.busy(P) == 0 and #toasts == 1
+                and toasts[1]:find("IGUI_MBLD_SkippedCellsFill(5,4,", 1, true) and toasts[1]:find("FILL_CUT,3", 1, true),
+                "回填一片：伺服器說會切斷就跳過、後面照填，跳過的不補；入口一組算 3 格（" .. restF .. " " .. tostring(toasts[1]) .. "）")
+            E.digStairOn, getCell = keepStair, keepCell
             BM.has, E.resolve = keepHas, realResolve
         end)()
         local s2
@@ -22457,14 +22520,12 @@ print("情境（排程與轉向）：再拖一排接在後面、超過上限分�
     ;(function()
         toasts = {}
         Q.push(P2, "a_01_0", cells(3, 100))
-        Q.tick()
-        moving = true
+        moving = true -- 第一次 tick 之前才按下
         Q.tick()
         moving = false
         local gapCut = Q.busy(P2) == 0 and C.pending == nil and toasts[1] == "IGUI_MBLD_Stopped(0,3)"
-        toasts = {}
+        toasts, moving = {}, true
         Q.push(P2, "a_01_0", cells(3, 100))
-        moving = true
         Q.tick()
         Q.tick()
         moving = false
@@ -38851,6 +38912,11 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
     check(s1 == true and walk1 and stay and none and notYet and ready,
         "F7 挖這一格的站位：只走到已挖的正交鄰格（斜角、沒挖的不站）；站在已挖鄰格上不走；沒有就不原地挖、跳過那格；"
         .. "第 2 格起等前一格進了地下室集合才找站位")
+    -- 補挖、下一筆的第 1 格：同一組上一筆最後挖好的那格還沒進集合（多人的 dug 比 placed 晚到）就等
+    pend({ { TX, TY, -1, 0 } }, nil).past = { done = { { TX, TY - 1, -1, 0 }, { TX + 1, TY, -1, 0 } }, shut = {} }
+    local wait7 = C.standReady(7707, 1) == false
+    BM.add({ { TX + 1, TY } })
+    check(wait7 and C.standReady(7707, 1) == true, "F7 下一筆的第 1 格：等同一組上一筆最後挖好的那格進了地下室集合才找站位")
     -- issue #48：要挖的那格是實心土，兩邊的站位可能在牆的不同側。走不到最近那個就換另一個，都走不到才跳過，後面的照做
     ;(function()
         BM.reset({ { TX - 1, TY }, { TX + 1, TY }, { TX, TY + 1 } }, AT, AT)
@@ -43972,6 +44038,16 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         return C.pending.gone[1] and #queued == 0 and C.results[#C.results].code or "go"
     end
     local after1, cutFirst = skipCode({ X0 + 1, Y0 + 4, Z, 0 }, { [n1] = true }), skipCode({ X0, Y0 + 3, Z, 0 })
+    -- 上一筆填好的五格還沒同步到客戶端：第 1 格等最後那格離開集合；等滿了照算成已經填掉，不誤判成會切斷
+    C.pending = { n = 9696, e = FILL, entry = eF, kind = "dig", gone = {}, player = q, cells = { { X0, Y0 + 3, Z, 0 } },
+        past = { shut = {}, done = { { X0 - 1, Y0 + 4, Z, 0 }, { X0 + 1, Y0 + 4, Z, 0 }, { X0, Y0 + 4, Z, 0 },
+            { X0 - 1, Y0 + 3, Z, 0 }, { X0 + 1, Y0 + 3, Z, 0 } } } }
+    local waitF, oldF = C.standReady(9696, 1), C.results[#C.results]
+    C.stand(9696, 1)
+    local lastF = C.results[#C.results]
+    check(waitF == false and (lastF == oldF or lastF.code ~= "FILL_CUT"),
+        "回填的下一筆：等上一筆最後一格同步到；沒等到也不誤判成會切斷（" .. tostring(waitF) .. " "
+        .. tostring(lastF ~= oldF and lastF.code) .. "）")
     check(onSkipped and after1 == "UNREACHABLE" and cutFirst == "FILL_CUT",
         "回填：跳過的前一格照樣可以站；走不到一次就跳過；會切斷別處的先跳過，不讓伺服器整批停（" .. tostring(onSkipped) .. " "
         .. after1 .. " " .. cutFirst .. "）")
@@ -54278,6 +54354,8 @@ print("情境：種樹（issue #21）：分類、種類開關")
         if #a == 0 then return k end
         return k .. "(" .. table.concat(a, ",") .. ")"
     end
+    normalP.pressedMovement = function() return false end
+    normalP.pressedCancelAction = normalP.pressedMovement
     local _, qn = Queue.push(normalP, "e_americanholly_1_3", { { 513, 512, 0, 0 } })
     Queue.onResult("accepted", { n = qn })
     Queue.onResult("placed", { n = qn, i = 1 })

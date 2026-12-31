@@ -1371,7 +1371,7 @@
   "IGUI_MBLD_Refuse_FILL_DENIED": "这个服务器的设置不让你回填地下室。",
   "IGUI_MBLD_Refuse_FILL_STAND": "找不到能站的地方：回填要站在旁边已挖、不会一起填掉的格子上（填入口时站在洞旁边的地面）。",
   "IGUI_MBLD_Menu_FillAll": "回填整座（%1 格）",
-  "IGUI_MBLD_Menu_FillAll_tooltip": "从离入口最远的格子填起，入口楼梯最后填。每一格都要先清空；开始前有一格不能填就整座不动，并说明原因。开始后逐格填，中途被挡就停在那一格，已填的不会复原。入口楼梯按拆除退材料，洞补成泥土地。",
+  "IGUI_MBLD_Menu_FillAll_tooltip": "从离入口最远的格子填起，入口楼梯最后填。每一格都要先清空；开始前有一格不能填就整座不动，并说明原因。开始后逐格填：走不过去的格子跳过，因为别的原因被挡就停在那一格，已填的不会复原。入口楼梯按拆除退材料，洞补成泥土地。",
   "IGUI_MBLD_Menu_FillAll_Changed": "菜单打开时这座地下室变了。请重新右键点击，查看当前的大小。",
   "IGUI_MBLD_Menu_FillAll_Ask": "回填整座地下室？",
   "IGUI_MBLD_Menu_FillAll_AskText": "要回填的格数：%1。填好的格子不能复原。",

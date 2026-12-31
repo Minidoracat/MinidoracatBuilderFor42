@@ -169,9 +169,10 @@ end
 -- overlap＝true：同格放置；2：放到檯面上（建造視窗的兩顆鈕），隨請求送去，伺服器照沙盒重算。
 -- needTop＝true（配 overlap＝2，照圖蓋的檯面片）：送 t，伺服器沒墊上就回 NO_SURFACE，不落回地上（Check.item 的 opts.needTop）。
 -- skip＝true（手拖的，Queue）：地板送 s，輪到的那格站著人、殭屍或動物就跳過、後面照蓋（伺服器回 skipped）；其他種類不送。
--- 車庫門只送一個錨點，第 5 欄是寬度（格數，Cursor.garageAnchor），送成 args.w；其他項目不送 w（伺服器收到會回 BAD_REQUEST）
+-- 車庫門只送一個錨點，第 5 欄是寬度（格數，Cursor.garageAnchor），送成 args.w；其他項目不送 w（伺服器收到會回 BAD_REQUEST）。
+-- past＝同一組前面幾筆的結果（Queue 的組）：{ done＝做好的錨點, shut＝沒地方站而跳過的錨點 }，挖地、回填、水面找站位時用，不送出
 function Client.build(player, e, cells, ...)
-    local overlap, needTop, skip = ...
+    local overlap, needTop, skip, past = ...
     local entry, code = Entry.resolve(e)
     if not entry then return nil, code end
     local flat = {}
@@ -185,7 +186,8 @@ function Client.build(player, e, cells, ...)
     local w = set and set.garage and cells[1] and cells[1][5] or nil
     local args = { n = n, e = e, c = flat, v = Entry.digest(), o = (overlap == true or overlap == 2) and overlap or nil,
         t = overlap == 2 and needTop == true or nil, w = w, s = skip == true and entry.kind == "floor" or nil }
-    Client.pending = { n = n, e = e, entry = entry, kind = entry.kind, cells = cells, player = player, skip = args.s }
+    Client.pending = { n = n, e = e, entry = entry, kind = entry.kind, cells = cells, player = player, skip = args.s,
+        past = past }
     Client.pendingUnbuild = nil -- 每人只留一個請求：還沒輪完的拆除，收到回覆也不再排
     ISTimedActionQueue.clear(player)
     Client.sent() -- 伺服器限流照請求數算（單機被限流的也算）
@@ -219,15 +221,21 @@ local guardWalks, skipCell
 local function queueDig(b)
     local shut, stands = {}, {}
     for i, c in ipairs(b.cells) do shut[i] = { c[1], c[2], getCell():getGridSquare(c[1], c[2], c[3]) } end
+    for _, c in ipairs(b.past and b.past.shut or {}) do -- 同一組前一筆跳過的
+        shut[#shut + 1] = { c[1], c[2], getCell():getGridSquare(c[1], c[2], c[3]) }
+    end
     for i = #b.cells, 1, -1 do
         stands[i] = standToDig(b.player, b.cells[i], shut)
         if stands[i] ~= false then shut[i] = false end
     end
+    local off = false -- 排進空佇列的第一趟走路當場就出發，等不到 guardWalks：確定隔開的先看（Client.sealed）
     for i = 1, #b.cells do
-        if stands[i] == false then
-            skipCell(b, i, "NO_ROOM")
+        local w = stands[i] and ISWalkToTimedAction:new(b.player, stands[i])
+        if stands[i] == false or w and not off and Client.sealed(b.player, w) then
+            skipCell(b, i, w and "UNREACHABLE" or "NO_ROOM")
         else
-            if stands[i] then ISTimedActionQueue.add(ISWalkToTimedAction:new(b.player, stands[i])) end
+            if w then ISTimedActionQueue.add(w) end
+            off = true
             ISTimedActionQueue.add(MinidoracatBuilderPlaceAction:new(b.player, b.n, i))
         end
     end
@@ -261,7 +269,7 @@ local function queue(b)
     local walk = not Materials.cheat(b.player)
     local actions = walk and ISTimedActionQueue.getTimedActionQueue(b.player).queue
     local first = actions and #actions + 1 -- 等伺服器收下時玩家可能排了別的動作（多人），那些不是這一筆的
-    if walk and b.kind == "water" and #b.cells > 1 then
+    if walk and b.kind == "water" and (#b.cells > 1 or b.past and #b.past.shut > 0) then
         queueDig(b)
         return guardWalks(b, first, #actions, false)
     end
@@ -319,10 +327,15 @@ function Client.standReady(n, i)
     local b = Client.pending
     if not (b and b.n == n) or not DEFER[b.kind] then return true end
     local j = prior(b, i)
-    if j < 1 then return true end
-    if (b.last or 0) < j then return false end
-    if b.kind ~= "floor" and b.kind ~= "dig" then return true end
     local p = b.cells[j]
+    if j < 1 then -- 挖地、回填：這一筆前面沒有，看同一組上一筆最後做好的（多人的 dug、basements 可能比 placed 晚到）
+        p = b.kind == "dig" and b.past and b.past.done[#b.past.done]
+        if not p then return true end
+    elseif (b.last or 0) < j then
+        return false
+    elseif b.kind ~= "floor" and b.kind ~= "dig" then
+        return true
+    end
     -- 回填：前一格填掉了（離開客戶端的地下室集合）才找站位，fillStand 不挑它
     if b.e == Entry.DIG_FILL then return p ~= nil and not MinidoracatBuilder.Basement.has(p[1], p[2], -1) end
     local sq = p and getCell():getGridSquare(p[1], p[2], p[3])
@@ -359,7 +372,7 @@ end
 -- 要填那格（canReachTo，中間沒有牆或關著的門：伺服器 Check.near 同一層照拆除查走得到）的鄰格，填的是入口樓梯時不站同一組
 -- （其他兩片）的樓梯；填樓梯時也可以站在洞旁邊的地面（洞沒有地板，isFree 不收）。車壓著的格子不站（伺服器照車算佔用，
 -- Basement.fillPre）。挑最近的（隔一層的多算幾步）；已經站在其中一格就不走。回 true（不必走或排了走路）或 false（沒有能站的
--- 格子）。gone＝{ ["x,y"]＝true } 同一筆前面填掉的格子（Client.stand）：多人同步慢、站位動作等滿還沒收到它們填掉時也不站。
+-- 格子）。gone＝{ [Place.key(x, y, -1)]＝true } 前面填掉的格子（Client.stand）：多人同步慢、站位動作等滿還沒收到它們填掉時也不站。
 -- tried＝這一格走不到的站位（skipBuild），沒有是 nil。不是樓梯的，站位都和那格直接相通：一個走不到就都走不到，不再試
 local DIRS4 = { { 0, -1 }, { -1, 0 }, { 1, 0 }, { 0, 1 } }
 fillStand = function(player, x, y, gone, tried)
@@ -377,7 +390,7 @@ fillStand = function(player, x, y, gone, tried)
         return false
     end
     for _, d in ipairs(DIRS4) do
-        local sq = (stair or not tried) and BM.has(x + d[1], y + d[2], -1) and not gone[(x + d[1]) .. "," .. (y + d[2])]
+        local sq = (stair or not tried) and BM.has(x + d[1], y + d[2], -1) and not gone[Place.key(x + d[1], y + d[2], -1)]
             and cell:getGridSquare(x + d[1], y + d[2], -1)
         if sq and not (stair and Entry.digStairOn(sq)) and not (tsq and not sq:canReachTo(tsq)) and try(sq) then return true end
     end
@@ -430,13 +443,14 @@ function Client.stand(n, i)
     local c, tried = b.cells[i], b.tried and b.tried[i]
     local r
     if b.e == Entry.DIG_FILL then
-        if Check.item(b.player, b.e, c[4], c, { preview = true, walk = true }) == "FILL_CUT" then
+        local gone = {}
+        for _, d in ipairs(b.past and b.past.done or {}) do gone[Place.key(d[1], d[2], -1)] = true end
+        for j = 1, i - 1 do
+            if not b.gone[j] then gone[Place.key(b.cells[j][1], b.cells[j][2], -1)] = true end
+        end
+        if Check.item(b.player, b.e, c[4], c, { preview = true, walk = true, planned = gone }) == "FILL_CUT" then
             skipCell(b, i, "FILL_CUT")
             return true
-        end
-        local gone = {}
-        for j = 1, i - 1 do
-            if not b.gone[j] then gone[b.cells[j][1] .. "," .. b.cells[j][2]] = true end
         end
         r = fillStand(b.player, c[1], c[2], gone, tried)
     else
