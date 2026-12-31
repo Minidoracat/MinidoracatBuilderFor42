@@ -24,9 +24,10 @@ local QR, QG, QB = 0.45, 0.75, 1 -- 排著與正在蓋的格子外框（藍）�
 -- last＝上一組手拖的蓋好的片, undo＝正在跑的復原, lastDig＝上一組手拖的是挖掘（不含回填）, dug＝那一組挖開的地下一層格子
 -- { { x, y }, ... }（照挖好的順序，Queue.undoDig 收回） }。
 -- 筆＝{ group, slot, anchors, parts, at0＝{ 這一筆第 k 格是組裡第幾格 }, count, ran（輪完幾格＝蓋好＋跳過）, got＝{ [第 k 格]＝輪完了 },
--- n, req（送出時的 Client.pending）, accepted, at, idleAt }；組＝{ id, owner, onDone, name, entry, overlap, anchors, parts, count,
--- placed（蓋好幾格）, skipped（跳過幾格）, codes＝{ [原因碼] = 幾格 }, skips＝{ [組裡第幾格] = skipped 的欄位 }, built, done,
--- again（跳過的補過一次了）, retried＝{ [組裡第幾格] = 伺服器說太遠、過不去後重走過了 }, walked（照圖蓋連著幾片真的走過去卻過不去）, back（剩下的交回去重挑） }
+-- n, req（送出時的 Client.pending）, accepted, held（送出時就按著方向鍵）, at, idleAt }；組＝{ id, owner, onDone, name, entry, overlap,
+-- anchors, parts, count, placed（蓋好幾格）, skipped（跳過幾格）, codes＝{ [原因碼] = 幾格 }, skips＝{ [組裡第幾格] = skipped 的欄位，
+-- 加 at＝跳過時已經蓋好幾格 }, built, done, again（跳過的樓上地板補過一次了）, retried＝{ [組裡第幾格] = 伺服器說太遠、過不去後重走過了 },
+-- walked（照圖蓋連著幾片真的走過去卻過不去）, back（剩下的交回去重挑） }
 local slots = {}
 local lastId = 0
 local sending -- 正在 Client.build 裡的那一筆：單機的 intent 在 Client.build 回傳前就答覆，那時 n 還沒記到筆上
@@ -42,7 +43,7 @@ local function tell(player, code, ...)
     Messages.toast(player, Messages.refusal(code, extra), title)
 end
 
--- 整組結束（蓋完、停下、被拒、被取消）：交給 onDone 一次。why＝nil（蓋完）或 { refused, extra, noRoom }。
+-- 整組結束（蓋完、停下、被拒、被取消）：交給 onDone 一次。why＝nil（蓋完）或 { refused, extra }。
 -- sum.skips＝跳過的格子：{ [第幾格] = { code, x, y, z（跳過時人站的格子） } }
 local function finish(g, ...)
     local why = ...
@@ -51,7 +52,7 @@ local function finish(g, ...)
     if not g.onDone then return end
     why = why or {}
     local sum = { owner = g.owner, count = g.count, placed = g.placed, refused = why.refused, extra = why.extra,
-        stopped = not g.back and g.placed + g.skipped < g.count, noRoom = why.noRoom, skips = g.skips }
+        stopped = not g.back and g.placed + g.skipped < g.count, skips = g.skips }
     local ok, err = pcall(g.onDone, sum)
     if not ok then print(LOG .. "queue onDone failed: " .. tostring(err)) end
 end
@@ -427,26 +428,49 @@ local function find(n)
     return nil
 end
 
--- 樓上手拖地板，從遠的一端往回拖：遠的輪到時還走不過去，要等近的蓋好才有路。整組輪完後把「跳過之後又有別格蓋好」的
--- 倒著再送一次（近的先），只補一次。一樓不補：地面本來就在，蓋好不會多一條路。有補的回 true
+-- 組裡第 at 格跳過：記下原因
+local function skipped(g, at, code, args)
+    g.skipped, g.codes[code] = g.skipped + 1, (g.codes[code] or 0) + 1
+    if at then
+        args.at = g.placed
+        g.skips[at] = args
+    end
+end
+
+-- 跳過的格子，後面做好了可能就走得到：整組輪完後，把「跳過之後又有別格做好」的再送一次。有補的回 true。
+-- 樓上手拖地板（從遠的一端往回拖，遠的輪到時還走不過去，要等近的蓋好才有路）：倒著送（近的先），只補一次；一樓不補，
+-- 地面本來就在，蓋好不會多一條路。挖這一格與回填：重新排過順序（走道從另一頭接過來時，要挖好一格才走得到下一格），
+-- 補到一輪都沒有進展為止；別人已經挖掉（填掉）的不用再送
 local function again(s, g)
-    local entry = g.owner == "drag" and not g.again and g.placed > 0 and Entry.resolve(g.name)
-    if not entry or entry.kind ~= "floor" then return false end
+    local entry = g.owner == "drag" and Entry.resolve(g.name)
+    local dig, fill = entry and entry.kind == "dig", g.name == Entry.DIG_FILL
+    if not entry or not dig and (entry.kind ~= "floor" or g.again) then return false end
     g.again = true
-    local order, later = {}, false
+    local order = {}
     for i = g.count, 1, -1 do
-        local k = g.skips[i]
-        if not k then
-            later = true
-        elseif later and k.code and g.anchors[i][3] > 0 then
+        local k, a = g.skips[i], g.anchors[i]
+        if k and k.code and k.at < g.placed and (dig and B.Basement.has(a[1], a[2], -1) == fill or not dig and a[3] > 0) then
             order[#order + 1] = i
             local n = g.codes[k.code] - 1
             g.skipped, g.codes[k.code], g.skips[i] = g.skipped - 1, n > 0 and n or nil, nil
         end
     end
+    if dig then
+        local list, index = {}, {}
+        for n = #order, 1, -1 do
+            local a = g.anchors[order[n]]
+            list[#list + 1], index[a] = a, order[n]
+        end
+        order = {}
+        for n, a in ipairs(fill and B.Basement.fillOrder(list) or B.Cursor.nearFirst(list)) do order[n] = index[a] end
+    end
     split(s, g, order, 1)
     return #order > 0
 end
+
+local function verbOf(g) return g.name == Entry.DIG_FILL and "Fill" or B.Rules.DIG[g.name] and "Dig" or "" end
+-- 只拖一格就沒地方站的，照那一種自己的句子說要站哪
+local STAND = { [Entry.DIG_CELL] = "DIG_STAND", [Entry.DIG_FILL] = "FILL_STAND" }
 
 -- 一筆輪完、已經拿掉：換下一筆。手拖的整組輪完、有跳過的格子時說一次：只拖一格的照被拒的句子說，都是有人站著
 -- （OCCUPIED，issue #35）的照它原來的句子，其他寫出每種原因幾格
@@ -457,12 +481,12 @@ local function batchOver(s, g)
     finish(g)
     if g.skipped == 0 or g.owner ~= "drag" then return end
     if g.count == 1 then
-        for code in pairs(g.codes) do tell(s.player, code, { i = 1, n = 1 }) end
+        for code in pairs(g.codes) do tell(s.player, code == "NO_ROOM" and STAND[g.name] or code, { i = 1, n = 1 }) end
         return
     end
     Messages.toast(s.player, g.codes.OCCUPIED == g.skipped
         and getText("IGUI_MBLD_SkippedOccupied", tostring(g.placed), tostring(g.skipped))
-        or Messages.skippedCells(g.placed, g.skipped, g.codes), getText("IGUI_MBLD_Title"))
+        or Messages.skippedCells(g.placed, g.skipped, g.codes, verbOf(g)), getText("IGUI_MBLD_Title"))
 end
 
 local function over(s, j) -- 整筆輪完就換下一筆
@@ -483,8 +507,9 @@ end
 
 -- 手拖的第 i 格輪到了，伺服器說太遠或過不去（剛好站在距離邊上，動手時轉個身就超過；翻牆的那趟走路還沒到就算走完）：
 -- 重新找站位再試一次，還是不行才跳過那一格。它和後面還沒輪完的重排一筆，佇列空了再送（step）。單機下一格的站位動作比這一格的結果先跑，後面的可能已經跳過，所以看 got、不看順序；前面還沒
--- 回覆的（多人的 placed 晚到）已經動過手，留在這一筆等，不重送。照圖蓋的 Runner 自己會接著挑，不用。算跳過回 true
-local BEYOND = { TOO_FAR = true, UNREACHABLE = true }
+-- 回覆的（多人的 placed 晚到）已經動過手，留在這一筆等，不重送。照圖蓋的 Runner 自己會接著挑，不用。算跳過回 true。
+-- DIG_STAND＝挖這一格時沒站在已挖的鄰格（同樣是走路沒走到），拖一片的通知寫成過不去
+local BEYOND = { TOO_FAR = true, UNREACHABLE = true, DIG_STAND = true }
 local function beyond(s, j, args)
     local g, i, code = j.group, args.i or 0, args.code
     if g.owner ~= "drag" or not BEYOND[code] or not j.accepted or not j.at0[i] or j.got[i] or not Client.skips(j.req) then return false end
@@ -504,7 +529,11 @@ local function beyond(s, j, args)
         if j.parts then j.parts[i] = nil end
         over(s, j)
     else
-        g.skipped, g.codes[code], g.skips[at] = g.skipped + 1, (g.codes[code] or 0) + 1, args
+        if code == "DIG_STAND" and g.count > 1 then
+            code = "UNREACHABLE"
+            args.code = code
+        end
+        skipped(g, at, code, args)
         passed(s, j, i)
     end
     return true
@@ -549,9 +578,7 @@ function Queue.onResult(cmd, args)
         if B.Rules.DIG[g.name] and g.owner == "drag" then s.last = nil end
         passed(s, j, args.i)
     elseif cmd == "skipped" then
-        local code = args.code or "OCCUPIED"
-        g.skipped, g.codes[code] = g.skipped + 1, (g.codes[code] or 0) + 1
-        if args.i then g.skips[j.at0[args.i]] = args end
+        skipped(g, args.i and j.at0[args.i], args.code or "OCCUPIED", args)
         if args.walked then g.walked = (g.walked or 0) + 1 end
         passed(s, j, args.i)
     elseif cmd == "refused" and not beyond(s, j, args) then
@@ -562,19 +589,17 @@ function Queue.onResult(cmd, args)
 end
 Client.onResult = Queue.onResult
 
--- 停下：這位玩家排著的全部取消，手拖的說一次（蓋好幾格、或卡在哪一格）。noRoom＝停在旁邊沒空位的第幾格；
+-- 停下：這位玩家排著的全部取消，手拖的說一次（蓋好幾格）。noRoom＝開地下室入口找不到地方站（Client 的 b.noRoom）；
 -- byUser＝確定是玩家自己取消的，一格都沒蓋也說「停了 0／N」，不說走不過去
 local function halt(s, g, noRoom, ...)
     local byUser = ...
-    stopAll(s, g, { noRoom = noRoom })
+    stopAll(s, g, {})
     if g.owner ~= "drag" then return end
-    local p = s.player
-    local verb = g.name == Entry.DIG_FILL and "Fill" or B.Rules.DIG[g.name] and "Dig" or ""
+    local p, verb = s.player, verbOf(g)
     local interrupted = "IGUI_MBLD_Interrupted" .. verb
     local title = g.placed > 0 and getText(interrupted) or nil
     if noRoom then
-        local code = g.name == Entry.DIG_CELL and "DIG_STAND" or g.name == Entry.DIG_FILL and "FILL_STAND" or "NO_ROOM"
-        tell(p, code, { i = noRoom, n = g.count }, title)
+        tell(p, "NO_ROOM", { i = noRoom, n = g.count }, title)
     elseif g.placed > 0 or byUser then
         Messages.toast(p, getText("IGUI_MBLD_Stopped" .. verb, tostring(g.placed), tostring(g.count)),
             title or getText(interrupted))
@@ -594,10 +619,12 @@ Queue.interrupted = interrupted -- 配方拖的一排（Recipes）兩格之間�
 
 -- 一位玩家的第一筆：還沒送的等動作佇列空了送；送出的收下後佇列空了一陣子還沒蓋完＝停下了，取消全部、提示一次。
 -- 佇列空了分不出是玩家自己走開、按 ESC，還是路徑走不通（動作停下一律 resetQueue，不留原因：ISBaseTimedAction.lua:63-64），
--- 所以只有找站位時就知道的「旁邊沒空位」（Client.lua 的 queue，或輪到那一格時的 Client.stand，記在 noRoom）另外說；其他照實說
--- 蓋好幾格。材料是一格一格在 Server.complete 扣的（Place.build 成功後才 Materials.consume），停下時沒蓋的格子沒有扣。
+-- 所以只有開地下室入口找不到地方站（Client.lua 的 queue，記在 noRoom；其他種類跳過那一格）另外說；其他照實說蓋好幾格。
+-- 材料是一格一格在 Server.complete 扣的（Place.build 成功後才 Materials.consume），停下時沒蓋的格子沒有扣。
 -- 兩筆之間（上一筆最後一格的 placed 到了、動作還在跑）按取消或走開：原版清掉動作後佇列也是空的，要先看按鍵，不然下一筆照送。
--- 更早一點（最後一格的動作做完了、placed 還沒到）按一下就放開的，輪到下一筆時已經讀不到：動作佇列空著時看到就記在 s.cut
+-- 更早一點（最後一格的動作做完了、placed 還沒到）按一下就放開的，輪到下一筆時已經讀不到：動作佇列空著時看到就記在 s.cut。
+-- 送出後等伺服器收下的那段（多人）也一樣：手拖的當場作廢（晚到的 accepted 對不上 Client.pending，不排動作）；送出時就按著的
+-- 不算，放開再按才算。照圖蓋的 Runner 自己每幀看玩家有沒有走開
 local function step(s, j)
     local p, g = s.player, j.group
     -- 照圖蓋連著兩片走過去卻過不去、又斷定不了隔開（隔著關著的窗）：剩下的交回去重挑，先蓋別處（Runner 的 STUCK_MIN）
@@ -618,6 +645,13 @@ local function step(s, j)
     local now = getTimestampMs()
     if now < j.at then j.at = now end -- 時鐘往回調（家族 pitfalls）
     if not j.accepted then
+        local cut = g.owner == "drag" and interrupted(p)
+        if j.held == nil then j.held = cut end
+        if cut and not j.held then
+            Client.pending = nil
+            return halt(s, g, nil, true)
+        end
+        j.held = cut
         if now - j.at > ACCEPT_MS then
             Client.pending = nil -- 作廢：伺服器只是慢的話，晚到的 accepted 會讓 Client 照樣排動作、施工扣料
             stopAll(s, g, {})
@@ -632,10 +666,7 @@ local function step(s, j)
     if interrupted(p) then s.cut = true end
     j.idleAt = j.idleAt or now
     if now - j.idleAt < IDLE_MS then return end
-    -- 前面的都輪完了，停在旁邊沒空位的那一格；一次挖好幾格水面時有一格沒空位就整批沒排（Client 的 noneQueued）
-    local req = j.req
-    local stuck = req.noRoom
-    halt(s, g, stuck and (j.ran + 1 >= stuck or req.noneQueued) and j.at0[stuck] or nil)
+    halt(s, g, j.req.noRoom)
 end
 
 -- 復原輪完一筆、還有下一筆：玩家又開始蓋或拆別的、按取消或走開就停（同建造的兩筆之間），否則送下一筆

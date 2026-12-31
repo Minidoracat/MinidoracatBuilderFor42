@@ -202,7 +202,7 @@ Roofs fade out while you build. Change that with Roof display at the top of the 
 [*] [b]When you pay[/b]: only once it is placed, so tiles that weren't built cost nothing; drag again to continue.
 [*] [b]Tiles you can't walk to[/b]: are skipped when you drag a row or build from a blueprint, and the rest go on. The notice says how many and why. Once you can get there, drag over the same area again (or press Build from blueprint again) to fill them in.
 [*] [b]The whole row stops[/b]: when you walk away, press Esc or are interrupted, or when materials run out or a tool is missing partway.
-[*] [b]Digging, filling and placing water[/b]: stop at a tile you can't walk to instead of skipping it.
+[*] [b]Digging, filling and placing water[/b]: tiles you can't walk to are skipped too. Any that digging opens a way to are done afterwards; filling leaves the path to a skipped tile open.
 [*] [b]Building settings have changed[/b]: the admin changed a sandbox option, so just reopen the window.
 [/list]
 === 🧰 Replacing in place, same tile and on surface
@@ -538,7 +538,7 @@ Ramps inside a house whose roof was taken down, or where a house used to stand:
 [*] [b]Entrances[/b]: stand on the ground beside the opening and click it, or click the stairs from below. The whole staircase is filled and the opening is patched with dirt; lay the old floor again yourself.
 [*] [b]No menu when you right-click the opening from the ground[/b]: click the opening with Fill Basement Tile, or go down and right-click in the basement.
 [*] [b]Fill Whole Basement[/b]: right-click inside the basement and choose Build Anything > Fill Whole Basement (N tiles); after you confirm, it fills from far to near in one go.
-[*] [b]When the whole basement can't be filled[/b]: if any tile can't be filled at the start, nothing is touched and the reason is shown. A tile blocked later stops it there, and tiles already filled stay filled.
+[*] [b]When the whole basement can't be filled[/b]: if any tile can't be filled at the start, nothing is touched and the reason is shown. After that, tiles you can't walk to are skipped; anything else in the way stops it there, and tiles already filled stay filled.
 [*] [b]The batch you just dug[/b]: Undo last build fills it back in; dismantle extra entrance stairs separately. After restarting the game, use Fill Basement Tile.
 [*] [b]Materials[/b]: only time and shovel wear, with nothing back; the entrance stairs refund like dismantling.
 [*] [b]Who can fill[/b]: the sandbox option Who can fill basements: Same as dismantling (default), Admins only or No one. It applies even when basement digging is off.

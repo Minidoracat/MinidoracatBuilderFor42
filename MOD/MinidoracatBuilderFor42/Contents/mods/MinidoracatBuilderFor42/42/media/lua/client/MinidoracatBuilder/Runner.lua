@@ -1398,7 +1398,7 @@ local function partsOf(id, list)
     return parts
 end
 
--- 一批結束（Queue 的 onDone，或配方的 runCells 的 onDone）。sum＝{ count, placed, refused, extra, stopped, noRoom, skips }；
+-- 一批結束（Queue 的 onDone，或配方的 runCells 的 onDone）。sum＝{ count, placed, refused, extra, stopped, skips }；
 -- skips＝走不過去、旁邊沒地方站而跳過的（issue #46），後面的照樣蓋了：蓋好的不一定是最前面那幾片
 local function batchDone(b, sum)
     if st.batch ~= b then return end -- 暫停或停止時已經清掉
@@ -1446,11 +1446,6 @@ local function batchDone(b, sum)
         end
         skip(b.sent[i].p, sum.refused, sum.extra) -- 那一片不行（被擋、缺料、技能…），其他照挑
         touch(b.sent[i].x, b.sent[i].y, b.sent[i].z)
-        st.state = "pick"
-        return
-    end
-    if sum.noRoom and b.sent[sum.noRoom] then
-        skip(b.sent[sum.noRoom].p, "NO_ROOM")
         st.state = "pick"
         return
     end

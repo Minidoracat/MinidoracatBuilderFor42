@@ -134,10 +134,9 @@ local function walkTo(b, i)
     local spr = Entry.face(b.entry, c[4])
     local side = Place.edgeSide(kind, spr, c[1], c[2], c[3])
     if side ~= nil then return walkNear(player, side, c[1], c[2], c[3]) end
-    if kind == "dig" and spr:getName() == Entry.DIG_FILL then return fillStand(player, c[1], c[2]) end
     if kind == "dig" and spr:getName() == Entry.DIG_CELL then
         if c[3] ~= -1 then return true end
-        return standBeside(player, c[1], c[2], c[3], true)
+        return standBeside(player, c[1], c[2], c[3], true, false, b.tried and b.tried[i])
     end
     local cell = getCell()
     local own, x, y = {}, c[1], c[2]
@@ -199,43 +198,44 @@ function Client.build(player, e, cells, ...)
     return n
 end
 
--- 拖一片水面時第 i 格要站哪：前面幾格輪到它時已經是水，站位不挑它們和它自己（AdjacentFreeTileFinder 的排除清單）。
--- 排除清單只放緊鄰這一格的（原版對每個候選格逐筆比對清單，全放會隨格數平方長）。dug＝前面排過的 { x, y, sq }。
+-- 拖一片水面時這一格要站哪：不挑 shut 裡的（{ [第幾格] = { x, y, sq }，可以站的是 false }，含它自己）。
+-- 排除清單只放緊鄰這一格的（原版 AdjacentFreeTileFinder 對每個候選格逐筆比對清單，全放會隨格數平方長）。
 -- 回站位的格子；false＝旁邊沒有站得到的空格；格子沒載入回 nil，照樣送
-local function standToDig(player, c, dug)
+local function standToDig(player, c, shut)
     local sq = getCell():getGridSquare(c[1], c[2], c[3])
     if not sq then return nil end
-    local skip = { sq }
-    for _, d in ipairs(dug) do
-        if math.abs(d[1] - c[1]) <= 1 and math.abs(d[2] - c[2]) <= 1 then skip[#skip + 1] = d[3] end
+    local skip = {}
+    for _, d in ipairs(shut) do
+        if d and math.abs(d[1] - c[1]) <= 1 and math.abs(d[2] - c[2]) <= 1 then skip[#skip + 1] = d[3] end
     end
-    dug[#dug + 1] = { c[1], c[2], sq }
     return AdjacentFreeTileFinder.Find(sq, player, skip) or false
 end
 
--- 水面一次挖好幾格（游標已經把格子排成離玩家遠的在前，Cursor.farFirst）：先把每格的站位都排出來，有一格沒有站位就
--- 整批不排，只排前面幾格的話挖完可能把最後站的地方圍住。每格都真的排一次走路：luautils.walkAdj 照排隊當下的位置判斷，
--- 覺得已經在旁邊就不排，輪到時玩家卻可能正站在這一格上（挖前一格時站的），伺服器會回有人擋著
+local guardWalks, skipCell
+-- 水面一次挖好幾格（游標已經把格子排成離玩家遠的在前，Cursor.farFirst）：先把每格的站位都排出來。前面的輪到時已經是水，
+-- 只能站後面的格子或範圍外，所以從最後一格往回排。沒有站位的那格跳過（issue #48），別格也不站它：站進去再把四周挖掉就出不來。
+-- 每格都真的排一次走路：luautils.walkAdj 照排隊當下的位置判斷，覺得已經在旁邊就不排，輪到時玩家卻可能正站在這一格上
+-- （挖前一格時站的），伺服器會回有人擋著
 local function queueDig(b)
-    local dug, stands = {}, {}
-    for i, c in ipairs(b.cells) do
-        local s = standToDig(b.player, c, dug)
-        if s == false then
-            print(LOG .. "no free square next to " .. c[1] .. "," .. c[2] .. "," .. c[3] .. "; nothing queued")
-            b.noRoom, b.noneQueued = i, true -- 整批沒排：提示照「第 i 格旁邊沒有空位」說（Queue.tick）
-            return
-        end
-        stands[i] = s or false
+    local shut, stands = {}, {}
+    for i, c in ipairs(b.cells) do shut[i] = { c[1], c[2], getCell():getGridSquare(c[1], c[2], c[3]) } end
+    for i = #b.cells, 1, -1 do
+        stands[i] = standToDig(b.player, b.cells[i], shut)
+        if stands[i] ~= false then shut[i] = false end
     end
     for i = 1, #b.cells do
-        if stands[i] then ISTimedActionQueue.add(ISWalkToTimedAction:new(b.player, stands[i])) end
-        ISTimedActionQueue.add(MinidoracatBuilderPlaceAction:new(b.player, b.n, i))
+        if stands[i] == false then
+            skipCell(b, i, "NO_ROOM")
+        else
+            if stands[i] then ISTimedActionQueue.add(ISWalkToTimedAction:new(b.player, stands[i])) end
+            ISTimedActionQueue.add(MinidoracatBuilderPlaceAction:new(b.player, b.n, i))
+        end
     end
 end
 
--- 走不過去或旁邊沒地方站的那一格跳過、後面照蓋（issue #46，skipCell）。挖地與水面不跳：前一格沒做，後面的站位和順序就不對，
--- 照舊停在那一格（b.noRoom，佇列空了以後 Queue.tick 照它提示）
-local function skips(b) return b.kind ~= "dig" and b.kind ~= "water" end
+-- 走不過去或旁邊沒地方站的那一格跳過、後面照做（issue #46、#48，skipCell）。開地下室入口不跳：一次只有一座，照舊停下
+-- （b.noRoom，佇列空了以後 Queue.tick 照它提示）
+local function skips(b) return b.kind ~= "dig" or b.e == Entry.DIG_CELL or b.e == Entry.DIG_FILL end
 Client.skips = skips
 
 -- 這個角色最近真的走失敗過，或剛判定過隔開（Client.sealed 才要先看走不走得到）
@@ -250,25 +250,26 @@ end
 
 -- 伺服器收下請求後才走路、排動作：請求與動作走不同通道，先到的動作會被當成沒有請求
 -- 排隊當下沒排進走路的（找不到站位或沒有格子；第 2 格起任何種類「現在就在旁邊」，
--- luautils.lua:136-142，走完前面幾格就不在旁邊了），先排站位動作，輪到時才找（Client.stand）。回填第 2 格起一律輪到時才找：
--- 排隊當下挑的鄰格可能正是前面要填掉的格子（填成實心土就站不上去）。會跳過有人站著的格子的那種（b.skip，手拖換地板）也是：
+-- luautils.lua:136-142，走完前面幾格就不在旁邊了），先排站位動作，輪到時才找（Client.stand）。回填一律輪到時才找：
+-- 排隊當下挑的鄰格可能正是前面要填掉的格子（填成實心土就站不上去），還要先看會不會切斷別處。會跳過有人站著的格子的那種（b.skip，手拖換地板）也是：
 -- 排隊當下空著的鄰格，輪到時可能站了人，走不上去整串就停。
 -- 最近走失敗過的（astray）連第 1 格都輪到時才找：直接排進空佇列的走路當場就出發，來不及先看走不走得到。
 -- 建造作弊照原版不走過去、原地蓋（ISBuildingObject.lua:212；伺服器也不限距離，Check.near）
 local DEFER = { floor = true, roof = true, dig = true }
-local guardWalks
 local function queue(b)
     b.queued, b.gone = true, {} -- gone＝這裡自己跳過的（skipCell）
     local walk = not Materials.cheat(b.player)
-    if walk and b.kind == "water" and #b.cells > 1 then return queueDig(b) end
     local actions = walk and ISTimedActionQueue.getTimedActionQueue(b.player).queue
     local first = actions and #actions + 1 -- 等伺服器收下時玩家可能排了別的動作（多人），那些不是這一筆的
+    if walk and b.kind == "water" and #b.cells > 1 then
+        queueDig(b)
+        return guardWalks(b, first, #actions, false)
+    end
     for i, c in ipairs(b.cells) do
         local before = actions and #actions
-        local onTurn = walk and (i > 1 and (b.skip or b.e == Entry.DIG_FILL) or skips(b) and astray(b.player))
+        local onTurn = walk and (b.e == Entry.DIG_FILL or i > 1 and b.skip or skips(b) and astray(b.player))
         local r = walk and not onTurn and walkTo(b, i)
-        local late = onTurn or walk and (i > 1 and r == true and #actions == before
-            or r ~= true and (skips(b) or i > 1 and DEFER[b.kind]))
+        local late = onTurn or walk and (i > 1 and r == true and #actions == before or r ~= true and skips(b))
         if late then
             ISTimedActionQueue.add(MinidoracatBuilderStandAction:new(b.player, b.n, i))
         elseif walk and r == false then
@@ -332,9 +333,9 @@ end
 -- 樓上往外還沒蓋的那一格沒有格子（walkNear 回 nil；2026-11-24 實機）：站到它四周已有、能站的格子（通常是剛蓋好的前一格），
 -- 挑離玩家最近的；已經站在它旁邊就不走。回 true（不必走或排了走路）或 false（四周沒有能站的格子）。
 -- dug＝挖這一格：只看四個正交、已挖（Basement.has）的鄰格；伺服器 Check.item 照同一條驗站的位置，不符回 DIG_STAND。
--- away＝不站有別人、殭屍、動物的格子（isFree(true)，IsoGridSquare.java:3350-3352）
+-- away＝不站有別人、殭屍、動物的格子（isFree(true)，IsoGridSquare.java:3350-3352）；tried＝這一格走不到的站位（skipBuild）
 standBeside = function(player, x, y, z, dug, ...)
-    local away = ... == true
+    local away, tried = ...
     if z > math.floor(player:getZ()) then z = z - 1 end
     local cell, here, best, far = getCell(), player:getCurrentSquare(), nil, math.huge
     local BM = MinidoracatBuilder.Basement
@@ -343,7 +344,7 @@ standBeside = function(player, x, y, z, dug, ...)
             local ok = (dx ~= 0 or dy ~= 0) and (not dug or (dx == 0 or dy == 0) and BM.has(x + dx, y + dy, z))
             local sq = ok and cell:getGridSquare(x + dx, y + dy, z)
             if sq and sq == here then return true end
-            if sq and sq:isFree(away) then
+            if sq and not (tried and tried[sq]) and sq:isFree(away == true) then
                 local d = math.abs(x + dx + 0.5 - player:getX()) + math.abs(y + dy + 0.5 - player:getY())
                 if d < far then best, far = sq, d end
             end
@@ -358,10 +359,10 @@ end
 -- 要填那格（canReachTo，中間沒有牆或關著的門：伺服器 Check.near 同一層照拆除查走得到）的鄰格，填的是入口樓梯時不站同一組
 -- （其他兩片）的樓梯；填樓梯時也可以站在洞旁邊的地面（洞沒有地板，isFree 不收）。車壓著的格子不站（伺服器照車算佔用，
 -- Basement.fillPre）。挑最近的（隔一層的多算幾步）；已經站在其中一格就不走。回 true（不必走或排了走路）或 false（沒有能站的
--- 格子）。gone＝{ ["x,y"]＝true } 同一筆前面排的格子（Client.stand）：多人同步慢、站位動作等滿還沒收到它們填掉時也不站（可省）
+-- 格子）。gone＝{ ["x,y"]＝true } 同一筆前面填掉的格子（Client.stand）：多人同步慢、站位動作等滿還沒收到它們填掉時也不站。
+-- tried＝這一格走不到的站位（skipBuild），沒有是 nil。不是樓梯的，站位都和那格直接相通：一個走不到就都走不到，不再試
 local DIRS4 = { { 0, -1 }, { -1, 0 }, { 1, 0 }, { 0, 1 } }
-fillStand = function(player, x, y, ...)
-    local gone = ... or {}
+fillStand = function(player, x, y, gone, tried)
     local cell, BM = getCell(), MinidoracatBuilder.Basement
     local tsq = cell:getGridSquare(x, y, -1)
     local stair = Entry.digStairOn(tsq) ~= nil
@@ -369,13 +370,14 @@ fillStand = function(player, x, y, ...)
     local function try(sq)
         if not (sq and sq:isFree(false) and not sq:isVehicleIntersecting()) then return false end
         if sq == here then return true end
+        if tried and tried[sq] then return false end
         local d = math.abs(sq:getX() + 0.5 - player:getX()) + math.abs(sq:getY() + 0.5 - player:getY())
             + math.abs(sq:getZ() - player:getZ()) * 4
         if d < far then best, far = sq, d end
         return false
     end
     for _, d in ipairs(DIRS4) do
-        local sq = BM.has(x + d[1], y + d[2], -1) and not gone[(x + d[1]) .. "," .. (y + d[2])]
+        local sq = (stair or not tried) and BM.has(x + d[1], y + d[2], -1) and not gone[(x + d[1]) .. "," .. (y + d[2])]
             and cell:getGridSquare(x + d[1], y + d[2], -1)
         if sq and not (stair and Entry.digStairOn(sq)) and not (tsq and not sq:canReachTo(tsq)) and try(sq) then return true end
     end
@@ -390,12 +392,14 @@ fillStand = function(player, x, y, ...)
 end
 
 -- 不走開就能蓋第 i 格：照伺服器 Check.item 的量法（整件最近的一片，車庫門照寬度 c[5]；佔格邊的不看走不走得到）。
--- 站在會擋路的那片上伺服器不收；站在要換的地板上照送，伺服器自己說有人
+-- 站在會擋路的那片上伺服器不收；站在要換的地板上照送，伺服器自己說有人。挖地、回填、放水只從找好的站位做：伺服器要站在
+-- 已挖的鄰格（DIG_STAND）、不能站在要填的那格上；水面從別處挖，會把自己圍住
 local function inPlace(b, i)
     local c, kind, here = b.cells[i], b.kind, b.player:getCurrentSquare()
+    if kind == "dig" or kind == "water" then return false end
     local spr = Entry.face(b.entry, c[4])
     local set = c[5] and kind == "door" and Entry.doorSet(spr)
-    local edge = kind == "dig" or Place.nearSide(kind, spr, c[1], c[2], c[3])
+    local edge = Place.nearSide(kind, spr, c[1], c[2], c[3])
     local cells = {}
     for k, d in ipairs(set and set.garage and Entry.groupCells(set, c[5]) or Entry.cells(spr)) do
         local x, y, z = c[1] + d[1], c[2] + d[2], c[3] + d[3]
@@ -406,9 +410,10 @@ local function inPlace(b, i)
 end
 
 -- 輪到第 i 格才找站位、排走路（站位動作開著 beginAddingActions，走路插在它後面）。找不到站位但伺服器的距離檢查原地就過
--- （屋頂站位算在下一層，前面蓋好的屋頂片不會變出站位），原地蓋。挖這一格不原地挖：伺服器要站在已挖的鄰格（回 DIG_STAND）。
--- 都不行就跳過這一格；挖地不跳，記 noRoom、回 false。n 是還沒輪完的拆除那一筆時，改照拆除的規則（unbuildStand）
-local unbuildStand, skipCell
+-- （屋頂站位算在下一層，前面蓋好的屋頂片不會變出站位），原地蓋。都不行就跳過這一格。回填前先看現在填會不會切斷別處：前面有
+-- 跳過的（門鎖著走不過去，伺服器卻當門走得過），通往它的路就不能填，伺服器會回 FILL_CUT、整筆停下，所以先跳過。
+-- n 是還沒輪完的拆除那一筆時，改照拆除的規則（unbuildStand）
+local unbuildStand
 local function added(b) -- 站位動作（佇列第一個）插在它後面幾個
     local a = ISTimedActionQueue.getTimedActionQueue(b.player).queue[1]
     return a and a._numAddedActions or 0
@@ -422,12 +427,18 @@ function Client.stand(n, i)
     end
     local b = Client.pending
     if not (b and b.n == n) then return false end
-    local c = b.cells[i]
+    local c, tried = b.cells[i], b.tried and b.tried[i]
     local r
     if b.e == Entry.DIG_FILL then
+        if Check.item(b.player, b.e, c[4], c, { preview = true, walk = true }) == "FILL_CUT" then
+            skipCell(b, i, "FILL_CUT")
+            return true
+        end
         local gone = {}
-        for j = 1, i - 1 do gone[b.cells[j][1] .. "," .. b.cells[j][2]] = true end
-        r = fillStand(b.player, c[1], c[2], gone)
+        for j = 1, i - 1 do
+            if not b.gone[j] then gone[b.cells[j][1] .. "," .. b.cells[j][2]] = true end
+        end
+        r = fillStand(b.player, c[1], c[2], gone, tried)
     else
         r = walkTo(b, i)
     end
@@ -436,17 +447,11 @@ function Client.stand(n, i)
     end
     if r then
         -- 不等前一格的種類（牆、家具）在單機是前一格還沒放下就先挑站位，可能挑到放下後過不去的那一側：也算 early
-        if skips(b) then guardWalks(b, 2, 2 + added(b), (b.last or 0) < prior(b, i)) end
+        guardWalks(b, 2, 2 + added(b), (b.last or 0) < prior(b, i))
         return true
     end
-    if b.e ~= Entry.DIG_CELL and b.e ~= Entry.DIG_FILL and inPlace(b, i) then return true end
-    if skips(b) then
-        skipCell(b, i, "NO_ROOM")
-        return true
-    end
-    print(LOG .. "no free square next to " .. c[1] .. "," .. c[2] .. "," .. c[3] .. "; stopped at " .. i)
-    b.noRoom = i
-    return false
+    if not inPlace(b, i) then skipCell(b, i, tried and "UNREACHABLE" or "NO_ROOM") end
+    return true
 end
 
 local function remember(cmd, args)
@@ -842,13 +847,21 @@ skipCell = function(b, i, code, ...)
 end
 
 -- 建造的走路 w 走不到：原地構得到就照蓋；前面的還沒蓋好就挑的站位（w.early）可能被剛蓋的擋住、或蓋好才走得到，
--- 現在再找一次（真的走過的那格不再走，w.act.tried）；一格只補找一次（前一格的回覆可能不會來），不行就跳過這一格
+-- 現在再找一次（真的走過的那格不再走，w.act.tried）；一格只補找一次（前一格的回覆可能不會來），不行就跳過這一格。
+-- 挖地、回填要走去的站位可能在牆的不同側（要挖的那格是實心土，旁邊兩間各有一個）：記下這個（b.tried）換下一個，都試過才跳過
 local function skipBuild(b, w)
     local act = w.act
     if not (act and b.cells[act.i]) or b.gone[act.i] or inPlace(b, act.i) then return end
-    if act.again or not w.early then return skipCell(b, act.i, "UNREACHABLE", act.walked) end
-    act.again = true
-    if act.walked then act.tried = w.location end
+    if b.kind == "dig" then
+        b.tried = b.tried or {}
+        b.tried[act.i] = b.tried[act.i] or {}
+        b.tried[act.i][w.location] = true
+    elseif act.again or not w.early then
+        return skipCell(b, act.i, "UNREACHABLE", act.walked)
+    else
+        act.again = true
+        if act.walked then act.tried = w.location end
+    end
     ISTimedActionQueue.addAfter(w, MinidoracatBuilderStandAction:new(b.player, b.n, act.i))
 end
 
