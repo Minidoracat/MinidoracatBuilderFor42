@@ -774,6 +774,7 @@ local function player(o)
     function p:getPerkLevel(perk) return o.perks and o.perks[perk] or o.woodwork or 0 end
     function p:isMovablesCheat() return o.movCheat == true end
     function p:isTimedActionInstant() return o.instant == true end
+    function p:getClimbingFailChanceFloat() return o.climb or 0 end -- 名字是失敗率，其實 >= 1 才翻得過牆（PathFindRequest.java:78）
     function p:getX() return self.pos.x end
     function p:getY() return self.pos.y end
     function p:getZ() return self.pos.z end
@@ -2142,7 +2143,8 @@ ISBaseTimedAction = {
 }
 BehaviorResult = { Failed = "Failed", Succeeded = "Succeeded", Working = "Working" }
 local cleared, added = {}, 0
-ISTimedActionQueue = { clear = function(p) cleared[#cleared + 1] = p end, add = function() added = added + 1 end,
+ISTimedActionQueue = { clear = function(p) cleared[#cleared + 1] = p end,
+    add = function(a) if a.Type == "MinidoracatBuilderPlaceAction" then added = added + 1 end end,
     getTimedActionQueue = function() return { queue = {} } end }
 require "MinidoracatBuilder/Client"
 local Client = MinidoracatBuilder.Client
@@ -2161,7 +2163,7 @@ check(nn == nil and why == "OFF" and added == 0, "單機請求當場被拒：回
 isServer = function() return false end
 local nn2 = Client.build(player({ id = 31 }), "walls_test_01_4", { { 10, 20, 0, 0 }, { 11, 20, 0, 0 } })
 isServer = realIsServer
-check(nn2 ~= nil and added == 2, "單機請求收下：伺服器當場回 accepted，排兩項動作")
+check(nn2 ~= nil and added == 2, "單機請求收下：伺服器當場回 accepted，每格排一項建造動作")
 local realIsClient = isClient
 isClient = function() return true end
 function sendClientCommand() end
@@ -4897,7 +4899,8 @@ local function dismantleScenario()
                     a.tool()
                     log[#log + 1] = "E"
                 elseif a.Type == "MinidoracatBuilderStandAction" then
-                    if not a:waitToStart() then a:start() end
+                    if a:waitToStart() then nowMs = nowMs + 2100 end -- 等前一格同步，等滿照樣開始
+                    a:start()
                     table.remove(queued, 1)
                     log[#log + 1] = "S" .. a.i
                 else
@@ -5449,6 +5452,20 @@ local function dismantleScenario()
                 edge({ [F.collideW] = true, [F.DoorWallW] = true }) }
             check(ed[1] == "S1 !W265 S2 -W266" and ed[2] == "S1 !W265 S2 W266 D2" and ed[3] == ed[2] and ed[4] == ed[2],
                 "隔著實牆：同一邊的一起跳過；隔著門、窗或矮欄杆、門框：只跳過站不上去的那一件（" .. table.concat(ed, "／") .. "）")
+            -- 沒有屋頂的實牆，體能夠的角色走路時會自己翻過去（實機 sr46-c5：走進四面牆的房間）；背太重翻不動，或有一邊有屋頂，照樣算隔開
+            local up, open3 = { [F.collideW] = true, [F.exterior] = true }, a3.has
+            local canClimb = P.getClimbingFailChanceFloat
+            local function wallOver(climb, bare)
+                P.getClimbingFailChanceFloat = function() return climb end
+                a3.has = function(s, k) return k == F.exterior and bare or k ~= F.exterior and open3(s, k) end
+                return edge(up)
+            end
+            local over = { wallOver(4, true), wallOver(0, true), wallOver(4, false) }
+            SandboxVars.EasyClimbing = true
+            over[4] = wallOver(0, true)
+            SandboxVars.EasyClimbing, a3.has, P.getClimbingFailChanceFloat = nil, open3, canClimb
+            check(over[1] == ed[2] and over[2] == ed[1] and over[3] == ed[1] and over[4] == ed[2],
+                "沒有屋頂的牆：翻得過去的角色不一起跳過，翻不動的、有屋頂的照樣一起跳過（" .. table.concat(over, "／") .. "）")
             for y = 259, 263 do at(264, y, 0).has = function(s, k) return k == IsoFlagType.solid or wall[y](s, k) end end
             -- 繞得過去的不算隔開；那一邊太大走不完時，看玩家自己這邊走不走得完；旁邊有樓梯（從別層繞得過去）就不能斷定
             for x = 265, 268 do for y = 264, 266 do engineSq(x, y, 0, { flags = { solidfloor = true } }) end end
@@ -5535,6 +5552,10 @@ local function dismantleScenario()
             end
             local l4, s4 = go3({ scrap(266), scrap(267), b(261) }, 260)()
             local took4 = took
+            saw = false
+            local l9, s9 = go3({ scrap(262) }, 260)()
+            saw = {}
+            check(l9 == "S1" and s9 and s9.skipped.NO_TOOL == 1, "原版拆解缺工具：跳過、不留下一段走路（" .. l9 .. "）")
             multi = true
             local l6, s6 = go3({ scrap(266), scrap(266), b(261) }, 260)()
             -- 玩家自己按移動：原版不叫 onFail，整串停
@@ -5581,7 +5602,163 @@ local function dismantleScenario()
                 and s5 and s5.skipped.UNREACHABLE == 2, "一起排的水面有兩格走不過去：只跳過那兩格、只白走一次（" .. l5 .. "）")
             for y = 259, 263 do squares["268," .. y .. ",0"] = nil end
         end)()
-        for x = 259, 267 do
+        -- issue #46：蓋一排時走不過去的那格跳過、其餘接著蓋；總結說蓋好幾格、跳過幾格，跳過的不扣材料
+        ;(function()
+            local Q, M, B = MinidoracatBuilder.Queue, MinidoracatBuilder.Messages, MinidoracatBuilder
+            local keepM, realGet = { M.toast, getText, P.pressedMovement, P.pressedCancelAction, B.Cursor.get }, getText
+            local told = {}
+            M.toast = function(_, text) told[#told + 1] = text end
+            getText = function(k, ...)
+                local a = { ... }
+                return #a == 0 and k or k .. "(" .. table.concat(a, ",") .. ")"
+            end
+            function P:pressedMovement() return false end
+            function P:pressedCancelAction() return false end
+            B.Cursor.get = function() return nil end
+            ISTimedActionQueue.addAfter = function(prev, a)
+                for k, v in ipairs(queued) do if v == prev then return table.insert(queued, k + 1, a) end end
+            end
+            for _ = 1, 40 do
+                P.inv:add(item("Base.Plank"))
+                P.inv:add(item("Base.Nails"))
+            end
+            local oldMap, oldOrder = spriteMap, spriteOrder
+            world({ floorS })
+            local solid = function(_, k) return k == IsoFlagType.solid end
+            local function wallAt(x) for y = 259, 263 do at(x, y, 0).has = solid end end
+            -- xs＝要蓋的格子（照順序），start＝人站的格子；回跑完的紀錄、蓋好的格子、用掉幾塊木板、通知
+            local function lane(xs, start, before)
+                here, blocked, queued, C.pending = nil, {}, {}, nil
+                for x = 259, 268 do for y = 259, 263 do engineSq(x, y, 0) end end
+                if before then before() end
+                moveTo(at(start, 261, 0))
+                nowMs = nowMs + 66000 -- 前一條走失敗過的不影響這一條（Client.stray 記 60 秒）
+                told = {}
+                local cells, planks = {}, P.inv:count("Base.Plank")
+                for k, x in ipairs(xs) do cells[k] = { x, 261, 0, 0 } end
+                Q.push(P, "df_01_0", cells)
+                local shapeAt = shape()
+                return function()
+                    local l = run()
+                    for _ = 1, 3 do
+                        nowMs = nowMs + 2000
+                        Q.tick()
+                    end
+                    local built = {}
+                    for _, x in ipairs(xs) do
+                        for _, o in ipairs(at(x, 261, 0).objects) do
+                            if o.name == "df_01_0" or o.spr and o.spr.name == "df_01_0" then built[#built + 1] = x end
+                        end
+                    end
+                    return l, table.concat(built, " "), planks - P.inv:count("Base.Plank"), table.concat(told, "＋")
+                end, shapeAt
+            end
+            local go1, q1 = lane({ 262, 266, 267, 261 }, 260, function() wallAt(264) end)
+            local l1, b1, c1, t1 = go1()
+            check(b1 == "262 261" and c1 == 2 and t1 == "IGUI_MBLD_SkippedCells(2,2,IGUI_MBLD_ShortCount(IGUI_MBLD_UnbuildShort_UNREACHABLE,2))",
+                "蓋一排、中間兩格隔著實牆：跳過那兩格、其餘照蓋，只扣蓋好的材料，總結說跳過幾格（" .. q1 .. " → " .. l1 .. " / " .. b1
+                    .. " / " .. c1 .. " / " .. t1 .. "）")
+            local _, tries = l1:gsub("!W", "")
+            check(tries == 1, "確定隔在同一邊的只白走一次（" .. l1 .. "）")
+            -- 玩家自己停：照舊整排停、不算跳過
+            local goS = lane({ 266, 261 }, 260)
+            queued[1]:start()
+            queued[1].result = BehaviorResult.Working
+            queued[1]:forceStop()
+            local endedS = queued[1].ended
+            if endedS == "stop" then queued = {} end
+            local lS, bS, cS, tS = goS()
+            check(endedS == "stop" and lS == "" and bS == "" and cS == 0 and tS == "IGUI_MBLD_Refuse_WALK",
+                "走到一半玩家自己按移動：整排停下，後面的沒蓋（" .. lS .. "/" .. tS .. "）")
+            -- 開工時排好的站位，走到一半被擋住：換個站位再試一次，照樣蓋好
+            local goR, qR = lane({ 266, 261 }, 260)
+            local lR, bR, _, tR = (function() blocked[at(265, 261, 0)] = true return goR() end)()
+            check(bR == "266 261" and tR == "", "排好的站位後來站不住：重找一個再走，照蓋（" .. qR .. " → " .. lR .. " / " .. bR .. " / " .. tR .. "）")
+            -- 四周沒有能站的：第一格就是這樣也一樣跳過
+            local function pocket()
+                for _, n in ipairs({ at(265, 261, 0), at(267, 261, 0), at(266, 260, 0), at(266, 262, 0) }) do blocked[n] = true end
+            end
+            local lP, bP, cP, tP = lane({ 266, 261 }, 260, pocket)()
+            local lQ, bQ, _, tQ = lane({ 261, 266, 262 }, 260, pocket)()
+            check(bP == "261" and cP == 1 and tP:find("SkippedCells(1,1,", 1, true) and tP:find("NO_ROOM", 1, true) and bQ == "261 262"
+                and tQ:find("SkippedCells(2,1,", 1, true), "四周沒有能站的格子：第一格、中間那格都一樣跳過，其餘照蓋（" .. lP .. " / " .. tP .. " ； "
+                    .. lQ .. " / " .. bQ .. "）")
+            -- 只有一格而且走不過去：直接說這一格怎麼了，不說「蓋好 0 格」
+            local _, b0, c0, t0 = lane({ 266 }, 260, function() wallAt(264) end)()
+            check(b0 == "" and c0 == 0 and t0 ~= "" and not t0:find("SkippedCells", 1, true),
+                "只蓋一格、走不過去：說這一格的原因、沒扣材料（" .. t0 .. "）")
+            -- 沒有障礙：走的趟數和以前一樣，不多走、不通知
+            local lN, bN, _, tN = lane({ 262, 263, 264, 265, 266 }, 260)()
+            local _, walksN = lN:gsub("W", "")
+            check(bN == "262 263 264 265 266" and tN == "" and not lN:find("!", 1, true) and walksN <= 5,
+                "沒有障礙的一排：全部蓋好、每格最多走一趟（" .. lN .. "）")
+            -- 跳過的判斷不沿用舊結果：牆在中途拆了，後面同一邊的照蓋
+            local goW = lane({ 266, 261, 267 }, 260, function() wallAt(264) end)
+            local lW, bW = (function()
+                local place = C.onResult
+                C.onResult = function(cmd, a, ...)
+                    if cmd == "placed" and a.i == 2 then for y = 259, 263 do at(264, y, 0).has = function() return false end end end
+                    return place(cmd, a, ...)
+                end
+                local l, b2 = goW()
+                C.onResult = place
+                return l, b2
+            end)()
+            check(bW == "261 267", "蓋到一半隔開的牆拆了：後面同一邊的照走照蓋（" .. lW .. " / " .. bW .. "）")
+            -- 排隊當下挑好的站位，出發前看出隔開、還沒走過：路通了以後同一個站位照走（例：前一片樓板剛接上）
+            local goT = lane({ 266, 261 }, 260, function() wallAt(264) end)
+            C.stray(P)
+            queued[1]:start()
+            local seenShut = queued[1].ended == "complete" and queued[2].Type == "MinidoracatBuilderStandAction"
+            table.remove(queued, 1)
+            for y = 259, 263 do at(264, y, 0).has = function() return false end end
+            local lT, bT = goT()
+            check(seenShut and bT == "266 261", "出發前隔開、輪到時已經通了：同一個站位照走照蓋（" .. lT .. " / " .. bT .. "）")
+            -- 最近走失敗過時第 1 格的站位動作排進空佇列當場就跑：它排的走路失敗就跳過，不再換一格白走
+            instant, snag = true, at(265, 261, 0)
+            local lI, bI, _, tI = (function()
+                local go = lane({ 266, 261 }, 260, function()
+                    snag = at(265, 261, 0)
+                    nowMs = nowMs + 66000
+                    C.stray(P)
+                    nowMs = nowMs - 66000
+                end)
+                return go()
+            end)()
+            instant, snag = false, nil
+            local _, triesI = lI:gsub("!W", "")
+            check(triesI == 1 and not lI:find("-W", 1, true) and bI == "261" and tI:find("SkippedCells(1,1,", 1, true),
+                "第 1 格輪到時才挑的站位走不到：只白走一次、不再重挑（" .. lI .. " / " .. bI .. "）")
+            -- 多人等伺服器收下時玩家排的別的走路（例：走去床邊休息）不是這一筆的：不換它的失敗、成功處理
+            local other = ISWalkToTimedAction:new(P, at(262, 261, 0))
+            local ownStart = other.start
+            queued = { other }
+            C.pending = { n = 99001, e = "df_01_0", entry = MinidoracatBuilder.Entry.resolve("df_01_0"), kind = "floor",
+                cells = { { 266, 261, 0, 0 } }, player = P }
+            nowMs = nowMs + 66000
+            C.onServerCommand("accepted", { n = 99001 })
+            check(other.n == nil and other.start == ownStart and queued[2] and queued[2].n == 99001,
+                "佇列裡玩家自己的走路不動，只管這一筆排的")
+            -- 單機放牆、家具時，下一格挑站位比前一格真的放下早：走不到就再挑一次；前一格已經有結果的不再挑
+            local function blind(last)
+                here, blocked, queued = nil, {}, {}
+                moveTo(at(260, 261, 0))
+                snag, nowMs = at(265, 261, 0), nowMs + 66000
+                C.pending = { n = 99002, e = "df_01_0", entry = MinidoracatBuilder.Entry.resolve("df_01_0"), kind = "solid", queued = true,
+                    gone = {}, last = last, cells = { { 262, 261, 0, 0 }, { 266, 261, 0, 0 } }, player = P }
+                queued = { MinidoracatBuilderStandAction:new(P, 99002, 2), MinidoracatBuilderPlaceAction:new(P, 99002, 2) }
+                local l = run()
+                snag = nil
+                return l
+            end
+            local bl, seenLast = blind(nil), blind(1)
+            check(select(2, bl:gsub("S2", "")) == 2 and select(2, seenLast:gsub("S2", "")) == 1,
+                "前一格還沒放下就挑的站位走不到：再挑一次；已經放下的不再挑（" .. bl .. "／" .. seenLast .. "）")
+            queued = {}
+            C.pending, spriteMap, spriteOrder = nil, oldMap, oldOrder
+            M.toast, getText, P.pressedMovement, P.pressedCancelAction, B.Cursor.get = keepM[1], realGet, keepM[3], keepM[4], keepM[5]
+        end)()
+        for x = 259, 268 do
             for y = 259, 263 do squares[x .. "," .. y .. ",0"] = nil end
             squares[x .. ",261,-1"] = nil
         end
@@ -11210,7 +11387,8 @@ print("情境三十四：建造作弊照原版不走過去、不限距離（使�
     end
     local ups = table.concat({ upper(131, 1, true, true), upper(131, 1, false, true), upper(131, 1, false, false),
         upper(131, 0, true, true), upper(134, 1, false, true) }, " ")
-    check(ups == "0/1 0,1/1 0,1/0 0/1 0/1", "上一層的格邊：先走到正下方，走不到才照上一層找，都走不到不排；同一層照舊（" .. ups .. "）")
+    check(ups == "0/1 0,1/1 0,1/2 0/1 0/2",
+        "上一層的格邊：先走到正下方，走不到才照上一層找，都走不到先排站位動作、輪到時再找；同一層照舊（" .. ups .. "）")
     if w2 then -- 拆除共用同一段走位：人在樓下復原剛蓋的上層牆，也先走到正下方
         local realSq = w2.getSquare
         w2.getSquare = function() return upSq end
@@ -11285,7 +11463,12 @@ print("情境三十四：建造作弊照原版不走過去、不限距離（使�
     drag(3481, "floor", { { 140, 140, 1, 0 }, { 150, 140, 1, 0 } })
     st = turn(3481, 2)
     st:start()
-    check(st.ended == "stop" and C.pending.noRoom == 2, "輪到時還是找不到站位、原地也太遠：記第 2 格沒有空位，動作停下（原版清整個佇列）")
+    local function skippedAt(i) -- 這一格跳過了：不停動作、不記 noRoom，建造動作拿掉，回一則帶原因碼的 skipped
+        local r = C.results[#C.results]
+        for _, a in ipairs(queued) do if a.Type == "MinidoracatBuilderPlaceAction" and a.i == i then return false end end
+        return C.pending.noRoom == nil and C.pending.gone[i] == true and r.cmd == "skipped" and r.i == i and r.code == "NO_ROOM"
+    end
+    check(st.ended == "complete" and skippedAt(2), "輪到時還是找不到站位、原地也太遠：跳過第 2 格（issue #46），動作不停")
     -- 實機：往外還沒蓋的那一格沒有格子（walkNear 回 nil）。站到它旁邊剛蓋好的前一格（沒地板的格子不站）；
     -- 四周沒有能站的、原地又太遠就停
     local realWalk = ISWalkToTimedAction
@@ -11302,8 +11485,8 @@ print("情境三十四：建造作弊照原版不走過去、不限距離（使�
     local st2 = turn(3489, 2)
     st2:start()
     ISWalkToTimedAction = realWalk
-    check(got == "W P1 S2 P2 / S2 W P2" and onPrev and st.ended == "complete" and st2.ended == "stop" and C.pending.noRoom == 2,
-        "還沒有格子的那一格：走到旁邊剛蓋好的前一格再蓋；四周沒有能站的、原地太遠就停在那一格（" .. got .. "）")
+    check(got == "W P1 S2 P2 / S2 W P2" and onPrev and st.ended == "complete" and st2.ended == "complete" and skippedAt(2),
+        "還沒有格子的那一格：走到旁邊剛蓋好的前一格再蓋；四周沒有能站的、原地太遠就跳過那一格（" .. got .. "）")
     -- 還沒有格子、四周也沒有能站的，但伺服器的距離檢查原地就過：原地蓋
     stands = { [upSq] = true }
     drag(3490, "floor", { { 131, 130, 1, 0 }, { 133, 130, 1, 0 } })
@@ -11311,6 +11494,49 @@ print("情境三十四：建造作弊照原版不走過去、不限距離（使�
     st:start()
     check(st.ended == "complete" and C.pending.noRoom == nil and shape() == "S2 P2",
         "還沒有格子、四周沒有能站的但在距離內：原地蓋（" .. shape() .. "）")
+    -- 前面幾格放了會擋路的東西才不站；標線這類放好照站。原地構不構得到看整件最近的一片；站在會擋路的那片上不行
+    ;(function()
+        local keep, realHere = { luautils.walkAdj, Entry.face, Entry.cells }, P.getCurrentSquare
+        local rock = sprite("st46_01_0", 3491, { flags = { "solid" } })
+        local paint = sprite("st46_01_1", 3492, { flags = { "FloorOverlay" } })
+        local spr, wide, own = rock, 1, 0
+        Entry.face = function() return spr end
+        Entry.cells = function()
+            local out = {}
+            for i = 1, wide do out[i] = { i - 1, 0, 0, spr } end
+            return out
+        end
+        luautils.walkAdj = function(_, _, _, o) own = #o return false end
+        for x = 124, 130 do square(x, 130, 1, { flags = { solidfloor = true } }) end
+        local foot = getCell():getGridSquare(130, 130, 1)
+        function P:getCurrentSquare() return foot end
+        local function turn46(n, s, kind, w, cells)
+            spr, wide = s, w
+            C.pending = { n = n, e = "cs_wall_01_1", entry = Entry.resolve("cs_wall_01_1"), kind = kind, cells = cells, player = P,
+                queued = true, gone = {} }
+            queued = {}
+            C.stand(n, #cells)
+            return C.pending.gone[#cells] == true
+        end
+        local two = { { 128, 130, 1, 0 }, { 129, 130, 1, 0 } }
+        turn46(34911, rock, "solid", 1, two)
+        local ownRock = own
+        turn46(34912, paint, "floorOverlay", 1, two)
+        check(ownRock == 2 and own == 1, "站位不挑前面放了家具的格子；前面只鋪了標線的照站（" .. ownRock .. "、" .. own .. "）")
+        local far4 = turn46(34913, rock, "solid", 4, { { 125, 130, 1, 0 } })
+        local none = turn46(34914, rock, "solid", 1, { { 125, 130, 1, 0 } })
+        local onIt = turn46(34915, rock, "solid", 6, { { 125, 130, 1, 0 } })
+        local flat = Entry.cells
+        Entry.cells = function() return { { 0, 0, 0, spr, "top" }, { 5, 0, 0, spr, "platform" } } end
+        local onDeck = turn46(34916, rock, "stairs", 1, { { 128, 130, 1, 0 } }) -- 頂片 128：在距離內；人站的 130 沒有樓梯
+        Entry.cells = function() return { { 0, 0, 0, spr, "top" }, { 2, 0, 0, spr, "platform" } } end
+        onDeck = onDeck or turn46(34917, rock, "stairs", 1, { { 128, 130, 1, 0 } }) -- 人站在平台那格
+        Entry.cells = flat
+        check(not far4 and none and onIt and not onDeck, "找不到站位：整件最近的一片在距離內就原地蓋（站在樓梯頂的平台上也可以），太遠或人站在會擋路的那片上就跳過（"
+            .. tostring(far4) .. "," .. tostring(none) .. "," .. tostring(onIt) .. "," .. tostring(onDeck) .. "）")
+        luautils.walkAdj, Entry.face, Entry.cells, P.getCurrentSquare = keep[1], keep[2], keep[3], realHere
+        for x = 124, 129 do squares[x .. ",130,1"] = nil end
+    end)()
     -- 手拖換地板、跳過有人站著的格子（issue #35；floorskip-mp 實機：跳過 B 站的那格後，下一格的站位也挑到 B 那格，走不上去、
     -- 後面全停）：第 2 格起輪到時才找站位，先不挑有人站的鄰格；鄰格都有人才照原版挑。照圖蓋（不跳過）照舊排隊當下就走
     do
@@ -11383,8 +11609,8 @@ print("情境三十四：建造作弊照原版不走過去、不限距離（使�
         C.pending.skip, P.pos.z = true, 0
         go()
         got = table.concat(went, " ")
-        check(got == "204,140,1 203,141,1 204,140,1 204,140,0",
-            "手拖換地板的站位：牆後那格構不到目標就直接找目標沒人的鄰格；沒隔牆、照圖蓋、從樓下往上蓋照原版（" .. got .. "）")
+        check(got == "204,140,1 203,141,1 202,140,1 204,140,0",
+            "站位：牆後那格構不到目標就直接找目標的鄰格（手拖換地板的不挑有人的，照圖蓋的照挑）；沒隔牆、從樓下往上蓋照原版（" .. got .. "）")
         -- 目標還沒有格子（樓上往外）：走到旁邊最近、沒人的那格，都有人才照舊；已經在旁邊（同一格還有別人也算）就不走
         P.pos.x, P.pos.y, P.pos.z, went = 207.5, 140.5, 1, {}
         square(207, 140, 1, { flags = { solidfloor = true } })
@@ -11415,7 +11641,7 @@ print("情境三十四：建造作弊照原版不走過去、不限距離（使�
     isClient = function() return true end
     square(160, 160, 2)
     square(161, 160, 1, { wallN = {} })
-    C.pending = { n = 3483, kind = "floor", cells = { { 160, 160, 2, 0 }, { 161, 160, 2, 0 } }, player = P }
+    C.pending = { n = 3483, kind = "floor", cells = { { 160, 160, 2, 0 }, { 161, 160, 2, 0 } }, player = P, gone = {} }
     local w2 = MinidoracatBuilderStandAction:new(P, 3483, 2)
     local mp = { w2:waitToStart() }
     C.onServerCommand("placed", { n = 3483, i = 1 })
@@ -11451,8 +11677,8 @@ print("情境三十四：建造作弊照原版不走過去、不限距離（使�
     local planRow = drag(3486, "floor", { { 140, 140, 1, 0 }, { 141, 140, 1, 0 } })
     stands = { [f1] = true, [f2] = false }
     local wallRow = drag(3487, "wall", { { 140, 140, 1, 0 }, { 141, 140, 1, 0 } })
-    check(cheatRow == "P1 P2 P3" and planRow == "W P1 W P2" and wallRow == "W P1" and C.pending.noRoom == 2,
-        "作弊不排站位動作、每格都有站位不排、牆照舊停在第 2 格（" .. cheatRow .. " / " .. planRow .. " / " .. wallRow .. "）")
+    check(cheatRow == "P1 P2 P3" and planRow == "W P1 W P2" and wallRow == "W P1 S2 P2" and C.pending.noRoom == nil,
+        "作弊不排站位動作、每格都有站位不排、牆找不到站位的第 2 格先排站位動作（" .. cheatRow .. " / " .. planRow .. " / " .. wallRow .. "）")
     -- 任何種類第 2 格起「現在就在旁邊」（walkAdj 回 true 但沒排走路）：走完前面幾格就不在旁邊了，延後到輪到時重判
     stands = { [f1] = true, [f2] = "here" }
     local nearRow = drag(3492, "wall", { { 140, 140, 1, 0 }, { 141, 140, 1, 0 } })
@@ -17212,6 +17438,7 @@ print("情境四十二：建造配方項目（2026-11-09 設計稿 4dy0caYOlmPY 
     MinidoracatUI = { v1 = { Theme = { create = function() return { colors = {} } end } } }
     -- 拖一排的假原版（下面 ISBuildIsoEntity 那段用）：虛影圖記每次畫的位置與顏色
     local ghosts, badSq, vanillaRender, tried, walkFail, rejectAdd = {}, {}, {}, {}, false, false
+    local walkFar = nil -- 前面排一趟走到這一格的走路（拖一排那段）
     local qs = {} -- 角色 → 那個角色的動作佇列（假的 ISTimedActionQueue 用）
     local function qOf(p)
         qs[p] = qs[p] or {}
@@ -17371,8 +17598,13 @@ print("情境四十二：建造配方項目（2026-11-09 設計稿 4dy0caYOlmPY 
         function L:getSatisfiedInputItems(inp) return javaList(inp.ok and { inp.item } or {}) end
         return L
     end }
-    local P = { cheat = false, levels = { Woodwork = 1 } }
+    local moving = false -- 玩家正按著方向鍵
+    local P = { cheat = false, levels = { Woodwork = 1 }, getClimbingFailChanceFloat = function() return 0 end,
+        pressedMovement = function() return moving end, pressedCancelAction = function() return false end }
     function P:getPlayerNum() return 0 end
+    function P:getX() return 0.5 end
+    function P:getY() return 0.5 end
+    function P:getZ() return 0 end
     function P:isBuildCheat() return self.cheat end
     function P:getPerkLevel(perk) return self.levels[perk] or 0 end
     function P:isRecipeKnown(cr) return not cr.o.learn or cr.o.learned == true end -- (recipe, true)：不看沙盒
@@ -17442,6 +17674,7 @@ print("情境四十二：建造配方項目（2026-11-09 設計稿 4dy0caYOlmPY 
         if walkFail then return self:onActionComplete() end -- 走不到：原版當場收尾（ISBuildingObject.lua:283-285）
         if rejectAdd then return end -- 拖屍體、睡著：ISTimedActionQueue.add 直接回（ISTimedActionQueue.lua:157-169）
         local q = qOf(self.character)
+        if walkFar then q[#q + 1] = { Type = "ISWalkToTimedAction", character = self.character, location = walkFar } end
         q[#q + 1] = act
     end
     ISPaintCursor = { new = function(_, player, action, args) return { character = player, action = action, args = args } end }
@@ -18015,7 +18248,76 @@ print("情境四十二：建造配方項目（2026-11-09 設計稿 4dy0caYOlmPY 
     doing = false
     nowMs = nowMs + 2000
     fire("OnTick")
-    check(toasts2[#toasts2] == "nil|IGUI_MBLD_Refuse_WALK", "一格都沒蓋就停下：照圖塊項目說被打斷或走不過去")
+    check(toasts2[#toasts2] == "nil|IGUI_MBLD_Refuse_NO_ROOM_One", "只放一格、當場找不到站位（原版沒排進佇列）：說那一格旁邊沒有能站的")
+    -- issue #46：拖一排時走不過去、旁邊沒地方站的那格跳過，後面照蓋；玩家自己停照舊整排停
+    ;(function()
+        local realGet, realHere = getText, P.getCurrentSquare
+        getText = function(k, ...)
+            local a = { ... }
+            return #a == 0 and k or k .. "(" .. table.concat(a, ",") .. ")"
+        end
+        walkFar = getCell():getGridSquare(44, 60, 0)
+        function P:getCurrentSquare() return walkFar end -- 和站位同一格：看不出隔開，每趟都真的走
+        local function step() -- 那格的動作退出佇列、角色閒下來，下一個 tick 送下一格
+            nowMs, doing = nowMs + 2000, false
+            fire("OnTick")
+        end
+        local function walkEnds(result) -- 走路結束：照原版叫 forceStop，整串清空（建造動作當場收尾、沒蓋）
+            local walk = qOf(P)[1]
+            walk.result = result
+            if walk.forceStop then walk:forceStop() end
+            ISTimedActionQueue.clear(P)
+            step()
+        end
+        local function arrive(x) -- 走到了、蓋好
+            table.remove(qOf(P), 1)
+            finish(w, x, 60)
+            step()
+        end
+        clearSq(44, 46, 60)
+        local n0, k0 = #tried, #toasts2
+        dragRow(w, 44, 60, 46)
+        walkFail = true -- 第 2 格找不到站位（原版當場收尾）
+        arrive(44)
+        walkFail = false
+        step()
+        local sentNext = #tried == n0 + 3 and tried[#tried][1] == 46
+        walkEnds(BehaviorResult.Failed)
+        check(sentNext and #tried == n0 + 3 and #toasts2 == k0 + 1 and Recipes.row(0) == nil
+            and toasts2[#toasts2]:find("IGUI_MBLD_SkippedCells(1,2,", 1, true) and toasts2[#toasts2]:find("UNREACHABLE", 1, true)
+            and toasts2[#toasts2]:find("NO_ROOM", 1, true),
+            "配方拖一排：第 2 格沒地方站、第 3 格走不過去：跳過、其餘照蓋，最後說一次（" .. tostring(toasts2[#toasts2]) .. "）")
+        clearSq(44, 46, 60)
+        n0, k0 = #tried, #toasts2
+        dragRow(w, 44, 60, 46)
+        arrive(44)
+        walkEnds(BehaviorResult.Working)
+        check(#tried == n0 + 2 and Recipes.row(0) == nil and toasts2[#toasts2] == "IGUI_MBLD_Interrupted|IGUI_MBLD_Stopped(1,3)",
+            "配方拖一排：走到一半玩家自己停：整排停下（" .. tostring(toasts2[#toasts2]) .. "）")
+        -- 連著跳過時沒有動作可以打斷：按一下方向鍵也算停下，後面的不再送
+        clearSq(44, 46, 60)
+        n0, k0 = #tried, #toasts2
+        walkFail, moving = true, true
+        dragRow(w, 44, 60, 46)
+        step()
+        walkFail, moving = false, false
+        step()
+        check(#tried == n0 + 1 and #toasts2 == k0 + 1 and Recipes.row(0) == nil and toasts2[#toasts2]:find("IGUI_MBLD_Stopped(0,3)", 1, true),
+            "配方拖一排：跳過的那幾格之間玩家按走開：整排停下、不再送（多送 " .. #tried - n0 - 1 .. " 格）")
+        -- 照圖蓋送的：連兩格真的走過去卻過不去，剩下的交回去重挑，不通知
+        clearSq(44, 46, 60)
+        n0, k0 = #tried, #toasts2
+        local sum
+        local okR = Recipes.runCells(P, wallR.id, { { 44, 60, 0, 2 }, { 45, 60, 0, 2 }, { 46, 60, 0, 2 } }, function(r) sum = r end)
+        walkEnds(BehaviorResult.Failed)
+        walkEnds(BehaviorResult.Failed)
+        walkFar, P.getCurrentSquare = nil, realHere
+        check(okR and #tried == n0 + 2 and #toasts2 == k0 and sum and sum.why == "back" and not sum.stopped and sum.placed == 0
+            and sum.skips[1].code == "UNREACHABLE" and sum.skips[2].code == "UNREACHABLE" and sum.skips[3] == nil,
+            "照圖蓋的配方：連兩格白走，剩下的交回去重挑、帶每格的原因（" .. tostring(sum and sum.why) .. "）")
+        clearSq(44, 46, 60)
+        getText = realGet
+    end)()
     -- 游標身上沒有指回自己的表：原版 tryBuild 用 copyTable 深拷游標（不防循環，ISBuildingObject.lua:200）
     w:tryBuild(56, 56, 0)
     local seen, cyc = {}, false
@@ -21527,7 +21829,7 @@ print("情境（排程與轉向）：再拖一排接在後面、超過上限分�
     ISTimedActionQueue = { isPlayerDoingAction = function() return busy end, clear = function() cleared = cleared + 1 end }
     C.build = function(p, name, cells)
         nonce = nonce + 1
-        sent[#sent + 1] = { n = nonce, count = #cells, name = name, first = cells[1] }
+        sent[#sent + 1] = { n = nonce, count = #cells, name = name, first = cells[1], last = cells[#cells] }
         C.pending = { n = nonce, cells = cells, player = p }
         return nonce
     end
@@ -21611,6 +21913,143 @@ print("情境（排程與轉向）：再拖一排接在後面、超過上限分�
     Q.onResult("placed", { n = sent[#sent].n, i = 1 })
     stall()
     check(toasts[1] == "IGUI_MBLD_Stopped(65,70)", "分批：停下時照整排報蓋好幾格（65／70），不是只報最後一筆")
+
+    -- 走不過去、沒地方站的格子跳過（issue #46）：總結、只補一次、交給照圖蓋的結果
+    ;(function()
+        local function answer(list) -- 最後送的那一筆逐格回覆：true＝蓋好，其他＝跳過的原因碼（"*" 開頭＝真的走過去）
+            local s = sent[#sent]
+            Q.onResult("accepted", { n = s.n })
+            for i, c in ipairs(list) do
+                if c == true then
+                    Q.onResult("placed", { n = s.n, i = i })
+                else
+                    local far = c:sub(1, 1) == "*"
+                    Q.onResult("skipped", { n = s.n, i = i, code = far and c:sub(2) or c, walked = far or nil, x = 5, y = 6, z = 0 })
+                end
+            end
+            Q.tick()
+        end
+        local U, k0 = "UNREACHABLE", #sent
+        toasts = {}
+        Q.push(P, "a_01_0", cells(5))
+        answer({ U, true, U, "NO_ROOM", true })
+        check(#sent == k0 + 1 and Q.busy(P) == 0 and #toasts == 1 and toasts[1]:find("IGUI_MBLD_SkippedCells(2,3,", 1, true)
+            and toasts[1]:find("UNREACHABLE,2", 1, true) and toasts[1]:find("NO_ROOM,1", 1, true),
+            "手拖一排跳過 3 格：其餘照蓋，最後說一次蓋好幾格、每種原因幾格（" .. tostring(toasts[1]) .. "）")
+        local realResolve = E.resolve
+        E.resolve = function() return { kind = "floor" } end
+        local up = cells(5)
+        for _, c in ipairs(up) do c[3] = 1 end
+        toasts = {}
+        local upSum
+        Q.push(P, "a_01_0", up, nil, nil, { onDone = function(r) upSum = r end })
+        answer({ U, U, true, "NO_ROOM", true })
+        local back = sent[#sent]
+        local order = back.count == 3 and back.first == up[4] and back.last == up[1]
+        local quiet = #toasts == 0 and Q.left(P) == 3
+        answer({ true, true, U })
+        check(order and quiet and #sent == k0 + 3 and Q.busy(P) == 0 and #toasts == 1 and toasts[1]:find("IGUI_MBLD_SkippedCells(4,1,", 1, true)
+            and not toasts[1]:find("NO_ROOM", 1, true),
+            "樓上的地板從遠的一端拖：近的蓋好後倒著補一次，只補一次（" .. tostring(toasts[1]) .. "）")
+        check(upSum and upSum.skips[1] and upSum.skips[1].code == U and not upSum.skips[2] and not upSum.skips[3] and not upSum.skips[4],
+            "補蓋的結果記回原來那一格：補成功的不留，只剩第 1 格")
+        toasts = {}
+        Q.push(P, "a_01_0", up)
+        answer({ true, true, true, U, U })
+        check(#sent == k0 + 4 and Q.busy(P) == 0 and #toasts == 1, "跳過之後沒有再蓋好別格：不補")
+        E.resolve = realResolve
+        -- 伺服器說太遠（剛好站在 3 格邊上，動手時轉個身就超過，實機 sr46-n0 far）：重走一次，還是不行才跳過那一格、後面的重送；其他原因照舊停
+        local k1 = #sent
+        toasts = {}
+        local ds, sum5 = cells(5), nil
+        Q.push(P, "a_01_0", ds, nil, nil, { onDone = function(r) sum5 = r end })
+        local function refuse(i, code)
+            local n = sent[#sent].n
+            Q.onResult("accepted", { n = n })
+            for k = 1, i - 1 do Q.onResult("placed", { n = n, i = k }) end
+            Q.onResult("refused", { n = n, i = i, code = code, x = 1, y = 1, z = 0 })
+            Q.tick()
+        end
+        refuse(2, "TOO_FAR")
+        local rest = sent[#sent]
+        local again2 = #sent == k1 + 2 and rest.count == 4 and rest.first == ds[2] and #toasts == 0 and Q.left(P) == 4
+        refuse(1, "TOO_FAR")
+        rest = sent[#sent]
+        again2 = again2 and #sent == k1 + 3 and rest.count == 3 and rest.first == ds[3] and #toasts == 0 and Q.left(P) == 3
+        refuse(3, U)
+        again2 = again2 and #sent == k1 + 4 and sent[#sent].count == 1 and sent[#sent].first == ds[5] and Q.busy(P) == 1
+        refuse(1, U)
+        check(again2 and #sent == k1 + 4 and Q.busy(P) == 0 and #toasts == 1 and toasts[1]:find("IGUI_MBLD_SkippedCells(3,2,", 1, true)
+            and sum5 and not sum5.stopped and sum5.skips[2].code == "TOO_FAR" and sum5.skips[5].code == U,
+            "伺服器說太遠、過不去：重走一次，還是不行才跳過那一格、剩下的重送（" .. tostring(toasts[1]) .. "）")
+        toasts, sum5 = {}, nil
+        Q.push(P, "a_01_0", cells(3), nil, nil, { onDone = function(r) sum5 = r end })
+        refuse(2, U)
+        answer({ true, true })
+        check(sum5 and sum5.placed == 3 and not sum5.stopped and not sum5.skips[2] and #toasts == 0,
+            "伺服器說過不去，重走一次就蓋成了：整排蓋完、不算跳過")
+        -- 單機：第 1 格的 complete（回太遠）比第 2 格的站位動作晚，第 2 格已經先跳過了
+        k1, toasts = #sent, {}
+        ds = cells(4)
+        Q.push(P, "a_01_0", ds)
+        local nr = sent[#sent].n
+        Q.onResult("accepted", { n = nr })
+        Q.onResult("skipped", { n = nr, i = 2, code = "NO_ROOM", x = 1, y = 1, z = 0 })
+        Q.onResult("refused", { n = nr, i = 1, code = "TOO_FAR", x = 1, y = 1, z = 0 })
+        Q.tick()
+        local late = sent[#sent]
+        local lateOk = #sent == k1 + 2 and late.count == 3 and late.first == ds[1] and late.last == ds[4]
+        refuse(1, "TOO_FAR")
+        answer({ true, true })
+        check(lateOk and Q.busy(P) == 0 and #toasts == 1 and toasts[1]:find("IGUI_MBLD_SkippedCells(2,2,", 1, true)
+            and toasts[1]:find("TOO_FAR,1", 1, true) and toasts[1]:find("NO_ROOM,1", 1, true),
+            "太遠的回覆比下一格的跳過晚到：兩格各算一次，剩下的照送（" .. tostring(toasts[1]) .. "）")
+        -- 多人：第 1 格蓋好的回覆比第 2 格的太遠晚到：第 1 格不重送（會再蓋一次、再扣料），等它到了才送第 3 格
+        k1, toasts = #sent, {}
+        ds = cells(3)
+        Q.push(P, "a_01_0", ds)
+        nr = sent[#sent].n
+        Q.onResult("accepted", { n = nr })
+        Q.onResult("refused", { n = nr, i = 2, code = U, x = 1, y = 1, z = 0 })
+        Q.tick()
+        local held = #sent == k1 + 1
+        Q.onResult("placed", { n = nr, i = 1 })
+        Q.tick()
+        late = sent[#sent]
+        lateOk = held and #sent == k1 + 2 and late.count == 2 and late.first == ds[2]
+        refuse(1, U)
+        answer({ true })
+        check(lateOk and Q.busy(P) == 0 and #toasts == 1 and toasts[1]:find("IGUI_MBLD_SkippedCells(2,1,", 1, true),
+            "前一格蓋好的回覆晚到：不重送它，等到了才送後面的（" .. tostring(toasts[1]) .. "）")
+        k1, toasts = #sent - 2, {}
+        Q.push(P, "a_01_0", cells(5))
+        refuse(2, "NO_MATERIAL")
+        check(#sent == k1 + 3 and Q.busy(P) == 0 and #toasts == 1 and toasts[1]:find("NO_MATERIAL", 1, true),
+            "伺服器說材料不夠：照舊整排停（" .. tostring(toasts[1]) .. "）")
+        local s2
+        toasts = {}
+        local function plan(list)
+            s2 = nil
+            Q.push(P, "a_01_0", cells(5), nil, nil, { owner = "plan", onDone = function(r) s2 = r end })
+            answer(list)
+        end
+        plan({ U, true, "NO_ROOM", true, true })
+        check(s2 and s2.placed == 3 and not s2.stopped and s2.skips[1].code == U and s2.skips[1].x == 5 and s2.skips[3].code == "NO_ROOM"
+            and not s2.skips[2] and #toasts == 0, "照圖蓋：onDone 收到跳過的是第幾片、原因與當時站的格子，不通知")
+        plan({ true, "*" .. U, "*" .. U })
+        check(s2 and s2.placed == 1 and not s2.stopped and s2.skips[3].code == U and Q.busy(P) == 0,
+            "照圖蓋：連兩片真的走過去卻過不去，剩下的交回去重挑，不算停下")
+        s2 = nil
+        local k2 = #sent
+        Q.push(P, "a_01_0", cells(34), nil, nil, { owner = "plan", onDone = function(r) s2 = r end })
+        local list = {}
+        for i = 1, 32 do list[i] = i <= 30 or "*" .. U end
+        answer(list)
+        check(s2 and s2.placed == 30 and #sent == k2 + 1 and Q.busy(P) == 0, "照圖蓋：一筆的最後兩片連著過不去，下一筆不先送出去")
+        plan({ "*" .. U, true, "*" .. U })
+        check(s2 == nil and Q.busy(P) == 1, "照圖蓋：中間有蓋好的就不交回")
+        Q.cancel(P)
+    end)()
 
     -- 復原（審查 C4／K1）：40 片、上限 32：分兩筆拆（32、8），每筆都過伺服器的件數上限（真的 Server.dismantleIntent），
     -- 上一筆輪完才送下一筆
@@ -21754,6 +22193,23 @@ print("情境（排程與轉向）：再拖一排接在後面、超過上限分�
     for i = 1, 6 do sqs[i].objects = {} end
     Area.route, Dis.plan, C.dismantleMany = realRoute, realPlan, real.dm
     check(Q.undoLast(P2) == 0, "復原：沒有可復原的回 0")
+    -- 站在露台同一層拆屋頂沒地方站：通知多教一句改站正下面那一層；別的原因、別的種類、站在樓下的不教
+    ;(function()
+        local function ask(kind, z, code)
+            local done
+            C.dismantleMany = function(_, _, f) done = f end
+            local items = {}
+            for i = 1, 2 do items[i] = { x = i, y = 1, z = 1, name = "u_01_0", kind = kind, route = "builder" } end
+            toasts = {}
+            Area.send(player({ x = 1.5, y = 1.5, z = z }), items)
+            done({ done = 1, total = 2, skipped = { [code] = 1 }, refund = {}, res = { [items[1]] = true, [items[2]] = code } })
+            return toasts[1] and toasts[1]:find("IGUI_MBLD_Area_Below", 1, true) ~= nil
+        end
+        local got46 = { ask("roof", 1, "NO_ROOM"), ask("roof", 0, "NO_ROOM"), ask("roof", 1, "NOT_EMPTY"), ask("floor", 1, "NO_ROOM") }
+        check(got46[1] == true and got46[2] == false and got46[3] == false and got46[4] == false,
+            "站在同一層拆屋頂沒地方站：通知教改站正下面那一層；其他情況不教")
+        C.dismantleMany = real.dm
+    end)()
     -- 有限水（issue #34）：伺服器 placed 回報實際放的圖（t），復原照它找那件；t 不是這張原版圖對的有限水圖就不收
     do
         local sR, sF, sC = E.resolve, E.face, E.cells
@@ -28689,6 +29145,7 @@ end)()
     local doing, actions, walks, clears = false, {}, {}, 0
     ISTimedActionQueue = { isPlayerDoingAction = function() return doing end,
         clear = function() clears = clears + 1; actions = {} end,
+        getTimedActionQueue = function() return { queue = actions } end,
         hasAction = function(a)
             for _, x in ipairs(actions) do if x == a then return true end end
             return false
@@ -28840,6 +29297,35 @@ end)()
     finish({ placed = 0, refused = "BLOCKED", extra = { i = 1 }, stopped = true })
     run(1)
     check(R.state() ~= "paused" and #pushes == n0 + 2 and #pushes[#pushes].anchors == 1, "只拒一片（i＞0）：那片跳過，其他接著送")
+
+    -- 同一批裡跳過的（issue #46）：後面的照樣蓋了，蓋好的不一定是最前面那幾片
+    ;(function()
+        newPlan()
+        local s46 = {}
+        for x = 0, 2 do s46[x + 1] = put("rn_floor", x, 2, 0) end
+        R.start(K)
+        run(1)
+        local order46 = {}
+        for i, a in ipairs(pushes[1].anchors) do order46[i] = at[a[1] .. "," .. a[2] .. "," .. a[3]] end
+        S[order46[1]], S[order46[3]] = "done", "done"
+        finish({ placed = 2, stopped = false, skips = { [2] = { code = "UNREACHABLE", x = OX, y = OY, z = 0 } } })
+        drive()
+        local u46 = R.summary()
+        check(#pushes == 1 and R.state() == "done" and (R.reason()) == "LEFT" and u46.left == 1,
+            "同一批第 2 片走不過去：前後兩片算蓋好，只剩那一片（送 " .. #pushes .. " 批、剩 " .. tostring(u46 and u46.left) .. "、"
+                .. tostring(R.state()) .. " " .. tostring((R.reason())) .. "）")
+        local M46 = B.Messages
+        check(R.codeText("WALK") == M46.refusal("UNREACHABLE") and R.codeText("NO_ROOM") == M46.refusal("NO_ROOM", { n = 1 }),
+            "一片走不過去、沒地方站：說那一片怎麼了，不說整批停下或第 1 格")
+        newPlan()
+        for x = 0, 2 do put("rn_floor", x, 2, 0) end
+        R.start(K)
+        run(1)
+        finish({ placed = 0, stopped = false, skips = { [1] = { code = "UNREACHABLE", x = OX, y = OY, z = 0 },
+            [2] = { code = "UNREACHABLE", x = OX, y = OY, z = 0 } } })
+        run(1)
+        check(#pushes == 2 and #pushes[2].anchors == 1, "連兩片走不過去就交回來：剩下那片重挑、照送")
+    end)()
 
     -- 玩家站在要放家具的那一格（PlanCheck 判成 OCCUPIED）：先走到旁邊再蓋，不回報「這格有人」
     do
@@ -38271,7 +38757,7 @@ print("情境五十一之三：地下室的客戶端（藍圖不認挖掘、拒�
     local P7 = player({ x = TX + 5.5, y = TY + 0.5, z = -1 })
     local entry7 = Entry.resolve(CELL)
     local function pend(cells, last)
-        C.pending = { n = 7707, e = CELL, entry = entry7, kind = "dig", cells = cells, player = P7, last = last }
+        C.pending = { n = 7707, e = CELL, entry = entry7, kind = "dig", cells = cells, player = P7, last = last, gone = {} }
         return C.pending
     end
     pend({ { TX, TY, -1, 0 } }, nil)
@@ -38602,8 +39088,8 @@ print("情境（貼牆疊圖從牆的任一側動手）：從室內掛東牆、�
         "客戶端：掛東牆、南牆、二樓外牆、只帶 cutW 的牆面裝飾都照牆的走法站在那條邊旁邊，不走原版的 walkAdj、不丟錯（"
         .. table.concat({ wE, wS, wU, wC }, "／") .. "）")
     local okL, wL = hang(PE, "hanglamp_01_0", 9301, 9300, 0, 2900105)
-    check(okL and wL == "" and adjs == 0 and finds == 1 and C.pending.noRoom == 1,
-        "客戶端：貼牆家具（不是格邊）在牆後那格不存在時不丟錯，照那一格本身找站位，找不到記第 1 格沒有空位（" .. wL .. "）")
+    check(okL and wL == "" and adjs == 0 and finds == 1 and C.pending.noRoom == nil and #queued == 2 and queued[1].i == 1,
+        "客戶端：貼牆家具（不是格邊）在牆後那格不存在時不丟錯，照那一格本身找站位，找不到先排站位動作、輪到時再找（" .. wL .. "）")
     local okF = hang(PE, "hanglamp_01_0", 9300, 9300, 0, 2900106)
     check(okF and adjs == 1, "客戶端：牆後那格存在（或沒有隔牆）時照舊走原版的 walkAdj")
 
@@ -38897,8 +39383,8 @@ print("情境（二樓外牆的裝飾不用鋪地板，issue #37）：貼得到�
     end
     P.pos = { x = X + 0.5, y = Y + 0.5, z = 2 }
     got = table.concat({ walk("s", 1, -1, 2), walk("e", -1, 1, 2), walk("se", -1, -1, 2), walk("post", 2, 2, 2), walk("post", 2, 5, 2) }, " ")
-    check(got == "1,0,true>>1 0,1,false>>1 0,0,true>>1 >1,1>2 >>1",
-        "站位：貼南、貼東、西北角的照鄰格那條邊找；三樓牆角柱走到斜對角屋裡那格；四周沒有能站的照舊送出（" .. got .. "）")
+    check(got == "1,0,true>>1 0,1,false>>1 0,0,true>>1 >1,1>2 >>2",
+        "站位：貼南、貼東、西北角的照鄰格那條邊找；三樓牆角柱走到斜對角屋裡那格；四周沒有能站的先排站位動作、輪到時再找（" .. got .. "）")
     local obj = put(cell(X + 1, Y - 1, 1), spriteMap["i37_s_0"])
     obj.md.builderEntry = "i37_s_0"
     local it = B.Area.item({ obj = obj, kind = "attached", route = "builder", name = "i37_s_0" })
@@ -43355,7 +43841,7 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
         shape[k] = a.walk and "W" or (a.Type == "MinidoracatBuilderStandAction" and "S" or "P") .. a.i
     end
     shape = table.concat(shape, " ")
-    C.pending = { n = 9691, e = FILL, entry = eF, kind = "dig", player = q, cells = { { X0 + 1, Y0 + 4, Z, 0 } } }
+    C.pending = { n = 9691, e = FILL, entry = eF, kind = "dig", gone = {}, player = q, cells = { { X0 + 1, Y0 + 4, Z, 0 } } }
     local n1, n2 = at(X0 + 1, Y0 + 3), at(X0, Y0 + 4)
     n1.isVehicleIntersecting, n2.isVehicleIntersecting = yes, yes
     queued = {}
@@ -43364,14 +43850,14 @@ print("回填第二意見核對：洞上的時間與距離、同層走得到、�
     queued = {}
     local freeStand = C.stand(9691, 1)
     -- 多人同步慢、站位動作等滿還沒收到前一格填掉：也不站同一筆前面排的格子（另一個鄰格被車壓著，只剩前一格）
-    C.pending = { n = 9692, e = FILL, entry = eF, kind = "dig", player = q,
+    C.pending = { n = 9692, e = FILL, entry = eF, kind = "dig", gone = {}, player = q,
         cells = { { X0 + 1, Y0 + 3, Z, 0 }, { X0 + 1, Y0 + 4, Z, 0 } } }
     n2.isVehicleIntersecting = yes
     queued = {}
     local staleStand = C.stand(9692, 2)
     n2.isVehicleIntersecting = no
     -- 同一層照拆除要走得到：最近的鄰格和要填那格中間有牆（canReachTo 不過）時改站另一個鄰格
-    C.pending = { n = 9693, e = FILL, entry = eF, kind = "dig", player = q, cells = { { X0 + 1, Y0 + 4, Z, 0 } } }
+    C.pending = { n = 9693, e = FILL, entry = eF, kind = "dig", gone = {}, player = q, cells = { { X0 + 1, Y0 + 4, Z, 0 } } }
     local reach1 = n1.canReachTo
     n1.canReachTo = function() return false end
     queued = {}

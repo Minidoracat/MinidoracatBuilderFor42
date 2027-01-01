@@ -172,6 +172,11 @@ function Messages.skipped(counts)
     return table.concat(Messages.reasons(counts, true), getText("IGUI_MBLD_ListSep"))
 end
 
+-- 手拖蓋完、有跳過的格子（圖塊排程 Queue、配方項目拖一排 Recipes 共用）：蓋好幾格、跳過幾格、每種原因幾格
+function Messages.skippedCells(placed, skipped, counts)
+    return getText("IGUI_MBLD_SkippedCells", tostring(placed), tostring(skipped), Messages.skipped(counts))
+end
+
 -- 拆除的總結通知（Client.pendingUnbuild 輪完、停下時）：回 text, title。summary＝{ done, total, skipped = { [碼] = 件數 },
 -- refund = { [fullType] = 件數 }, stopped }；name＝只拆一件時那件的名稱。
 --   一件、拆好：「名稱：退回 …。」　一件、拆不了：那個碼的拆除拒絕句。

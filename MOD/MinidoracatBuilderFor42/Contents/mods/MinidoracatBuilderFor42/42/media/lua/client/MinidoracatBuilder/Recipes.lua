@@ -520,7 +520,9 @@ end
 -- onActionComplete 清掉進行中，ISBuildingObject.lua:285-290、ISBuildAction.lua:192-197）
 local advance, endRow -- 拖一排的下一格、一排結束（下面「拖一排」那段）
 -- playerNum → 拖的一排還沒蓋完的：{ cursor, r, cells, i, placed, parts, action, doneAt, ok, checked, interrupted,
--- check／silent／onDone（照圖蓋送的，Recipes.runCells） }
+-- check／silent／onDone（照圖蓋送的，Recipes.runCells）, stuck（這一格走不過去或沒地方站的原因碼）, skipped（跳過幾格）,
+-- codes＝{ [原因碼] = 幾格 }, skips＝{ [第幾格] = { code, x, y, z } }, walked（連著幾格真的走過去卻過不去）,
+-- n（拖了幾格；cells 後面可能接著補蓋的，again） }
 local rows = {}
 local function follow()
     local R = MinidoracatBuilder.RoofShow if R then R.restore() end -- 動態掛的 OnTick 第一次排在 RoofShow 換上之後；下一格要驗格子
@@ -936,13 +938,40 @@ local function sendable(o, c)
     return sq ~= nil and o:isValid(sq)
 end
 
+-- 這一格前面的走路走不過去時記在 row.stuck，advance 跳過這一格（issue #46）；玩家自己按移動、按取消的不記，照舊整排停。
+-- 前幾格走失敗過、現在的地形看得出隔開的，不等它白走約 5 秒（Client.sealed）
+local function guard(row)
+    local player, Client = row.cursor.character, MinidoracatBuilder.Client
+    local function failed()
+        row.stuck, row.walked = "UNREACHABLE", (row.walked or 0) + 1
+        Client.stray(player)
+    end
+    for _, a in ipairs(ISTimedActionQueue.getTimedActionQueue(player).queue) do
+        local walk = a.Type == "ISWalkToTimedAction"
+        if walk or a.Type == "ISPathFindAction" then
+            if Client.sealed(player, a) then
+                row.stuck = "UNREACHABLE"
+                return ISTimedActionQueue.clear(player)
+            end
+            if walk then
+                a.forceStop = function(w)
+                    if w.result == BehaviorResult.Failed then failed() end
+                    ISBaseTimedAction.forceStop(w)
+                end
+            else
+                a:setOnFail(failed)
+            end
+        end
+    end
+end
+
 -- 送下一格：換到那格的面再交給原版 tryBuild（它深拷游標，那格的面跟著動作走），送完換回游標原本的面。
 -- 走不到時原版當場呼叫 onActionComplete（ISBuildingObject.lua:283-285）。sending＝正在送的那一排，onStartCraft 把動作記到它身上。
--- 照圖蓋送的格子驗不過時不送，回 false, "missing"：這時前面的格子都蓋好了（不然這排早停了），onDone 的 placed＋1 就是
--- 被擋住的那格，Runner 照這個對回它送的格子
+-- 照圖蓋送的格子驗不過時不送，回 false, "missing"：這時前面的格子都蓋好或跳過了（不然這排早停了），Runner 照 onDone 的 placed 與
+-- skips 對回被擋住的那格
 local sending
 local function send(row)
-    row.action, row.doneAt, row.ok, row.checked = nil, nil, nil, nil
+    row.action, row.doneAt, row.ok, row.checked, row.stuck = nil, nil, nil, nil, nil
     local o = row.cursor
     local d = o.nSprite
     row.i = row.i + 1
@@ -958,6 +987,7 @@ local function send(row)
     ISBuildIsoEntity.tryBuild(o, c[1], c[2], c[3])
     sending = nil
     face(o, d)
+    if row.doneAt then row.stuck = "NO_ROOM" else guard(row) end -- 當場就收尾＝找不到地方站
     return true
 end
 
@@ -992,7 +1022,8 @@ local function startRow(o, cells, ...)
         end
         if ps[1] then parts[i] = ps end
     end
-    local row = { cursor = o, r = Recipes.byId[o.mbldR], cells = cells, i = 0, placed = 0, parts = parts }
+    local row = { cursor = o, r = Recipes.byId[o.mbldR], cells = cells, n = #cells, i = 0, placed = 0, skipped = 0, codes = {},
+        skips = {}, parts = parts }
     if run then row.check, row.silent, row.onDone = true, true, run.onDone end
     local old = rows[pn]
     rows[pn] = row
@@ -1062,8 +1093,8 @@ endRow = function(pn, row, ...)
     local f = row.onDone
     if not f then return end
     row.onDone = nil
-    local n = #row.cells
-    local ok, err = pcall(f, { count = n, placed = row.placed, stopped = row.placed < n, why = why })
+    local ok, err = pcall(f, { count = row.n, placed = row.placed, stopped = why ~= "back" and row.placed + row.skipped < row.n,
+        why = why, skips = row.skips })
     if not ok then print(LOG .. "recipe cells onDone failed: " .. tostring(err)) end
 end
 
@@ -1078,20 +1109,47 @@ local function stop(pn, row, ...)
     local L = row.cursor.buildPanelLogic
     if not row.doneAt and L:isCraftActionInProgress() then L:stopCraftAction() end
     if row.silent then return end
-    local player, n = row.cursor.character, #row.cells
-    local title = row.placed > 0 and getText("IGUI_MBLD_Interrupted") or nil
+    local player, n = row.cursor.character, row.n
+    local title = (row.placed > 0 or row.interrupted) and getText("IGUI_MBLD_Interrupted") or nil
     if why == "short" then
         Messages.toast(player, getText(Recipes.dark(pn, row.r) and "IGUI_MBLD_Recipe_TooDark" or "IGUI_MBLD_Recipe_Blocked"), title)
     elseif why == "missing" then
         Messages.toast(player, getText("IGUI_MBLD_Recipe_NotBuilt", tostring(row.placed), tostring(n)), title)
-    elseif row.placed > 0 then
+    elseif row.placed > 0 or row.interrupted then
         Messages.toast(player, getText("IGUI_MBLD_Stopped", tostring(row.placed), tostring(n)), title)
     else
         Messages.toast(player, Messages.refusal("WALK"))
     end
 end
 
--- 每 tick（follow）：那格動作結束後看蓋好沒，蓋好且還有下一格就等那格的動作退出佇列、佇列空了、換容器重填材料，
+-- 這一格走不過去或沒地方站：記下原因與當時站的格子，不蓋、不扣材料
+local function skipCell(row)
+    local p, i, code = row.cursor.character, row.i, row.stuck
+    row.checked, row.skipped, row.codes[code] = true, row.skipped + 1, (row.codes[code] or 0) + 1
+    row.skips[i] = { code = code, x = math.floor(p:getX()), y = math.floor(p:getY()), z = math.floor(p:getZ()), parts = row.parts[i] }
+    row.parts[i] = nil
+end
+
+-- 樓上手拖地板：跳過之後又有別格蓋好的，倒著接在後面再蓋一次，只補一次（同 Queue 的 again）。有補的回 true
+local function again(row)
+    if row.silent or row.again or row.r.kind ~= "floor" or row.placed == 0 then return false end
+    row.again = true
+    local later = false
+    for i = row.n, 1, -1 do
+        local k = row.skips[i]
+        if not k then
+            later = true
+        elseif later and row.cells[i][3] > 0 then
+            row.cells[#row.cells + 1] = row.cells[i]
+            row.parts[#row.cells] = k.parts
+            local n = row.codes[k.code] - 1
+            row.skipped, row.codes[k.code] = row.skipped - 1, n > 0 and n or nil
+        end
+    end
+    return #row.cells > row.n
+end
+
+-- 每 tick（follow）：那格動作結束後看蓋好沒，蓋好或跳過、還有下一格就等那格的動作退出佇列、佇列空了、換容器重填材料，
 -- 做得了才送
 advance = function(pn, row, t)
     local Client, o = MinidoracatBuilder.Client, row.cursor
@@ -1103,17 +1161,28 @@ advance = function(pn, row, t)
         if not (row.action and ISTimedActionQueue.hasAction(row.action)) then return stop(pn, row) end
         return
     end
-    if not row.ok then return stop(pn, row) end -- 被打斷、走不到、被拒
+    if not row.ok and not row.stuck then return stop(pn, row) end -- 被打斷、被拒
     noteInterruption(row)
-    if not row.checked then
+    -- 兩格之間沒有動作可以打斷，按走開、按取消要自己看（連著跳過好幾格時會空好幾幀）；照圖蓋的 Runner 自己看
+    if not row.silent and MinidoracatBuilder.Queue.interrupted(player) then row.interrupted = true end
+    if not row.checked and row.stuck then
+        skipCell(row)
+        -- 照圖蓋連著兩格走過去卻過不去、又斷定不了隔開：剩下的交回去重挑（同 Queue 的 back）
+        if row.silent and (row.walked or 0) >= 2 then return endRow(pn, row, "back") end
+    elseif not row.checked then
         if not builtAt(row.cells[row.i]) then -- 動作做完卻沒蓋出來（create 失敗）；多人時物件可能還在路上
             if t < row.doneAt then row.doneAt = t end -- 時鐘往回調（家族 pitfalls）
             if isClient() and t - row.doneAt < CONFIRM_MS then return end
             return stop(pn, row, "missing")
         end
-        row.checked, row.placed, row.parts[row.i] = true, row.placed + 1, nil
+        row.checked, row.placed, row.parts[row.i], row.walked = true, row.placed + 1, nil, nil
     end
-    if row.i >= #row.cells then return endRow(pn, row) end
+    if row.i >= #row.cells and not again(row) then
+        endRow(pn, row)
+        if row.skipped == 0 or row.silent then return end
+        if row.n == 1 then return Messages.toast(player, Messages.refusal(row.skips[1].code, { i = 1, n = 1 })) end
+        return Messages.toast(player, Messages.skippedCells(row.placed, row.skipped, row.codes), getText("IGUI_MBLD_Title"))
+    end
     if ISTimedActionQueue.hasAction(row.action) then return end -- 那格的動作還沒退出佇列（MP 常晚一點）
     if row.interrupted then return stop(pn, row) end
     local L = o.buildPanelLogic
@@ -1140,7 +1209,7 @@ end
 function Recipes.left(pn, all)
     local row = rows[pn]
     if not row then return 0 end
-    return #row.cells - (all and row.placed or row.i)
+    return all and row.n - row.placed - row.skipped or #row.cells - row.i
 end
 
 -- ===== 規劃與照圖蓋（配方項目也能記進藍圖、照圖蓋）=====
@@ -1330,15 +1399,16 @@ end
 -- setDrag 會換掉玩家手上的游標，送格子只要游標的方法與 BuildLogic；player 欄位平常是引擎 setDrag 寫的（IsoCell.java:2572），
 -- 這裡自己寫。開始時照拖一排清掉這個角色的動作佇列與請求（圖塊排程、拆除、拖的一排都取消）。
 -- cells＝{ { x, y, z, 面 }, … }。回 true，或 nil, "UNKNOWN"（沒有這個配方）｜"COVER"（牆面油漆、壁紙、灰泥）｜"SHORT"（材料、
--- 工具、技能不夠或太暗）。結束時（蓋完、停下、被取代、Recipes.stopCells）叫一次 onDone({ count, placed, stopped＝placed < count,
--- why＝"short"｜"missing"｜nil })：missing 時被擋住的是第 placed＋1 格；停下的規則同拖一排（advance）
+-- 工具、技能不夠或太暗）。結束時（蓋完、停下、被取代、Recipes.stopCells）叫一次 onDone({ count, placed, stopped＝沒輪完,
+-- why＝"short"｜"missing"｜"back"｜nil, skips＝{ [第幾格] = { code, x, y, z } } })：missing 時被擋住的是還沒輪到的第一格；
+-- 停下的規則同拖一排（advance）
 function Recipes.runCells(player, id, cells, onDone)
     local pn = player:getPlayerNum()
     local r = Recipes.shown(pn).set[id]
     if not r then return nil, "UNKNOWN" end
     if not r.info then return nil, "COVER" end
     if not cells[1] then
-        endRow(pn, { cells = cells, placed = 0, onDone = onDone })
+        endRow(pn, { n = 0, placed = 0, skipped = 0, onDone = onDone })
         return true
     end
     local L = newLogic(player)

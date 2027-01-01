@@ -121,9 +121,17 @@ end
 -- 樓梯照原版走到底片旁邊（ISBuildIsoEntity.lua:16-24）。挖這一格照格邊種類：站在已挖的那一側（四個正交鄰格裡
 -- 已挖的，standBeside；隔著土牆動手），沒挖的鄰格沒有地板站不了；不在地下一層（地面點下去）不找站位、回 true：
 -- 交給伺服器回 DIG_LEVEL 說該在哪一層挖，找站位會先失敗、誤報 DIG_STAND（第 1 格 queue、第 2 格起 Client.stand 都走這裡）
--- away＝先不站有人的鄰格（skipOccupied），都有人才照原版挑
-local function walkTo(player, kind, spr, c, ...)
-    local away = ...
+-- b.skip＝先不站有人的鄰格（skipOccupied），都有人才照原版挑。
+-- 同一筆前面幾格放了會擋路的東西（solid）的格子也不站：剛放好的還沒出現時（單機的 complete 晚一步、多人等同步）看起來是空的，
+-- 走過去才發現站不上去。地板、地上的標線這類放好照樣站得住，不算
+local function solid(kind, d) -- d＝Entry.cells 的一片；樓梯、坡道頂上的平台照站
+    local p = d[4]:getProperties()
+    return d[5] ~= "platform"
+        and (kind == "tree" or kind == "stairs" or p:has(IsoFlagType.solid) or p:has(IsoFlagType.solidtrans))
+end
+local function walkTo(b, i)
+    local player, kind, c = b.player, b.kind, b.cells[i]
+    local spr = Entry.face(b.entry, c[4])
     local side = Place.edgeSide(kind, spr, c[1], c[2], c[3])
     if side ~= nil then return walkNear(player, side, c[1], c[2], c[3]) end
     if kind == "dig" and spr:getName() == Entry.DIG_FILL then return fillStand(player, c[1], c[2]) end
@@ -138,12 +146,22 @@ local function walkTo(player, kind, spr, c, ...)
         if o then own[#own + 1] = o end
         if d[5] == "bottom" then x, y = c[1] + d[1], c[2] + d[2] end
     end
-    if away then
+    for j = 1, (kind == "floor" or kind == "roof") and 0 or i - 1 do
+        local a = b.cells[j]
+        for _, d in ipairs(b.gone[j] and {} or Entry.cells(Entry.face(b.entry, a[4]))) do
+            local ax, ay = a[1] + d[1], a[2] + d[2]
+            -- 只收附近的：找站位時每個候選格都逐筆比對這份清單（範圍同 skipOccupied）
+            local o = math.abs(ax - x) <= 2 and math.abs(ay - y) <= 2 and solid(kind, d)
+                and cell:getGridSquare(ax, ay, a[3] + d[3])
+            if o then own[#own + 1] = o end
+        end
+    end
+    if b.skip then
         local skip = {}
         for i, o in ipairs(own) do skip[i] = o end
         if walkNear(player, nil, x, y, c[3], skipOccupied(player, x, y, c[3], skip), true) then return true end
     end
-    return walkNear(player, nil, x, y, c[3], own, away)
+    return walkNear(player, nil, x, y, c[3], own, true)
 end
 
 -- 蓋 e（項目 ID），每格 cells[i] = { x, y, z, d } 一項：原點與朝向（0＝項目本身那一面、1..4＝N、E、S、W、5＝配對面，
@@ -215,24 +233,42 @@ local function queueDig(b)
     end
 end
 
+-- 走不過去或旁邊沒地方站的那一格跳過、後面照蓋（issue #46，skipCell）。挖地與水面不跳：前一格沒做，後面的站位和順序就不對，
+-- 照舊停在那一格（b.noRoom，佇列空了以後 Queue.tick 照它提示）
+local function skips(b) return b.kind ~= "dig" and b.kind ~= "water" end
+Client.skips = skips
+
+-- 這個角色最近真的走失敗過，或剛判定過隔開（Client.sealed 才要先看走不走得到）
+local STRAY_MS = 60000
+local strayed = {}
+function Client.stray(player) strayed[player:getPlayerNum()] = getTimestampMs() end
+local function astray(player)
+    local at = strayed[player:getPlayerNum()]
+    local t = at and getTimestampMs() - at
+    return t ~= nil and t >= 0 and t < STRAY_MS -- 時鐘往回調就當沒有（家族 pitfalls）
+end
+
 -- 伺服器收下請求後才走路、排動作：請求與動作走不同通道，先到的動作會被當成沒有請求
--- 旁邊沒有空位可站的那一格起就不排：原地做動作只會被伺服器以太遠拒絕，訊息會誤導。記下是第幾格（b.noRoom），
--- 佇列空了以後 Queue.tick 照它提示。第 2 格起排隊當下沒排進走路的（地板、屋頂找不到站位或沒有格子；任何種類「現在就在旁邊」，
+-- 排隊當下沒排進走路的（找不到站位或沒有格子；第 2 格起任何種類「現在就在旁邊」，
 -- luautils.lua:136-142，走完前面幾格就不在旁邊了），先排站位動作，輪到時才找（Client.stand）。回填第 2 格起一律輪到時才找：
 -- 排隊當下挑的鄰格可能正是前面要填掉的格子（填成實心土就站不上去）。會跳過有人站著的格子的那種（b.skip，手拖換地板）也是：
 -- 排隊當下空著的鄰格，輪到時可能站了人，走不上去整串就停。
+-- 最近走失敗過的（astray）連第 1 格都輪到時才找：直接排進空佇列的走路當場就出發，來不及先看走不走得到。
 -- 建造作弊照原版不走過去、原地蓋（ISBuildingObject.lua:212；伺服器也不限距離，Check.near）
 local DEFER = { floor = true, roof = true, dig = true }
+local guardWalks
 local function queue(b)
-    b.queued = true
+    b.queued, b.gone = true, {} -- gone＝這裡自己跳過的（skipCell）
     local walk = not Materials.cheat(b.player)
     if walk and b.kind == "water" and #b.cells > 1 then return queueDig(b) end
-    local actions = walk and #b.cells > 1 and ISTimedActionQueue.getTimedActionQueue(b.player).queue
+    local actions = walk and ISTimedActionQueue.getTimedActionQueue(b.player).queue
+    local first = actions and #actions + 1 -- 等伺服器收下時玩家可能排了別的動作（多人），那些不是這一筆的
     for i, c in ipairs(b.cells) do
         local before = actions and #actions
-        local onTurn = walk and i > 1 and (b.skip or b.e == Entry.DIG_FILL)
-        local r = walk and not onTurn and walkTo(b.player, b.kind, Entry.face(b.entry, c[4]), c, b.skip)
-        local late = onTurn or walk and i > 1 and (r == true and #actions == before or r ~= true and DEFER[b.kind])
+        local onTurn = walk and (i > 1 and (b.skip or b.e == Entry.DIG_FILL) or skips(b) and astray(b.player))
+        local r = walk and not onTurn and walkTo(b, i)
+        local late = onTurn or walk and (i > 1 and r == true and #actions == before
+            or r ~= true and (skips(b) or i > 1 and DEFER[b.kind]))
         if late then
             ISTimedActionQueue.add(MinidoracatBuilderStandAction:new(b.player, b.n, i))
         elseif walk and r == false then
@@ -240,8 +276,10 @@ local function queue(b)
             b.noRoom = i
             return
         end
-        ISTimedActionQueue.add(MinidoracatBuilderPlaceAction:new(b.player, b.n, i))
+        -- 佇列空著時排進去的第一個動作當場就開始：第 1 格的站位動作可能已經跳過這一格
+        if not b.gone[i] then ISTimedActionQueue.add(MinidoracatBuilderPlaceAction:new(b.player, b.n, i)) end
     end
+    if walk and skips(b) then guardWalks(b, first, #actions, true) end
 end
 
 -- 有實心件擋著的格子：人站在裡面時尋路走不出去（起點就是擋住的，Square.java:55 isReallySolid），走路一開始就失敗。
@@ -250,7 +288,14 @@ local function blocked(sq)
     return sq ~= nil and (sq:has(IsoFlagType.solid) or sq:has(IsoFlagType.solidtrans)) and not sq:canStand()
 end
 
--- 站位動作（MinidoracatBuilderStandAction）開始前：地板、屋頂要等前一格回了 placed 或 skipped（b.last）；前一格建造動作的 perform
+-- 第 i 格前面最近的、會有回覆的那一格（這裡自己跳過的 b.gone 不會有），沒有回 0
+local function prior(b, i)
+    local j = i - 1
+    while b.gone[j] do j = j - 1 end
+    return j
+end
+
+-- 站位動作（MinidoracatBuilderStandAction）開始前：地板、屋頂要等前一格回了 placed 或 skipped（b.last，prior）；前一格建造動作的 perform
 -- 當場就開始下一個動作，complete（真正蓋）在後（IsoGameCharacter 的動作迴圈）。地板還要等前一格的地板出現在客戶端
 -- （站位靠它；多人要等同步）；挖這一格還要等前一格進了客戶端的地下室集合（standBeside 只站已挖的格子；多人靠 dug）。
 -- 其他種類不靠前一格、請求換掉了都不等。拆除那一筆：動作佇列裡排在前面那一件（b.after；斜面格上的地板留到最後排、
@@ -272,9 +317,11 @@ function Client.standReady(n, i)
     end
     local b = Client.pending
     if not (b and b.n == n) or not DEFER[b.kind] then return true end
-    if (b.last or 0) < i - 1 then return false end
+    local j = prior(b, i)
+    if j < 1 then return true end
+    if (b.last or 0) < j then return false end
     if b.kind ~= "floor" and b.kind ~= "dig" then return true end
-    local p = b.cells[i - 1]
+    local p = b.cells[j]
     -- 回填：前一格填掉了（離開客戶端的地下室集合）才找站位，fillStand 不挑它
     if b.e == Entry.DIG_FILL then return p ~= nil and not MinidoracatBuilder.Basement.has(p[1], p[2], -1) end
     local sq = p and getCell():getGridSquare(p[1], p[2], p[3])
@@ -342,15 +389,35 @@ fillStand = function(player, x, y, ...)
     return true
 end
 
+-- 不走開就能蓋第 i 格：照伺服器 Check.item 的量法（整件最近的一片，車庫門照寬度 c[5]；佔格邊的不看走不走得到）。
+-- 站在會擋路的那片上伺服器不收；站在要換的地板上照送，伺服器自己說有人
+local function inPlace(b, i)
+    local c, kind, here = b.cells[i], b.kind, b.player:getCurrentSquare()
+    local spr = Entry.face(b.entry, c[4])
+    local set = c[5] and kind == "door" and Entry.doorSet(spr)
+    local edge = kind == "dig" or Place.nearSide(kind, spr, c[1], c[2], c[3])
+    local cells = {}
+    for k, d in ipairs(set and set.garage and Entry.groupCells(set, c[5]) or Entry.cells(spr)) do
+        local x, y, z = c[1] + d[1], c[2] + d[2], c[3] + d[3]
+        cells[k] = { x = x, y = y, z = z, role = d[5] }
+        if here and not edge and solid(kind, d) and here:getX() == x and here:getY() == y and here:getZ() == z then return false end
+    end
+    return Check.near(b.player, cells, edge, true) == nil
+end
+
 -- 輪到第 i 格才找站位、排走路（站位動作開著 beginAddingActions，走路插在它後面）。找不到站位但伺服器的距離檢查原地就過
 -- （屋頂站位算在下一層，前面蓋好的屋頂片不會變出站位），原地蓋。挖這一格不原地挖：伺服器要站在已挖的鄰格（回 DIG_STAND）。
--- 都不行時記 noRoom、回 false。n 是還沒輪完的拆除那一筆時，改照拆除的規則（unbuildStand）
-local unbuildStand, guardWalks
+-- 都不行就跳過這一格；挖地不跳，記 noRoom、回 false。n 是還沒輪完的拆除那一筆時，改照拆除的規則（unbuildStand）
+local unbuildStand, skipCell
+local function added(b) -- 站位動作（佇列第一個）插在它後面幾個
+    local a = ISTimedActionQueue.getTimedActionQueue(b.player).queue[1]
+    return a and a._numAddedActions or 0
+end
 function Client.stand(n, i)
     local u = Client.pendingUnbuild
     if u and u.n == n then
         local r = unbuildStand(u, i)
-        guardWalks(u)
+        guardWalks(u, 2, 1 + added(u), false)
         return r
     end
     local b = Client.pending
@@ -362,14 +429,19 @@ function Client.stand(n, i)
         for j = 1, i - 1 do gone[b.cells[j][1] .. "," .. b.cells[j][2]] = true end
         r = fillStand(b.player, c[1], c[2], gone)
     else
-        r = walkTo(b.player, b.kind, Entry.face(b.entry, c[4]), c, b.skip)
+        r = walkTo(b, i)
     end
     if r == nil then
         r = b.skip and standBeside(b.player, c[1], c[2], c[3], false, true) or standBeside(b.player, c[1], c[2], c[3], false)
     end
-    if r then return true end
-    if b.e ~= Entry.DIG_CELL and b.e ~= Entry.DIG_FILL
-        and Check.near(b.player, { { x = c[1], y = c[2], z = c[3] } }, false, true) == nil then
+    if r then
+        -- 不等前一格的種類（牆、家具）在單機是前一格還沒放下就先挑站位，可能挑到放下後過不去的那一側：也算 early
+        if skips(b) then guardWalks(b, 2, 2 + added(b), (b.last or 0) < prior(b, i)) end
+        return true
+    end
+    if b.e ~= Entry.DIG_CELL and b.e ~= Entry.DIG_FILL and inPlace(b, i) then return true end
+    if skips(b) then
+        skipCell(b, i, "NO_ROOM")
         return true
     end
     print(LOG .. "no free square next to " .. c[1] .. "," .. c[2] .. "," .. c[3] .. "; stopped at " .. i)
@@ -405,10 +477,25 @@ end
 -- 原版 walkToAndEquip(…, "scrap") 走路時一律不留排好的動作（keepActions 只在坐著時才是 true，
 -- ISMoveableSpriteProps.lua:3070-3124；luautils.lua:119-122、229-232 不留就先清佇列）：一區拆除的第二件起會把前面排好的
 -- 動作清掉。照它的分支自己走（keepActions＝true），工具照它的寫法拿上手（equipFor）。地板只拿工具，站位在拿好之後才找
--- （unbuildStand）。回原因碼（與選用 extra）或 nil。
+-- （unbuildStand）。缺工具先查，不然會白走過去才跳過。回原因碼（與選用 extra）或 nil。
 local function walkScrap(props, b, i, sq)
     local player = b.player
     local o, walked = props.object, nil
+    local cheat = (ISMoveableDefinitions and ISMoveableDefinitions.cheat)
+        or (player.isMovablesCheat and player:isMovablesCheat())
+    local tool, tool2
+    if props.scrapThumpable then
+        tool, tool2 = Materials.tool(player, "SAW"), Materials.tool(player, "SCREWDRIVER")
+        if not cheat and not (tool and tool2) then
+            return "NO_TOOL", { tools = Materials.missingTools(player, { "SAW", "SCREWDRIVER" }) }
+        end
+    else
+        tool, tool2 = props:hasScrapTool(player, false), props:hasScrapTool(player, true)
+        if not cheat and not (tool and tool2) then
+            return "NO_TOOL", { tools = MinidoracatBuilder.Dismantle.missingScrapTools(player, props,
+                { haveTool = tool ~= false, haveTool2 = tool2 ~= false }) }
+        end
+    end
     if b.floor[i] or b.stuck then
         walked = true
     elseif props.type == "Window" or props.type == "WindowObject" then
@@ -437,25 +524,13 @@ local function walkScrap(props, b, i, sq)
             walked = adj ~= nil
         end
     end
-    local cheat = (ISMoveableDefinitions and ISMoveableDefinitions.cheat)
-        or (player.isMovablesCheat and player:isMovablesCheat())
     if not walked and not cheat then return "NO_ROOM" end
     if props.scrapThumpable then
-        local saw = Materials.tool(player, "SAW")
-        local screw = Materials.tool(player, "SCREWDRIVER")
-        if not cheat and not (saw and screw) then
-            return "NO_TOOL", { tools = MinidoracatBuilder.Materials.missingTools(player, { "SAW", "SCREWDRIVER" }) }
-        end
-        if saw then equipFor(player, saw:getType(), true) end
-        if screw then equipFor(player, screw:getType(), false) end
+        if tool then equipFor(player, tool:getType(), true) end
+        if tool2 then equipFor(player, tool2:getType(), false) end
         return nil
     end
-    local tool, tool2 = props:hasScrapTool(player, false), props:hasScrapTool(player, true)
-    if not (tool and tool2) then
-        return (not cheat) and "NO_TOOL" or nil,
-            (not cheat) and { tools = MinidoracatBuilder.Dismantle.missingScrapTools(player, props,
-                { haveTool = tool ~= false, haveTool2 = tool2 ~= false }) } or nil
-    end
+    if not (tool and tool2) then return nil end -- 搬運作弊缺工具照拆
     if tool ~= true then equipFor(player, tool, true) end
     if tool2 ~= true then
         if not instanceof(tool2, "Clothing") then
@@ -668,12 +743,15 @@ local function placeIn(queue, act)
 end
 
 -- s 和旁邊的 n（往 d 那一邊）中間是實牆。門、窗、窗框、矮欄杆都不算：原版走路會自己開、自己爬（PathFindBehavior2.java:1078-1171），
--- 開不開得了要人走到門前才知道（從屋裡開得了上鎖的外門，IsoDoor.java:1281-1303）。canPath 是引擎自己的標記（VGAStar.java:215-222）
-local function walled(s, n, d)
+-- 開不開得了要人走到門前才知道（從屋裡開得了上鎖的外門，IsoDoor.java:1281-1303）。canPath 是引擎自己的標記（VGAStar.java:215-222）。
+-- climb＝這個角色走路時會自己翻牆（PathFindRequest.java:78）：兩邊都沒有屋頂的牆擋不住他（SquareUpdateTask.java:408-445）
+local function climber(p) return SandboxVars.EasyClimbing == true or p:getClimbingFailChanceFloat() >= 1 end
+local function walled(s, n, d, climb)
     local o, F = (d[1] > 0 or d[2] > 0) and n or s, IsoFlagType
+    if climb and s:has(F.exterior) and n:has(F.exterior) then return false end
     if d[1] ~= 0 then
-        if not o:has(F.collideW) or o:has(F.canPathW) or o:has(F.DoorWallW) then return false end
-    elseif not o:has(F.collideN) or o:has(F.canPathN) or o:has(F.DoorWallN) then
+        if not o:has(F.collideW) or o:has(F.canPathW) or o:has(F.DoorWallW) or o:has(F.windowW) then return false end
+    elseif not o:has(F.collideN) or o:has(F.canPathN) or o:has(F.DoorWallN) or o:has(F.windowN) then
         return false
     end
     return s:getDoorTo(n) == nil
@@ -683,8 +761,9 @@ end
 -- PolygonalMap2.java:1155-1250）、滿 FLOOD 格，都不算走完
 local FLOOD = 1000
 local function climbs(sq) return sq ~= nil and (sq:HasStairs() or sq:hasSlopedSurface()) end
-local function flood(from, to)
-    local cell, z, seen, open, k, all = getCell(), from:getZ(), { [from] = true }, { from }, 1, true
+local function flood(from, to, climb)
+    local cell, z, seen, open, k = getCell(), from:getZ(), { [from] = true }, { from }, 1
+    local all = not (climbs(from) or climbs(cell:getGridSquare(from:getX(), from:getY(), z - 1)))
     while open[k] do
         if k > FLOOD then return seen, false end
         local s = open[k]
@@ -692,7 +771,7 @@ local function flood(from, to)
             local x, y = s:getX() + d[1], s:getY() + d[2]
             local n = cell:getGridSquare(x, y, z)
             all = all and not (climbs(n) or climbs(cell:getGridSquare(x, y, z - 1)))
-            if n and not seen[n] and (n == to or n:canStand()) and not walled(s, n, d) then
+            if n and not seen[n] and (n == to or n:canStand()) and not walled(s, n, d, climb) then
                 if n == to then return nil end
                 seen[n] = true
                 open[#open + 1] = n
@@ -703,20 +782,24 @@ local function flood(from, to)
     return seen, all
 end
 
--- 走不到 t，後面要站那裡的不再白走（一趟約 5 秒，issue #45）：記進 b.dead。確定和玩家隔開（從 t 或從玩家腳下往外走，其中一邊
--- 走完了都碰不到另一邊）時，和 t 走得通的格子一起記；不能確定時只記 t，寧可多白走、不漏拆。only＝這趟只有 t 一個目的地；
--- 好幾格選一格時引擎只試了其中一格，不能確定隔開就都不記
+-- t 和 p 站的那格確定隔開（從 t 或從那格往外走，其中一邊走完了都碰不到另一邊）：回和 t 走得通的格子；走得到或不能確定回 nil
+local function apart(t, p)
+    local here, climb = p:getCurrentSquare(), climber(p)
+    if not here or t == here or t:getZ() ~= here:getZ() or not t:canStand() then return nil end
+    local seen, all = flood(t, here, climb)
+    if seen and not all then
+        local _, shut = flood(here, t, climb)
+        all = shut
+    end
+    return all and seen or nil
+end
+
+-- 走不到 t，後面要站那裡的不再白走（一趟約 5 秒，issue #45）：記進 b.dead。確定和玩家隔開時，和 t 走得通的格子一起記；
+-- 不能確定時只記 t，寧可多白走、不漏拆。only＝這趟只有 t 一個目的地；好幾格選一格時引擎只試了其中一格，不能確定隔開就都不記
 local function markDead(b, t, only)
-    local here = b.player:getCurrentSquare()
     b.dead = b.dead or {}
     if only then b.dead[t] = true end
-    if t == here or t:getZ() ~= here:getZ() or not t:canStand() then return end
-    local seen, apart = flood(t, here)
-    if seen and not apart then
-        local _, shut = flood(here, t)
-        apart = shut
-    end
-    for s in pairs(apart and seen or {}) do b.dead[s] = true end
+    for s in pairs(apart(t, b.player) or {}) do b.dead[s] = true end
 end
 
 -- 走路動作要去的格子：ISWalkToTimedAction 一格；ISPathFindAction（原版拆解多格家具，luautils.walkAdjSquares）好幾格選一格，
@@ -728,10 +811,52 @@ local function goals(w)
     return out
 end
 
+-- 建造也不再白走（issue #46）：這個角色最近真的走失敗過（astray），之後每趟出發前才照現在的地形算一次是不是確定隔開，隔開就不走。
+-- 不像拆除記著走不到的格子：蓋到一半地形會變（樓上的地板接過去就走得到），記著會漏蓋。平常不算，一趟要掃幾百格。
+-- 分成好幾筆送的、照圖蓋的下一批、配方拖的一排（Recipes）都用同一份
+function Client.sealed(player, w)
+    if not astray(player) then return false end
+    local to, shut = goals(w), {} -- shut＝已經知道隔開的：好幾個目的地通常在同一間，掃一次就夠
+    for _, s in ipairs(to) do
+        local seen = shut[s] and {} or apart(s, player)
+        if not seen then return false end
+        if #to > 1 then for q in pairs(seen) do shut[q] = true end end
+    end
+    if #to == 0 then return false end -- 目的地都還沒載入：不能確定
+    Client.stray(player)
+    return true
+end
+
+-- 建造的第 i 格跳過：拿掉它的建造動作，照伺服器的 skipped 交給 Queue，多帶原因碼與當時站的格子（照圖蓋的 Runner 要用）。
+-- 材料是每格蓋好時才由伺服器扣，跳過的沒有扣。walked＝真的走過去才知道過不去（不是出發前就看得出隔開）
+skipCell = function(b, i, code, ...)
+    local walked = ...
+    local q, p, c = ISTimedActionQueue.getTimedActionQueue(b.player).queue, b.player, b.cells[i]
+    for k = #q, 1, -1 do
+        if q[k].Type == "MinidoracatBuilderPlaceAction" and q[k].n == b.n and q[k].i == i then table.remove(q, k):forceCancel() end
+    end
+    b.gone[i] = true
+    print(LOG .. "build skipped at " .. c[1] .. "," .. c[2] .. "," .. c[3] .. ": " .. code)
+    Client.onServerCommand("skipped", { n = b.n, i = i, code = code, walked = walked,
+        x = math.floor(p:getX()), y = math.floor(p:getY()), z = math.floor(p:getZ()) })
+end
+
+-- 建造的走路 w 走不到：原地構得到就照蓋；前面的還沒蓋好就挑的站位（w.early）可能被剛蓋的擋住、或蓋好才走得到，
+-- 現在再找一次（真的走過的那格不再走，w.act.tried）；一格只補找一次（前一格的回覆可能不會來），不行就跳過這一格
+local function skipBuild(b, w)
+    local act = w.act
+    if not (act and b.cells[act.i]) or b.gone[act.i] or inPlace(b, act.i) then return end
+    if act.again or not w.early then return skipCell(b, act.i, "UNREACHABLE", act.walked) end
+    act.again = true
+    if act.walked then act.tried = w.location end
+    ISTimedActionQueue.addAfter(w, MinidoracatBuilderStandAction:new(b.player, b.n, act.i))
+end
+
 -- 走路 w 走不到（或目的地都在 b.dead 裡）：後面那一件（w.act）原地構得到就照做（走到最近的地方才失敗，常常已經夠近），不然跳過，
 -- 連同替它排的動作（拿工具等）一起拿掉。走路本身算做完，後面的照走
 local function skipWalk(b, w)
     w:forceComplete()
+    if b.cells then return skipBuild(b, w) end
     local act = w.act
     if not act or b.res[act.i] or fromHere(b, act.i) then return end
     local q = ISTimedActionQueue.getTimedActionQueue(b.player).queue
@@ -745,19 +870,35 @@ end
 -- 原版走路走不到就 forceStop、整串佇列清空（WalkToTimedAction.lua:20-23、ISPathFindAction.lua:23-34、ISBaseTimedAction.lua:63-66）：
 -- 一件蓋在走不到的地方，後面全部跟著停（issue #45，地圖房屋一區拆除 0／30）。只換這一批排的走路實例，不碰原版類別：
 -- ISWalkToTimedAction 換 start 與 forceStop，玩家按移動、按取消時 result 還不是 Failed，照原版整串停；ISPathFindAction 換
--- start，失敗走它自己的 onFail（按移動、按取消不會叫）
+-- start，失敗走它自己的 onFail（按移動、按取消不會叫）。建造的走路（issue #46）用同一套
+local function requestOf(n)
+    local u, b = Client.pendingUnbuild, Client.pending
+    if u and u.n == n then return u end
+    return b and b.n == n and b or nil
+end
+
 local function walkStart(w)
-    local b = Client.pendingUnbuild
-    local go = not (b and b.n == w.n and b.dead)
-    for _, s in ipairs(go and {} or goals(w)) do go = go or not b.dead[s] end
+    local b = requestOf(w.n)
+    local go = true
+    if b and b.cells then
+        go = not (w.act and w.act.tried and w.act.tried == w.location or Client.sealed(b.player, w))
+    elseif b and b.dead then
+        go = false
+        for _, s in ipairs(goals(w)) do go = go or not b.dead[s] end
+    end
     if not go then return skipWalk(b, w) end
     local class = w.goal and ISPathFindAction or ISWalkToTimedAction
     class.start(w)
 end
 
 local function walkFail(w)
-    local b = Client.pendingUnbuild
-    if not b or b.n ~= w.n then return end
+    local b = requestOf(w.n)
+    if not b then return end
+    if b.cells then
+        Client.stray(b.player)
+        if w.act then w.act.walked = true end
+        return skipWalk(b, w)
+    end
     local to = goals(w)
     for _, s in ipairs(to) do
         if not (b.dead and b.dead[s]) then markDead(b, s, #to == 1) end
@@ -766,19 +907,20 @@ local function walkFail(w)
 end
 
 local function walkStop(w)
-    local b = Client.pendingUnbuild
-    if w.result ~= BehaviorResult.Failed or not b or b.n ~= w.n then return ISBaseTimedAction.forceStop(w) end
+    if w.result ~= BehaviorResult.Failed or not requestOf(w.n) then return ISBaseTimedAction.forceStop(w) end
     walkFail(w)
 end
 
--- 站位動作這次排進來的走路（插在它後面 _numAddedActions 個）：配上走完要做的那一件。queueFill 一次排好幾件；沒配到的是那一件
--- 已經跳過（例：缺工具）
-guardWalks = function(b)
+-- 佇列第 from 到 to 個裡的走路：配上走完要做的那一件。站位動作插進來的從 2 開始（queueFill 一次排好幾件；沒配到的是那一件
+-- 已經跳過，例：缺工具）。early＝挑站位時前面的還沒蓋好（排隊當下就挑的都是）；第 1 格的站位動作排進空佇列當場就跑，它排的
+-- 走路已經配過，不改
+guardWalks = function(b, from, to, early)
     local q = ISTimedActionQueue.getTimedActionQueue(b.player).queue
     local walks = {}
-    for k = 2, 1 + (q[1] and q[1]._numAddedActions or 0) do
+    for k = from, math.min(to, #q) do
         local a = q[k]
         if a.Type == "ISWalkToTimedAction" or a.Type == "ISPathFindAction" then
+            if a.n ~= b.n then a.early = early end
             a.n, a.start = b.n, walkStart
             if a.goal then
                 a:setOnFail(walkFail, a)
@@ -1556,18 +1698,19 @@ function Client.onServerCommand(cmd, args)
     if cmd == "dug" or cmd == "basements" or cmd == "block" then return Client.onBasement(cmd, args) end
     if cmd ~= "accepted" and cmd ~= "refused" and cmd ~= "placed" and cmd ~= "skipped" then return end
     local b = Client.pending
-    if cmd == "accepted" and b and b.n == args.n and not b.queued then queue(b) end
     remember(cmd, args)
     if cmd == "refused" then
         print(LOG .. "refused n=" .. tostring(args.n) .. " i=" .. tostring(args.i) .. " code=" .. tostring(args.code))
         if b and b.n == args.n then ISTimedActionQueue.clear(b.player) end
     end
-    if (cmd == "placed" or cmd == "skipped") and b and b.n == args.n then b.last = math.max(b.last or 0, args.i or 0) end
+    if (cmd == "placed" or cmd == "skipped") and not args.code and b and b.n == args.n then b.last = math.max(b.last or 0, args.i or 0) end
     if cmd == "placed" and args.partial then
         Messages.toast(b and b.n == args.n and b.player or getSpecificPlayer(0), getText("IGUI_MBLD_Basement_Partial"),
             getText("IGUI_MBLD_Title"))
     end
     if Client.onResult then Client.onResult(cmd, args) end
+    -- 最後才排：第 1 格的站位動作可能當場就跳過（skipCell），那筆結果要在 accepted 之後
+    if cmd == "accepted" and b and b.n == args.n and not b.queued then queue(b) end
 end
 
 Events.OnServerCommand.Add(function(module, command, args)

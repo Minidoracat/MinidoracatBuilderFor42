@@ -547,7 +547,14 @@ function Area.send(player, items, ...)
         end
         local text, title = Messages.unbuildSummary(s, one)
         if summary.stopped then text = text .. " " .. getText("IGUI_MBLD_Area_Again") end
-        Messages.toast(player, text, title)
+        -- 站在同一層（露台）拆屋頂：旁邊的屋頂沒鋪天花板就沒地方站，走到正下面那一層都拆得到（issue #45 實測 30 片差 25 片）
+        for _, it in ipairs(items) do
+            if it.kind == "roof" and it.z > 0 and it.z == math.floor(player:getZ()) and (summary.res or {})[it] == "NO_ROOM" then
+                text = text .. " " .. getText("IGUI_MBLD_Area_Below")
+                break
+            end
+        end
+        Messages.toast(player, text, title, 12)
     end)
 end
 
