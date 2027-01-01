@@ -1408,7 +1408,7 @@ Some mods give a tile its function by name (an ATM or a propane refill station, 
 [tr][th]Facility[/th][th]Mod[/th][th]When left out[/th][/tr]
 [tr][td]Solar panels and battery banks[/td][td]PSR, Immersive Solar Arrays[/td][td]Always[/td][/tr]
 [tr][td]Table saws[/td][td]TableSaw[/td][td]Off by default in new worlds[/td][/tr]
-[tr][td]Propane refill stations[/td][td]Arcadia Refillable Propane Tanks[/td][td]When that mod is installed[/td][/tr]
+[tr][td]Propane refill stations, including 12 tiles of the vanilla industrial propane tank[/td][td]Arcadia Refillable Propane Tanks[/td][td]When that mod is installed[/td][/tr]
 [tr][td]ATMs[/td][td]Minidoracat Economy[/td][td]When that mod is installed[/td][/tr]
 [tr][td]Elevators[/td][td]Elevators[/td][td]When that mod is installed[/td][/tr]
 [tr][td]Hydraulic presses[/td][td]Machinery[/td][td]When that mod is installed[/td][/tr]
