@@ -74,7 +74,9 @@ unlist({ "underground_01_11" })
 local BY_MOD = {
     -- 丙烷補充站：右鍵就能補丙烷，第一次用時照沙盒給初始量（3786849936 ArcadiaRefillablePropane_Shared.lua:55-194、
     -- ArcadiaRefillablePropane_Server.lua:83-121）
-    ArcadiaRefillablePropaneTanks_B42 = { "location_shop_fossoil_01", 80, 111, "location_shop_gas2go_01", 64, 95 },
+    -- industry_02 那 12 張是原版工業儲罐，丙烷 MOD 也會把這些圖當成補充站
+    ArcadiaRefillablePropaneTanks_B42 = { "location_shop_fossoil_01", 80, 111, "location_shop_gas2go_01", 64, 95,
+        "industry_02", 64, 71, "industry_02", 280, 283 },
     -- ATM：2 格內就開通交易（3801482125 ECCore.lua:91-127）
     MinidoracatEconomyFor42 = { "location_business_bank_01", 64, 67 },
     -- 電梯門與呼叫鈕：每層一片、有電就能在樓層間傳送（3780306632 ELV_Core.lua:32-46,70-79）

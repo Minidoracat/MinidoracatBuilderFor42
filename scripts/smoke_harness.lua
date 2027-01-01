@@ -910,9 +910,23 @@ do -- 主程式區域變數上限 200
         "TableSaw 的台鋸照容器列（新世界靠沙盒 DisabledSources 預設關；issue #17，使用者 2026-12-02 選）")
     local tank = { flags = { "solid" } }
     local before = kind(tank, "location_shop_fossoil_01_80") == "solid" and kind(tank, "location_business_bank_01_64") == "solid"
+    -- 工業儲罐那一段與前後鄰圖裡不是照實心物件列的（編號＋原因碼）；圖都不帶 EntityScript（沒有配方佔走它們）
+    local function tanksOff()
+        local off = ""
+        for i = 60, 290 do
+            if i <= 75 or i >= 276 then
+                local k, why = kind(tank, "industry_02_" .. i)
+                if k ~= "solid" then off = off .. " " .. i .. tostring(why) end
+            end
+        end
+        return off
+    end
+    local tanksBefore = tanksOff()
     modInfos[#modInfos + 1] = { id = "ArcadiaRefillablePropaneTanks_B42", name = "Arcadia" }
     Rules.unlistModSprites()
     table.remove(modInfos)
+    check(tanksBefore == "" and tanksOff() == " 64LUA 65LUA 66LUA 67LUA 68LUA 69LUA 70LUA 71LUA 280LUA 281LUA 282LUA 283LUA",
+        "原版工業儲罐 industry_02_64–71、280–283：沒裝丙烷 MOD 照常列；裝了就不列，前後鄰圖（63、72、279、284…）照舊（" .. tanksOff() .. "）")
     check(before and kind(tank, "location_shop_fossoil_01_80") == nil and kind(tank, "location_shop_gas2go_01_95") == nil
         and kind(tank, "location_business_bank_01_64") == "solid",
         "照原版圖塊名稱給功能的 MOD：沒裝時照常列；裝了丙烷 MOD 才不列它的補充站，沒裝的 Economy 的 ATM 照常列")
